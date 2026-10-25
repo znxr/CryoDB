@@ -1,0 +1,53 @@
+use gpui::{App, Global, px};
+use theme::ActiveTheme;
+
+use crate::{
+    AppearanceSettings, AssistantSettings, ConnectionSettings, EditorSettings, PrivacySettings,
+    ResultsSettings,
+};
+
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Settings {
+    pub appearance: AppearanceSettings,
+    pub editor: EditorSettings,
+    pub results: ResultsSettings,
+    pub connections: ConnectionSettings,
+    pub assistant: AssistantSettings,
+    pub privacy: PrivacySettings,
+}
+
+impl Global for Settings {}
+
+impl Settings {
+    pub fn get(cx: &App) -> &Settings {
+        cx.global::<Settings>()
+    }
+
+    pub fn update(cx: &mut App, f: impl FnOnce(&mut Settings)) {
+        let settings = cx.global_mut::<Settings>();
+        f(settings);
+        settings.appearance.clamp_font_sizes();
+        Self::apply_appearance(cx);
+        cx.refresh_windows();
+    }
+
+    pub(crate) fn apply_appearance(cx: &mut App) {
+        let settings = Self::get(cx);
+        let theme_name = settings.appearance.theme.clone();
+        let accent = settings.appearance.accent;
+        let ui_font_size = px(settings.appearance.ui_font_size);
+        let mono_font_size = px(settings.appearance.mono_font_size);
+        let mono_font_family = settings.editor.font_family.clone();
+
+        theme::set_theme(&theme_name, cx);
+        theme::set_accent(accent, cx);
+        theme::set_ui_font_size(ui_font_size, cx);
+        theme::set_mono_font_size(mono_font_size, cx);
+        theme::set_mono_font_family(mono_font_family, cx);
+
+        let active_theme = cx.theme().name.clone();
+        if active_theme != theme_name {
+            cx.global_mut::<Settings>().appearance.theme = active_theme;
+        }
+    }
+}

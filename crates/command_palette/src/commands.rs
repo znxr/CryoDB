@@ -1,0 +1,201 @@
+use actions::{assistant, query, workspace as ws};
+use gpui::{Action, FocusHandle};
+use ui::prelude::*;
+
+use crate::entry::{EntryKind, Leading, PaletteEntry, Section, Target};
+
+pub(crate) struct CommandSpec {
+    pub title: &'static str,
+    pub icon: IconName,
+    pub keywords: &'static str,
+    pub build: fn() -> Box<dyn Action>,
+}
+
+pub(crate) const COMMANDS: &[CommandSpec] = &[
+    CommandSpec {
+        title: "New query",
+        icon: IconName::FilePlus,
+        keywords: "sql editor tab untitled",
+        build: || Box::new(ws::NewQuery),
+    },
+    CommandSpec {
+        title: "New connection",
+        icon: IconName::Plug,
+        keywords: "database add server driver",
+        build: || Box::new(ws::NewConnection),
+    },
+    CommandSpec {
+        title: "Run query",
+        icon: IconName::Play,
+        keywords: "execute statement",
+        build: || Box::new(query::RunQuery),
+    },
+    CommandSpec {
+        title: "Cancel query",
+        icon: IconName::Stop,
+        keywords: "abort stop running",
+        build: || Box::new(query::CancelQuery),
+    },
+    CommandSpec {
+        title: "Explain query",
+        icon: IconName::Workflow,
+        keywords: "plan analyze",
+        build: || Box::new(query::ExplainQuery),
+    },
+    CommandSpec {
+        title: "Format query",
+        icon: IconName::Wand,
+        keywords: "prettify beautify indent",
+        build: || Box::new(query::FormatQuery),
+    },
+    CommandSpec {
+        title: "Save query",
+        icon: IconName::Save,
+        keywords: "bookmark store",
+        build: || Box::new(query::SaveQuery),
+    },
+    CommandSpec {
+        title: "Toggle results panel",
+        icon: IconName::PanelBottom,
+        keywords: "grid output hide show",
+        build: || Box::new(query::ToggleResults),
+    },
+    CommandSpec {
+        title: "Toggle sidebar",
+        icon: IconName::PanelLeft,
+        keywords: "left dock hide show",
+        build: || Box::new(ws::ToggleLeftDock),
+    },
+    CommandSpec {
+        title: "Toggle right dock",
+        icon: IconName::PanelRight,
+        keywords: "right panel hide show",
+        build: || Box::new(ws::ToggleRightDock),
+    },
+    CommandSpec {
+        title: "Toggle assistant",
+        icon: IconName::Sparkles,
+        keywords: "ai chat claude help",
+        build: || Box::new(assistant::ToggleAssistant),
+    },
+    CommandSpec {
+        title: "Assistant fullscreen",
+        icon: IconName::Maximize2,
+        keywords: "ai chat zoom expand",
+        build: || Box::new(assistant::ToggleAssistantFullscreen),
+    },
+    CommandSpec {
+        title: "New assistant chat",
+        icon: IconName::MessageSquarePlus,
+        keywords: "ai conversation",
+        build: || Box::new(assistant::NewChat),
+    },
+    CommandSpec {
+        title: "Open settings",
+        icon: IconName::Settings,
+        keywords: "preferences config theme",
+        build: || Box::new(ws::OpenSettings),
+    },
+    CommandSpec {
+        title: "Open console",
+        icon: IconName::Terminal,
+        keywords: "log output messages",
+        build: || Box::new(ws::OpenConsole),
+    },
+    CommandSpec {
+        title: "Focus explorer",
+        icon: IconName::ListTree,
+        keywords: "schema tree objects",
+        build: || Box::new(ws::FocusExplorer),
+    },
+    CommandSpec {
+        title: "Focus search catalog",
+        icon: IconName::Search,
+        keywords: "find objects",
+        build: || Box::new(ws::FocusSearch),
+    },
+    CommandSpec {
+        title: "Focus history",
+        icon: IconName::History,
+        keywords: "recent executed",
+        build: || Box::new(ws::FocusHistory),
+    },
+    CommandSpec {
+        title: "Focus saved queries",
+        icon: IconName::Bookmark,
+        keywords: "snippets library",
+        build: || Box::new(ws::FocusSavedQueries),
+    },
+    CommandSpec {
+        title: "Toggle notifications",
+        icon: IconName::Bell,
+        keywords: "alerts inbox",
+        build: || Box::new(ws::ToggleNotifications),
+    },
+    CommandSpec {
+        title: "Next tab",
+        icon: IconName::ArrowRight,
+        keywords: "switch item",
+        build: || Box::new(ws::ActivateNextItem),
+    },
+    CommandSpec {
+        title: "Previous tab",
+        icon: IconName::ArrowLeft,
+        keywords: "switch item",
+        build: || Box::new(ws::ActivatePreviousItem),
+    },
+    CommandSpec {
+        title: "Close tab",
+        icon: IconName::Close,
+        keywords: "item editor",
+        build: || Box::new(ws::CloseActiveItem),
+    },
+    CommandSpec {
+        title: "Close other tabs",
+        icon: IconName::Close,
+        keywords: "items",
+        build: || Box::new(ws::CloseOtherItems),
+    },
+    CommandSpec {
+        title: "Close all tabs",
+        icon: IconName::Close,
+        keywords: "items",
+        build: || Box::new(ws::CloseAllItems),
+    },
+    CommandSpec {
+        title: "Quit Cryo",
+        icon: IconName::Power,
+        keywords: "exit close app",
+        build: || Box::new(ws::Quit),
+    },
+];
+
+pub(crate) fn command_entries(window: &Window, focus: Option<&FocusHandle>) -> Vec<PaletteEntry> {
+    COMMANDS
+        .iter()
+        .map(|spec| {
+            let action = (spec.build)();
+            let binding = focus
+                .and_then(|focus| window.highest_precedence_binding_for_action_in(&*action, focus))
+                .or_else(|| window.highest_precedence_binding_for_action(&*action));
+            PaletteEntry {
+                key: SharedString::new_static(spec.title),
+                section: Section::Commands,
+                leading: Leading::Icon(spec.icon, Color::Muted),
+                title: SharedString::new_static(spec.title),
+                detail: None,
+                hint: binding.as_ref().map(ui::key_binding_text),
+                highlight: None,
+                target: Target::Action(action),
+                kind: EntryKind::Command,
+            }
+        })
+        .collect()
+}
+
+pub(crate) fn keywords(title: &str) -> &'static str {
+    COMMANDS
+        .iter()
+        .find(|spec| spec.title == title)
+        .map_or("", |spec| spec.keywords)
+}

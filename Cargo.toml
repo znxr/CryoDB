@@ -1,0 +1,52 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/cryo"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+gpui = "0.2.2"
+rust-embed = { version = "8.13", features = ["include-exclude"] }
+smallvec = "1.13"
+
+actions = { path = "crates/actions" }
+assets = { path = "crates/assets" }
+auth = { path = "crates/auth" }
+assistant = { path = "crates/assistant" }
+command_palette = { path = "crates/command_palette" }
+connection_dialog = { path = "crates/connection_dialog" }
+console = { path = "crates/console" }
+domain = { path = "crates/domain" }
+domain_ui = { path = "crates/domain_ui" }
+explorer = { path = "crates/explorer" }
+history_panel = { path = "crates/history_panel" }
+notifications = { path = "crates/notifications" }
+query_editor = { path = "crates/query_editor" }
+results = { path = "crates/results" }
+saved_queries = { path = "crates/saved_queries" }
+search_panel = { path = "crates/search_panel" }
+session = { path = "crates/session" }
+settings = { path = "crates/settings" }
+settings_ui = { path = "crates/settings_ui" }
+syntax = { path = "crates/syntax" }
+table_structure = { path = "crates/table_structure" }
+theme = { path = "crates/theme" }
+ui = { path = "crates/ui" }
+workspace = { path = "crates/workspace" }
+
+[profile.dev]
+debug = "limited"
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,466 @@
+use std::{cell::Cell, collections::HashSet, rc::Rc, time::Duration};
+
+use actions::{assistant::SendMessage, menu::Cancel};
+use domain::{ConnectionId, fixtures};
+use gpui::{
+    Animation, AnimationExt, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset,
+    ListState, Subscription, Task, Timer, UniformListScrollHandle, WeakEntity, ease_out_quint,
+};
+use session::Session;
+use ui::prelude::*;
+use workspace::{DockPosition, Panel, PanelEvent, Workspace};
+
+use crate::{
+    context::ContextState,
+    motion::{Glide, MOTION_DURATION, Motion},
+    thread::{self, Thread},
+};
+
+pub(crate) const COLUMN_WIDTH: Pixels = px(820.);
+pub(crate) const SIDEBAR_WIDTH: Pixels = px(240.);
+pub(crate) const COMPOSER_ESTIMATE: Pixels = px(150.);
+pub(crate) const COLLAPSE_AFTER: Pixels = px(120.);
+pub(crate) const EXPAND_WITHIN: Pixels = px(40.);
+pub(crate) const FADE_OVERLAP: Pixels = px(16.);
+
+pub(crate) fn ellipsis(text: impl Into<SharedString>) -> Div {
+    div().min_w_0().ellipsis().child(text.into())
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(crate) enum Mode {
+    Ask,
+    #[default]
+    Agent,
+}
+
+pub(crate) struct Run {
+    pub thread: u32,
+    pub message: u32,
+    pub _task: Task<()>,
+}
+
+pub(crate) struct Rename {
+    pub thread: u32,
+    pub input: Entity<TextInput>,
+    pub _subscription: Subscription,
+}
+
+#[derive(Clone, PartialEq, Debug, Default)]
+pub(crate) struct WorkspaceSnapshot {
+    pub zoomed: bool,
+    pub connection: Option<(ConnectionId, SharedString)>,
+    pub tab: Option<SharedString>,
+    pub rows: Option<usize>,
+}
+
+pub struct AssistantPanel {
+    pub(crate) workspace: WeakEntity<Workspace>,
+    pub(crate) threads: Vec<Thread>,
+    pub(crate) active: usize,
+    pub(crate) enabled_tools: HashSet<&'static str>,
+    pub(crate) mode: Mode,
+    pub(crate) model: SharedString,
+    pub(crate) composer: Entity<TextInput>,
+    pub(crate) search: Entity<TextInput>,
+    pub(crate) search_query: String,
+    pub(crate) renaming: Option<Rename>,
+    pub(crate) list: ListState,
+    pub(crate) sidebar_scroll: UniformListScrollHandle,
+    pub(crate) run: Option<Run>,
+    pub(crate) snapshot: WorkspaceSnapshot,
+    pub(crate) context: ContextState,
+    pub(crate) layout_epoch: usize,
+    pub(crate) composer_height: Rc<Cell<Pixels>>,
+    pub(crate) toolbar_height: Rc<Cell<Pixels>>,
+    pub(crate) cluster_width: Rc<Cell<Pixels>>,
+    pub(crate) compact: bool,
+    pub(crate) composer_motion: Motion,
+    pub(crate) pill_motion: Motion,
+    pub(crate) unseen: bool,
+    pub(crate) glide: Option<Glide>,
+    user_scrolled: Rc<Cell<bool>>,
+    settle: Option<Task<()>>,
+    next_id: u32,
+    _subscriptions: Vec<Subscription>,
+}
+
+impl EventEmitter<PanelEvent> for AssistantPanel {}
+
+impl Focusable for AssistantPanel {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.composer.focus_handle(cx)
+    }
+}
+
+impl AssistantPanel {
+    pub fn new(workspace: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let threads = thread::seed_threads();
+        let composer = cx.new(|cx| {
+            TextInput::new(cx)
+                .placeholder("Ask Cryo AI about your data…")
+                .multiline(6)
+                .borderless()
+        });
+        let search = cx.new(|cx| {
+            TextInput::new(cx)
+                .placeholder("Search chats…")
+                .icon(IconName::Search)
+                .compact()
+        });
+        let composer_focus = composer.focus_handle(cx);
+        let subscriptions = vec![
+            cx.on_focus(&composer_focus, window, |_, _, cx| cx.notify()),
+            cx.on_blur(&composer_focus, window, |_, _, cx| cx.notify()),
+            cx.observe(&workspace, |this, _, cx| this.sync_workspace(cx)),
+            cx.observe(&Session::global(cx), |this, _, cx| this.sync_workspace(cx)),
+            cx.subscribe(
+                &composer,
+                |this, _, event: &TextInputEvent, cx| match event {
+                    TextInputEvent::Changed => cx.notify(),
+                    TextInputEvent::Submitted => this.send(cx),
+                },
+            ),
+            cx.subscribe(&search, |this, input, event: &TextInputEvent, cx| {
+                if let TextInputEvent::Changed = event {
+                    this.search_query = input.read(cx).text().trim().to_lowercase();
+                    cx.notify();
+                }
+            }),
+        ];
+        let next_id = threads
+            .iter()
+            .flat_map(|thread| thread.messages.iter().map(|message| message.id))
+            .max()
+            .unwrap_or(0)
+            .max(threads.iter().map(|thread| thread.id).max().unwrap_or(0))
+            + 100;
+        let count = threads.first().map_or(0, |thread| thread.messages.len());
+        let list = ListState::new(count, ListAlignment::Bottom, px(600.));
+        let user_scrolled = Rc::new(Cell::new(false));
+        let scrolled = user_scrolled.clone();
+        list.set_scroll_handler(move |_, _, _| scrolled.set(true));
+        let weak = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            weak.update(cx, |this, cx| this.sync_workspace(cx)).ok();
+        });
+        Self {
+            workspace: workspace.downgrade(),
+            threads,
+            active: 0,
+            enabled_tools: fixtures::assistant_tools()
+                .iter()
+                .filter(|tool| tool.enabled_by_default)
+                .map(|tool| tool.name)
+                .collect(),
+            mode: Mode::default(),
+            model: fixtures::assistant_models()
+                .first()
+                .map_or(SharedString::from("Claude"), |model| {
+                    SharedString::from(*model)
+                }),
+            composer,
+            search,
+            search_query: String::new(),
+            renaming: None,
+            list,
+            sidebar_scroll: UniformListScrollHandle::new(),
+            run: None,
+            snapshot: WorkspaceSnapshot::default(),
+            context: ContextState::default(),
+            layout_epoch: 0,
+            composer_height: Rc::new(Cell::new(COMPOSER_ESTIMATE)),
+            toolbar_height: Rc::new(Cell::new(px(40.))),
+            cluster_width: Rc::new(Cell::new(px(160.))),
+            compact: false,
+            composer_motion: Motion::new(1.),
+            pill_motion: Motion::new(0.),
+            unseen: false,
+            glide: None,
+            user_scrolled,
+            settle: None,
+            next_id,
+            _subscriptions: subscriptions,
+        }
+    }
+
+    pub(crate) fn next_id(&mut self) -> u32 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    pub(crate) fn sync_workspace(&mut self, cx: &mut Context<Self>) {
+        let Some(workspace) = self.workspace.upgrade() else {
+            return;
+        };
+        let snapshot = {
+            let workspace = workspace.read(cx);
+            let session = workspace.session().read(cx);
+            let connection = workspace.active_connection_id(cx).and_then(|id| {
+                session
+                    .connection(id)
+                    .map(|found| (id, SharedString::from(found.name.clone())))
+            });
+            let item = workspace.active_item();
+            WorkspaceSnapshot {
+                zoomed: workspace.is_zoomed(DockPosition::Right),
+                connection,
+                tab: item.as_ref().map(|item| item.tab_content(cx).label),
+                rows: item.as_ref().and_then(|item| item.status(cx).rows),
+            }
+        };
+        if snapshot == self.snapshot {
+            return;
+        }
+        if snapshot.zoomed != self.snapshot.zoomed {
+            self.layout_epoch += 1;
+        }
+        self.snapshot = snapshot;
+        cx.notify();
+    }
+
+    pub(crate) fn focus_composer(&self, window: &mut Window, cx: &App) {
+        self.composer.read(cx).focus(window);
+    }
+
+    pub(crate) fn active_thread(&self) -> Option<&Thread> {
+        self.threads.get(self.active)
+    }
+
+    pub(crate) fn thread_index(&self, id: u32) -> Option<usize> {
+        self.threads.iter().position(|thread| thread.id == id)
+    }
+
+    pub(crate) fn list_padding(&self) -> Pixels {
+        (self.composer_height.get() - FADE_OVERLAP).max(px(0.))
+    }
+
+    pub(crate) fn distance_from_end(&self) -> Pixels {
+        let count = self.list.item_count();
+        if count == 0 || self.list.logical_scroll_top().item_ix >= count {
+            return px(0.);
+        }
+        let padding = self.list_padding();
+        let max = self.list.max_offset_for_scrollbar().height;
+        if max > px(0.) {
+            let top = -self.list.scroll_px_offset_for_scrollbar().y;
+            return (max + padding - top).max(px(0.));
+        }
+        let viewport = self.list.viewport_bounds();
+        self.list
+            .bounds_for_item(count - 1)
+            .map_or(px(0.), |bounds| {
+                (bounds.bottom() + padding - viewport.bottom()).max(px(0.))
+            })
+    }
+
+    pub(crate) fn scroll_to_end(&mut self) {
+        self.glide = None;
+        self.list.scroll_to(ListOffset {
+            item_ix: self.list.item_count(),
+            offset_in_item: px(0.),
+        });
+    }
+
+    pub(crate) fn glide_to_end(&mut self, cx: &mut Context<Self>) {
+        let distance = self.distance_from_end();
+        let limit = (self.list.viewport_bounds().size.height * 0.9).max(px(240.));
+        if distance > limit {
+            self.list.scroll_by(distance - limit);
+        }
+        self.glide = Some(Glide::new(f32::from(distance.min(limit))));
+        self.unseen = false;
+        cx.notify();
+    }
+
+    pub(crate) fn reset_list(&self) {
+        let count = self
+            .active_thread()
+            .map_or(0, |thread| thread.messages.len());
+        self.list.reset(count);
+    }
+
+    pub(crate) fn remeasure(&mut self, thread_id: u32, message_id: u32, follow: bool) {
+        let Some(thread) = self.active_thread().filter(|thread| thread.id == thread_id) else {
+            return;
+        };
+        let near_end = self.distance_from_end() <= EXPAND_WITHIN;
+        let count = thread.messages.len();
+        let old = self.list.item_count();
+        if count < old {
+            self.list.reset(count);
+        } else {
+            if let Some(ix) = thread.message_index(message_id).filter(|ix| *ix < old) {
+                self.list.splice(ix..ix + 1, 1);
+            }
+            if count > old {
+                self.list.splice(old..old, count - old);
+            }
+        }
+        if follow && near_end {
+            self.scroll_to_end();
+        } else if follow {
+            self.unseen = true;
+        }
+    }
+
+    fn sync_motion(&mut self, has_messages: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let scrolled = self.user_scrolled.replace(false);
+        if scrolled {
+            self.glide = None;
+        }
+        if let Some(glide) = self.glide {
+            match glide.remaining() {
+                Some(remaining) => {
+                    let distance = self.distance_from_end();
+                    if distance > px(remaining) {
+                        self.list.scroll_by(distance - px(remaining));
+                    }
+                    window.request_animation_frame();
+                }
+                None => self.scroll_to_end(),
+            }
+        }
+        let distance = if has_messages {
+            self.distance_from_end()
+        } else {
+            px(0.)
+        };
+        let composer = self.composer.read(cx);
+        let engaged = composer.is_focused(window) || !composer.is_empty();
+        if engaged || distance <= EXPAND_WITHIN {
+            self.compact = false;
+        } else if scrolled && distance > COLLAPSE_AFTER {
+            self.compact = true;
+        }
+        if distance <= EXPAND_WITHIN {
+            self.unseen = false;
+        }
+        let pill = if self.glide.is_some() || distance <= EXPAND_WITHIN {
+            false
+        } else if distance > COLLAPSE_AFTER || self.unseen {
+            true
+        } else {
+            self.pill_motion.target() > 0.
+        };
+        let composer_changed = self.composer_motion.set(if self.compact { 0. } else { 1. });
+        let pill_changed = self.pill_motion.set(if pill { 1. } else { 0. });
+        if composer_changed || pill_changed {
+            self.settle = Some(cx.spawn(async move |this, cx| {
+                Timer::after(MOTION_DURATION + Duration::from_millis(32)).await;
+                this.update(cx, |_, cx| cx.notify()).ok();
+            }));
+        }
+    }
+
+    pub(crate) fn connection_name(&self, cx: &App) -> Option<SharedString> {
+        let thread_connection = self.active_thread().and_then(|thread| thread.connection);
+        match (thread_connection, &self.snapshot.connection) {
+            (Some(id), _) => Session::global(cx)
+                .read(cx)
+                .connection(id)
+                .map(|found| SharedString::from(found.name.clone())),
+            (None, Some((_, name))) => Some(name.clone()),
+            (None, None) => None,
+        }
+    }
+
+    pub(crate) fn sql_connection(&self) -> Option<ConnectionId> {
+        self.active_thread()
+            .and_then(|thread| thread.connection)
+            .or(self.snapshot.connection.as_ref().map(|(id, _)| *id))
+    }
+}
+
+impl Panel for AssistantPanel {
+    fn position(&self) -> DockPosition {
+        DockPosition::Right
+    }
+
+    fn title(&self) -> SharedString {
+        SharedString::from("Cryo AI")
+    }
+
+    fn icon(&self) -> IconName {
+        IconName::Sparkles
+    }
+
+    fn order(&self) -> u32 {
+        0
+    }
+
+    fn default_width(&self) -> Pixels {
+        px(420.)
+    }
+
+    fn key_hint(&self) -> Option<SharedString> {
+        Some(SharedString::from("Ctrl L"))
+    }
+}
+
+impl Render for AssistantPanel {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let zoomed = self.snapshot.zoomed;
+        let colors = cx.theme().colors;
+        let epoch = self.layout_epoch;
+
+        let has_messages = self
+            .active_thread()
+            .is_some_and(|thread| !thread.messages.is_empty());
+        self.sync_motion(has_messages, window, cx);
+
+        let body = if has_messages {
+            self.render_messages(cx)
+        } else {
+            self.render_empty(cx).into_any_element()
+        };
+
+        let stage = v_flex()
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .child(body)
+            .child(self.render_composer(cx));
+
+        let main = v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(self.render_header(cx))
+            .child(self.render_context_bar(cx))
+            .child(stage)
+            .with_animation(
+                ("assistant-layout", epoch),
+                Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint()),
+                |this, delta| this.opacity(0.3 + 0.7 * delta),
+            );
+
+        let sidebar = zoomed.then(|| {
+            self.render_sidebar(cx).with_animation(
+                ("assistant-sidebar", epoch),
+                Animation::new(Duration::from_millis(240)).with_easing(ease_out_quint()),
+                |this, delta| this.w(SIDEBAR_WIDTH * delta),
+            )
+        });
+
+        h_flex()
+            .size_full()
+            .overflow_hidden()
+            .bg(colors.surface)
+            .font_ui(cx)
+            .key_context("AssistantPanel")
+            .on_action(cx.listener(|this, _: &SendMessage, _, cx| this.send(cx)))
+            .on_action(cx.listener(|this, _: &Cancel, _, cx| {
+                if this.renaming.is_some() {
+                    this.cancel_rename(cx);
+                } else if this.is_generating() {
+                    this.stop(cx);
+                } else {
+                    cx.propagate();
+                }
+            }))
+            .children(sidebar)
+            .child(main)
+    }
+}

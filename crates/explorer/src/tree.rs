@@ -1,0 +1,335 @@
+use std::collections::HashSet;
+
+use domain::{
+    Connection, ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectId, ObjectKind,
+    SchemaObject,
+};
+use gpui::SharedString;
+
+const SYSTEM_ID_BASE: u32 = 0x4000_0000;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum NodeKey {
+    Connection(ConnectionId),
+    Object(ConnectionId, ObjectId),
+}
+
+impl NodeKey {
+    pub fn connection(self) -> ConnectionId {
+        match self {
+            Self::Connection(id) | Self::Object(id, _) => id,
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) enum SortMode {
+    #[default]
+    Catalog,
+    Name,
+    Type,
+}
+
+impl SortMode {
+    pub const ALL: [Self; 3] = [Self::Catalog, Self::Name, Self::Type];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Catalog => "Sort by catalog order",
+            Self::Name => "Sort by name",
+            Self::Type => "Sort by type",
+        }
+    }
+}
+
+pub(crate) struct TreeOptions {
+    pub query: String,
+    pub show_system: bool,
+    pub show_counts: bool,
+    pub sort: SortMode,
+}
+
+impl Default for TreeOptions {
+    fn default() -> Self {
+        Self {
+            query: String::new(),
+            show_system: false,
+            show_counts: true,
+            sort: SortMode::Catalog,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum RowKind {
+    Connection {
+        driver: DriverKind,
+        environment: Environment,
+        status: ConnectionStatus,
+    },
+    Object(ObjectKind),
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct Row {
+    pub key: NodeKey,
+    pub depth: usize,
+    pub label: SharedString,
+    pub detail: Option<SharedString>,
+    pub kind: RowKind,
+    pub expandable: bool,
+    pub expanded: bool,
+    pub parent: Option<SharedString>,
+    pub system: bool,
+}
+
+pub(crate) fn system_schemas(driver: DriverKind) -> &'static [&'static str] {
+    match driver {
+        DriverKind::Postgres | DriverKind::CockroachDb => &["pg_catalog", "information_schema"],
+        DriverKind::MySql | DriverKind::MariaDb => {
+            &["information_schema", "performance_schema", "sys"]
+        }
+        DriverKind::SqlServer => &["sys", "INFORMATION_SCHEMA"],
+        DriverKind::Oracle => &["SYS", "SYSTEM"],
+        DriverKind::ClickHouse => &["system", "INFORMATION_SCHEMA"],
+        _ => &[],
+    }
+}
+
+fn kind_rank(kind: ObjectKind) -> u8 {
+    match kind {
+        ObjectKind::Database => 0,
+        ObjectKind::Schema => 1,
+        ObjectKind::Group => 2,
+        ObjectKind::Table => 3,
+        ObjectKind::View => 4,
+        ObjectKind::MaterializedView => 5,
+        ObjectKind::Collection => 6,
+        ObjectKind::Key => 7,
+        ObjectKind::Function => 8,
+        ObjectKind::Sequence => 9,
+        ObjectKind::Index => 10,
+        ObjectKind::PrimaryKey => 11,
+        ObjectKind::Column => 12,
+    }
+}
+
+fn cmp_name(a: &str, b: &str) -> std::cmp::Ordering {
+    a.chars()
+        .flat_map(char::to_lowercase)
+        .cmp(b.chars().flat_map(char::to_lowercase))
+}
+
+fn ordered(objects: &[SchemaObject], sort: SortMode, keep: bool) -> Vec<&SchemaObject> {
+    let mut list: Vec<&SchemaObject> = objects.iter().collect();
+    if keep {
+        return list;
+    }
+    match sort {
+        SortMode::Catalog => {}
+        SortMode::Name => list.sort_by(|a, b| cmp_name(&a.name, &b.name)),
+        SortMode::Type => list.sort_by(|a, b| {
+            kind_rank(a.kind)
+                .cmp(&kind_rank(b.kind))
+                .then_with(|| cmp_name(&a.name, &b.name))
+        }),
+    }
+    list
+}
+
+struct Walker<'a> {
+    expanded: &'a HashSet<NodeKey>,
+    options: &'a TreeOptions,
+    rows: &'a mut Vec<Row>,
+    connection: ConnectionId,
+    driver: DriverKind,
+}
+
+impl Walker<'_> {
+    fn matches(&self, name: &str) -> bool {
+        name.to_lowercase().contains(&self.options.query)
+    }
+
+    fn has_system(&self, object: &SchemaObject) -> bool {
+        object.kind == ObjectKind::Database
+            && self.options.show_system
+            && !system_schemas(self.driver).is_empty()
+    }
+
+    fn any_match(&self, objects: &[SchemaObject]) -> bool {
+        objects
+            .iter()
+            .any(|object| self.matches(&object.name) || self.subtree_matches(object))
+    }
+
+    fn subtree_matches(&self, object: &SchemaObject) -> bool {
+        self.any_match(&object.children)
+            || (self.has_system(object)
+                && system_schemas(self.driver)
+                    .iter()
+                    .any(|name| self.matches(name)))
+    }
+
+    fn objects(
+        &mut self,
+        objects: &[SchemaObject],
+        depth: usize,
+        parent: Option<&SharedString>,
+        filtering: bool,
+    ) {
+        for object in ordered(objects, self.options.sort, parent.is_some()) {
+            let self_match = !filtering || self.matches(&object.name);
+            let child_match = filtering && self.subtree_matches(object);
+            if !self_match && !child_match {
+                continue;
+            }
+            let key = NodeKey::Object(self.connection, object.id);
+            let expanded = child_match || self.expanded.contains(&key);
+            let label = SharedString::from(&object.name);
+            let hide_detail = !self.options.show_counts
+                && matches!(
+                    object.kind,
+                    ObjectKind::Table
+                        | ObjectKind::View
+                        | ObjectKind::MaterializedView
+                        | ObjectKind::Collection
+                        | ObjectKind::Group
+                );
+            self.rows.push(Row {
+                key,
+                depth,
+                label: label.clone(),
+                detail: object
+                    .detail
+                    .as_ref()
+                    .filter(|_| !hide_detail)
+                    .map(SharedString::from),
+                kind: RowKind::Object(object.kind),
+                expandable: object.has_children() || self.has_system(object),
+                expanded,
+                parent: parent.cloned(),
+                system: false,
+            });
+            if expanded {
+                let next_parent = if object.kind.is_queryable() {
+                    Some(&label)
+                } else {
+                    parent
+                };
+                self.objects(&object.children, depth + 1, next_parent, child_match);
+                if self.has_system(object) {
+                    self.system(object.id, depth + 1, child_match);
+                }
+            }
+        }
+    }
+
+    fn system(&mut self, database: ObjectId, depth: usize, filtering: bool) {
+        for (ix, name) in system_schemas(self.driver).iter().enumerate() {
+            if filtering && !self.matches(name) {
+                continue;
+            }
+            let id = ObjectId(SYSTEM_ID_BASE + database.0 * 16 + ix as u32);
+            self.rows.push(Row {
+                key: NodeKey::Object(self.connection, id),
+                depth,
+                label: SharedString::from(*name),
+                detail: Some(SharedString::from("system")),
+                kind: RowKind::Object(ObjectKind::Schema),
+                expandable: false,
+                expanded: false,
+                parent: None,
+                system: true,
+            });
+        }
+    }
+}
+
+pub(crate) fn flatten(
+    connections: &[Connection],
+    expanded: &HashSet<NodeKey>,
+    options: &TreeOptions,
+) -> Vec<Row> {
+    let mut list: Vec<&Connection> = connections.iter().collect();
+    match options.sort {
+        SortMode::Catalog => {}
+        SortMode::Name => list.sort_by(|a, b| cmp_name(&a.name, &b.name)),
+        SortMode::Type => list.sort_by(|a, b| {
+            cmp_name(a.driver.name(), b.driver.name()).then_with(|| cmp_name(&a.name, &b.name))
+        }),
+    }
+
+    let filtering = !options.query.is_empty();
+    let mut rows = Vec::with_capacity(connections.len() * 8);
+    for connection in list {
+        let mut walker = Walker {
+            expanded,
+            options,
+            rows: &mut rows,
+            connection: connection.id,
+            driver: connection.driver,
+        };
+        let self_match = !filtering || walker.matches(&connection.name);
+        let child_match = filtering && walker.any_match(&connection.objects);
+        if !self_match && !child_match {
+            continue;
+        }
+        let key = NodeKey::Connection(connection.id);
+        let is_expanded = child_match || expanded.contains(&key);
+        walker.rows.push(Row {
+            key,
+            depth: 0,
+            label: SharedString::from(&connection.name),
+            detail: None,
+            kind: RowKind::Connection {
+                driver: connection.driver,
+                environment: connection.environment,
+                status: connection.status,
+            },
+            expandable: !connection.objects.is_empty(),
+            expanded: is_expanded,
+            parent: None,
+            system: false,
+        });
+        if is_expanded {
+            walker.objects(&connection.objects, 1, None, child_match);
+        }
+    }
+    rows
+}
+
+pub(crate) fn find_object(
+    connections: &[Connection],
+    connection: ConnectionId,
+    id: ObjectId,
+) -> Option<&SchemaObject> {
+    let connection = connections.iter().find(|c| c.id == connection)?;
+    find_in(&connection.objects, id)
+}
+
+fn find_in(objects: &[SchemaObject], id: ObjectId) -> Option<&SchemaObject> {
+    objects.iter().find_map(|object| {
+        if object.id == id {
+            Some(object)
+        } else {
+            find_in(&object.children, id)
+        }
+    })
+}
+
+pub(crate) fn default_expanded(connections: &[Connection]) -> HashSet<NodeKey> {
+    let mut expanded = HashSet::new();
+    let Some(first) = connections.first() else {
+        return expanded;
+    };
+    expanded.insert(NodeKey::Connection(first.id));
+    let mut level = first.objects.first();
+    while let Some(object) = level {
+        if object.kind == ObjectKind::Table {
+            break;
+        }
+        expanded.insert(NodeKey::Object(first.id, object.id));
+        level = object.children.first();
+    }
+    expanded
+}

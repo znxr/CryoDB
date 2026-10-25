@@ -1,0 +1,63 @@
+use gpui::{App, Pixels, SharedString, px};
+
+use crate::{Accent, ActiveTheme, Theme, ThemeMeta, ThemeRegistry};
+
+pub const MIN_FONT_SIZE: Pixels = px(10.);
+pub const MAX_FONT_SIZE: Pixels = px(22.);
+
+pub fn themes(cx: &App) -> Vec<ThemeMeta> {
+    ThemeRegistry::global(cx).metas(active_accent(cx))
+}
+
+pub fn active_accent(cx: &App) -> Accent {
+    cx.theme().accent
+}
+
+pub fn set_theme(name: &str, cx: &mut App) {
+    let current = cx.theme();
+    if current.name == name {
+        return;
+    }
+    let Some(base) = ThemeRegistry::global(cx).theme(name) else {
+        return;
+    };
+    let mut next = base.clone();
+    next.fonts = current.fonts.clone();
+    next.apply_accent(current.accent);
+    cx.set_global(next);
+    cx.refresh_windows();
+}
+
+pub fn set_accent(accent: Accent, cx: &mut App) {
+    if cx.theme().accent == accent {
+        return;
+    }
+    cx.global_mut::<Theme>().apply_accent(accent);
+    cx.refresh_windows();
+}
+
+pub fn set_ui_font_size(size: Pixels, cx: &mut App) {
+    let size = size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+    if cx.theme().fonts.ui_size == size {
+        return;
+    }
+    cx.global_mut::<Theme>().fonts.ui_size = size;
+    cx.refresh_windows();
+}
+
+pub fn set_mono_font_size(size: Pixels, cx: &mut App) {
+    let size = size.clamp(MIN_FONT_SIZE, MAX_FONT_SIZE);
+    if cx.theme().fonts.mono_size == size {
+        return;
+    }
+    cx.global_mut::<Theme>().fonts.mono_size = size;
+    cx.refresh_windows();
+}
+
+pub fn set_mono_font_family(family: SharedString, cx: &mut App) {
+    if family.trim().is_empty() || cx.theme().fonts.mono == family {
+        return;
+    }
+    cx.global_mut::<Theme>().fonts.mono = family;
+    cx.refresh_windows();
+}

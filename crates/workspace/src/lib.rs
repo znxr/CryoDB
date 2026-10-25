@@ -1,0 +1,28 @@
+mod activity_bar;
+mod builtin_actions;
+mod caption_buttons;
+mod dock;
+mod dock_view;
+mod item;
+mod layout;
+mod modal_layer;
+mod pane;
+mod pane_view;
+mod panel;
+mod render;
+mod status_bar;
+mod title_bar;
+mod window_frame;
+mod workspace;
+
+pub use item::{Item, ItemEvent, ItemHandle, ItemState, ItemStatus, StateIndicator, TabContent};
+pub use modal_layer::ModalPlacement;
+pub use panel::{DockPosition, Panel, PanelEvent, PanelHandle};
+pub use workspace::{StatusSide, Workspace};
+
+use actions::workspace::Quit;
+use gpui::App;
+
+pub fn init(cx: &mut App) {
+    cx.on_action(|_: &Quit, cx| cx.quit());
+}

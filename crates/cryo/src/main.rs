@@ -1,0 +1,46 @@
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
+
+mod keymap;
+mod window;
+
+use assets::Assets;
+use gpui::Application;
+
+fn main() {
+    Application::new().with_assets(Assets).run(|cx| {
+        if let Err(error) = cx.text_system().add_fonts(Assets::fonts()) {
+            eprintln!("cryo: failed to load the bundled fonts: {error:#}");
+        }
+        theme::init(cx);
+        settings::init(cx);
+        ui::init(cx);
+        session::init(cx);
+        workspace::init(cx);
+
+        auth::init(cx);
+        explorer::init(cx);
+        query_editor::init(cx);
+        connection_dialog::init(cx);
+        settings_ui::init(cx);
+        command_palette::init(cx);
+        search_panel::init(cx);
+        history_panel::init(cx);
+        saved_queries::init(cx);
+        console::init(cx);
+        table_structure::init(cx);
+        notifications::init(cx);
+        assistant::init(cx);
+
+        keymap::init(cx);
+
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
+
+        window::open_main_window(cx);
+        cx.activate(true);
+    });
+}

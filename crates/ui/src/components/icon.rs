@@ -1,0 +1,214 @@
+use gpui::{App, IntoElement, Pixels, RenderOnce, Styled, Window, px, svg};
+
+use crate::Color;
+
+macro_rules! icons {
+    ($($variant:ident => $file:literal),* $(,)?) => {
+        #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+        pub enum IconName {
+            $($variant),*
+        }
+
+        impl IconName {
+            pub const fn path(self) -> &'static str {
+                match self {
+                    $(Self::$variant => concat!("icons/", $file, ".svg")),*
+                }
+            }
+        }
+    };
+}
+
+icons! {
+    Activity => "activity",
+    AlertCircle => "alert_circle",
+    AlertTriangle => "alert_triangle",
+    ArrowDown => "arrow_down",
+    ArrowLeft => "arrow_left",
+    ArrowRight => "arrow_right",
+    ArrowUpDown => "arrow_up_down",
+    ArrowUp => "arrow_up",
+    AtSign => "at_sign",
+    BarChart => "bar_chart",
+    BellOff => "bell_off",
+    Bell => "bell",
+    Bookmark => "bookmark",
+    Bot => "bot",
+    Braces => "braces",
+    Brain => "brain",
+    Calendar => "calendar",
+    CheckCircle => "check_circle",
+    Check => "check",
+    ChevronDown => "chevron_down",
+    ChevronLeft => "chevron_left",
+    ChevronRight => "chevron_right",
+    ChevronUp => "chevron_up",
+    Clock => "clock",
+    Close => "close",
+    Code => "code",
+    Columns2 => "columns_2",
+    Columns => "columns",
+    Command => "command",
+    Copy => "copy",
+    CornerDownLeft => "corner_down_left",
+    Cpu => "cpu",
+    Database => "database",
+    Download => "download",
+    DriverCassandra => "drivers/cassandra",
+    DriverClickHouse => "drivers/clickhouse",
+    DriverCockroach => "drivers/cockroach",
+    DriverDuckDb => "drivers/duckdb",
+    DriverMariaDb => "drivers/mariadb",
+    DriverMongoDb => "drivers/mongodb",
+    DriverMySql => "drivers/mysql",
+    DriverOracle => "drivers/oracle",
+    DriverPostgres => "drivers/postgres",
+    DriverRedis => "drivers/redis",
+    DriverSqlServer => "drivers/sqlserver",
+    DriverSqlite => "drivers/sqlite",
+    Ellipsis => "ellipsis",
+    ExternalLink => "external_link",
+    EyeOff => "eye_off",
+    Eye => "eye",
+    FileCode => "file_code",
+    FilePlus => "file_plus",
+    FileText => "file_text",
+    Filter => "filter",
+    FolderOpen => "folder_open",
+    FolderPlus => "folder_plus",
+    Folder => "folder",
+    Function => "function",
+    Gauge => "gauge",
+    GitBranch => "git_branch",
+    Globe => "globe",
+    GripVertical => "grip_vertical",
+    HardDrive => "hard_drive",
+    Hash => "hash",
+    HelpCircle => "help_circle",
+    History => "history",
+    Info => "info",
+    Keyboard => "keyboard",
+    Key => "key",
+    Layers => "layers",
+    Lightbulb => "lightbulb",
+    Link => "link",
+    ListFilter => "list_filter",
+    List => "list",
+    ListTree => "list_tree",
+    Loader => "loader",
+    Lock => "lock",
+    Logout => "logout",
+    Maximize2 => "maximize_2",
+    Maximize => "maximize",
+    MessageSquarePlus => "message_square_plus",
+    MessageSquare => "message_square",
+    Minimize2 => "minimize_2",
+    Minimize => "minimize",
+    Minus => "minus",
+    Monitor => "monitor",
+    Moon => "moon",
+    MoreVertical => "more_vertical",
+    Palette => "palette",
+    PanelBottom => "panel_bottom",
+    PanelLeft => "panel_left",
+    PanelRight => "panel_right",
+    Paperclip => "paperclip",
+    Pencil => "pencil",
+    Pin => "pin",
+    PlayCircle => "play_circle",
+    Play => "play",
+    Plug => "plug",
+    Plus => "plus",
+    Power => "power",
+    RefreshCcw => "refresh_ccw",
+    Refresh => "refresh",
+    Restore => "restore",
+    RotateCcw => "rotate_ccw",
+    Save => "save",
+    Search => "search",
+    Send => "send",
+    Server => "server",
+    Settings => "settings",
+    Share => "share",
+    Shield => "shield",
+    SortAsc => "sort_asc",
+    SortDesc => "sort_desc",
+    Sparkles => "sparkles",
+    Star => "star",
+    Stop => "stop",
+    Sun => "sun",
+    Table2 => "table_2",
+    Table => "table",
+    Tag => "tag",
+    Terminal => "terminal",
+    ThumbsDown => "thumbs_down",
+    ThumbsUp => "thumbs_up",
+    Trash => "trash",
+    Type => "type",
+    Unplug => "unplug",
+    Upload => "upload",
+    Users => "users",
+    User => "user",
+    Wand => "wand",
+    Workflow => "workflow",
+    Wrench => "wrench",
+    XCircle => "x_circle",
+    Zap => "zap",
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub enum IconSize {
+    XSmall,
+    #[default]
+    Small,
+    Medium,
+    Large,
+}
+
+impl IconSize {
+    pub fn px(self) -> Pixels {
+        match self {
+            Self::XSmall => px(12.),
+            Self::Small => px(14.),
+            Self::Medium => px(16.),
+            Self::Large => px(20.),
+        }
+    }
+}
+
+#[derive(IntoElement)]
+pub struct Icon {
+    name: IconName,
+    size: IconSize,
+    color: Color,
+}
+
+impl Icon {
+    pub fn new(name: IconName) -> Self {
+        Self {
+            name,
+            size: IconSize::default(),
+            color: Color::IconMuted,
+        }
+    }
+
+    pub fn size(mut self, size: IconSize) -> Self {
+        self.size = size;
+        self
+    }
+
+    pub fn color(mut self, color: impl Into<Color>) -> Self {
+        self.color = color.into();
+        self
+    }
+}
+
+impl RenderOnce for Icon {
+    fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        svg()
+            .path(self.name.path())
+            .size(self.size.px())
+            .flex_none()
+            .text_color(self.color.hsla(cx))
+    }
+}

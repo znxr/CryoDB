@@ -1,0 +1,49 @@
+use gpui::{
+    App, AppContext, Bounds, Focusable, Pixels, Point, TitlebarOptions, WindowBackgroundAppearance,
+    WindowBounds, WindowDecorations, WindowOptions, point, px, size,
+};
+use workspace::Workspace;
+
+const APP_ID: &str = "dev.cryo.Cryo";
+const TITLE: &str = "Cryo";
+const TRAFFIC_LIGHT_POSITION: Point<Pixels> = point(px(14.), px(12.));
+
+pub fn open_main_window(cx: &mut App) {
+    let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+    let options = WindowOptions {
+        window_bounds: Some(WindowBounds::Windowed(bounds)),
+        titlebar: Some(TitlebarOptions {
+            title: Some(TITLE.into()),
+            appears_transparent: true,
+            traffic_light_position: cfg!(target_os = "macos").then_some(TRAFFIC_LIGHT_POSITION),
+        }),
+        window_min_size: Some(size(px(960.), px(600.))),
+        window_background: WindowBackgroundAppearance::Opaque,
+        window_decorations: Some(WindowDecorations::Client),
+        app_id: Some(APP_ID.into()),
+        ..Default::default()
+    };
+
+    let opened = cx.open_window(options, |window, cx| {
+        window.set_window_title(TITLE);
+        let workspace = cx.new(|cx| Workspace::new(window, cx));
+        window.focus(&workspace.focus_handle(cx));
+        workspace
+    });
+
+    let handle = match opened {
+        Ok(handle) => handle,
+        Err(error) => {
+            eprintln!("cryo: failed to open the main window: {error:#}");
+            cx.quit();
+            return;
+        }
+    };
+
+    let restored = handle.update(cx, |workspace, window, cx| {
+        query_editor::open_default_documents(workspace, window, cx);
+    });
+    if let Err(error) = restored {
+        eprintln!("cryo: failed to open the default documents: {error:#}");
+    }
+}

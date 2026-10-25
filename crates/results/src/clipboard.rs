@@ -1,0 +1,186 @@
+use domain::{ColumnType, ResultSet, Value};
+
+use crate::{columns::ColumnLayout, format, rows::RowView, selection::Selection};
+
+pub(crate) const COPY_CAP: usize = 50_000;
+
+pub(crate) struct Copied {
+    pub text: String,
+    pub cells: usize,
+    pub total: usize,
+}
+
+fn clean(text: &str) -> String {
+    text.replace(['\t', '\n', '\r'], " ")
+}
+
+pub(crate) fn tsv(
+    result: &dyn ResultSet,
+    layout: &ColumnLayout,
+    rows: &RowView,
+    selection: &Selection,
+) -> Copied {
+    let cols: Vec<usize> = if selection.extra_rows.is_empty() {
+        selection
+            .cols()
+            .filter_map(|col| layout.data_column(col))
+            .collect()
+    } else {
+        layout.visible.to_vec()
+    };
+    let total = selection.cell_count(layout.visible.len());
+    let mut text = String::new();
+    let mut cells = 0;
+    for (row, _) in selection.row_iter() {
+        if row >= rows.len || cells >= COPY_CAP {
+            break;
+        }
+        let data_row = rows.data_row(row);
+        for (ix, col) in cols.iter().enumerate() {
+            if ix > 0 {
+                text.push('\t');
+            }
+            if let Some(value) = format::plain(result.value(data_row, *col)) {
+                text.push_str(&clean(&value));
+            }
+            cells += 1;
+        }
+        text.push('\n');
+    }
+    if text.ends_with('\n') {
+        text.pop();
+    }
+    Copied { text, cells, total }
+}
+
+fn json_string(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            ch if (ch as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", ch as u32)),
+            ch => out.push(ch),
+        }
+    }
+    out.push('"');
+    out
+}
+
+fn json_value(ty: ColumnType, value: Value) -> String {
+    match value {
+        Value::Null => "null".into(),
+        Value::Bool(value) => value.to_string(),
+        Value::Int(value) => value.to_string(),
+        Value::Float(value) => value.to_string(),
+        Value::Text(text) if ty == ColumnType::Json => text.into_owned(),
+        Value::Text(text) => json_string(&text),
+    }
+}
+
+fn csv_field(text: &str) -> String {
+    if text.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", text.replace('"', "\"\""))
+    } else {
+        text.to_owned()
+    }
+}
+
+fn sql_literal(value: Value) -> String {
+    match value {
+        Value::Null => "NULL".into(),
+        Value::Bool(true) => "TRUE".into(),
+        Value::Bool(false) => "FALSE".into(),
+        Value::Int(value) => value.to_string(),
+        Value::Float(value) => value.to_string(),
+        Value::Text(text) => format!("'{}'", text.replace('\'', "''")),
+    }
+}
+
+fn quote_ident(name: &str) -> String {
+    let simple = name
+        .chars()
+        .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_');
+    if simple {
+        name.to_owned()
+    } else {
+        format!("\"{}\"", name.replace('"', "\"\""))
+    }
+}
+
+pub(crate) fn row_json(result: &dyn ResultSet, layout: &ColumnLayout, data_row: usize) -> String {
+    let columns = result.columns();
+    let fields: Vec<String> = layout
+        .visible
+        .iter()
+        .filter_map(|col| {
+            let column = columns.get(*col)?;
+            Some(format!(
+                "  {}: {}",
+                json_string(&column.name),
+                json_value(column.ty, result.value(data_row, *col))
+            ))
+        })
+        .collect();
+    format!("{{\n{}\n}}", fields.join(",\n"))
+}
+
+pub(crate) fn row_csv(result: &dyn ResultSet, layout: &ColumnLayout, data_row: usize) -> String {
+    let columns = result.columns();
+    let header: Vec<String> = layout
+        .visible
+        .iter()
+        .filter_map(|col| columns.get(*col).map(|column| csv_field(&column.name)))
+        .collect();
+    let values: Vec<String> = layout
+        .visible
+        .iter()
+        .map(|col| csv_field(&format::plain(result.value(data_row, *col)).unwrap_or_default()))
+        .collect();
+    format!("{}\n{}", header.join(","), values.join(","))
+}
+
+pub(crate) fn row_insert(result: &dyn ResultSet, layout: &ColumnLayout, data_row: usize) -> String {
+    let columns = result.columns();
+    let names: Vec<String> = layout
+        .visible
+        .iter()
+        .filter_map(|col| columns.get(*col).map(|column| quote_ident(&column.name)))
+        .collect();
+    let values: Vec<String> = layout
+        .visible
+        .iter()
+        .map(|col| sql_literal(result.value(data_row, *col)))
+        .collect();
+    format!(
+        "INSERT INTO {} ({}) VALUES ({});",
+        table_name(result.statement()),
+        names.join(", "),
+        values.join(", ")
+    )
+}
+
+pub(crate) fn table_name(statement: &str) -> String {
+    let lower = statement.to_ascii_lowercase();
+    lower
+        .find(" from ")
+        .and_then(|ix| statement[ix + 6..].split_whitespace().next())
+        .map(|token| token.trim_matches(|ch: char| matches!(ch, ',' | ';' | ')' | '(')))
+        .filter(|token| {
+            !token.is_empty()
+                && token
+                    .chars()
+                    .all(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.')
+        })
+        .map(str::to_owned)
+        .unwrap_or_else(|| "results".into())
+}
+
+pub(crate) fn file_stem(statement: &str) -> String {
+    let table = table_name(statement);
+    table.rsplit('.').next().unwrap_or("results").to_owned()
+}

@@ -1,0 +1,28 @@
+use gpui::SharedString;
+
+#[derive(Clone, PartialEq, Debug)]
+pub struct EditorSettings {
+    pub font_family: SharedString,
+    pub tab_size: u8,
+    pub line_numbers: bool,
+    pub highlight_active_line: bool,
+    pub word_wrap: bool,
+    pub format_on_run: bool,
+    pub autocomplete: bool,
+    pub uppercase_keywords: bool,
+}
+
+impl Default for EditorSettings {
+    fn default() -> Self {
+        Self {
+            font_family: SharedString::new_static("Geist Mono"),
+            tab_size: 4,
+            line_numbers: true,
+            highlight_active_line: true,
+            word_wrap: false,
+            format_on_run: false,
+            autocomplete: true,
+            uppercase_keywords: true,
+        }
+    }
+}

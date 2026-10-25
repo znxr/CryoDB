@@ -1,0 +1,122 @@
+use std::sync::Arc;
+
+use crate::ConnectionId;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ChatRole {
+    User,
+    Assistant,
+}
+
+impl ChatRole {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::User => "You",
+            Self::Assistant => "Assistant",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ToolStatus {
+    AwaitingApproval,
+    Running,
+    Succeeded,
+    Failed,
+}
+
+impl ToolStatus {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::AwaitingApproval => "Awaiting approval",
+            Self::Running => "Running",
+            Self::Succeeded => "Succeeded",
+            Self::Failed => "Failed",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ToolOutput {
+    Text(Arc<str>),
+    Sql(Arc<str>),
+    Table {
+        columns: Vec<Arc<str>>,
+        rows: Vec<Vec<Arc<str>>>,
+    },
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ToolCall {
+    pub id: u32,
+    pub tool: Arc<str>,
+    pub title: Arc<str>,
+    pub arguments: Arc<str>,
+    pub status: ToolStatus,
+    pub duration_ms: Option<u32>,
+    pub output: Option<ToolOutput>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum MessagePart {
+    Text(Arc<str>),
+    Code { language: Arc<str>, code: Arc<str> },
+    ToolCall(ToolCall),
+    Thinking(Arc<str>),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ChatMessage {
+    pub id: u32,
+    pub role: ChatRole,
+    pub parts: Vec<MessagePart>,
+    pub time: Arc<str>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Conversation {
+    pub id: u32,
+    pub title: Arc<str>,
+    pub updated: Arc<str>,
+    pub connection: Option<ConnectionId>,
+    pub messages: Vec<ChatMessage>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum ToolCategory {
+    Schema,
+    Read,
+    Write,
+    Export,
+    Docs,
+}
+
+impl ToolCategory {
+    pub const ALL: [Self; 5] = [
+        Self::Schema,
+        Self::Read,
+        Self::Write,
+        Self::Export,
+        Self::Docs,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Schema => "Schema",
+            Self::Read => "Read",
+            Self::Write => "Write",
+            Self::Export => "Export",
+            Self::Docs => "Docs",
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct AssistantTool {
+    pub name: &'static str,
+    pub title: &'static str,
+    pub description: &'static str,
+    pub category: ToolCategory,
+    pub enabled_by_default: bool,
+    pub requires_approval: bool,
+}

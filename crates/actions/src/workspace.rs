@@ -1,0 +1,63 @@
+use domain::{ConnectionId, ObjectKind};
+use gpui::{Action, SharedString, actions};
+
+actions!(
+    workspace,
+    [
+        ToggleLeftDock,
+        ToggleRightDock,
+        NewConnection,
+        NewQuery,
+        CloseActiveItem,
+        CloseOtherItems,
+        CloseItemsToTheRight,
+        CloseAllItems,
+        ActivateNextItem,
+        ActivatePreviousItem,
+        ToggleCommandPalette,
+        OpenSettings,
+        OpenConsole,
+        ToggleNotifications,
+        FocusExplorer,
+        FocusSearch,
+        FocusHistory,
+        FocusSavedQueries,
+        SignOut,
+        Quit,
+    ]
+);
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct OpenTable {
+    pub connection: ConnectionId,
+    pub name: SharedString,
+    pub kind: ObjectKind,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct OpenStructure {
+    pub connection: ConnectionId,
+    pub name: SharedString,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct OpenSql {
+    pub connection: Option<ConnectionId>,
+    pub title: SharedString,
+    pub sql: SharedString,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct ActivateConnection {
+    pub connection: ConnectionId,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct EditConnection {
+    pub connection: ConnectionId,
+}

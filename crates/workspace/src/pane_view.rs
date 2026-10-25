@@ -1,0 +1,246 @@
+use actions::workspace::NewQuery;
+use gpui::{Action, ClipboardItem, EntityId, MouseButton};
+use ui::{ContextMenu, Tab, Tooltip, prelude::*};
+
+use crate::{TabContent, Workspace, layout::TAB_BAR_HEIGHT};
+
+const EMPTY_SHORTCUTS: [(&str, &str, IconName); 5] = [
+    ("New query", "Ctrl T", IconName::FilePlus),
+    ("New connection", "Ctrl N", IconName::Plug),
+    ("Command palette", "Ctrl K", IconName::Command),
+    ("Toggle sidebar", "Ctrl B", IconName::PanelLeft),
+    ("Ask the assistant", "Ctrl L", IconName::Sparkles),
+];
+
+fn tab_menu(
+    menu: ContextMenu,
+    workspace: gpui::WeakEntity<Workspace>,
+    item_id: EntityId,
+    label: SharedString,
+) -> ContextMenu {
+    let close = workspace.clone();
+    let close_others = workspace.clone();
+    let close_right = workspace.clone();
+    let close_all = workspace;
+    menu.entry("Close", Some(IconName::Close), move |window, cx| {
+        close
+            .update(cx, |workspace, cx| {
+                workspace.close_item(item_id, window, cx)
+            })
+            .ok();
+    })
+    .entry("Close others", None, move |window, cx| {
+        close_others
+            .update(cx, |workspace, cx| {
+                workspace.close_other_items(item_id, window, cx)
+            })
+            .ok();
+    })
+    .entry("Close to the right", None, move |window, cx| {
+        close_right
+            .update(cx, |workspace, cx| {
+                workspace.close_items_to_the_right(item_id, window, cx)
+            })
+            .ok();
+    })
+    .entry("Close all", None, move |window, cx| {
+        close_all
+            .update(cx, |workspace, cx| workspace.close_all_items(window, cx))
+            .ok();
+    })
+    .separator()
+    .entry("Copy title", Some(IconName::Copy), move |_, cx| {
+        cx.write_to_clipboard(ClipboardItem::new_string(label.to_string()));
+        session::notify(
+            cx,
+            domain::NotificationLevel::Success,
+            "Copied to clipboard",
+            label.clone(),
+        );
+    })
+}
+
+impl Workspace {
+    fn render_tab(
+        &self,
+        ix: usize,
+        item_id: EntityId,
+        content: TabContent,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let active = ix == self.pane.active;
+        let weak = self.weak_handle();
+        let label = content.label.clone();
+        let tab = Tab::new(("pane-tab", ix), content.label.clone())
+            .active(active)
+            .dirty(content.dirty)
+            .when_some(content.icon, |tab, (icon, color)| tab.icon(icon, color))
+            .on_click(cx.listener(move |this, _, window, cx| this.activate_item(ix, window, cx)))
+            .on_close(cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)))
+            .context_menu(move |menu, _, _| tab_menu(menu, weak.clone(), item_id, label.clone()));
+
+        div()
+            .id(("pane-tab-slot", ix))
+            .h_full()
+            .flex_none()
+            .when_some(content.tooltip, |this, tooltip| {
+                this.tooltip(Tooltip::text(tooltip))
+            })
+            .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
+            .on_mouse_up(
+                MouseButton::Middle,
+                cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)),
+            )
+            .child(tab)
+            .into_any_element()
+    }
+
+    fn render_gate_back(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = cx.theme().colors;
+        h_flex()
+            .flex_none()
+            .h_full()
+            .px_1p5()
+            .border_r_1()
+            .border_color(colors.border_variant)
+            .child(
+                Button::new("pane-back-to-connections", "Connections")
+                    .icon(IconName::ArrowLeft)
+                    .style(ButtonStyle::Ghost)
+                    .size(ButtonSize::Compact)
+                    .tooltip("Back to the connect screen")
+                    .on_click(cx.listener(|this, _, window, cx| this.show_gate(window, cx))),
+            )
+    }
+
+    fn render_tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = cx.theme().colors;
+        let gated = self.is_gated();
+        let tabs: Vec<AnyElement> = self
+            .pane
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| self.is_item_visible(item.handle.item_id()))
+            .map(|(ix, item)| (ix, item.handle.item_id(), item.handle.tab_content(cx)))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|(ix, item_id, content)| self.render_tab(ix, item_id, content, cx))
+            .collect();
+        if let Some(visible_ix) = self
+            .pane
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| self.is_item_visible(item.handle.item_id()))
+            .position(|(ix, _)| ix == self.pane.active)
+        {
+            self.pane.reveal_active_tab(visible_ix);
+        }
+
+        h_flex()
+            .flex_none()
+            .h(TAB_BAR_HEIGHT)
+            .w_full()
+            .bg(colors.tab_bar)
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .when(gated, |this| this.child(self.render_gate_back(cx)))
+            .child(
+                h_flex()
+                    .id("pane-tabs")
+                    .h_full()
+                    .min_w_0()
+                    .flex_shrink()
+                    .overflow_x_scroll()
+                    .track_scroll(&self.pane.tab_scroll)
+                    .children(tabs),
+            )
+            .when(!gated, |this| {
+                this.child(
+                    h_flex().flex_none().h_full().px_1().child(
+                        IconButton::new("pane-new-query", IconName::Plus)
+                            .size(ButtonSize::Compact)
+                            .tooltip_with_key("New query", "Ctrl T")
+                            .on_click(|_, window, cx| {
+                                window.dispatch_action(NewQuery.boxed_clone(), cx)
+                            }),
+                    ),
+                )
+            })
+    }
+
+    fn render_empty_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = cx.theme().colors;
+        let rows = EMPTY_SHORTCUTS.into_iter().map(move |(label, key, icon)| {
+            h_flex()
+                .w(px(320.))
+                .h(px(32.))
+                .px_2()
+                .gap_2p5()
+                .rounded_md()
+                .hover(|style| style.bg(colors.element_hover))
+                .child(
+                    Icon::new(icon)
+                        .size(IconSize::Small)
+                        .color(Color::IconMuted),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Label::new(label).size(LabelSize::Small)),
+                )
+                .child(Kbd::new(key))
+        });
+
+        v_flex()
+            .size_full()
+            .items_center()
+            .justify_center()
+            .gap_5()
+            .child(
+                v_flex()
+                    .items_center()
+                    .gap_1()
+                    .child(img_logo())
+                    .child(Label::new("No open tabs").size(LabelSize::Large).semibold())
+                    .child(
+                        Label::new("Open a table from the explorer or start something new.")
+                            .size(LabelSize::Small)
+                            .color(Color::Muted),
+                    ),
+            )
+            .child(v_flex().gap_0p5().children(rows))
+    }
+
+    pub(crate) fn render_pane(
+        &self,
+        _window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let colors = cx.theme().colors;
+        let content = match self.pane.active_handle() {
+            Some(item) => item.to_any().into_any_element(),
+            None => self.render_empty_pane(cx).into_any_element(),
+        };
+
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .bg(colors.editor)
+            .when(!self.pane.items.is_empty(), |this| {
+                this.child(self.render_tab_bar(cx))
+            })
+            .child(v_flex().flex_1().min_h_0().w_full().child(content))
+    }
+}
+
+fn img_logo() -> impl IntoElement {
+    gpui::img("images/logo.png")
+        .size(px(56.))
+        .mb_2()
+        .rounded_lg()
+        .opacity(0.9)
+}

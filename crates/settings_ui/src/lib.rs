@@ -1,0 +1,34 @@
+mod about;
+mod appearance;
+mod controls;
+mod fields;
+mod item;
+mod nav;
+mod row;
+mod section;
+mod sections;
+mod shortcuts;
+
+pub use item::SettingsItem;
+
+use actions::{menu::Cancel, workspace::OpenSettings};
+use gpui::{App, KeyBinding, SharedString};
+use workspace::Workspace;
+
+pub fn init(cx: &mut App) {
+    cx.bind_keys([KeyBinding::new("escape", Cancel, Some("SettingsItem"))]);
+    cx.observe_new(|workspace: &mut Workspace, window, _cx| {
+        if window.is_none() {
+            return;
+        }
+        workspace.register_action(|workspace, _: &OpenSettings, window, cx| {
+            workspace.open_or_activate(
+                SharedString::from(SettingsItem::KEY),
+                window,
+                cx,
+                SettingsItem::new,
+            );
+        });
+    })
+    .detach();
+}

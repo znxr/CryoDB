@@ -1,0 +1,55 @@
+mod agent;
+mod composer;
+mod context;
+mod empty;
+mod header;
+mod markdown;
+mod message;
+mod motion;
+mod ops;
+mod panel;
+mod parts;
+mod sidebar;
+mod thread;
+
+pub use panel::AssistantPanel;
+
+use actions::{
+    assistant::{FocusComposer, NewChat, ToggleAssistant, ToggleAssistantFullscreen},
+    menu::Cancel,
+};
+use gpui::{App, AppContext, KeyBinding};
+use workspace::{DockPosition, Workspace};
+
+pub fn init(cx: &mut App) {
+    cx.bind_keys([
+        KeyBinding::new("escape", Cancel, Some("AssistantPanel")),
+        KeyBinding::new("secondary-n", NewChat, Some("AssistantPanel")),
+    ]);
+    cx.observe_new(|workspace: &mut Workspace, window, cx| {
+        let Some(window) = window else {
+            return;
+        };
+        let handle = cx.entity();
+        let panel = cx.new(|cx| AssistantPanel::new(handle, window, cx));
+        workspace.add_panel(panel, window, cx);
+        workspace
+            .register_action(|workspace, _: &ToggleAssistant, window, cx| {
+                workspace.toggle_panel::<AssistantPanel>(window, cx);
+            })
+            .register_action(|workspace, _: &ToggleAssistantFullscreen, window, cx| {
+                workspace.toggle_zoom(DockPosition::Right, window, cx);
+            })
+            .register_action(|workspace, _: &NewChat, window, cx| {
+                if let Some(panel) = workspace.activate_panel::<AssistantPanel>(window, cx) {
+                    panel.update(cx, |panel, cx| panel.new_chat(window, cx));
+                }
+            })
+            .register_action(|workspace, _: &FocusComposer, window, cx| {
+                if let Some(panel) = workspace.activate_panel::<AssistantPanel>(window, cx) {
+                    panel.read(cx).focus_composer(window, cx);
+                }
+            });
+    })
+    .detach();
+}

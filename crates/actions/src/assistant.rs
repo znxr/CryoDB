@@ -1,0 +1,10 @@
+gpui::actions!(
+    assistant,
+    [
+        ToggleAssistant,
+        ToggleAssistantFullscreen,
+        NewChat,
+        SendMessage,
+        FocusComposer,
+    ]
+);

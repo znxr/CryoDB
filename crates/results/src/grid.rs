@@ -1,0 +1,449 @@
+use std::ops::Range;
+
+use domain::ResultSet;
+use gpui::{AnyElement, DragMoveEvent, MouseButton, MouseDownEvent, MouseMoveEvent, uniform_list};
+use ui::prelude::*;
+
+use crate::{
+    ResultsView,
+    columns::{ColumnLayout, GUTTER, SortDirection},
+    format::{self, CellTone},
+    menus,
+    selection::CellPos,
+};
+
+pub(crate) const ROW_HEIGHT: Pixels = px(26.);
+const HEADER_HEIGHT: Pixels = px(34.);
+
+fn restrict_axis<E: Styled>(mut element: E) -> E {
+    element.style().restrict_scroll_to_axis = Some(true);
+    element
+}
+
+impl ResultsView {
+    pub(crate) fn render_grid(
+        &self,
+        result: &dyn ResultSet,
+        layout: &ColumnLayout,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let header = self.render_column_headers(result, layout, cx);
+        let count = self.page_range().len();
+        let rows = if count == 0 && self.is_filtered() {
+            v_flex()
+                .flex_1()
+                .items_center()
+                .justify_center()
+                .gap_1p5()
+                .child(
+                    Icon::new(IconName::ListFilter)
+                        .size(IconSize::Medium)
+                        .color(Color::Disabled),
+                )
+                .child(
+                    Label::new("No rows match the current filters")
+                        .size(LabelSize::Small)
+                        .color(Color::Muted),
+                )
+                .into_any_element()
+        } else {
+            restrict_axis(
+                uniform_list(
+                    "grid-rows",
+                    count,
+                    cx.processor(|this, range: Range<usize>, _window, cx| {
+                        this.render_rows(range, cx)
+                    }),
+                )
+                .track_scroll(self.scroll.clone())
+                .flex_1(),
+            )
+            .into_any_element()
+        };
+
+        restrict_axis(div().id("grid-scroll").size_full().overflow_x_scroll())
+            .child(
+                v_flex()
+                    .h_full()
+                    .w(layout.total_width())
+                    .min_w_full()
+                    .child(header)
+                    .child(rows),
+            )
+            .into_any_element()
+    }
+
+    fn render_column_headers(
+        &self,
+        result: &dyn ResultSet,
+        layout: &ColumnLayout,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colors = cx.theme().colors;
+        let weak = cx.entity().downgrade();
+        let columns = result.columns();
+        let last_row = self.page_range().len().saturating_sub(1);
+        let selection = self.selection.as_ref();
+        let all_selected = selection.is_some_and(|selection| {
+            selection.rows() == (0..=last_row)
+                && selection.cols() == (0..=layout.visible.len().saturating_sub(1))
+        });
+
+        let corner = div()
+            .id("grid-corner")
+            .w(GUTTER)
+            .h_full()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .border_r_1()
+            .border_color(colors.grid_border)
+            .cursor_pointer()
+            .hover(|style| style.bg(colors.element_hover))
+            .when(all_selected, |this| this.bg(colors.element_selected))
+            .child(
+                Icon::new(IconName::Table)
+                    .size(IconSize::XSmall)
+                    .color(if all_selected {
+                        Color::Accent
+                    } else {
+                        Color::Disabled
+                    }),
+            )
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, _: &MouseDownEvent, window, cx| {
+                    window.focus(&this.focus_handle);
+                    this.select_all(cx);
+                }),
+            )
+            .context_menu(menus::corner_menu(weak.clone()));
+
+        let cells = layout
+            .visible
+            .iter()
+            .enumerate()
+            .filter_map(|(display, data)| {
+                let column = columns.get(*data)?;
+                let width = layout.width(*data);
+                let data = *data;
+                let sorted = layout
+                    .sort
+                    .filter(|(col, _)| *col == data)
+                    .map(|(_, direction)| direction);
+                let frozen = layout.frozen.get(data).copied().unwrap_or(false);
+                let highlighted = selection.is_some_and(|selection| {
+                    selection.cols().contains(&display) || !selection.extra_rows.is_empty()
+                });
+                let whole = highlighted
+                    && selection.is_some_and(|selection| {
+                        selection.rows() == (0..=last_row) && selection.cols().contains(&display)
+                    });
+                let reset = weak.clone();
+
+                let sort_icon = div()
+                    .id(("grid-sort", display))
+                    .flex_none()
+                    .p_0p5()
+                    .rounded(px(4.))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(colors.element_active))
+                    .child(
+                        Icon::new(match sorted {
+                            Some(SortDirection::Ascending) => IconName::SortAsc,
+                            Some(SortDirection::Descending) => IconName::SortDesc,
+                            None => IconName::ArrowUpDown,
+                        })
+                        .size(IconSize::XSmall)
+                        .color(if sorted.is_some() {
+                            Color::Accent
+                        } else {
+                            Color::Disabled
+                        }),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, _: &MouseDownEvent, _, cx| {
+                            cx.stop_propagation();
+                            this.cycle_sort(data, cx);
+                        }),
+                    );
+
+                let cell = h_flex()
+                    .id(("grid-col", display))
+                    .w(width - px(1.))
+                    .h_full()
+                    .flex_none()
+                    .px_2p5()
+                    .gap_1p5()
+                    .overflow_hidden()
+                    .cursor_pointer()
+                    .map(|this| {
+                        if highlighted {
+                            this.bg(colors.element_selected)
+                        } else if frozen {
+                            this.bg(colors.element)
+                        } else {
+                            this
+                        }
+                    })
+                    .hover(|style| style.bg(colors.element_hover))
+                    .when(whole, |this| this.border_b_2().border_color(colors.accent))
+                    .when(frozen, |this| {
+                        this.child(
+                            Icon::new(IconName::Pin)
+                                .size(IconSize::XSmall)
+                                .color(Color::Accent),
+                        )
+                    })
+                    .when(column.primary_key, |this| {
+                        this.child(
+                            Icon::new(IconName::Key)
+                                .size(IconSize::XSmall)
+                                .color(Color::Warning),
+                        )
+                    })
+                    .child(
+                        div().min_w_0().overflow_hidden().child(
+                            Label::new(SharedString::from(column.name.to_string()))
+                                .size(LabelSize::Small)
+                                .semibold()
+                                .truncate()
+                                .color(if highlighted {
+                                    Color::Accent
+                                } else {
+                                    Color::Default
+                                }),
+                        ),
+                    )
+                    .child(
+                        Label::new(column.ty.label())
+                            .size(LabelSize::XSmall)
+                            .color(Color::Placeholder)
+                            .mono(),
+                    )
+                    .child(div().flex_1())
+                    .child(sort_icon)
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                            this.column_mouse_down(display, &event.modifiers, window, cx)
+                        }),
+                    )
+                    .context_menu(menus::header_menu(weak.clone(), display));
+
+                Some(h_flex().flex_none().h_full().child(cell).child(
+                    ResizeHandle::vertical(format!("col:{display}")).on_reset(move |_, cx| {
+                        reset.update(cx, |this, cx| this.auto_fit(data, cx)).ok();
+                    }),
+                ))
+            });
+
+        h_flex()
+            .id("grid-header")
+            .flex_none()
+            .h(HEADER_HEIGHT)
+            .w_full()
+            .bg(colors.grid_header)
+            .border_b_1()
+            .border_color(colors.border)
+            .on_drag_move(
+                cx.listener(|this, event: &DragMoveEvent<DraggedResize>, _, cx| {
+                    let Some(display) = event
+                        .drag(cx)
+                        .id
+                        .strip_prefix("col:")
+                        .and_then(|ix| ix.parse::<usize>().ok())
+                    else {
+                        return;
+                    };
+                    let offset = event.event.position.x - event.bounds.left();
+                    this.resize_column(display, offset, cx);
+                }),
+            )
+            .child(corner)
+            .children(cells)
+            .into_any_element()
+    }
+
+    fn render_rows(&self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let (Some(result), Some(layout)) = (self.result.as_ref(), self.layout.as_ref()) else {
+            return Vec::new();
+        };
+        let theme = cx.theme();
+        let colors = theme.colors;
+        let syntax = theme.syntax;
+        let weak = cx.entity().downgrade();
+        let columns = result.columns();
+        let rows = self.rows();
+        let selection = self.selection.as_ref();
+        let range_rows = selection.map(|selection| selection.rows());
+        let range_cols = selection.map(|selection| selection.cols());
+        let multi = selection.is_some_and(|selection| !selection.is_single());
+        let active = selection.map(|selection| selection.active);
+
+        range
+            .map(|row| {
+                let data_row = rows.data_row(row);
+                let row_selected = selection.is_some_and(|selection| selection.row_selected(row));
+                let cells = layout
+                    .visible
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(display, data)| {
+                        let column = columns.get(*data)?;
+                        let cell = format::cell(column, result.value(data_row, *data));
+                        let selected =
+                            selection.is_some_and(|selection| selection.contains(row, display));
+                        let in_range = multi
+                            && range_rows.as_ref().is_some_and(|rows| rows.contains(&row))
+                            && range_cols
+                                .as_ref()
+                                .is_some_and(|cols| cols.contains(&display));
+                        let is_active = active == Some(CellPos::new(row, display));
+                        let content = match cell.tone {
+                            CellTone::Badge => div()
+                                .px_1p5()
+                                .rounded(px(4.))
+                                .bg(colors.element)
+                                .border_1()
+                                .border_color(colors.border)
+                                .text_color(colors.text)
+                                .child(cell.text)
+                                .into_any_element(),
+                            tone => div()
+                                .min_w_0()
+                                .ellipsis()
+                                .text_color(match tone {
+                                    CellTone::Null => colors.text_disabled,
+                                    CellTone::Number => syntax.number,
+                                    CellTone::Muted => colors.text_muted,
+                                    CellTone::Json => syntax.string,
+                                    CellTone::BoolTrue => colors.success,
+                                    CellTone::BoolFalse => colors.text_muted,
+                                    CellTone::Text | CellTone::Badge => colors.text,
+                                })
+                                .when(tone == CellTone::Null, |this| this.italic())
+                                .child(cell.text)
+                                .into_any_element(),
+                        };
+                        let outline = in_range.then(|| {
+                            let (rows, cols) = (
+                                range_rows.clone().unwrap_or(0..=0),
+                                range_cols.clone().unwrap_or(0..=0),
+                            );
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left_0()
+                                .right_0()
+                                .bottom_0()
+                                .border_color(colors.selection_border)
+                                .when(row == *rows.start(), |this| this.border_t_1())
+                                .when(row == *rows.end(), |this| this.border_b_1())
+                                .when(display == *cols.start(), |this| this.border_l_1())
+                                .when(display == *cols.end(), |this| this.border_r_1())
+                        });
+                        Some(
+                            h_flex()
+                                .relative()
+                                .w(layout.width(*data))
+                                .h_full()
+                                .flex_none()
+                                .px_2p5()
+                                .overflow_hidden()
+                                .border_r_1()
+                                .border_color(colors.grid_border)
+                                .when(cell.align_right, |this| this.justify_end())
+                                .when(selected, |this| this.bg(colors.selection))
+                                .child(content)
+                                .children(outline)
+                                .when(is_active, |this| {
+                                    this.child(
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .left_0()
+                                            .right_0()
+                                            .bottom_0()
+                                            .border_2()
+                                            .border_color(colors.accent),
+                                    )
+                                })
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                        this.cell_mouse_down(
+                                            row,
+                                            display,
+                                            &event.modifiers,
+                                            window,
+                                            cx,
+                                        )
+                                    }),
+                                )
+                                .on_mouse_move(cx.listener(
+                                    move |this, event: &MouseMoveEvent, _, cx| {
+                                        this.drag_over(row, Some(display), event, cx)
+                                    },
+                                ))
+                                .context_menu(menus::cell_menu(weak.clone(), row, display)),
+                        )
+                    });
+
+                h_flex()
+                    .id(("grid-row", row))
+                    .w_full()
+                    .h(ROW_HEIGHT)
+                    .flex_none()
+                    .font_mono(cx)
+                    .text_size(px(12.5))
+                    .border_b_1()
+                    .border_color(colors.grid_border)
+                    .when(row % 2 == 1, |this| this.bg(colors.grid_row_alt))
+                    .hover(|style| style.bg(colors.grid_row_hover))
+                    .child(
+                        div()
+                            .id(("grid-gutter", row))
+                            .w(GUTTER)
+                            .h_full()
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .justify_end()
+                            .pr_2p5()
+                            .border_r_1()
+                            .border_color(colors.grid_border)
+                            .cursor_pointer()
+                            .bg(if row_selected {
+                                colors.element_selected
+                            } else {
+                                colors.grid_header
+                            })
+                            .text_size(px(11.))
+                            .text_color(if row_selected {
+                                colors.text_accent
+                            } else {
+                                colors.text_placeholder
+                            })
+                            .child(SharedString::from((data_row + 1).to_string()))
+                            .on_mouse_down(
+                                MouseButton::Left,
+                                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                    this.row_mouse_down(row, &event.modifiers, window, cx)
+                                }),
+                            )
+                            .on_mouse_move(cx.listener(
+                                move |this, event: &MouseMoveEvent, _, cx| {
+                                    this.drag_over(row, None, event, cx)
+                                },
+                            ))
+                            .context_menu(menus::row_menu(weak.clone(), row)),
+                    )
+                    .children(cells)
+                    .into_any_element()
+            })
+            .collect()
+    }
+}
