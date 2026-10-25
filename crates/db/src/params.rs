@@ -88,13 +88,23 @@ impl ConnectParams {
         }
     }
 
+    pub fn duckdb(file: impl Into<PathBuf>) -> Self {
+        Self {
+            file: Some(file.into()),
+            ..Self::new(DriverKind::DuckDb)
+        }
+    }
+
     pub fn effective_port(&self) -> Option<u16> {
         self.port.or(self.driver.info().default_port)
     }
 
     pub fn endpoint(&self) -> String {
         match (&self.file, self.effective_port()) {
-            (Some(file), _) if self.driver == DriverKind::Sqlite => file.display().to_string(),
+            (Some(file), _) if matches!(self.driver, DriverKind::Sqlite | DriverKind::DuckDb) => {
+                file.display().to_string()
+            }
+            (None, _) if self.driver == DriverKind::DuckDb => String::from(":memory:"),
             (_, Some(port)) => format!("{}:{port}", self.host),
             _ => self.host.clone(),
         }
@@ -166,7 +176,7 @@ pub(crate) fn non_empty(value: Option<&str>) -> Option<&str> {
 }
 
 pub fn is_supported(driver: DriverKind) -> bool {
-    Backend::for_driver(driver).is_ok()
+    Backend::for_driver(driver).is_ok() || crate::native::supports(driver)
 }
 
 #[cfg(test)]
@@ -190,10 +200,11 @@ mod tests {
     }
 
     #[test]
-    fn only_sql_drivers_backed_by_sqlx_are_supported() {
+    fn every_compiled_driver_is_supported() {
         assert!(is_supported(DriverKind::MariaDb));
         assert!(is_supported(DriverKind::CockroachDb));
-        assert!(!is_supported(DriverKind::MongoDb));
+        assert_eq!(is_supported(DriverKind::MongoDb), cfg!(feature = "mongodb"));
+        assert_eq!(is_supported(DriverKind::Oracle), cfg!(feature = "oracle"));
         assert_eq!(
             Backend::for_driver(DriverKind::CockroachDb).ok(),
             Some(Backend::Postgres)

@@ -1,10 +1,10 @@
-use domain::{ConnectionField, ConnectionId, DriverKind, Environment, ObjectKind};
+use domain::{ConnectionField, ConnectionId, DriverKind, Environment};
 use ui::prelude::*;
 
 use crate::{
     connect_screen::ConnectScreen,
     drivers,
-    model::{AuthMethod, DEFAULT_SSH_PORT, Field, FormState, Method, TIMEOUTS},
+    model::{DEFAULT_SSH_PORT, Field, FormState, Method, TIMEOUTS},
     state::{ConnectStore, Profile},
     url,
 };
@@ -131,53 +131,29 @@ impl ConnectScreen {
     }
 
     pub(crate) fn load(&mut self, id: ConnectionId, window: &mut Window, cx: &mut Context<Self>) {
-        let summary = self.session.read(cx).connection(id).map(|connection| {
-            let database = connection
-                .objects
-                .iter()
-                .find(|object| object.kind == ObjectKind::Database)
-                .map(|object| object.name.to_string());
-            (
-                connection.name.to_string(),
-                connection.driver,
-                connection.endpoint.to_string(),
-                connection.user.as_deref().map(str::to_string),
-                connection.environment,
-                database,
-            )
-        });
-        let Some((name, driver, endpoint, user, environment, database)) = summary else {
+        let Some(saved) = self
+            .session
+            .read(cx)
+            .connection(id)
+            .map(|connection| connection.profile.clone())
+        else {
             return;
         };
         self.selected = Some(id);
         self.picker_open = false;
-        if let Some(profile) = ConnectStore::global(cx).profile(id).cloned() {
-            self.apply_profile(profile, window, cx);
-            cx.notify();
-            return;
-        }
-        self.fill_defaults(driver, environment, window, cx);
-        self.set_text(Field::Name, name, cx);
-        if drivers::is_file(driver) {
-            self.set_text(Field::File, endpoint, cx);
-        } else {
-            let (host, port) = url::split_endpoint(&endpoint);
-            self.set_text(Field::Host, host, cx);
-            if !port.is_empty() {
-                self.set_text(Field::Port, port, cx);
-            }
-            if user.is_none() && user_less(driver) {
-                self.form.auth = AuthMethod::NoAuth;
-            }
-            self.set_text(Field::User, user.unwrap_or_default(), cx);
-            if let Some(database) = database {
-                self.set_text(Field::Database, database, cx);
-            }
+        match ConnectStore::global(cx).profile(id).cloned() {
+            Some(profile) => self.apply_profile(profile, window, cx),
+            None => self.fill_from_profile(&saved, window, cx),
         }
         cx.notify();
     }
 
-    fn apply_profile(&mut self, profile: Profile, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn apply_profile(
+        &mut self,
+        profile: Profile,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         self.advanced_open = false;
         self.errors.clear();
         self.result = None;

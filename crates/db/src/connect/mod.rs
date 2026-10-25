@@ -1,5 +1,5 @@
 mod mysql;
-mod options;
+pub(crate) mod options;
 mod postgres;
 mod sqlite;
 mod tls;

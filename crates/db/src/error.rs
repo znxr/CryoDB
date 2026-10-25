@@ -327,6 +327,9 @@ pub(crate) fn classify_connect_message(driver: DriverKind, raw: &str) -> DbError
 impl fmt::Display for DbError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::UnsupportedDriver(DriverKind::Oracle) => f.write_str(
+                "Oracle needs the Oracle Instant Client; build with --features oracle.",
+            ),
             Self::UnsupportedDriver(driver) => {
                 write!(f, "{} connections are not supported yet.", driver.name())
             }

@@ -252,6 +252,35 @@ impl DriverKind {
         self.info().name
     }
 
+    pub const fn slug(self) -> &'static str {
+        match self {
+            Self::Postgres => "postgres",
+            Self::MySql => "mysql",
+            Self::MariaDb => "mariadb",
+            Self::Sqlite => "sqlite",
+            Self::SqlServer => "sqlserver",
+            Self::Oracle => "oracle",
+            Self::CockroachDb => "cockroach",
+            Self::ClickHouse => "clickhouse",
+            Self::DuckDb => "duckdb",
+            Self::MongoDb => "mongodb",
+            Self::Redis => "redis",
+            Self::Cassandra => "cassandra",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        let slug = slug.trim().to_ascii_lowercase();
+        let slug = match slug.as_str() {
+            "postgresql" | "pg" => "postgres",
+            "cockroachdb" => "cockroach",
+            "mssql" => "sqlserver",
+            "mongo" => "mongodb",
+            other => other,
+        };
+        Self::ALL.into_iter().find(|driver| driver.slug() == slug)
+    }
+
     pub const fn initials(self) -> &'static str {
         self.info().initials
     }

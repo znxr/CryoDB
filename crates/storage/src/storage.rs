@@ -450,12 +450,12 @@ mod tests {
             },
         );
         let mut settings = StoredSettings::default();
-        settings.privacy.telemetry = true;
+        settings.connections.confirm_destructive = false;
         storage.save_settings_later(&settings).unwrap();
         assert!(storage.has_pending_writes());
         storage.flush().unwrap();
         let loaded: Loaded<StoredSettings> = storage.load_settings();
-        assert!(loaded.value.privacy.telemetry);
+        assert!(!loaded.value.connections.confirm_destructive);
     }
 
     #[test]

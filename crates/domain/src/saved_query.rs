@@ -15,4 +15,5 @@ pub struct SavedQuery {
     pub starred: bool,
     pub owner: Arc<str>,
     pub updated: Arc<str>,
+    pub updated_at: i64,
 }

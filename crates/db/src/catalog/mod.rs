@@ -1,9 +1,9 @@
 pub(crate) mod ids;
-mod model;
+pub(crate) mod model;
 pub(crate) mod mysql;
 pub(crate) mod postgres;
 pub(crate) mod sqlite;
-mod tree;
+pub(crate) mod tree;
 
 use domain::SchemaObject;
 

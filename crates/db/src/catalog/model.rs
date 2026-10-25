@@ -41,9 +41,33 @@ pub(crate) struct RawSchema {
 }
 
 #[derive(Debug)]
+pub(crate) struct RawNode {
+    pub(crate) kind: domain::ObjectKind,
+    pub(crate) name: String,
+    pub(crate) detail: Option<String>,
+    pub(crate) children: Vec<RawNode>,
+}
+
+impl RawNode {
+    pub(crate) fn leaf(
+        kind: domain::ObjectKind,
+        name: impl Into<String>,
+        detail: Option<String>,
+    ) -> Self {
+        Self {
+            kind,
+            name: name.into(),
+            detail,
+            children: Vec::new(),
+        }
+    }
+}
+
+#[derive(Debug)]
 pub(crate) enum DatabaseContent {
     Schemas(Vec<RawSchema>),
     Flat(RawSchema),
+    Nodes(Vec<RawNode>),
 }
 
 #[derive(Debug)]

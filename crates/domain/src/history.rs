@@ -47,6 +47,8 @@ pub struct HistoryEntry {
     pub statement: Arc<str>,
     pub time: Arc<str>,
     pub day: HistoryDay,
+    pub started_at: i64,
+    pub database: Option<Arc<str>>,
     pub duration_ms: u32,
     pub rows: Option<u64>,
     pub status: ExecutionStatus,

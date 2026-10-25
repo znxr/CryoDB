@@ -351,6 +351,8 @@ pub fn history() -> Vec<HistoryEntry> {
             statement: seed.statement.into(),
             time: seed.time.into(),
             day: seed.day,
+            started_at: 0,
+            database: None,
             duration_ms: seed.duration_ms,
             rows: seed.rows,
             status: seed.status,

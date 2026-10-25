@@ -1,20 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::{cmp::Reverse, collections::HashMap};
 
 use domain::ConnectionId;
 use gpui::{App, Global, SharedString};
+use session::Session;
 
 use crate::model::{Field, FormState};
-
-const RECENT_SEED: [(u32, &str); 8] = [
-    (1, "2 min ago"),
-    (2, "18 min ago"),
-    (3, "1 h ago"),
-    (6, "3 h ago"),
-    (4, "Yesterday"),
-    (7, "Yesterday"),
-    (5, "3 days ago"),
-    (8, "Oct 12"),
-];
 
 #[derive(Clone, Debug)]
 pub(crate) struct Profile {
@@ -25,67 +15,28 @@ pub(crate) struct Profile {
 
 #[derive(Default)]
 pub(crate) struct ConnectStore {
-    starred: HashSet<ConnectionId>,
-    recent: Vec<(ConnectionId, SharedString)>,
     profiles: HashMap<ConnectionId, Profile>,
 }
 
 impl Global for ConnectStore {}
 
+pub(crate) struct ConnectView<'a> {
+    store: &'a ConnectStore,
+    session: &'a Session,
+    now: i64,
+}
+
 impl ConnectStore {
-    pub(crate) fn seeded() -> Self {
-        Self {
-            starred: [ConnectionId(1), ConnectionId(2)].into_iter().collect(),
-            recent: RECENT_SEED
-                .iter()
-                .map(|(id, label)| (ConnectionId(*id), SharedString::new_static(label)))
-                .collect(),
-            profiles: HashMap::new(),
+    pub(crate) fn global(cx: &App) -> ConnectView<'_> {
+        ConnectView {
+            store: cx.global::<Self>(),
+            session: Session::global(cx).read(cx),
+            now: session::now_unix(),
         }
-    }
-
-    pub(crate) fn global(cx: &App) -> &Self {
-        cx.global::<Self>()
-    }
-
-    pub(crate) fn is_starred(&self, id: ConnectionId) -> bool {
-        self.starred.contains(&id)
-    }
-
-    pub(crate) fn last_used(&self, id: ConnectionId) -> Option<SharedString> {
-        self.recent
-            .iter()
-            .find(|(recent, _)| *recent == id)
-            .map(|(_, label)| label.clone())
-    }
-
-    pub(crate) fn recency(&self, id: ConnectionId) -> usize {
-        self.recent
-            .iter()
-            .position(|(recent, _)| *recent == id)
-            .unwrap_or(usize::MAX)
-    }
-
-    pub(crate) fn profile(&self, id: ConnectionId) -> Option<&Profile> {
-        self.profiles.get(&id)
     }
 
     pub(crate) fn toggle_star(id: ConnectionId, cx: &mut App) -> bool {
-        let store = cx.global_mut::<Self>();
-        if store.starred.remove(&id) {
-            false
-        } else {
-            store.starred.insert(id);
-            true
-        }
-    }
-
-    pub(crate) fn touch(id: ConnectionId, cx: &mut App) {
-        let store = cx.global_mut::<Self>();
-        store.recent.retain(|(recent, _)| *recent != id);
-        store
-            .recent
-            .insert(0, (id, SharedString::new_static("Just now")));
+        Session::global(cx).update(cx, |session, cx| session.toggle_favorite(id, cx))
     }
 
     pub(crate) fn save_profile(id: ConnectionId, profile: Profile, cx: &mut App) {
@@ -93,9 +44,34 @@ impl ConnectStore {
     }
 
     pub(crate) fn forget(id: ConnectionId, cx: &mut App) {
-        let store = cx.global_mut::<Self>();
-        store.starred.remove(&id);
-        store.recent.retain(|(recent, _)| *recent != id);
-        store.profiles.remove(&id);
+        cx.global_mut::<Self>().profiles.remove(&id);
+    }
+}
+
+impl ConnectView<'_> {
+    pub(crate) fn is_starred(&self, id: ConnectionId) -> bool {
+        self.session
+            .connection(id)
+            .is_some_and(|connection| connection.is_favorite())
+    }
+
+    pub(crate) fn last_used(&self, id: ConnectionId) -> Option<SharedString> {
+        let used = self.session.connection(id)?.last_used()?;
+        Some(SharedString::from(
+            session::relative_time(used, self.now).to_string(),
+        ))
+    }
+
+    pub(crate) fn recency(&self, id: ConnectionId) -> Reverse<i64> {
+        Reverse(
+            self.session
+                .connection(id)
+                .and_then(|connection| connection.last_used())
+                .unwrap_or(i64::MIN),
+        )
+    }
+
+    pub(crate) fn profile(&self, id: ConnectionId) -> Option<&Profile> {
+        self.store.profiles.get(&id)
     }
 }

@@ -49,6 +49,7 @@ pub(crate) fn save_to_saved(row: &EntryRow, cx: &mut App) {
         starred: false,
         owner: Arc::from("You"),
         updated: Arc::from("now"),
+        updated_at: session::now_unix(),
     };
     SavedQueryStore::global(cx).update(cx, |store, cx| store.save(query, cx));
     session::notify(

@@ -41,6 +41,13 @@ fn driver_for(scheme: &str) -> Option<DriverKind> {
         "mysql" => Some(DriverKind::MySql),
         "mariadb" => Some(DriverKind::MariaDb),
         "sqlite" | "sqlite3" | "file" => Some(DriverKind::Sqlite),
+        "sqlserver" | "mssql" | "tds" => Some(DriverKind::SqlServer),
+        "clickhouse" | "ch" => Some(DriverKind::ClickHouse),
+        "duckdb" => Some(DriverKind::DuckDb),
+        "redis" | "rediss" | "valkey" | "valkeys" => Some(DriverKind::Redis),
+        "mongodb" | "mongodb+srv" | "mongo" => Some(DriverKind::MongoDb),
+        "cassandra" | "scylla" | "scylladb" | "cql" => Some(DriverKind::Cassandra),
+        "oracle" | "oracledb" => Some(DriverKind::Oracle),
         _ => None,
     }
 }
@@ -61,16 +68,32 @@ impl ConnectParams {
         let invalid = || DbError::InvalidConfig(format!("Unrecognised connection URL: {url}"));
         let (scheme, rest) = url.trim().split_once(':').ok_or_else(invalid)?;
         let driver = driver_for(scheme).ok_or_else(invalid)?;
-        if driver == DriverKind::Sqlite {
+        if matches!(driver, DriverKind::Sqlite | DriverKind::DuckDb) {
             let path = rest.strip_prefix("//").unwrap_or(rest);
             let path = path.split('?').next().unwrap_or(path);
-            return Ok(Self::sqlite(PathBuf::from(percent_decode(path))));
+            let path = percent_decode(path);
+            return Ok(match driver {
+                DriverKind::DuckDb if path.is_empty() || path == ":memory:" => {
+                    Self::new(DriverKind::DuckDb)
+                }
+                DriverKind::DuckDb => Self::duckdb(PathBuf::from(path)),
+                _ => Self::sqlite(PathBuf::from(path)),
+            });
         }
         let rest = rest.strip_prefix("//").ok_or_else(invalid)?;
         let (location, query) = rest.split_once('?').unwrap_or((rest, ""));
         let (authority, database) = location.split_once('/').unwrap_or((location, ""));
         let (credentials, host) = authority.rsplit_once('@').unwrap_or(("", authority));
         let mut params = Self::new(driver);
+        let scheme = scheme.to_ascii_lowercase();
+        if matches!(scheme.as_str(), "rediss" | "valkeys") {
+            params.ssl_mode = SslMode::Require;
+        }
+        if scheme == "mongodb+srv" {
+            params
+                .options
+                .push((String::from("srv"), String::from("true")));
+        }
         if !credentials.is_empty() {
             let (user, password) = credentials.split_once(':').unwrap_or((credentials, ""));
             params.user = Some(percent_decode(user)).filter(|user| !user.is_empty());
@@ -78,6 +101,7 @@ impl ConnectParams {
                 Some(percent_decode(password)).filter(|password| !password.is_empty());
         }
         let (hostname, port) = match host.strip_prefix('[') {
+            _ if host.contains(',') => (host, None),
             Some(bracketed) => {
                 let (name, tail) = bracketed.split_once(']').ok_or_else(invalid)?;
                 (name, tail.strip_prefix(':'))
@@ -168,8 +192,66 @@ mod tests {
     }
 
     #[test]
+    fn native_driver_urls_are_understood() {
+        let redis = ConnectParams::from_url("rediss://:secret@cache:6380/2").ok();
+        assert_eq!(redis.as_ref().map(|p| p.driver), Some(DriverKind::Redis));
+        assert_eq!(redis.as_ref().map(|p| p.ssl_mode), Some(SslMode::Require));
+        assert_eq!(
+            redis.as_ref().and_then(|p| p.database.as_deref()),
+            Some("2")
+        );
+        assert_eq!(
+            redis.as_ref().and_then(|p| p.password.as_deref()),
+            Some("secret")
+        );
+        let mongo =
+            ConnectParams::from_url("mongodb+srv://u:p@cluster0.example.net/app?retryWrites=true")
+                .ok();
+        assert_eq!(
+            mongo.as_ref().map(|p| p.host.as_str()),
+            Some("cluster0.example.net")
+        );
+        assert!(mongo.as_ref().is_some_and(|p| {
+            p.options
+                .contains(&(String::from("srv"), String::from("true")))
+        }));
+        let replica = ConnectParams::from_url("mongodb://a:27017,b:27018/db?replicaSet=rs0").ok();
+        assert_eq!(
+            replica.as_ref().map(|p| p.host.as_str()),
+            Some("a:27017,b:27018")
+        );
+        assert_eq!(replica.and_then(|p| p.port), None);
+        let duck = ConnectParams::from_url("duckdb:///tmp/lake.duckdb").ok();
+        assert_eq!(
+            duck.and_then(|p| p.file),
+            Some(PathBuf::from("/tmp/lake.duckdb"))
+        );
+        let memory = ConnectParams::from_url("duckdb::memory:").ok();
+        assert_eq!(memory.as_ref().map(|p| p.driver), Some(DriverKind::DuckDb));
+        assert_eq!(memory.and_then(|p| p.file), None);
+        assert_eq!(
+            ConnectParams::from_url("sqlserver://sa:pw@db:1433/master")
+                .ok()
+                .map(|p| p.driver),
+            Some(DriverKind::SqlServer)
+        );
+        assert_eq!(
+            ConnectParams::from_url("clickhouse://default@ch:8123/default")
+                .ok()
+                .map(|p| p.driver),
+            Some(DriverKind::ClickHouse)
+        );
+        assert_eq!(
+            ConnectParams::from_url("scylla://node1/ks")
+                .ok()
+                .map(|p| p.driver),
+            Some(DriverKind::Cassandra)
+        );
+    }
+
+    #[test]
     fn unknown_schemes_and_bad_ports_are_rejected() {
-        assert!(ConnectParams::from_url("mongodb://x").is_err());
+        assert!(ConnectParams::from_url("couchdb://x").is_err());
         assert!(ConnectParams::from_url("postgres://h:99999/db").is_err());
     }
 }

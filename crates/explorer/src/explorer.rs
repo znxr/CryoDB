@@ -3,10 +3,9 @@ use std::{collections::HashSet, ops::Range, rc::Rc};
 use actions::{menu::Cancel, workspace::OpenTable};
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectId, ObjectKind};
 use gpui::{
-    EventEmitter, FocusHandle, Focusable, Subscription, Timer, UniformListScrollHandle,
-    uniform_list,
+    EventEmitter, FocusHandle, Focusable, Subscription, UniformListScrollHandle, uniform_list,
 };
-use session::{SIMULATED_LATENCY, Session};
+use session::Session;
 use settings::{Density, Settings};
 use ui::{DriverMarkSize, EmptyState, ListItem, StatusDot, prelude::*};
 use workspace::PanelEvent;
@@ -132,10 +131,28 @@ impl Explorer {
         if self.refreshing {
             return;
         }
+        let session = self.session.clone();
+        let connected: Vec<_> = session
+            .read(cx)
+            .connections()
+            .iter()
+            .filter(|connection| connection.is_connected())
+            .map(|connection| connection.id)
+            .collect();
+        if connected.is_empty() {
+            self.rebuild(cx);
+            return;
+        }
         self.refreshing = true;
         cx.notify();
+        let tasks: Vec<_> = connected
+            .into_iter()
+            .map(|id| session.update(cx, |session, cx| session.refresh_catalog(id, cx)))
+            .collect();
         cx.spawn(async move |this, cx| {
-            Timer::after(SIMULATED_LATENCY).await;
+            for task in tasks {
+                let _ = task.await;
+            }
             this.update(cx, |this, cx| {
                 this.refreshing = false;
                 this.rebuild(cx);

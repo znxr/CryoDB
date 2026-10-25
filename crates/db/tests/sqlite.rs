@@ -111,7 +111,7 @@ fn connects_and_reports_the_engine() {
         assert!(client.ping().await.is_ok());
         assert_eq!(
             client.databases().await.expect("databases"),
-            vec!["main".into()]
+            vec![std::sync::Arc::<str>::from("main")]
         );
         assert_eq!(client.default_schema(), "main");
         client.close().await;
@@ -127,10 +127,18 @@ fn missing_files_are_reported_before_connecting() {
             .await
             .expect_err("missing file");
         assert!(error.to_string().contains("could not be found"), "{error}");
-        assert!(matches!(
-            Client::connect(ConnectParams::new(DriverKind::MongoDb)).await,
-            Err(DbError::UnsupportedDriver(DriverKind::MongoDb))
-        ));
+        if !db::is_supported(DriverKind::Oracle) {
+            let unsupported = Client::connect(ConnectParams::new(DriverKind::Oracle)).await;
+            assert!(matches!(
+                unsupported,
+                Err(DbError::UnsupportedDriver(DriverKind::Oracle))
+            ));
+            assert!(
+                unsupported
+                    .err()
+                    .is_some_and(|error| error.to_string().contains("--features oracle"))
+            );
+        }
     });
 }
 

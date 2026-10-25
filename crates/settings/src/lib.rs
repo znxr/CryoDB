@@ -2,6 +2,7 @@ mod appearance;
 mod assistant;
 mod connections;
 mod editor;
+mod persist;
 mod results;
 mod store;
 
@@ -9,12 +10,22 @@ pub use appearance::{AppearanceSettings, Density};
 pub use assistant::AssistantSettings;
 pub use connections::ConnectionSettings;
 pub use editor::EditorSettings;
+pub use persist::{accent_from_slug, accent_slug, density_from_slug, density_slug};
 pub use results::ResultsSettings;
 pub use store::Settings;
 
 use gpui::App;
+use storage::{LoadIssue, Storage};
 
 pub fn init(cx: &mut App) {
     cx.set_global(Settings::default());
     Settings::apply_appearance(cx);
+}
+
+pub fn init_with_storage(storage: Storage, cx: &mut App) -> Option<LoadIssue> {
+    let (settings, issue) = persist::load(&storage);
+    cx.set_global(settings);
+    cx.set_global(persist::SettingsStorage(storage));
+    Settings::apply_appearance(cx);
+    issue
 }

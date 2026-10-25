@@ -332,6 +332,7 @@ pub fn saved_queries() -> Vec<SavedQuery> {
             starred: seed.starred,
             owner: seed.owner.into(),
             updated: seed.updated.into(),
+            updated_at: 0,
         })
         .collect()
 }

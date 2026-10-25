@@ -43,8 +43,8 @@ pub use secrets::{
     SecretLocation,
 };
 pub use settings::{
-    AppearanceSection, AssistantSection, ConnectionsSection, EditorSection, PrivacySection,
-    ResultsSection, StoredSettings,
+    AppearanceSection, AssistantSection, ConnectionsSection, EditorSection, ResultsSection,
+    StoredSettings,
 };
 pub use storage::{Storage, StorageOptions};
 pub use workspace_state::{TabState, WindowState, WorkspaceState};

@@ -27,8 +27,6 @@ pub struct StoredSettings {
     pub connections: ConnectionsSection,
     #[serde(deserialize_with = "lenient")]
     pub assistant: AssistantSection,
-    #[serde(deserialize_with = "lenient")]
-    pub privacy: PrivacySection,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -91,7 +89,6 @@ pub struct ResultsSection {
     pub date_format: String,
     pub row_numbers: bool,
     pub zebra_rows: bool,
-    pub confirm_destructive: bool,
     pub max_cell_chars: u32,
 }
 
@@ -103,7 +100,6 @@ impl Default for ResultsSection {
             date_format: "YYYY-MM-DD HH:mm:ss".into(),
             row_numbers: true,
             zebra_rows: true,
-            confirm_destructive: true,
             max_cell_chars: 256,
         }
     }
@@ -115,6 +111,7 @@ pub struct ConnectionsSection {
     pub connect_timeout_secs: u32,
     pub keepalive_secs: u32,
     pub read_only_by_default: bool,
+    pub confirm_destructive: bool,
     pub use_ssh_agent: bool,
     pub reconnect_automatically: bool,
 }
@@ -125,6 +122,7 @@ impl Default for ConnectionsSection {
             connect_timeout_secs: 10,
             keepalive_secs: 30,
             read_only_by_default: false,
+            confirm_destructive: true,
             use_ssh_agent: true,
             reconnect_automatically: true,
         }
@@ -157,22 +155,6 @@ impl Default for AssistantSection {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct PrivacySection {
-    pub telemetry: bool,
-    pub crash_reports: bool,
-}
-
-impl Default for PrivacySection {
-    fn default() -> Self {
-        Self {
-            telemetry: false,
-            crash_reports: true,
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -182,6 +164,7 @@ mod tests {
         let settings: StoredSettings = serde_json::from_value(serde_json::json!({
             "appearance": {"theme": "Dawn", "ui_font_size": 15.0},
             "editor": {"tab_size": "wide"},
+            "connections": {"confirm_destructive": false},
             "privacy": {"telemetry": true},
             "unknown": 1
         }))
@@ -190,7 +173,7 @@ mod tests {
         assert_eq!(settings.appearance.ui_font_size, 15.0);
         assert_eq!(settings.appearance.accent, "violet");
         assert_eq!(settings.editor, EditorSection::default());
-        assert!(settings.privacy.telemetry);
-        assert!(settings.privacy.crash_reports);
+        assert!(!settings.connections.confirm_destructive);
+        assert!(settings.connections.use_ssh_agent);
     }
 }

@@ -6,6 +6,7 @@ mod guard;
 mod link;
 mod model;
 mod ops;
+mod profile;
 mod sidebar;
 mod state;
 mod url;
@@ -16,7 +17,7 @@ use actions::{
     workspace::{SignOut, ToggleLeftDock},
 };
 use connect_screen::ConnectScreen;
-use domain::{ConnectionId, ConnectionStatus};
+use domain::ConnectionId;
 use gpui::{App, AppContext, Context, KeyBinding, Window, actions};
 use state::ConnectStore;
 use workspace::Workspace;
@@ -41,7 +42,7 @@ actions!(
 const CONTEXT: Option<&str> = Some("ConnectScreen");
 
 pub fn init(cx: &mut App) {
-    cx.set_global(ConnectStore::seeded());
+    cx.set_global(ConnectStore::default());
     if let Ok(name) = std::env::var("CRYO_QA_THEME") {
         theme::set_theme(&name, cx);
     }
@@ -89,9 +90,9 @@ fn disconnect(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
     let Some(id) = session.read(cx).active_id() else {
         return;
     };
-    session.update(cx, |session, cx| {
-        session.set_status(id, ConnectionStatus::Disconnected, cx)
-    });
+    session
+        .update(cx, |session, cx| session.disconnect(id, cx))
+        .detach();
 }
 
 fn gate(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {

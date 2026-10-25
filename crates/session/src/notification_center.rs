@@ -44,7 +44,21 @@ impl Global for GlobalNotificationCenter {}
 
 impl EventEmitter<NotificationEvent> for NotificationCenter {}
 
+impl Default for NotificationCenter {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl NotificationCenter {
+    pub fn new() -> Self {
+        Self {
+            items: Vec::new(),
+            muted: BTreeSet::new(),
+            next_id: 1,
+        }
+    }
+
     pub fn seeded(seeds: &[NotificationSeed]) -> Self {
         let items: Vec<Notification> = seeds
             .iter()

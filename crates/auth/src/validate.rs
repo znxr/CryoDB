@@ -179,29 +179,6 @@ impl ConnectScreen {
             format!("{} · {target}", self.form.driver.name())
         }
     }
-
-    pub(crate) fn endpoint(&self, cx: &App) -> String {
-        if self.is_file() {
-            let file = self.text(Field::File, cx);
-            return if file.is_empty() {
-                drivers::file_placeholder(self.form.driver).to_string()
-            } else {
-                file
-            };
-        }
-        match self.form.method {
-            Method::Socket => self.text(Field::Socket, cx),
-            Method::HostPort | Method::Url => {
-                let host = self.text(Field::Host, cx);
-                let port = self.text(Field::Port, cx);
-                if port.is_empty() {
-                    host
-                } else {
-                    format!("{host}:{port}")
-                }
-            }
-        }
-    }
 }
 
 fn valid_port(text: &str) -> bool {

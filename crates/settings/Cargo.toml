@@ -6,4 +6,8 @@ publish.workspace = true
 
 [dependencies]
 gpui.workspace = true
+storage.workspace = true
 theme.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

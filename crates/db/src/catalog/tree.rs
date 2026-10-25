@@ -2,7 +2,9 @@ use domain::{ObjectKind, SchemaObject};
 
 use super::{
     ids::{IdTable, SEPARATOR},
-    model::{DatabaseContent, RawColumn, RawDatabase, RawRelation, RawSchema, RelationKind},
+    model::{
+        DatabaseContent, RawColumn, RawDatabase, RawNode, RawRelation, RawSchema, RelationKind,
+    },
 };
 use crate::format::compact_count;
 
@@ -62,8 +64,22 @@ impl Builder<'_> {
                     .into_iter()
                     .map(|schema| builder.schema(schema))
                     .collect(),
+                Some(DatabaseContent::Nodes(nodes)) => nodes
+                    .into_iter()
+                    .map(|node| builder.raw_node(node))
+                    .collect(),
             },
         )
+    }
+
+    fn raw_node(&mut self, node: RawNode) -> SchemaObject {
+        let children = node.children;
+        self.node(node.kind, &node.name, node.detail, |builder| {
+            children
+                .into_iter()
+                .map(|child| builder.raw_node(child))
+                .collect()
+        })
     }
 
     fn schema(&mut self, mut schema: RawSchema) -> SchemaObject {

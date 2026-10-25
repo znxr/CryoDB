@@ -26,6 +26,7 @@ impl Settings {
         f(settings);
         settings.appearance.clamp_font_sizes();
         Self::apply_appearance(cx);
+        crate::persist::save(cx);
         cx.refresh_windows();
     }
 

@@ -154,6 +154,7 @@ impl QueryItem {
                 starred: false,
                 owner: Arc::from("You"),
                 updated: Arc::from("now"),
+                updated_at: session::now_unix(),
             };
             let id = store.update(cx, |store, cx| store.save(query, cx));
             self.saved_id = Some(id);

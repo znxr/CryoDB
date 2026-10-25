@@ -15,6 +15,7 @@ use crate::{
     execute::{self, Context},
     explain::{self, Plan},
     meta::{bounded, my_text},
+    native,
     outcome::{ExecuteOptions, Output, StatementOutcome},
     params::{Backend, ConnectParams},
     pool::{Lease, Pool},
@@ -24,8 +25,13 @@ use crate::{
     version::ServerVersion,
 };
 
+pub(crate) enum Engine {
+    Sql(Pool),
+    Native(Box<native::Driver>),
+}
+
 struct Inner {
-    pool: Pool,
+    engine: Engine,
     driver: DriverKind,
     read_only: bool,
     database: Option<String>,
@@ -49,9 +55,13 @@ impl fmt::Debug for Client {
 
 impl Client {
     pub async fn connect(params: ConnectParams) -> Result<Self, DbError> {
-        let pool = connect::open(&params).await?;
+        let engine = if native::supports(params.driver) {
+            Engine::Native(Box::new(native_connect(&params).await?))
+        } else {
+            Engine::Sql(connect::open(&params).await?)
+        };
         Ok(Self(Arc::new(Inner {
-            pool,
+            engine,
             driver: params.driver,
             read_only: params.read_only,
             database: params.database_name().map(str::to_owned),
@@ -77,7 +87,11 @@ impl Client {
     }
 
     pub fn default_schema(&self) -> &str {
-        match self.0.pool.backend() {
+        let pool = match &self.0.engine {
+            Engine::Sql(pool) => pool,
+            Engine::Native(driver) => return driver.default_schema(),
+        };
+        match pool.backend() {
             Backend::Postgres => "public",
             Backend::MySql => self.0.database.as_deref().unwrap_or_default(),
             Backend::Sqlite => "main",
@@ -85,33 +99,54 @@ impl Client {
     }
 
     pub fn is_closed(&self) -> bool {
-        self.0.pool.is_closed()
+        match &self.0.engine {
+            Engine::Sql(pool) => pool.is_closed(),
+            Engine::Native(driver) => driver.is_closed(),
+        }
     }
 
-    pub(crate) fn pool(&self) -> &Pool {
-        &self.0.pool
+    pub(crate) fn engine(&self) -> &Engine {
+        &self.0.engine
     }
 
-    pub(crate) fn context(&self, pooled: bool) -> Context<'_> {
+    pub(crate) fn context<'a>(&self, pool: &'a Pool, pooled: bool) -> Context<'a> {
         Context {
-            pool: &self.0.pool,
+            pool,
             driver: self.0.driver,
             connection_read_only: self.0.read_only,
             pooled,
         }
     }
 
+    fn native_options(&self, options: ExecuteOptions) -> ExecuteOptions {
+        ExecuteOptions {
+            read_only: options.read_only || self.0.read_only,
+            ..options
+        }
+    }
+
     pub async fn ping(&self) -> Result<Duration, DbError> {
         let started = Instant::now();
-        let mut conn = self.0.pool.acquire().await?;
-        execute::statement::simple(&mut conn, "SELECT 1")
-            .await
-            .map_err(DbError::metadata)?;
+        match &self.0.engine {
+            Engine::Sql(pool) => {
+                let mut conn = pool.acquire().await?;
+                execute::statement::simple(&mut conn, "SELECT 1")
+                    .await
+                    .map_err(DbError::metadata)?;
+            }
+            Engine::Native(driver) => bounded("Ping", driver.ping()).await?,
+        }
         Ok(started.elapsed())
     }
 
     pub async fn server_version(&self) -> Result<ServerVersion, DbError> {
-        let raw: String = match &self.0.pool {
+        let pool = match &self.0.engine {
+            Engine::Sql(pool) => pool,
+            Engine::Native(driver) => {
+                return bounded("Server version load", driver.server_version()).await;
+            }
+        };
+        let raw: String = match pool {
             Pool::Postgres(pool) => sqlx::query_scalar("SELECT version()").fetch_one(pool).await,
             Pool::MySql(pool) => sqlx::query("SELECT VERSION()")
                 .fetch_one(pool)
@@ -128,8 +163,15 @@ impl Client {
     }
 
     pub async fn databases(&self) -> Result<Vec<Arc<str>>, DbError> {
+        let pool = match &self.0.engine {
+            Engine::Sql(pool) => pool,
+            Engine::Native(driver) => {
+                let names = bounded("Database list load", driver.databases()).await?;
+                return Ok(names.into_iter().map(Arc::from).collect());
+            }
+        };
         let names = bounded("Database list load", async {
-            match &self.0.pool {
+            match pool {
                 Pool::Postgres(pool) => catalog::postgres::databases(pool).await,
                 Pool::MySql(pool) => catalog::mysql::databases(pool).await,
                 Pool::Sqlite(pool) => catalog::sqlite::databases(pool).await,
@@ -140,11 +182,19 @@ impl Client {
     }
 
     pub async fn catalog(&self, database: Option<&str>) -> Result<Vec<SchemaObject>, DbError> {
-        bounded(
-            "Catalog load",
-            catalog::load(&self.0.pool, &self.0.ids, database, self.default_database()),
-        )
-        .await
+        match &self.0.engine {
+            Engine::Sql(pool) => {
+                bounded(
+                    "Catalog load",
+                    catalog::load(pool, &self.0.ids, database, self.default_database()),
+                )
+                .await
+            }
+            Engine::Native(driver) => {
+                let raw = bounded("Catalog load", driver.catalog(database)).await?;
+                Ok(catalog::tree::build(&mut self.0.ids.lock(), raw))
+            }
+        }
     }
 
     pub async fn structure(&self, schema: &str, table: &str) -> Result<TableStructure, DbError> {
@@ -152,11 +202,14 @@ impl Client {
             "" => self.default_schema(),
             given => given,
         };
-        bounded(
-            "Table structure load",
-            structure::load(&self.0.pool, schema, table),
-        )
-        .await
+        match &self.0.engine {
+            Engine::Sql(pool) => {
+                bounded("Table structure load", structure::load(pool, schema, table)).await
+            }
+            Engine::Native(driver) => {
+                bounded("Table structure load", driver.structure(schema, table)).await
+            }
+        }
     }
 
     pub async fn completion_columns(
@@ -164,8 +217,19 @@ impl Client {
         schema: Option<&str>,
         table: &str,
     ) -> Result<Vec<Arc<str>>, DbError> {
+        let pool = match &self.0.engine {
+            Engine::Sql(pool) => pool,
+            Engine::Native(driver) => {
+                let names = bounded(
+                    "Column suggestion load",
+                    driver.completion_columns(schema, table),
+                )
+                .await?;
+                return Ok(names.into_iter().map(Arc::from).collect());
+            }
+        };
         let names: Vec<String> = bounded("Column suggestion load", async {
-            match &self.0.pool {
+            match pool {
                 Pool::Postgres(pool) => sqlx::query_scalar(
                     "SELECT a.attname::text FROM pg_attribute a \
                      JOIN pg_class c ON c.oid = a.attrelid JOIN pg_namespace n ON n.oid = c.relnamespace \
@@ -206,19 +270,63 @@ impl Client {
         options: ExecuteOptions,
         cancel: CancelToken,
     ) -> Result<Vec<StatementOutcome>, DbError> {
-        let mut lease = Lease::new(self.0.pool.acquire().await?);
-        let run =
-            execute::run_script(lease.conn(), &self.context(true), sql, &options, &cancel).await;
+        let pool = match &self.0.engine {
+            Engine::Sql(pool) => pool,
+            Engine::Native(driver) => {
+                let options = self.native_options(options);
+                return driver
+                    .execute(None, sql, &options, &cancel)
+                    .await
+                    .map(|run| run.outcomes);
+            }
+        };
+        let mut lease = Lease::new(pool.acquire().await?);
+        let run = execute::run_script(
+            lease.conn(),
+            &self.context(pool, true),
+            sql,
+            &options,
+            &cancel,
+        )
+        .await;
         lease.finish(run.as_ref().is_ok_and(|run| run.poisoned));
         run.map(|run| run.outcomes)
     }
 
+    pub(crate) async fn native_execute(
+        &self,
+        conn: Option<&mut native::Conn>,
+        sql: &str,
+        options: ExecuteOptions,
+        cancel: &CancelToken,
+    ) -> Result<execute::ScriptRun, DbError> {
+        match &self.0.engine {
+            Engine::Native(driver) => {
+                let options = self.native_options(options);
+                driver.execute(conn, sql, &options, cancel).await
+            }
+            Engine::Sql(_) => Err(DbError::UnsupportedDriver(self.0.driver)),
+        }
+    }
+
     pub async fn session(&self) -> Result<Session, DbError> {
-        let conn = self.0.pool.acquire().await?;
-        Ok(Session::new(self.clone(), conn))
+        match &self.0.engine {
+            Engine::Sql(pool) => {
+                let conn = pool.acquire().await?;
+                Ok(Session::new(self.clone(), conn))
+            }
+            Engine::Native(driver) => {
+                let conn = driver.session().await?;
+                Ok(Session::native(self.clone(), conn))
+            }
+        }
     }
 
     pub async fn explain(&self, sql: &str) -> Result<Plan, DbError> {
+        let pool = match &self.0.engine {
+            Engine::Sql(pool) => pool,
+            Engine::Native(driver) => return driver.explain(sql).await,
+        };
         let statement = sql::split_statements(sql)
             .into_iter()
             .next()
@@ -229,7 +337,7 @@ impl Client {
             collect_warnings: false,
             ..ExecuteOptions::read_only()
         };
-        let backend = self.0.pool.backend();
+        let backend = pool.backend();
         let attempts: Vec<String> = match backend {
             Backend::Postgres => vec![format!("EXPLAIN {body}")],
             Backend::MySql => vec![
@@ -267,7 +375,21 @@ impl Client {
     }
 
     pub async fn close(&self) {
-        self.0.pool.close().await;
+        match &self.0.engine {
+            Engine::Sql(pool) => pool.close().await,
+            Engine::Native(driver) => driver.close().await,
+        }
+    }
+}
+
+async fn native_connect(params: &ConnectParams) -> Result<native::Driver, DbError> {
+    let limit = params.connect_timeout.max(Duration::from_secs(1));
+    match tokio::time::timeout(limit, native::Driver::connect(params)).await {
+        Ok(result) => result,
+        Err(_) => Err(DbError::ConnectTimeout {
+            driver: params.driver.name(),
+            seconds: limit.as_secs(),
+        }),
     }
 }
 

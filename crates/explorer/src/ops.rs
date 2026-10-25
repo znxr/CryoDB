@@ -1,6 +1,6 @@
-use domain::{ConnectionId, ConnectionStatus, Environment, NotificationLevel};
-use gpui::{App, ClipboardItem, Timer};
-use session::{SIMULATED_LATENCY, Session};
+use domain::{ConnectionId, Environment, NotificationLevel};
+use gpui::{App, ClipboardItem};
+use session::Session;
 
 pub(crate) fn copy_text(text: impl Into<String>, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
@@ -11,16 +11,25 @@ pub(crate) fn connect(id: ConnectionId, cx: &mut App) {
     if session.read(cx).connection(id).is_none() {
         return;
     }
-    session.update(cx, |session, cx| {
-        session.set_status(id, ConnectionStatus::Connecting, cx)
-    });
+    let task = session.update(cx, |session, cx| session.connect(id, None, cx));
     cx.spawn(async move |cx| {
-        Timer::after(SIMULATED_LATENCY).await;
-        cx.update(|cx| {
-            session.update(cx, |session, cx| {
-                session.set_status(id, ConnectionStatus::Connected, cx);
-                session.activate(id, cx);
-            });
+        let result = task.await;
+        cx.update(|cx| match result {
+            Ok(()) => session.update(cx, |session, cx| session.activate(id, cx)),
+            Err(error) if error.is_cancelled() => {}
+            Err(error) => {
+                let name = session
+                    .read(cx)
+                    .connection(id)
+                    .map(|connection| connection.name.to_string())
+                    .unwrap_or_default();
+                session::notify(
+                    cx,
+                    NotificationLevel::Error,
+                    format!("Couldn't connect to {name}"),
+                    error.to_string(),
+                );
+            }
         })
         .ok();
     })
@@ -28,9 +37,9 @@ pub(crate) fn connect(id: ConnectionId, cx: &mut App) {
 }
 
 pub(crate) fn disconnect(id: ConnectionId, cx: &mut App) {
-    Session::global(cx).update(cx, |session, cx| {
-        session.set_status(id, ConnectionStatus::Disconnected, cx)
-    });
+    Session::global(cx)
+        .update(cx, |session, cx| session.disconnect(id, cx))
+        .detach();
 }
 
 pub(crate) fn duplicate(id: ConnectionId, cx: &mut App) {
@@ -51,7 +60,7 @@ pub(crate) fn remove(id: ConnectionId, cx: &mut App) {
 
 pub(crate) fn set_environment(id: ConnectionId, environment: Environment, cx: &mut App) {
     Session::global(cx).update(cx, |session, cx| {
-        session.update_connection(id, cx, |connection| connection.environment = environment)
+        session.set_environment(id, environment, cx)
     });
 }
 

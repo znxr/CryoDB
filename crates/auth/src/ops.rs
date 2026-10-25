@@ -1,11 +1,10 @@
-use domain::{Connection, ConnectionId, ConnectionStatus, NotificationLevel};
-use gpui::{ClipboardItem, Timer};
-use session::SIMULATED_LATENCY;
+use domain::{ConnectionId, NotificationLevel};
+use gpui::ClipboardItem;
+use session::SessionError;
 use ui::prelude::*;
 
 use crate::{
     connect_screen::{ConnectScreen, Pending, TestResult},
-    drivers,
     model::{Field, Method},
     state::ConnectStore,
 };
@@ -26,165 +25,135 @@ impl ConnectScreen {
         self.validate(window, cx)
     }
 
-    fn schedule(&mut self, pending: Pending, window: &mut Window, cx: &mut Context<Self>) {
-        self.pending = Some(pending);
+    pub(crate) fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.prepare(window, cx) {
+            return;
+        }
+        let id = match self.commit(cx) {
+            Ok(id) => id,
+            Err(error) => {
+                self.result = Some(TestResult {
+                    ok: false,
+                    title: "Couldn't save the connection".into(),
+                    detail: error.to_string().into(),
+                });
+                cx.notify();
+                return;
+            }
+        };
+        let password = (!self.form.save_password)
+            .then(|| self.password_value(cx))
+            .flatten();
+        self.pending = Some(Pending::Connect);
         cx.notify();
+        let task = self.session.update(cx, |session, cx| {
+            session.connect_with_password(id, None, password, cx)
+        });
         self.task = Some(cx.spawn_in(window, async move |this, cx| {
-            Timer::after(SIMULATED_LATENCY).await;
+            let result = task.await;
             this.update_in(cx, |this, window, cx| {
                 this.pending = None;
-                match pending {
-                    Pending::Test => this.finish_test(cx),
-                    Pending::Connect => this.finish_connect(window, cx),
+                match result {
+                    Ok(()) => {
+                        this.session
+                            .update(cx, |session, cx| session.activate(id, cx));
+                        this.enter_workspace(window, cx);
+                    }
+                    Err(error) if error.is_cancelled() => {}
+                    Err(error) => {
+                        let name = this.connection_name(cx);
+                        session::notify(
+                            cx,
+                            NotificationLevel::Error,
+                            format!("Couldn't connect to {name}"),
+                            error.to_string(),
+                        );
+                        this.result = Some(TestResult {
+                            ok: false,
+                            title: "Connection failed".into(),
+                            detail: error.to_string().into(),
+                        });
+                    }
                 }
+                cx.notify();
             })
             .ok();
         }));
     }
 
-    pub(crate) fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.prepare(window, cx) {
-            self.schedule(Pending::Connect, window, cx);
-        }
-    }
-
     pub(crate) fn test(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.prepare(window, cx) {
-            self.schedule(Pending::Test, window, cx);
+        if !self.prepare(window, cx) {
+            return;
         }
+        let profile = self.connection_profile(cx);
+        let password = self.password_value(cx);
+        let saved = self.selected;
+        self.pending = Some(Pending::Test);
+        cx.notify();
+        let task = self.session.update(cx, |session, cx| {
+            session.test_connection(profile, password, saved, cx)
+        });
+        self.task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result = task.await;
+            this.update_in(cx, |this, _, cx| {
+                this.pending = None;
+                this.result = Some(match result {
+                    Ok(test) => TestResult {
+                        ok: true,
+                        title: "Connection OK".into(),
+                        detail: format!(
+                            "{} · {} ms round trip",
+                            test.version,
+                            test.latency.as_millis()
+                        )
+                        .into(),
+                    },
+                    Err(error) => TestResult {
+                        ok: false,
+                        title: "Connection failed".into(),
+                        detail: error.to_string().into(),
+                    },
+                });
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     pub(crate) fn save(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.prepare(window, cx) {
             return;
         }
-        self.commit(None, cx);
-        self.result = Some(TestResult {
-            ok: true,
-            title: "Saved".into(),
-            detail: "Saved without connecting.".into(),
-        });
-        cx.notify();
-    }
-
-    fn failure(&self, cx: &App) -> Option<TestResult> {
-        let endpoint = self.endpoint(cx);
-        endpoint
-            .to_lowercase()
-            .contains("fail")
-            .then(|| TestResult {
+        self.result = Some(match self.commit(cx) {
+            Ok(_) => TestResult {
+                ok: true,
+                title: "Saved".into(),
+                detail: "Saved without connecting.".into(),
+            },
+            Err(error) => TestResult {
                 ok: false,
-                title: "Connection refused".into(),
-                detail: format!("Could not reach {endpoint}.").into(),
-            })
-    }
-
-    fn finish_test(&mut self, cx: &mut Context<Self>) {
-        if let Some(failure) = self.failure(cx) {
-            self.result = Some(failure);
-            cx.notify();
-            return;
-        }
-        let endpoint = self.endpoint(cx);
-        let version = drivers::server_version(self.form.driver);
-        let detail = if self.is_file() {
-            format!("{version} opened {endpoint}")
-        } else {
-            let tls = if !self.form.ssl {
-                "plain TCP"
-            } else if self.form.tls13 {
-                "TLS 1.3"
-            } else {
-                "TLS 1.2"
-            };
-            let ssh = if self.form.ssh { " through SSH" } else { "" };
-            format!("{version} at {endpoint} over {tls}{ssh}")
-        };
-        self.result = Some(TestResult {
-            ok: true,
-            title: "Connection OK".into(),
-            detail: detail.into(),
+                title: "Couldn't save the connection".into(),
+                detail: error.to_string().into(),
+            },
         });
         cx.notify();
     }
 
-    fn finish_connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(failure) = self.failure(cx) {
-            if let Some(id) = self.selected {
-                self.session.update(cx, |session, cx| {
-                    session.set_status(id, ConnectionStatus::Failed, cx)
-                });
-            }
-            let name = self.connection_name(cx);
-            session::notify(
-                cx,
-                NotificationLevel::Error,
-                format!("Couldn't connect to {name}"),
-                failure.detail.clone(),
-            );
-            self.result = Some(failure);
-            cx.notify();
-            return;
-        }
-        let id = self.commit(Some(ConnectionStatus::Connected), cx);
-        self.session
-            .update(cx, |session, cx| session.activate(id, cx));
-        ConnectStore::touch(id, cx);
-        self.enter_workspace(window, cx);
-    }
-
-    fn commit(&mut self, status: Option<ConnectionStatus>, cx: &mut Context<Self>) -> ConnectionId {
-        let name = SharedString::from(self.connection_name(cx));
-        let driver = self.form.driver;
-        let environment = self.form.environment;
-        let endpoint = self.endpoint(cx);
-        let user = (self.form.auth.uses_user() && !self.is_file())
-            .then(|| self.text(Field::User, cx))
-            .filter(|user| !user.is_empty());
-        let version = drivers::server_version(driver);
-        let session = self.session.clone();
-        let existing = self
-            .selected
-            .filter(|id| session.read(cx).connection(*id).is_some());
-        let id = match existing {
-            Some(id) => {
-                let name = name.clone();
-                session.update(cx, |session, cx| {
-                    session.update_connection(id, cx, |connection| {
-                        connection.name = name.as_ref().into();
-                        connection.driver = driver;
-                        connection.endpoint = endpoint.into();
-                        connection.user = user.map(Into::into);
-                        connection.environment = environment;
-                        connection.server_version = version.into();
-                        if let Some(status) = status {
-                            connection.status = status;
-                        }
-                    })
-                });
-                id
-            }
-            None => {
-                let id = session.read(cx).next_connection_id();
-                let connection = Connection {
-                    id,
-                    name: name.as_ref().into(),
-                    driver,
-                    endpoint: endpoint.into(),
-                    user: user.map(Into::into),
-                    server_version: version.into(),
-                    environment,
-                    status: status.unwrap_or(ConnectionStatus::Disconnected),
-                    objects: Vec::new(),
-                };
-                session.update(cx, |session, cx| session.add_connection(connection, cx));
-                id
-            }
+    fn commit(&mut self, cx: &mut Context<Self>) -> Result<ConnectionId, SessionError> {
+        let profile = self.connection_profile(cx);
+        let password = if self.form.save_password {
+            self.password_value(cx)
+        } else {
+            Some(String::new())
         };
+        let selected = self.selected;
+        let id = self.session.update(cx, |session, cx| {
+            session.save_connection(selected, profile, password, cx)
+        })?;
         self.selected = Some(id);
         let profile = self.profile(cx);
         ConnectStore::save_profile(id, profile, cx);
-        id
+        Ok(id)
     }
 
     pub(crate) fn enter_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {

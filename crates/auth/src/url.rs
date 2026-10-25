@@ -146,15 +146,6 @@ fn split_host_port(hostport: &str) -> (&str, &str) {
     }
 }
 
-pub(crate) fn split_endpoint(endpoint: &str) -> (String, String) {
-    match endpoint.rsplit_once(':') {
-        Some((host, port)) if !port.is_empty() && port.chars().all(|ch| ch.is_ascii_digit()) => {
-            (host.to_string(), port.to_string())
-        }
-        _ => (endpoint.to_string(), String::new()),
-    }
-}
-
 pub(crate) fn parse(text: &str, current: DriverKind) -> Result<Parsed, &'static str> {
     let text = text.trim();
     if text.is_empty() {

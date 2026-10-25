@@ -5,6 +5,7 @@ mod document;
 mod driver;
 mod history;
 mod notification;
+mod profile;
 mod result;
 mod saved_query;
 mod schema;
@@ -23,6 +24,9 @@ pub use document::{DocumentId, DocumentKind, QueryDocument};
 pub use driver::{ConnectionField, DriverFamily, DriverInfo, DriverKind, QueryLanguage};
 pub use history::{ExecutionStatus, HistoryDay, HistoryEntry};
 pub use notification::{NotificationLevel, NotificationSeed};
+pub use profile::{
+    AuthKind, ConnectionProfile, SessionOptions, SshAuthKind, SshSettings, SslMode, SslSettings,
+};
 pub use result::{Column, ColumnType, ResultSet, Value};
 pub use saved_query::SavedQuery;
 pub use schema::{ObjectId, ObjectKind, SchemaObject};

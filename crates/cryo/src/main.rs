@@ -11,10 +11,15 @@ fn main() {
         if let Err(error) = cx.text_system().add_fonts(Assets::fonts()) {
             eprintln!("cryo: failed to load the bundled fonts: {error:#}");
         }
+        let (storage, storage_issue) = session::open_storage();
         theme::init(cx);
-        settings::init(cx);
+        let settings_issue = settings::init_with_storage(storage.clone(), cx);
         ui::init(cx);
-        session::init(cx);
+        let issues = storage_issue
+            .into_iter()
+            .chain(settings_issue.map(|issue| issue.to_string()))
+            .collect();
+        session::init(storage, issues, cx);
         workspace::init(cx);
 
         auth::init(cx);

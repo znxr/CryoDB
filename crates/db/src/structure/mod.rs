@@ -1,4 +1,4 @@
-mod common;
+pub(crate) mod common;
 mod mysql;
 mod pg_ddl;
 mod postgres;

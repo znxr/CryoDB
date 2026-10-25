@@ -1,8 +1,8 @@
-use std::cell::Cell;
+use std::{cell::Cell, sync::Arc};
 
 use crate::{
-    Connection, ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectId, ObjectKind,
-    SchemaObject,
+    Connection, ConnectionId, ConnectionProfile, ConnectionStatus, DriverKind, Environment,
+    ObjectId, ObjectKind, SchemaObject,
 };
 
 struct Builder {
@@ -110,7 +110,7 @@ const EVENTS: &[(&str, &str)] = &[
 pub fn connections() -> Vec<Connection> {
     let b = Builder::new();
 
-    vec![
+    let connections = vec![
         Connection {
             id: ConnectionId(1),
             name: "Production · Core".into(),
@@ -120,6 +120,11 @@ pub fn connections() -> Vec<Connection> {
             server_version: "PostgreSQL 16.4".into(),
             environment: Environment::Production,
             status: ConnectionStatus::Connected,
+            profile: Default::default(),
+            read_only: false,
+            database: None,
+            error: None,
+            demo: true,
             objects: vec![
                 b.database(
                     "cryo_core",
@@ -244,6 +249,11 @@ pub fn connections() -> Vec<Connection> {
             server_version: "ClickHouse 24.8".into(),
             environment: Environment::Production,
             status: ConnectionStatus::Connected,
+            profile: Default::default(),
+            read_only: false,
+            database: None,
+            error: None,
+            demo: true,
             objects: vec![b.database(
                 "analytics",
                 vec![
@@ -274,6 +284,11 @@ pub fn connections() -> Vec<Connection> {
             server_version: "MySQL 8.4.2".into(),
             environment: Environment::Staging,
             status: ConnectionStatus::Connected,
+            profile: Default::default(),
+            read_only: false,
+            database: None,
+            error: None,
+            demo: true,
             objects: vec![b.database(
                 "billing",
                 vec![
@@ -310,6 +325,11 @@ pub fn connections() -> Vec<Connection> {
             server_version: "MongoDB 7.0".into(),
             environment: Environment::Development,
             status: ConnectionStatus::Disconnected,
+            profile: Default::default(),
+            read_only: false,
+            database: None,
+            error: None,
+            demo: true,
             objects: vec![b.database(
                 "catalog",
                 vec![
@@ -328,6 +348,11 @@ pub fn connections() -> Vec<Connection> {
             server_version: "Redis 7.2".into(),
             environment: Environment::Production,
             status: ConnectionStatus::Connecting,
+            profile: Default::default(),
+            read_only: false,
+            database: None,
+            error: None,
+            demo: true,
             objects: vec![b.database(
                 "db0",
                 vec![
@@ -347,6 +372,11 @@ pub fn connections() -> Vec<Connection> {
             server_version: "DuckDB 1.1".into(),
             environment: Environment::Local,
             status: ConnectionStatus::Connected,
+            profile: Default::default(),
+            read_only: false,
+            database: None,
+            error: None,
+            demo: true,
             objects: vec![b.database(
                 "main",
                 vec![
@@ -368,6 +398,11 @@ pub fn connections() -> Vec<Connection> {
             server_version: "SQLite 3.46".into(),
             environment: Environment::Local,
             status: ConnectionStatus::Connected,
+            profile: Default::default(),
+            read_only: false,
+            database: None,
+            error: None,
+            demo: true,
             objects: vec![
                 b.table("notes", "42", &[("id", "INTEGER"), ("body", "TEXT")]),
                 b.table("tags", "9", &[("id", "INTEGER"), ("label", "TEXT")]),
@@ -382,7 +417,31 @@ pub fn connections() -> Vec<Connection> {
             server_version: "SQL Server 2019".into(),
             environment: Environment::Production,
             status: ConnectionStatus::Failed,
+            profile: Default::default(),
+            read_only: false,
+            database: None,
+            error: None,
+            demo: true,
             objects: Vec::new(),
         },
-    ]
+    ];
+    connections.into_iter().map(with_profile).collect()
+}
+
+fn with_profile(mut connection: Connection) -> Connection {
+    let mut profile = ConnectionProfile::new(connection.name.as_ref(), connection.driver);
+    profile.environment = connection.environment;
+    profile.user = connection.user.as_deref().unwrap_or_default().to_string();
+    if profile.is_file_based() {
+        profile.file = connection.endpoint.to_string();
+    } else {
+        let (host, port) = connection
+            .endpoint
+            .rsplit_once(':')
+            .unwrap_or((connection.endpoint.as_ref(), ""));
+        profile.host = host.to_string();
+        profile.port = port.parse().ok();
+    }
+    connection.profile = Arc::new(profile);
+    connection
 }

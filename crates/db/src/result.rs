@@ -42,6 +42,10 @@ impl QueryResult {
         }
     }
 
+    pub(crate) fn set_elapsed(&mut self, elapsed: Duration) {
+        self.elapsed = elapsed;
+    }
+
     pub fn rows(&self) -> &[Box<[Value]>] {
         &self.rows
     }

@@ -2,7 +2,7 @@ use actions::{
     query::{CancelQuery, ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults},
     workspace::{NewQuery, OpenSql, OpenTable},
 };
-use domain::{ConnectionId, DocumentKind, NotificationLevel, QueryLanguage, fixtures};
+use domain::{ConnectionId, DocumentKind, NotificationLevel, QueryLanguage};
 use gpui::App;
 use ui::prelude::*;
 use workspace::Workspace;
@@ -123,43 +123,30 @@ pub fn open_default_documents(
     window: &mut Window,
     cx: &mut Context<Workspace>,
 ) {
-    let documents = [
-        cx.new(|cx| {
-            QueryItem::new(
-                DocumentKind::Query,
-                "revenue_by_cohort.sql",
-                ConnectionId(1),
-                fixtures::COHORT_REVENUE,
-                Some(fixtures::cohorts()),
-                true,
-                cx,
-            )
-        }),
-        cx.new(|cx| {
-            QueryItem::new(
-                DocumentKind::Table,
-                "users",
-                ConnectionId(1),
-                fixtures::select_all("public.users", QueryLanguage::Sql),
-                Some(fixtures::users()),
-                false,
-                cx,
-            )
-        }),
-        cx.new(|cx| {
-            QueryItem::new(
-                DocumentKind::Query,
-                "live_events.sql",
-                ConnectionId(2),
-                fixtures::LIVE_EVENTS,
-                Some(fixtures::events()),
-                false,
-                cx,
-            )
-        }),
-    ];
-    for document in documents {
-        workspace.add_item(document, window, cx);
+    let session = workspace.session().read(cx);
+    let tabs = session.saved_tabs();
+    let active = session.saved_active_tab();
+    let fallback = workspace
+        .active_connection_id(cx)
+        .unwrap_or(FALLBACK_CONNECTION);
+    if tabs.is_empty() {
+        new_query(workspace, window, cx);
+        return;
     }
-    workspace.activate_item(0, window, cx);
+    for tab in tabs {
+        let connection = tab.connection.unwrap_or(fallback);
+        let item = cx.new(|cx| {
+            QueryItem::new(
+                DocumentKind::Query,
+                tab.title.clone(),
+                connection,
+                tab.sql.clone(),
+                None,
+                false,
+                cx,
+            )
+        });
+        workspace.add_item(item, window, cx);
+    }
+    workspace.activate_item(active.unwrap_or(0), window, cx);
 }

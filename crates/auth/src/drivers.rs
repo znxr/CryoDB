@@ -151,23 +151,6 @@ pub(crate) fn has_charset(driver: DriverKind) -> bool {
     matches!(driver, DriverKind::MySql | DriverKind::MariaDb)
 }
 
-pub(crate) fn server_version(driver: DriverKind) -> &'static str {
-    match driver {
-        DriverKind::Postgres => "PostgreSQL 16.4",
-        DriverKind::MySql => "MySQL 8.0.36",
-        DriverKind::MariaDb => "MariaDB 11.2.3",
-        DriverKind::Sqlite => "SQLite 3.45.1",
-        DriverKind::SqlServer => "SQL Server 2022 (16.0.4105)",
-        DriverKind::Oracle => "Oracle Database 19c",
-        DriverKind::CockroachDb => "CockroachDB v23.2.4",
-        DriverKind::ClickHouse => "ClickHouse 24.3.2",
-        DriverKind::DuckDb => "DuckDB v1.0.0",
-        DriverKind::MongoDb => "MongoDB 7.0.8",
-        DriverKind::Redis => "Redis 7.2.4",
-        DriverKind::Cassandra => "Cassandra 4.1.4",
-    }
-}
-
 pub(crate) fn startup_placeholder(driver: DriverKind) -> &'static str {
     match driver {
         DriverKind::Postgres | DriverKind::CockroachDb => "SET search_path TO public;",

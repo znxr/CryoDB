@@ -8,6 +8,7 @@ mod execute;
 mod explain;
 mod format;
 mod meta;
+mod native;
 mod outcome;
 mod params;
 mod pool;

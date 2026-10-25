@@ -1,0 +1,247 @@
+use gpui::{App, Global, SharedString};
+use storage::{
+    AppearanceSection, AssistantSection, ConnectionsSection, EditorSection, LoadIssue,
+    ResultsSection, Storage, StoredSettings,
+};
+use theme::Accent;
+
+use crate::{
+    AppearanceSettings, AssistantSettings, ConnectionSettings, Density, EditorSettings,
+    ResultsSettings, Settings,
+};
+
+pub(crate) struct SettingsStorage(pub(crate) Storage);
+
+impl Global for SettingsStorage {}
+
+pub fn accent_slug(accent: Accent) -> String {
+    accent.label().to_ascii_lowercase()
+}
+
+pub fn accent_from_slug(slug: &str) -> Accent {
+    Accent::ALL
+        .into_iter()
+        .find(|accent| accent.label().eq_ignore_ascii_case(slug.trim()))
+        .unwrap_or_default()
+}
+
+pub const fn density_slug(density: Density) -> &'static str {
+    match density {
+        Density::Compact => "compact",
+        Density::Comfortable => "comfortable",
+    }
+}
+
+pub fn density_from_slug(slug: &str) -> Density {
+    if slug.trim().eq_ignore_ascii_case("compact") {
+        Density::Compact
+    } else {
+        Density::Comfortable
+    }
+}
+
+impl From<&Settings> for StoredSettings {
+    fn from(settings: &Settings) -> Self {
+        let appearance = &settings.appearance;
+        let editor = &settings.editor;
+        let results = &settings.results;
+        let connections = &settings.connections;
+        let assistant = &settings.assistant;
+        Self {
+            appearance: AppearanceSection {
+                theme: appearance.theme.to_string(),
+                accent: accent_slug(appearance.accent),
+                ui_font_size: appearance.ui_font_size,
+                mono_font_size: appearance.mono_font_size,
+                density: density_slug(appearance.density).into(),
+                show_status_bar: appearance.show_status_bar,
+            },
+            editor: EditorSection {
+                font_family: editor.font_family.to_string(),
+                tab_size: editor.tab_size,
+                line_numbers: editor.line_numbers,
+                highlight_active_line: editor.highlight_active_line,
+                word_wrap: editor.word_wrap,
+                format_on_run: editor.format_on_run,
+                autocomplete: editor.autocomplete,
+                uppercase_keywords: editor.uppercase_keywords,
+            },
+            results: ResultsSection {
+                page_size: results.page_size,
+                null_display: results.null_display.to_string(),
+                date_format: results.date_format.to_string(),
+                row_numbers: results.row_numbers,
+                zebra_rows: results.zebra_rows,
+                max_cell_chars: results.max_cell_chars,
+            },
+            connections: ConnectionsSection {
+                connect_timeout_secs: connections.connect_timeout_secs,
+                keepalive_secs: connections.keepalive_secs,
+                read_only_by_default: connections.read_only_by_default,
+                confirm_destructive: connections.confirm_destructive,
+                use_ssh_agent: connections.use_ssh_agent,
+                reconnect_automatically: connections.reconnect_automatically,
+            },
+            assistant: AssistantSection {
+                provider: assistant.provider.to_string(),
+                model: assistant.model.to_string(),
+                allow_tools: assistant.allow_tools,
+                require_approval_for_writes: assistant.require_approval_for_writes,
+                share_schema: assistant.share_schema,
+                share_results: assistant.share_results,
+                temperature: assistant.temperature,
+            },
+        }
+    }
+}
+
+impl From<StoredSettings> for Settings {
+    fn from(stored: StoredSettings) -> Self {
+        let StoredSettings {
+            appearance,
+            editor,
+            results,
+            connections,
+            assistant,
+        } = stored;
+        let defaults = Settings::default();
+        let mut settings = Settings {
+            appearance: AppearanceSettings {
+                theme: SharedString::from(appearance.theme),
+                accent: accent_from_slug(&appearance.accent),
+                ui_font_size: finite_or(appearance.ui_font_size, defaults.appearance.ui_font_size),
+                mono_font_size: finite_or(
+                    appearance.mono_font_size,
+                    defaults.appearance.mono_font_size,
+                ),
+                density: density_from_slug(&appearance.density),
+                show_status_bar: appearance.show_status_bar,
+            },
+            editor: EditorSettings {
+                font_family: non_empty_or(editor.font_family, defaults.editor.font_family),
+                tab_size: if (1..=16).contains(&editor.tab_size) {
+                    editor.tab_size
+                } else {
+                    defaults.editor.tab_size
+                },
+                line_numbers: editor.line_numbers,
+                highlight_active_line: editor.highlight_active_line,
+                word_wrap: editor.word_wrap,
+                format_on_run: editor.format_on_run,
+                autocomplete: editor.autocomplete,
+                uppercase_keywords: editor.uppercase_keywords,
+            },
+            results: ResultsSettings {
+                page_size: if results.page_size == 0 {
+                    defaults.results.page_size
+                } else {
+                    results.page_size
+                },
+                null_display: SharedString::from(results.null_display),
+                date_format: non_empty_or(results.date_format, defaults.results.date_format),
+                row_numbers: results.row_numbers,
+                zebra_rows: results.zebra_rows,
+                max_cell_chars: results.max_cell_chars,
+            },
+            connections: ConnectionSettings {
+                connect_timeout_secs: connections.connect_timeout_secs,
+                keepalive_secs: connections.keepalive_secs,
+                read_only_by_default: connections.read_only_by_default,
+                confirm_destructive: connections.confirm_destructive,
+                use_ssh_agent: connections.use_ssh_agent,
+                reconnect_automatically: connections.reconnect_automatically,
+            },
+            assistant: AssistantSettings {
+                provider: non_empty_or(assistant.provider, defaults.assistant.provider),
+                model: non_empty_or(assistant.model, defaults.assistant.model),
+                allow_tools: assistant.allow_tools,
+                require_approval_for_writes: assistant.require_approval_for_writes,
+                share_schema: assistant.share_schema,
+                share_results: assistant.share_results,
+                temperature: if assistant.temperature.is_finite() {
+                    assistant.temperature.clamp(0.0, 2.0)
+                } else {
+                    defaults.assistant.temperature
+                },
+            },
+        };
+        settings.appearance.clamp_font_sizes();
+        settings
+    }
+}
+
+fn finite_or(value: f32, fallback: f32) -> f32 {
+    if value.is_finite() { value } else { fallback }
+}
+
+fn non_empty_or(value: String, fallback: SharedString) -> SharedString {
+    if value.trim().is_empty() {
+        fallback
+    } else {
+        SharedString::from(value)
+    }
+}
+
+pub(crate) fn load(storage: &Storage) -> (Settings, Option<LoadIssue>) {
+    let loaded = storage.load_settings::<StoredSettings>();
+    (Settings::from(loaded.value), loaded.issue)
+}
+
+pub(crate) fn save(cx: &App) {
+    let Some(SettingsStorage(storage)) = cx.try_global::<SettingsStorage>() else {
+        return;
+    };
+    let stored = StoredSettings::from(Settings::get(cx));
+    if let Err(error) = storage.save_settings_later(&stored) {
+        eprintln!("cryo: failed to save settings: {error}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settings_roundtrip_through_storage_schema() {
+        let mut settings = Settings::default();
+        settings.appearance.accent = Accent::Teal;
+        settings.appearance.density = Density::Compact;
+        settings.appearance.ui_font_size = 15.0;
+        settings.editor.tab_size = 2;
+        settings.results.null_display = SharedString::from("∅");
+        settings.connections.confirm_destructive = false;
+        settings.assistant.temperature = 0.7;
+        let stored = StoredSettings::from(&settings);
+        assert_eq!(stored.appearance.accent, "teal");
+        assert_eq!(stored.appearance.density, "compact");
+        let json = serde_json::to_value(&stored).unwrap();
+        let back: StoredSettings = serde_json::from_value(json).unwrap();
+        assert_eq!(Settings::from(back), settings);
+    }
+
+    #[test]
+    fn defaults_agree_with_storage_defaults() {
+        assert_eq!(
+            Settings::from(StoredSettings::default()),
+            Settings::default()
+        );
+        assert_eq!(
+            StoredSettings::from(&Settings::default()),
+            StoredSettings::default()
+        );
+    }
+
+    #[test]
+    fn out_of_range_values_are_repaired() {
+        let mut stored = StoredSettings::default();
+        stored.appearance.ui_font_size = 400.0;
+        stored.appearance.accent = "chartreuse".into();
+        stored.editor.tab_size = 0;
+        stored.results.page_size = 0;
+        let settings = Settings::from(stored);
+        assert_eq!(settings.appearance.accent, Accent::default());
+        assert!(settings.appearance.ui_font_size <= 22.0);
+        assert_eq!(settings.editor.tab_size, 4);
+        assert_eq!(settings.results.page_size, 500);
+    }
+}

@@ -1,32 +1,88 @@
 mod connection;
+mod demo;
+mod error;
+mod mapping;
 mod notification_center;
+mod ops;
 mod session;
 mod stores;
+mod time;
+mod workspace_state;
+
+pub use db;
+pub use storage;
 
 pub use connection::{ENVIRONMENTS, SIMULATED_LATENCY, connection_url, environment_name};
+pub use demo::{DEMO_ID_BASE, is_demo_id};
+pub use error::SessionError;
+pub use mapping::{
+    SAVED_FOLDER_SEPARATOR, connect_params, profile_from_stored, stored_from_profile,
+};
 pub use notification_center::{
     Notification, NotificationCenter, NotificationEvent, NotificationId,
 };
-pub use session::{Session, SessionEvent};
+pub use ops::ConnectionTest;
+pub use session::{CONSOLE_SOURCE, Session, SessionEvent};
 pub use stores::{
     ConsoleStore, DEFAULT_SAVED_FOLDER, HistoryRecord, HistoryStore, SavedQueryStore, StoreEvent,
-    clock_time,
+    console_log,
 };
+pub use time::{clock_label, clock_time, history_day, history_time_label, now_unix, relative_time};
+pub use workspace_state::OpenTab;
 
-use domain::{NotificationLevel, fixtures};
+use domain::NotificationLevel;
 use gpui::{App, AppContext, SharedString};
+use storage::{MemoryBackend, Storage};
 
-pub fn init(cx: &mut App) {
-    let session = cx.new(|_| Session::new(fixtures::connections()));
-    Session::set_global(session, cx);
-    let notifications = cx.new(|_| NotificationCenter::seeded(fixtures::notifications()));
+pub fn open_storage() -> (Storage, Option<String>) {
+    match Storage::open() {
+        Ok(storage) => (storage, None),
+        Err(error) => {
+            let dir = std::env::temp_dir().join("cryo");
+            let storage =
+                Storage::with_backend(&dir, std::sync::Arc::new(MemoryBackend::default()));
+            let _ = storage.ensure_dir();
+            (
+                storage,
+                Some(format!(
+                    "Cryo could not open its settings folder ({error}). Changes are kept in {} for now.",
+                    dir.display()
+                )),
+            )
+        }
+    }
+}
+
+pub fn init(storage: Storage, startup_issues: Vec<String>, cx: &mut App) {
+    let notifications = cx.new(|_| NotificationCenter::new());
     NotificationCenter::set_global(notifications, cx);
-    let console = cx.new(|_| ConsoleStore::new(fixtures::console_lines()));
-    ConsoleStore::set_global(console, cx);
-    let history = cx.new(|_| HistoryStore::new(fixtures::history()));
-    HistoryStore::set_global(history, cx);
-    let saved = cx.new(|_| SavedQueryStore::new(fixtures::saved_queries()));
-    SavedQueryStore::set_global(saved, cx);
+    let mut issues = stores::init_stores(&storage, cx);
+    let keyring = storage.keyring_unavailable_reason();
+    let session = cx.new(|cx| Session::new(storage, cx));
+    let session_issues = session.update(cx, |session, _| session.take_load_issues());
+    Session::set_global(session, cx);
+    for issue in issues.drain(..) {
+        notify(
+            cx,
+            NotificationLevel::Warning,
+            "Some saved data could not be read",
+            issue.to_string(),
+        );
+    }
+    for issue in startup_issues {
+        notify(cx, NotificationLevel::Warning, "Settings", issue);
+    }
+    for issue in session_issues {
+        notify(cx, NotificationLevel::Warning, "Connections", issue);
+    }
+    if let Some(reason) = keyring {
+        notify(
+            cx,
+            NotificationLevel::Warning,
+            "System keyring unavailable",
+            format!("Passwords are only kept until Cryo quits. {reason}"),
+        );
+    }
 }
 
 pub fn notify(

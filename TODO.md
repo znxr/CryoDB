@@ -32,6 +32,10 @@ of the new design for real. No design feature is dropped.
 
 ## Phase 3 — Wire the UI to real backends
 
+- [x] `session` as the real state hub: storage-backed
+  connections and stores, keyring secrets, connect/test/cancel/disconnect,
+  catalog refresh, structure, explain, completions, database switch, execute
+  with history and console logging, CryoDB import, real SQLite demo database
 - [ ] Connect screen and connection dialog save/test/connect for real
 - [ ] Explorer loads the real catalog per connection
 - [ ] Query editor runs real SQL (cancel, explain, limits, read-only)
@@ -50,13 +54,13 @@ of the new design for real. No design feature is dropped.
 
 ## Phase 5 — Drivers beyond CryoDB
 
-- [ ] SQL Server (tiberius)
-- [ ] ClickHouse (HTTP)
-- [ ] DuckDB
-- [ ] MongoDB
-- [ ] Redis
-- [ ] Cassandra
-- [ ] Oracle (needs OCI client; decide approach)
+- [x] SQL Server (tiberius)
+- [x] ClickHouse (HTTP)
+- [x] DuckDB
+- [x] MongoDB
+- [x] Redis
+- [x] Cassandra
+- [x] Oracle behind the `oracle` feature (needs Oracle Instant Client; untested live)
 
 ## Phase 6 — CryoDB GUI parity (inventory)
 
