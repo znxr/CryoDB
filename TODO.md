@@ -19,15 +19,15 @@ of the new design for real. No design feature is dropped.
 
 ## Phase 2 — Backends (gpui-free crates)
 
-- [ ] `runtime`: shared tokio runtime bridged to gpui
-- [ ] `db`: PostgreSQL, MySQL, MariaDB, SQLite, CockroachDB via sqlx
-  - [ ] connect (TLS modes, read-only sessions, timeouts)
-  - [ ] catalog tree, table structure, DDL, stats
-  - [ ] execute with row limit, cancellation, multi-statement, notices
-  - [ ] explain, completion columns
-- [ ] `storage`: connections (+ keyring secrets), history, saved queries,
+- [x] `runtime`: shared tokio runtime bridged to gpui
+- [x] `db`: PostgreSQL, MySQL, MariaDB, SQLite, CockroachDB via sqlx
+  - [x] connect (TLS modes, read-only sessions, timeouts)
+  - [x] catalog tree, table structure, DDL, stats
+  - [x] execute with row limit, cancellation, multi-statement, notices
+  - [x] explain, completion columns
+- [x] `storage`: connections (+ keyring secrets), history, saved queries,
   settings, AI config, workspace state, import from CryoDB
-- [ ] `ai`: Anthropic, OpenAI-compatible, Ollama; streaming; tool calling;
+- [x] `ai`: Anthropic, OpenAI-compatible, Ollama; streaming; tool calling;
   approval gate; agent loop; DB tool specs
 
 ## Phase 3 — Wire the UI to real backends

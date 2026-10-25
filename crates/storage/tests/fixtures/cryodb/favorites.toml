@@ -1,0 +1,88 @@
+schema_version = 1
+default_connection = "Local app"
+
+[[profiles]]
+name = "Local app"
+driver = "mysql"
+sqlite_path = ""
+host = "localhost"
+port = "3306"
+database = "app"
+username = "root"
+password = ""
+tls_mode = "Prefer"
+tls_ca_cert_path = ""
+tls_client_cert_path = ""
+tls_client_key_path = ""
+tags = []
+
+[[favorites]]
+name = ""
+driver = "mysql"
+sqlite_path = ""
+host = " localhost "
+port = ""
+database = "app"
+username = "root"
+password = "plain-pw"
+tls_mode = "Prefer"
+tls_ca_cert_path = ""
+tls_client_cert_path = ""
+tls_client_key_path = ""
+tags = ["local"]
+
+[[recents]]
+name = ""
+driver = "mysql"
+sqlite_path = ""
+host = "localhost"
+port = "3306"
+database = "app"
+username = "root"
+password = ""
+tls_mode = "Prefer"
+tls_ca_cert_path = ""
+tls_client_cert_path = ""
+tls_client_key_path = ""
+tags = []
+
+[[recents]]
+name = ""
+driver = "postgresql"
+sqlite_path = ""
+host = "warehouse.internal"
+port = "5432"
+database = "analytics"
+username = "etl"
+password = ""
+tls_mode = "Require"
+tls_ca_cert_path = ""
+tls_client_cert_path = ""
+tls_client_key_path = ""
+tags = ["prod"]
+
+[[recents]]
+name = ""
+driver = "sqlite"
+sqlite_path = "/tmp/cryo-fixture/app.sqlite"
+host = ""
+port = ""
+database = ""
+username = ""
+tags = []
+
+[[recents]]
+name = "Legacy oracle"
+driver = "oracle"
+host = "ora.internal"
+port = "1521"
+database = "ORCL"
+username = "scott"
+
+[[recents]]
+name = "Incomplete"
+driver = "mysql"
+host = ""
+port = "3306"
+database = "x"
+username = ""

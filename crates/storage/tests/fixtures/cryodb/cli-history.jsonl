@@ -1,0 +1,4 @@
+{"timestamp":"2026-09-15T07:01:24.180708577+00:00","connection":"app@localhost","driver":"mysql","source":"query","status":"ok","sql":"SELECT * FROM users"}
+{"timestamp":"2026-09-15T07:02:00+00:00","connection":"app@localhost","driver":"mysql","source":"query","status":"error","sql":"SELEC 1"}
+{"timestamp":"2026-09-15T07:03:00+00:00","connection":"other@nowhere","driver":"mysql","source":"run","status":"ok","sql":"select 2"}
+{"timestamp":"2026-09-15T07:04:00+00:00","connection":"app@local

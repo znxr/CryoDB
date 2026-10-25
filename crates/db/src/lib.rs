@@ -1,0 +1,37 @@
+mod cancel;
+mod catalog;
+mod client;
+mod connect;
+mod decode;
+mod error;
+mod execute;
+mod explain;
+mod format;
+mod meta;
+mod outcome;
+mod params;
+mod pool;
+mod result;
+mod session;
+pub mod sql;
+mod structure;
+mod types;
+mod url;
+mod version;
+
+pub use cancel::CancelToken;
+pub use catalog::{GROUP_FUNCTIONS, GROUP_SEQUENCES, GROUP_TABLES, GROUP_VIEWS};
+pub use client::Client;
+pub use connect::create_sqlite_file;
+pub use error::DbError;
+pub use explain::Plan;
+pub use format::{compact_count, pretty_size};
+pub use outcome::{
+    DEFAULT_ROW_LIMIT, ExecuteOptions, Notice, NoticeLevel, Output, StatementOutcome,
+};
+pub use params::{
+    ConnectParams, DEFAULT_APPLICATION_NAME, DEFAULT_CONNECT_TIMEOUT, SslMode, is_supported,
+};
+pub use result::{ColumnInfo, QueryResult};
+pub use session::Session;
+pub use version::ServerVersion;

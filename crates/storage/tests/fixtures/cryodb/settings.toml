@@ -1,0 +1,15 @@
+appearance_revision = 3
+language = "English"
+ai_enabled = true
+font_size = 14
+theme = "CarbonFrost"
+saved_queries = ["-- active users\nselect * from users where active = 1", "select 1"]
+ai_provider = "Anthropic"
+ai_endpoint = ""
+ai_model = "claude-sonnet"
+ai_autocomplete_enabled = false
+ai_autocomplete_use_main_provider = true
+connection_timeout_secs = 10
+
+[column_width_overrides]
+"users.email" = 220.0

@@ -1,0 +1,137 @@
+mod convert;
+mod legacy;
+mod read;
+
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
+
+pub(crate) use convert::query_name;
+pub use read::read_snapshot;
+
+use crate::ai_config::AiProviderConfig;
+use crate::connection::StoredConnection;
+use crate::history::HistoryStatus;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CryoDbSource {
+    pub dir: PathBuf,
+}
+
+impl CryoDbSource {
+    pub fn at(dir: impl Into<PathBuf>) -> Self {
+        Self { dir: dir.into() }
+    }
+
+    pub fn locate() -> Option<Self> {
+        candidate_dirs(|key| std::env::var_os(key))
+            .into_iter()
+            .find(|dir| {
+                dir.join(legacy::CONNECTIONS_FILE).is_file()
+                    || dir.join(legacy::SETTINGS_FILE).is_file()
+            })
+            .map(Self::at)
+    }
+
+    pub(crate) fn file(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.dir
+    }
+}
+
+pub fn candidate_dirs(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+    let var = |key: &str| {
+        env(key)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+    };
+    let mut dirs = Vec::new();
+    dirs.extend(var("CRYODB_CONFIG"));
+    dirs.extend(var("CRYODB_CONFIG_DIR"));
+    let parents: Vec<PathBuf> = var("XDG_CONFIG_HOME")
+        .into_iter()
+        .chain(var("HOME").map(|home| home.join(".config")))
+        .collect();
+    for name in ["cryodb", "cryosql"] {
+        dirs.extend(parents.iter().map(|parent| parent.join(name)));
+    }
+    dirs
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportedConnection {
+    pub connection: StoredConnection,
+    pub password: Option<String>,
+    pub recent_rank: Option<usize>,
+    pub labels: Vec<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportedAiProvider {
+    pub provider: String,
+    pub config: AiProviderConfig,
+    pub api_key: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ImportedAi {
+    pub active_provider: Option<String>,
+    pub autocomplete_provider: Option<String>,
+    pub providers: Vec<ImportedAiProvider>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ImportedHistory {
+    pub connection_label: String,
+    pub started_at: i64,
+    pub statement: String,
+    pub status: HistoryStatus,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CryoDbSnapshot {
+    pub connections: Vec<ImportedConnection>,
+    pub saved_queries: Vec<String>,
+    pub ai: ImportedAi,
+    pub history: Vec<ImportedHistory>,
+    pub issues: Vec<String>,
+}
+
+impl CryoDbSnapshot {
+    pub fn is_empty(&self) -> bool {
+        self.connections.is_empty()
+            && self.saved_queries.is_empty()
+            && self.ai.providers.is_empty()
+            && self.history.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashMap;
+
+    #[test]
+    fn candidate_dirs_follow_cryodb_resolution_order() {
+        let map: HashMap<&str, &str> = [
+            ("CRYODB_CONFIG_DIR", "/explicit"),
+            ("XDG_CONFIG_HOME", "/xdg"),
+            ("HOME", "/home/me"),
+        ]
+        .into_iter()
+        .collect();
+        let dirs = candidate_dirs(|key| map.get(key).map(OsString::from));
+        assert_eq!(
+            dirs,
+            vec![
+                PathBuf::from("/explicit"),
+                PathBuf::from("/xdg/cryodb"),
+                PathBuf::from("/home/me/.config/cryodb"),
+                PathBuf::from("/xdg/cryosql"),
+                PathBuf::from("/home/me/.config/cryosql"),
+            ]
+        );
+    }
+}
