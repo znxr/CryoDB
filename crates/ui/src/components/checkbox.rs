@@ -4,15 +4,14 @@ use gpui::{
 };
 use theme::ActiveTheme;
 
-use super::ClickHandler;
 use super::label::wrapping_label;
+use super::{ClickHandler, DISABLED_OPACITY};
 use crate::{Color, Icon, IconName, IconSize, h_flex};
 
 #[derive(IntoElement)]
 pub struct Checkbox {
     id: ElementId,
     checked: bool,
-    indeterminate: bool,
     disabled: bool,
     label: Option<SharedString>,
     on_click: Option<ClickHandler>,
@@ -23,7 +22,6 @@ impl Checkbox {
         Self {
             id: id.into(),
             checked,
-            indeterminate: false,
             disabled: false,
             label: None,
             on_click: None,
@@ -32,11 +30,6 @@ impl Checkbox {
 
     pub fn label(mut self, label: impl Into<SharedString>) -> Self {
         self.label = Some(label.into());
-        self
-    }
-
-    pub fn indeterminate(mut self, indeterminate: bool) -> Self {
-        self.indeterminate = indeterminate;
         self
     }
 
@@ -57,12 +50,7 @@ impl Checkbox {
 impl RenderOnce for Checkbox {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = &cx.theme().colors;
-        let filled = self.checked || self.indeterminate;
-        let mark = if self.indeterminate {
-            IconName::Minus
-        } else {
-            IconName::Check
-        };
+        let filled = self.checked;
         let interactive = !self.disabled;
 
         let labeled = self.label.is_some();
@@ -78,7 +66,7 @@ impl RenderOnce for Checkbox {
             })
             .gap_3()
             .when(interactive, |this| this.cursor_pointer())
-            .when(self.disabled, |this| this.opacity(0.45))
+            .when(self.disabled, |this| this.opacity(DISABLED_OPACITY))
             .child(
                 div()
                     .flex()
@@ -100,7 +88,7 @@ impl RenderOnce for Checkbox {
                     })
                     .when(filled, |this| {
                         this.child(
-                            Icon::new(mark)
+                            Icon::new(IconName::Check)
                                 .size(IconSize::XSmall)
                                 .color(Color::OnAccent),
                         )

@@ -1,7 +1,6 @@
-use actions::workspace::{OpenConsole, OpenSettings, SignOut, ToggleLeftDock};
-use domain::NotificationLevel;
-use gpui::{Action, EntityId, MouseButton};
-use ui::{ContextMenu, CountBadge, deploy_context_menu, prelude::*};
+use actions::workspace::{OpenConsole, OpenSettings, SignOut};
+use gpui::{Action, EntityId};
+use ui::{CountBadge, prelude::*};
 
 use crate::{DockPosition, Workspace, layout::ACTIVITY_BAR_WIDTH};
 
@@ -64,33 +63,32 @@ impl Workspace {
             .border_color(colors.border_variant)
             .children(entries)
             .child(div().flex_1())
-            .child(
-                IconButton::new("activity-console", IconName::Terminal)
-                    .size(ButtonSize::Large)
-                    .icon_size(IconSize::Medium)
-                    .icon_color(Color::IconMuted)
-                    .tooltip_with_key("Console", "Ctrl `")
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(OpenConsole.boxed_clone(), cx)
-                    }),
-            )
-            .child(
-                IconButton::new("activity-settings", IconName::Settings)
-                    .size(ButtonSize::Large)
-                    .icon_size(IconSize::Medium)
-                    .icon_color(Color::IconMuted)
-                    .tooltip_with_key("Settings", "Ctrl ,")
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(OpenSettings.boxed_clone(), cx)
-                    }),
-            )
-            .child(render_account_button())
+            .child(activity_action(
+                "activity-console",
+                IconName::Terminal,
+                "Console",
+                &OpenConsole,
+                cx,
+            ))
+            .child(activity_action(
+                "activity-settings",
+                IconName::Settings,
+                "Settings",
+                &OpenSettings,
+                cx,
+            ))
+            .child(activity_action(
+                "activity-disconnect",
+                IconName::Unplug,
+                "Disconnect",
+                &SignOut,
+                cx,
+            ))
     }
 
     fn render_activity_entry(&self, entry: ActivityEntry, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let id = entry.id;
-        let title = entry.title.clone();
         let button = IconButton::new(
             SharedString::from(format!("activity-{}", entry.title)),
             entry.icon,
@@ -108,7 +106,6 @@ impl Workspace {
         })
         .on_click(cx.listener(move |this, _, window, cx| this.click_activity(id, window, cx)));
 
-        let weak = self.weak_handle();
         div()
             .id(SharedString::from(format!("activity-slot-{}", entry.title)))
             .relative()
@@ -137,86 +134,22 @@ impl Workspace {
                         .child(CountBadge::new(count)),
                 )
             })
-            .context_menu(move |menu, _, _| {
-                let open = weak.clone();
-                menu.header(title.clone())
-                    .entry(
-                        format!("Open {title}"),
-                        Some(entry.icon),
-                        move |window, cx| {
-                            open.update(cx, |workspace, cx| {
-                                workspace.activate_panel_by_id(id, window, cx)
-                            })
-                            .ok();
-                        },
-                    )
-                    .action(
-                        "Hide sidebar",
-                        Some(IconName::PanelLeft),
-                        ToggleLeftDock.boxed_clone(),
-                    )
-                    .separator()
-                    .entry("Move to right dock", Some(IconName::PanelRight), |_, cx| {
-                        session::notify(
-                            cx,
-                            NotificationLevel::Info,
-                            "Panel layout",
-                            "Moving panels between docks is coming soon.",
-                        )
-                    })
-            })
             .into_any_element()
     }
 }
 
-fn account_menu(menu: ContextMenu) -> ContextMenu {
-    let placeholder = |title: &'static str, body: &'static str| {
-        move |_: &mut Window, cx: &mut App| {
-            session::notify(cx, NotificationLevel::Info, title, body);
-        }
-    };
-    menu.header("Mauricio Orquin")
-        .entry(
-            "Profile",
-            Some(IconName::User),
-            placeholder(
-                "Profile",
-                "Profile settings are not available in this preview.",
-            ),
-        )
-        .entry(
-            "Team",
-            Some(IconName::Users),
-            placeholder("Team", "Cryo Labs · 6 members · Pro plan."),
-        )
-        .entry(
-            "Keyboard shortcuts",
-            Some(IconName::Keyboard),
-            placeholder(
-                "Keyboard shortcuts",
-                "Press Ctrl K and type a command name to see its binding.",
-            ),
-        )
-        .separator()
-        .item(
-            ui::ContextMenuItem::new("Disconnect / Switch connection")
-                .icon(IconName::Unplug)
-                .danger()
-                .action(SignOut.boxed_clone()),
-        )
-}
-
-fn render_account_button() -> impl IntoElement {
-    div()
-        .id("activity-account")
-        .mt_1()
-        .rounded_full()
-        .cursor_pointer()
-        .child(Avatar::new("MO").size(px(28.)))
-        .tooltip(ui::Tooltip::text("Mauricio Orquin"))
-        .on_mouse_down(MouseButton::Left, |event, window, cx| {
-            cx.stop_propagation();
-            deploy_context_menu(event.position, window, cx, |menu, _, _| account_menu(menu));
-        })
-        .context_menu(|menu, _, _| account_menu(menu))
+fn activity_action(
+    id: &'static str,
+    icon: IconName,
+    title: &'static str,
+    action: &dyn Action,
+    cx: &App,
+) -> IconButton {
+    let dispatch = action.boxed_clone();
+    IconButton::new(id, icon)
+        .size(ButtonSize::Large)
+        .icon_size(IconSize::Medium)
+        .icon_color(Color::IconMuted)
+        .tooltip_with_action(title, action, cx)
+        .on_click(move |_, window, cx| window.dispatch_action(dispatch.boxed_clone(), cx))
 }

@@ -1,18 +1,14 @@
-use std::time::Duration;
-
 use domain::{Connection, ConnectionId, ConnectionStatus, NotificationLevel};
 use gpui::{ClipboardItem, Timer};
+use session::SIMULATED_LATENCY;
 use ui::prelude::*;
 
 use crate::{
     connect_screen::{ConnectScreen, Pending, TestResult},
     drivers,
-    model::{Field, Method, environment_name},
+    model::{Field, Method},
     state::ConnectStore,
 };
-
-const TEST_DELAY: Duration = Duration::from_millis(1000);
-const CONNECT_DELAY: Duration = Duration::from_millis(800);
 
 impl ConnectScreen {
     fn prepare(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
@@ -30,17 +26,11 @@ impl ConnectScreen {
         self.validate(window, cx)
     }
 
-    fn schedule(
-        &mut self,
-        pending: Pending,
-        delay: Duration,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    fn schedule(&mut self, pending: Pending, window: &mut Window, cx: &mut Context<Self>) {
         self.pending = Some(pending);
         cx.notify();
         self.task = Some(cx.spawn_in(window, async move |this, cx| {
-            Timer::after(delay).await;
+            Timer::after(SIMULATED_LATENCY).await;
             this.update_in(cx, |this, window, cx| {
                 this.pending = None;
                 match pending {
@@ -54,13 +44,13 @@ impl ConnectScreen {
 
     pub(crate) fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.prepare(window, cx) {
-            self.schedule(Pending::Connect, CONNECT_DELAY, window, cx);
+            self.schedule(Pending::Connect, window, cx);
         }
     }
 
     pub(crate) fn test(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.prepare(window, cx) {
-            self.schedule(Pending::Test, TEST_DELAY, window, cx);
+            self.schedule(Pending::Test, window, cx);
         }
     }
 
@@ -68,13 +58,12 @@ impl ConnectScreen {
         if !self.prepare(window, cx) {
             return;
         }
-        let (_, name) = self.commit(None, cx);
-        session::notify(
-            cx,
-            NotificationLevel::Success,
-            format!("Saved {name}"),
-            format!("Stored in {} without connecting.", self.form.group),
-        );
+        self.commit(None, cx);
+        self.result = Some(TestResult {
+            ok: true,
+            title: "Saved".into(),
+            detail: "Saved without connecting.".into(),
+        });
         cx.notify();
     }
 
@@ -86,7 +75,7 @@ impl ConnectScreen {
             .then(|| TestResult {
                 ok: false,
                 title: "Connection refused".into(),
-                detail: format!("Could not reach {endpoint} after 3 attempts.").into(),
+                detail: format!("Could not reach {endpoint}.").into(),
             })
     }
 
@@ -97,9 +86,9 @@ impl ConnectScreen {
             return;
         }
         let endpoint = self.endpoint(cx);
-        let latency = 8 + endpoint.bytes().map(u32::from).sum::<u32>() % 37;
-        let transport = if self.is_file() {
-            "Opened the file directly".to_string()
+        let version = drivers::server_version(self.form.driver);
+        let detail = if self.is_file() {
+            format!("{version} opened {endpoint}")
         } else {
             let tls = if !self.form.ssl {
                 "plain TCP"
@@ -109,16 +98,12 @@ impl ConnectScreen {
                 "TLS 1.2"
             };
             let ssh = if self.form.ssh { " through SSH" } else { "" };
-            format!("Reached {endpoint} over {tls}{ssh}")
+            format!("{version} at {endpoint} over {tls}{ssh}")
         };
         self.result = Some(TestResult {
             ok: true,
-            title: format!(
-                "{} · {latency} ms",
-                drivers::server_version(self.form.driver)
-            )
-            .into(),
-            detail: transport.into(),
+            title: "Connection OK".into(),
+            detail: detail.into(),
         });
         cx.notify();
     }
@@ -141,31 +126,14 @@ impl ConnectScreen {
             cx.notify();
             return;
         }
-        let driver = self.form.driver;
-        let environment = self.form.environment;
-        let endpoint = self.endpoint(cx);
-        let (id, name) = self.commit(Some(ConnectionStatus::Connected), cx);
+        let id = self.commit(Some(ConnectionStatus::Connected), cx);
         self.session
             .update(cx, |session, cx| session.activate(id, cx));
         ConnectStore::touch(id, cx);
         self.enter_workspace(window, cx);
-        session::notify(
-            cx,
-            NotificationLevel::Success,
-            format!("Connected to {name}"),
-            format!(
-                "{} · {} · {endpoint}",
-                drivers::server_version(driver),
-                environment_name(environment)
-            ),
-        );
     }
 
-    fn commit(
-        &mut self,
-        status: Option<ConnectionStatus>,
-        cx: &mut Context<Self>,
-    ) -> (ConnectionId, SharedString) {
+    fn commit(&mut self, status: Option<ConnectionStatus>, cx: &mut Context<Self>) -> ConnectionId {
         let name = SharedString::from(self.connection_name(cx));
         let driver = self.form.driver;
         let environment = self.form.environment;
@@ -216,7 +184,7 @@ impl ConnectScreen {
         self.selected = Some(id);
         let profile = self.profile(cx);
         ConnectStore::save_profile(id, profile, cx);
-        (id, name)
+        id
     }
 
     pub(crate) fn enter_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -254,10 +222,11 @@ impl ConnectScreen {
     }
 
     pub(crate) fn edit(&mut self, id: ConnectionId, window: &mut Window, cx: &mut Context<Self>) {
-        self.select(id, window, cx);
-        self.advanced_open = false;
-        self.external_edit = Some(id);
-        cx.notify();
+        if self.pending.is_some() {
+            return;
+        }
+        self.load(id, window, cx);
+        self.focus_field(Field::Name, window, cx);
     }
 
     pub(crate) fn ordered_ids(&self, cx: &App) -> Vec<ConnectionId> {
@@ -308,31 +277,24 @@ impl ConnectScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let session = self.session.clone();
-        let Some(mut copy) = session.read(cx).connection(id).cloned() else {
+        let Some(new_id) = self
+            .session
+            .update(cx, |session, cx| session.duplicate_connection(id, cx))
+        else {
             return;
         };
-        let new_id = session.read(cx).next_connection_id();
-        let name = format!("{} copy", copy.name);
-        copy.id = new_id;
-        copy.name = name.as_str().into();
-        copy.status = ConnectionStatus::Disconnected;
-        session.update(cx, |session, cx| session.add_connection(copy, cx));
+        let name = self
+            .session
+            .read(cx)
+            .connection(new_id)
+            .map(|connection| connection.name.to_string())
+            .unwrap_or_default();
         if let Some(mut profile) = ConnectStore::global(cx).profile(id).cloned() {
-            for (field, value) in &mut profile.values {
-                if *field == Field::Name {
-                    *value = name.clone();
-                }
-            }
+            profile.values.retain(|(field, _)| *field != Field::Name);
+            profile.values.push((Field::Name, name));
             ConnectStore::save_profile(new_id, profile, cx);
         }
         self.load(new_id, window, cx);
-        session::notify(
-            cx,
-            NotificationLevel::Success,
-            "Connection duplicated",
-            format!("{name} is ready to edit."),
-        );
     }
 
     pub(crate) fn remove(&mut self, id: ConnectionId, window: &mut Window, cx: &mut Context<Self>) {
@@ -353,64 +315,26 @@ impl ConnectScreen {
             cx,
             NotificationLevel::Info,
             format!("Removed {}", removed.name),
-            "The connection and its saved settings were deleted from this device.",
+            removed.endpoint.to_string(),
         );
         cx.notify();
     }
 
     pub(crate) fn copy_url(&self, id: ConnectionId, cx: &mut App) {
-        let Some(url) = self.session.read(cx).connection(id).map(|connection| {
-            let user = connection
-                .user
-                .as_deref()
-                .map(|user| format!("{user}@"))
-                .unwrap_or_default();
-            format!(
-                "{}://{user}{}",
-                connection.driver.info().scheme,
-                connection.endpoint
-            )
-        }) else {
-            return;
-        };
-        cx.write_to_clipboard(ClipboardItem::new_string(url.clone()));
-        session::notify(cx, NotificationLevel::Success, "Connection URL copied", url);
-    }
-
-    pub(crate) fn import_url(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.pending.is_some() {
-            return;
+        if let Some(url) = self
+            .session
+            .read(cx)
+            .connection(id)
+            .map(session::connection_url)
+        {
+            cx.write_to_clipboard(ClipboardItem::new_string(url));
         }
-        if self.is_file() {
-            self.reset(domain::DriverKind::Postgres, window, cx);
-        } else {
-            self.reset(self.form.driver, window, cx);
-        }
-        self.form.method = Method::Url;
-        self.focus_field(Field::Url, window, cx);
-        session::notify(
-            cx,
-            NotificationLevel::Info,
-            "Import from URL",
-            "Paste a connection URL and press Parse to fill the form.",
-        );
-        cx.notify();
     }
 
     pub(crate) fn parse_url_into_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(method) = self.parse_url(window, cx) else {
-            return;
-        };
-        self.form.method = method;
-        session::notify(
-            cx,
-            NotificationLevel::Success,
-            "Connection URL parsed",
-            format!(
-                "Filled the {} fields from the URL.",
-                self.form.driver.name()
-            ),
-        );
-        cx.notify();
+        if let Some(method) = self.parse_url(window, cx) {
+            self.form.method = method;
+            cx.notify();
+        }
     }
 }

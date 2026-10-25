@@ -1,8 +1,7 @@
 use actions::{
-    assistant::ToggleAssistant,
-    query::{ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults},
+    assistant::FocusComposer,
+    query::{ExplainQuery, FormatQuery, RunQuery, SaveQuery},
 };
-use domain::NotificationLevel;
 use gpui::{Action, DragMoveEvent, WeakEntity};
 use ui::{ContextMenu, ContextMenuItem, DraggedResize, ResizeHandle, prelude::*};
 
@@ -25,7 +24,7 @@ fn with_item(
     }
 }
 
-fn editor_menu(menu: ContextMenu, item: &WeakEntity<QueryItem>, results_open: bool) -> ContextMenu {
+fn editor_menu(menu: ContextMenu, item: &WeakEntity<QueryItem>) -> ContextMenu {
     let menu = menu
         .entry(
             "Toggle comment",
@@ -54,30 +53,12 @@ fn editor_menu(menu: ContextMenu, item: &WeakEntity<QueryItem>, results_open: bo
                 with_item(item, move |item, cx| item.insert_snippet(ix, cx)),
             )
         });
-    let ask = item.clone();
     menu.separator()
-        .item(
-            ContextMenuItem::new("Show results")
-                .checked(results_open)
-                .action(ToggleResults.boxed_clone()),
-        )
         .action("Save query", Some(IconName::Save), SaveQuery.boxed_clone())
-        .separator()
-        .entry(
-            "Ask Cryo AI about this query",
+        .action(
+            "Ask Cryo AI",
             Some(IconName::Sparkles),
-            move |window, cx| {
-                let title = ask
-                    .read_with(cx, |item, _| SharedString::from(&item.document.doc.title))
-                    .unwrap_or_default();
-                window.dispatch_action(ToggleAssistant.boxed_clone(), cx);
-                session::notify(
-                    cx,
-                    NotificationLevel::Info,
-                    "Shared with Cryo AI",
-                    format!("{title} was attached to the assistant as context."),
-                );
-            },
+            FocusComposer.boxed_clone(),
         )
 }
 
@@ -99,7 +80,8 @@ impl QueryItem {
     }
 
     fn render_code(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let results_open = self.results_open;
+        let has_statement = self.has_statement();
+        let can_format = self.can_format(cx);
         let weak = cx.entity().downgrade();
         let line = self.document.cursor.line + 1;
         let code = CodeView::new(
@@ -119,15 +101,26 @@ impl QueryItem {
             .context_menu(move |menu, _, _| {
                 let menu = menu
                     .header(format!("Line {line}"))
-                    .action(
-                        "Run statement",
-                        Some(IconName::Play),
-                        RunQuery.boxed_clone(),
+                    .item(
+                        ContextMenuItem::new("Run")
+                            .icon(IconName::Play)
+                            .disabled(!has_statement)
+                            .action(RunQuery.boxed_clone()),
                     )
-                    .action("Explain", Some(IconName::Zap), ExplainQuery.boxed_clone())
-                    .action("Format", Some(IconName::Wand), FormatQuery.boxed_clone())
+                    .item(
+                        ContextMenuItem::new("Explain")
+                            .icon(IconName::Zap)
+                            .disabled(!has_statement)
+                            .action(ExplainQuery.boxed_clone()),
+                    )
+                    .item(
+                        ContextMenuItem::new("Format")
+                            .icon(IconName::Wand)
+                            .disabled(!can_format)
+                            .action(FormatQuery.boxed_clone()),
+                    )
                     .separator();
-                editor_menu(menu, &weak, results_open)
+                editor_menu(menu, &weak)
             })
     }
 

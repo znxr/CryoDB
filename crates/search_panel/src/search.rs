@@ -1,9 +1,12 @@
 use std::{ops::Range, rc::Rc};
 
-use actions::menu::Cancel;
-use domain::{ConnectionId, NotificationLevel};
+use actions::{
+    menu::Cancel,
+    workspace::{FocusExplorer, FocusHistory, FocusSavedQueries, ToggleCommandPalette},
+};
+use domain::ConnectionId;
 use gpui::{
-    EventEmitter, FocusHandle, Focusable, HighlightStyle, StyledText, Subscription,
+    Action, EventEmitter, FocusHandle, Focusable, HighlightStyle, StyledText, Subscription,
     UniformListScrollHandle, uniform_list,
 };
 use session::{SavedQueryStore, Session};
@@ -11,39 +14,40 @@ use ui::{DriverMarkSize, EmptyState, ListItem, SectionHeader, prelude::*};
 use workspace::PanelEvent;
 
 use crate::{
-    menu::{copy_text, hit_menu, saved_menu},
+    menu::{hit_menu, saved_menu},
     results::{self, Filters, GroupKey, Row, Scope, open_action, open_saved, short_path},
 };
 
 const ROW_HEIGHT: Pixels = px(28.);
+const NAME_MAX_WIDTH: Pixels = px(200.);
 const MAX_RECENT: usize = 8;
 
 struct Tip {
     icon: IconName,
     text: &'static str,
-    keys: &'static str,
+    action: &'static dyn Action,
 }
 
 const TIPS: [Tip; 4] = [
     Tip {
         icon: IconName::AtSign,
         text: "Jump to a table with @",
-        keys: "Ctrl K",
+        action: &ToggleCommandPalette,
     },
     Tip {
         icon: IconName::ListTree,
         text: "Browse the catalog",
-        keys: "Ctrl Shift E",
+        action: &FocusExplorer,
     },
     Tip {
         icon: IconName::History,
         text: "Find a past statement",
-        keys: "Ctrl Shift H",
+        action: &FocusHistory,
     },
     Tip {
         icon: IconName::Bookmark,
         text: "Open a saved query",
-        keys: "Ctrl Shift S",
+        action: &FocusSavedQueries,
     },
 ];
 
@@ -101,10 +105,7 @@ impl SearchPanel {
             total: 0,
             groups: 0,
             selected: None,
-            recent: ["orders", "email", "revenue", "created_at"]
-                .into_iter()
-                .map(SharedString::from)
-                .collect(),
+            recent: Vec::new(),
             scroll: UniformListScrollHandle::new(),
             focus_handle: cx.focus_handle(),
             _subscriptions: [observe_session, observe_saved, subscribe_input],
@@ -171,11 +172,20 @@ impl SearchPanel {
         self.rebuild(cx);
     }
 
+    fn all_scopes(&mut self, cx: &mut Context<Self>) {
+        self.filters.scopes = Scope::ALL.to_vec();
+        self.rebuild(cx);
+    }
+
     fn reset_filters(&mut self, cx: &mut Context<Self>) {
         self.filters.scopes = Scope::ALL.to_vec();
         self.filters.connection = None;
-        self.collapsed.clear();
         self.rebuild(cx);
+    }
+
+    fn clear_recent(&mut self, cx: &mut Context<Self>) {
+        self.recent.clear();
+        cx.notify();
     }
 
     fn set_connection(&mut self, connection: Option<ConnectionId>, cx: &mut Context<Self>) {
@@ -194,11 +204,14 @@ impl SearchPanel {
 
     fn open_row(&mut self, ix: usize, cx: &mut Context<Self>) {
         let action = match self.rows.get(ix) {
-            Some(Row::Hit { hit, .. }) => {
+            Some(Row::Hit { hit, driver, .. }) => {
+                let Some(action) = open_action(hit, *driver) else {
+                    return;
+                };
                 let connection = hit.connection;
                 self.session
                     .update(cx, |session, cx| session.activate(connection, cx));
-                open_action(hit)
+                action
             }
             Some(Row::Saved { hit, .. }) => open_saved(hit),
             Some(Row::Group { key, .. }) => {
@@ -237,9 +250,7 @@ impl SearchPanel {
             ..Default::default()
         };
         div()
-            .flex_none()
-            .max_w(relative(0.7))
-            .min_w_0()
+            .max_w(NAME_MAX_WIDTH)
             .ellipsis()
             .text_size(px(13.))
             .text_color(colors.text)
@@ -255,9 +266,14 @@ impl SearchPanel {
     fn render_row(&self, ix: usize, row: &Row, cx: &mut Context<Self>) -> AnyElement {
         match row {
             Row::Group { .. } => self.render_group(ix, row, cx),
-            Row::Hit { hit, matched } => {
+            Row::Hit {
+                hit,
+                driver,
+                matched,
+            } => {
                 let (icon, color) = domain_ui::object_icon(hit.kind);
                 let target = hit.clone();
+                let driver = *driver;
                 ListItem::new(("search-hit", ix))
                     .height(ROW_HEIGHT)
                     .depth(1)
@@ -279,7 +295,7 @@ impl SearchPanel {
                         )
                     })
                     .on_click(cx.listener(move |this, _, _, cx| this.open_row(ix, cx)))
-                    .context_menu(move |menu, _, _| hit_menu(menu, &target))
+                    .context_menu(move |menu, _, _| hit_menu(menu, &target, driver))
                     .into_any_element()
             }
             Row::Saved { hit, matched } => {
@@ -357,7 +373,6 @@ impl SearchPanel {
                 match key {
                     GroupKey::Connection(id) => {
                         let only = weak.clone();
-                        let name = menu_label.clone();
                         menu.entry(
                             "Search only this connection",
                             Some(IconName::ListFilter),
@@ -365,11 +380,6 @@ impl SearchPanel {
                                 only.update(cx, |this, cx| this.set_connection(Some(id), cx))
                                     .ok();
                             },
-                        )
-                        .entry(
-                            "Copy connection name",
-                            Some(IconName::Copy),
-                            move |_, cx| copy_text("Name copied", name.clone(), cx),
                         )
                     }
                     GroupKey::Saved => {
@@ -389,7 +399,6 @@ impl SearchPanel {
     }
 
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let weak = cx.entity().downgrade();
         SectionHeader::new("SEARCH CATALOG")
             .action(
                 IconButton::new("search-reset", IconName::RotateCcw)
@@ -401,20 +410,9 @@ impl SearchPanel {
             .action(
                 IconButton::new("search-clear-recent", IconName::Trash)
                     .size(ButtonSize::Compact)
+                    .disabled(self.recent.is_empty())
                     .tooltip("Clear recent searches")
-                    .on_click(move |_, _, cx| {
-                        weak.update(cx, |this, cx| {
-                            this.recent.clear();
-                            cx.notify();
-                        })
-                        .ok();
-                        session::notify(
-                            cx,
-                            NotificationLevel::Info,
-                            "Recent searches cleared",
-                            "Your search history in this panel was emptied.",
-                        );
-                    }),
+                    .on_click(cx.listener(|this, _, _, cx| this.clear_recent(cx))),
             )
     }
 
@@ -479,33 +477,17 @@ impl SearchPanel {
                             },
                         )
                         .entry("All scopes", Some(IconName::RotateCcw), move |_, cx| {
-                            all.update(cx, |this, cx| this.reset_filters(cx)).ok();
+                            all.update(cx, |this, cx| this.all_scopes(cx)).ok();
                         })
                 })
         });
 
-        let input = self.input.clone();
         v_flex()
             .flex_none()
             .px_2()
             .pb_2()
             .gap_2()
-            .child(
-                div()
-                    .id("search-input")
-                    .child(self.input.clone())
-                    .context_menu(move |menu, _, cx| {
-                        let text = SharedString::from(input.read(cx).text().to_string());
-                        let clear = input.clone();
-                        menu.header("Search")
-                            .entry("Clear search", Some(IconName::Close), move |_, cx| {
-                                clear.update(cx, |input, cx| input.clear(cx))
-                            })
-                            .entry("Copy search text", Some(IconName::Copy), move |_, cx| {
-                                copy_text("Search copied", text.clone(), cx)
-                            })
-                    }),
-            )
+            .child(self.input.clone())
             .child(h_flex().flex_wrap().gap_1().children(chips))
             .child(
                 Select::new("search-connection", current)
@@ -541,23 +523,20 @@ impl SearchPanel {
                             run.update(cx, |this, cx| this.set_query(run_text.clone(), window, cx))
                                 .ok();
                         })
-                        .entry(
-                            "Remove from recents",
-                            Some(IconName::Close),
-                            move |_, cx| {
-                                remove
-                                    .update(cx, |this, cx| {
-                                        this.recent.retain(|recent| recent != &remove_text);
-                                        cx.notify();
-                                    })
-                                    .ok();
-                            },
-                        )
+                        .entry("Remove from recent", Some(IconName::Close), move |_, cx| {
+                            remove
+                                .update(cx, |this, cx| {
+                                    this.recent.retain(|recent| recent != &remove_text);
+                                    cx.notify();
+                                })
+                                .ok();
+                        })
                 })
         });
 
-        let tips = TIPS.iter().enumerate().map(|(ix, tip)| {
-            h_flex()
+        let tips = TIPS.iter().enumerate().filter_map(|(ix, tip)| {
+            let keys = ui::action_key(tip.action, cx)?;
+            let row = h_flex()
                 .id(("search-tip", ix))
                 .w_full()
                 .px_2()
@@ -578,14 +557,8 @@ impl SearchPanel {
                             .truncate(),
                     ),
                 )
-                .child(div().flex_none().child(Kbd::new(tip.keys)))
-                .context_menu(move |menu, _, _| {
-                    menu.header(tip.text).entry(
-                        "Copy shortcut",
-                        Some(IconName::Copy),
-                        move |_, cx| copy_text("Shortcut copied", SharedString::from(tip.keys), cx),
-                    )
-                })
+                .child(div().flex_none().child(Kbd::new(keys)));
+            Some(row)
         });
 
         v_flex()
@@ -644,45 +617,34 @@ impl SearchPanel {
         .into_any_element()
     }
 
-    fn render_footer(&self, cx: &App) -> impl IntoElement + use<> {
-        let text = if self.filters.query.is_empty() {
-            format!("{} recent searches", self.recent.len())
-        } else {
-            format!(
-                "{} results in {} {}",
-                self.total,
-                self.groups,
-                if self.groups == 1 { "group" } else { "groups" }
-            )
-        };
-        h_flex()
-            .w_full()
-            .flex_none()
-            .h(px(30.))
-            .px_3()
-            .gap_3()
-            .justify_between()
-            .border_t_1()
-            .border_color(cx.theme().colors.border_variant)
-            .child(
-                div().flex_1().min_w_0().child(
-                    Label::new(text)
-                        .size(LabelSize::XSmall)
-                        .color(Color::Placeholder)
-                        .truncate(),
+    fn render_footer(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        if self.filters.query.is_empty() {
+            return None;
+        }
+        let text = format!(
+            "{} {} in {} {}",
+            self.total,
+            if self.total == 1 { "result" } else { "results" },
+            self.groups,
+            if self.groups == 1 { "group" } else { "groups" }
+        );
+        Some(
+            h_flex()
+                .w_full()
+                .flex_none()
+                .h(workspace::PANEL_FOOTER_HEIGHT)
+                .px_3()
+                .border_t_1()
+                .border_color(cx.theme().colors.border_variant)
+                .child(
+                    div().flex_1().min_w_0().child(
+                        Label::new(text)
+                            .size(LabelSize::XSmall)
+                            .color(Color::Placeholder)
+                            .truncate(),
+                    ),
                 ),
-            )
-            .child(
-                div().flex_none().child(
-                    Label::new(format!(
-                        "{} of {} scopes",
-                        self.filters.scopes.len(),
-                        Scope::ALL.len()
-                    ))
-                    .size(LabelSize::XSmall)
-                    .color(Color::Muted),
-                ),
-            )
+        )
     }
 }
 
@@ -696,6 +658,6 @@ impl Render for SearchPanel {
             .child(self.render_header(cx))
             .child(self.render_filters(cx))
             .child(self.render_list(cx))
-            .child(self.render_footer(cx))
+            .children(self.render_footer(cx))
     }
 }

@@ -6,12 +6,11 @@ mod rows;
 
 pub use history::HistoryPanel;
 
-use actions::{menu::Cancel, workspace::FocusHistory};
-use gpui::{App, AppContext, KeyBinding};
+use actions::workspace::FocusHistory;
+use gpui::{App, AppContext};
 use workspace::Workspace;
 
 pub fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("escape", Cancel, Some("HistoryPanel"))]);
     cx.observe_new(|workspace: &mut Workspace, window, cx| {
         let Some(window) = window else {
             return;

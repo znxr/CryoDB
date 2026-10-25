@@ -1,22 +1,15 @@
 use actions::{
     assistant::ToggleAssistant,
-    workspace::{OpenSettings, ToggleCommandPalette, ToggleLeftDock, ToggleRightDock},
+    workspace::{OpenSettings, ToggleCommandPalette, ToggleLeftDock},
 };
 use gpui::{Action, Decorations, MouseButton, WindowControlArea, img};
-use ui::{key_binding_text, prelude::*};
+use ui::prelude::*;
 
 use crate::{
     DockPosition, Workspace,
     caption_buttons::CaptionButtons,
     layout::{CAPTION_RESIZE_INSET, TITLE_BAR_HEIGHT, TITLE_BAR_PADDING, TRAFFIC_LIGHT_PADDING},
 };
-
-fn action_key(action: &dyn Action, fallback: &'static str, window: &Window) -> SharedString {
-    window
-        .highest_precedence_binding_for_action(action)
-        .map(|binding| key_binding_text(&binding))
-        .unwrap_or_else(|| SharedString::from(fallback))
-}
 
 impl Workspace {
     fn render_brand(&self) -> impl IntoElement + use<> {
@@ -31,9 +24,9 @@ impl Workspace {
             .child(Label::new("Cryo").semibold())
     }
 
-    fn render_search(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_search(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
-        let palette_key = action_key(&ToggleCommandPalette, "Ctrl K", window);
+        let palette_key = ui::action_key(&ToggleCommandPalette, cx);
         h_flex()
             .id("title-search")
             .occlude()
@@ -62,7 +55,7 @@ impl Workspace {
                         .truncate(),
                 ),
             )
-            .child(Kbd::new(palette_key))
+            .children(palette_key.map(Kbd::new))
             .tooltip(ui::Tooltip::text("Command palette"))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, window, cx| {
@@ -70,48 +63,22 @@ impl Workspace {
             })
     }
 
-    fn render_dock_toggles(&self, window: &Window) -> impl IntoElement + use<> {
-        let left_open = self.is_dock_open(DockPosition::Left);
-        let right_open = self.is_dock_open(DockPosition::Right);
-        let left_key = action_key(&ToggleLeftDock, "Ctrl B", window);
-        let right_key = action_key(&ToggleRightDock, "Ctrl Alt B", window);
+    fn render_dock_toggles(&self, cx: &App) -> impl IntoElement + use<> {
+        let gated = self.is_gated();
+        let sidebar_open = if gated {
+            self.is_gate_sidebar_open()
+        } else {
+            self.is_dock_open(DockPosition::Left)
+        };
+        let assistant_open = self.is_dock_open(DockPosition::Right);
         h_flex()
             .id("title-dock-toggles")
             .gap_0p5()
             .occlude()
             .child(
                 IconButton::new("toggle-left-dock", IconName::PanelLeft)
-                    .selected(left_open)
-                    .tooltip_with_key("Toggle sidebar", left_key)
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(ToggleLeftDock.boxed_clone(), cx)
-                    }),
-            )
-            .child(
-                IconButton::new("toggle-right-dock", IconName::Sparkles)
-                    .selected(right_open)
-                    .icon_color(Color::Default)
-                    .tooltip_with_key("Cryo AI", right_key)
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(ToggleRightDock.boxed_clone(), cx)
-                    }),
-            )
-    }
-
-    fn render_gate_toggles(&self, window: &Window) -> impl IntoElement + use<> {
-        let sidebar_open = self.is_gate_sidebar_open();
-        let assistant_open = self.is_dock_open(DockPosition::Right);
-        let sidebar_key = action_key(&ToggleLeftDock, "Ctrl B", window);
-        let assistant_key = action_key(&ToggleAssistant, "Ctrl L", window);
-        let settings_key = action_key(&OpenSettings, "Ctrl ,", window);
-        h_flex()
-            .id("title-gate-toggles")
-            .gap_0p5()
-            .occlude()
-            .child(
-                IconButton::new("toggle-connections-sidebar", IconName::PanelLeft)
                     .selected(sidebar_open)
-                    .tooltip_with_key("Toggle connections sidebar", sidebar_key)
+                    .tooltip_with_action("Toggle sidebar", &ToggleLeftDock, cx)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(ToggleLeftDock.boxed_clone(), cx)
                     }),
@@ -120,18 +87,20 @@ impl Workspace {
                 IconButton::new("toggle-assistant", IconName::Sparkles)
                     .selected(assistant_open)
                     .icon_color(Color::Default)
-                    .tooltip_with_key("Cryo AI", assistant_key)
+                    .tooltip_with_action("Cryo AI", &ToggleAssistant, cx)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(ToggleAssistant.boxed_clone(), cx)
                     }),
             )
-            .child(
-                IconButton::new("title-open-settings", IconName::Settings)
-                    .tooltip_with_key("Settings", settings_key)
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(OpenSettings.boxed_clone(), cx)
-                    }),
-            )
+            .when(gated, |this| {
+                this.child(
+                    IconButton::new("title-open-settings", IconName::Settings)
+                        .tooltip_with_action("Settings", &OpenSettings, cx)
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(OpenSettings.boxed_clone(), cx)
+                        }),
+                )
+            })
     }
 
     fn with_window_drag(
@@ -228,25 +197,14 @@ impl Workspace {
                     .gap_3()
                     .child(self.render_brand()),
             )
-            .map(|this| {
-                if gated {
-                    this.child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .justify_end()
-                            .child(self.render_gate_toggles(window)),
-                    )
-                } else {
-                    this.child(self.render_search(window, cx)).child(
-                        h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .justify_end()
-                            .child(self.render_dock_toggles(window)),
-                    )
-                }
-            })
+            .when(!gated, |this| this.child(self.render_search(cx)))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .justify_end()
+                    .child(self.render_dock_toggles(cx)),
+            )
             .children(caption_buttons)
     }
 }

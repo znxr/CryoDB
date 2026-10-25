@@ -1,14 +1,14 @@
-use std::{ops::Range, rc::Rc, time::Duration};
+use std::{ops::Range, rc::Rc};
 
 use actions::menu::Cancel;
 use domain::NotificationLevel;
 use gpui::{
-    AnyElement, EventEmitter, FocusHandle, Focusable, ScrollHandle, Subscription, Timer,
+    AnyElement, EventEmitter, FocusHandle, Focusable, ScrollHandle, Subscription,
     UniformListScrollHandle, point, uniform_list,
 };
 use settings::Settings;
 use ui::{EmptyState, prelude::*};
-use workspace::{Item, ItemEvent, ItemStatus, TabContent};
+use workspace::{Item, ItemEvent, TabContent};
 
 use crate::{
     about,
@@ -20,8 +20,6 @@ use crate::{
     shortcuts::{self, Shortcut},
 };
 
-const UPDATE_CHECK: Duration = Duration::from_millis(1100);
-
 pub struct SettingsItem {
     section: Section,
     query: String,
@@ -31,7 +29,6 @@ pub struct SettingsItem {
     visible_shortcuts: Rc<[usize]>,
     shortcut_scroll: UniformListScrollHandle,
     content_scroll: ScrollHandle,
-    checking_updates: bool,
     last_settings: Settings,
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
@@ -48,7 +45,7 @@ impl Focusable for SettingsItem {
 impl SettingsItem {
     pub const KEY: &'static str = "settings";
 
-    pub fn new(_window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let settings = Settings::get(cx).clone();
         let search = cx.new(|cx| {
             TextInput::new(cx)
@@ -65,6 +62,7 @@ impl SettingsItem {
                 TextInputEvent::Submitted => this.jump_to_first_match(cx),
             }),
             cx.observe_global::<Settings>(|this, cx| this.sync_inputs(cx)),
+            cx.observe(&session::HistoryStore::global(cx), |_, _, cx| cx.notify()),
         ];
         let inputs = Field::ALL
             .into_iter()
@@ -81,6 +79,12 @@ impl SettingsItem {
                         this.apply_field(field, input, cx);
                     }
                 }));
+                let blurred = input.clone();
+                subscriptions.push(cx.on_blur(
+                    &input.focus_handle(cx),
+                    window,
+                    move |this, _, cx| this.apply_field(field, blurred.clone(), cx),
+                ));
                 input
             })
             .collect();
@@ -95,7 +99,6 @@ impl SettingsItem {
             visible_shortcuts,
             shortcut_scroll: UniformListScrollHandle::new(),
             content_scroll: ScrollHandle::new(),
-            checking_updates: false,
             last_settings: settings,
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
@@ -131,12 +134,6 @@ impl SettingsItem {
         }
         let counts = self.counts(cx);
         let Some(ix) = counts.iter().position(|count| *count > 0) else {
-            session::notify(
-                cx,
-                NotificationLevel::Warning,
-                "No matching settings",
-                format!("Nothing matches \u{201c}{}\u{201d}.", self.query),
-            );
             return;
         };
         if let Some(section) = Section::ALL.get(ix) {
@@ -155,17 +152,12 @@ impl SettingsItem {
 
     fn apply_field(&mut self, field: Field, input: Entity<TextInput>, cx: &mut Context<Self>) {
         let text = input.read(cx).text().to_string();
+        if text == field.current(Settings::get(cx)) {
+            return;
+        }
         let mut next = Settings::get(cx).clone();
         match field.apply(&text, &mut next) {
-            Ok(value) => {
-                Settings::update(cx, |settings| *settings = next);
-                session::notify(
-                    cx,
-                    NotificationLevel::Success,
-                    "Setting updated",
-                    format!("{} set to {value}.", field.label()),
-                );
-            }
+            Ok(()) => Settings::update(cx, |settings| *settings = next),
             Err(message) => {
                 let current = field.current(Settings::get(cx));
                 input.update(cx, |input, cx| input.set_text(current, cx));
@@ -187,29 +179,6 @@ impl SettingsItem {
         }
         self.last_settings = settings;
         cx.notify();
-    }
-
-    pub(crate) fn check_for_updates(&mut self, cx: &mut Context<Self>) {
-        if self.checking_updates {
-            return;
-        }
-        self.checking_updates = true;
-        cx.notify();
-        cx.spawn(async move |this, cx| {
-            Timer::after(UPDATE_CHECK).await;
-            this.update(cx, |this, cx| {
-                this.checking_updates = false;
-                cx.notify();
-                session::notify(
-                    cx,
-                    NotificationLevel::Success,
-                    "Cryo is up to date",
-                    format!("Version {} is the latest preview build.", about::VERSION),
-                );
-            })
-            .ok();
-        })
-        .detach();
     }
 
     fn rows(&self, section: Section, settings: &Settings, cx: &App) -> Vec<SettingRow> {
@@ -333,7 +302,7 @@ impl SettingsItem {
         let section = self.section;
         let header = self.render_section_header(section, false, cx);
         let body = if section == Section::About {
-            about::render(self.checking_updates, cx).into_any_element()
+            about::render(cx).into_any_element()
         } else {
             v_flex()
                 .children(
@@ -375,7 +344,7 @@ impl SettingsItem {
                     SettingRow::new(
                         "about",
                         "About Cryo",
-                        "Version, build information, updates and licenses.",
+                        "Version, build and licenses.",
                         Button::new("open-about", "Open")
                             .end_icon(IconName::ArrowRight)
                             .size(ButtonSize::Compact)
@@ -414,10 +383,7 @@ impl SettingsItem {
                 .child(EmptyState::new(
                     IconName::Search,
                     "No matching settings",
-                    format!(
-                        "Nothing matches \u{201c}{}\u{201d}. Try another word.",
-                        self.query
-                    ),
+                    format!("Nothing matches \u{201c}{}\u{201d}.", self.query),
                 ))
                 .into_any_element();
         }
@@ -444,20 +410,11 @@ impl SettingsItem {
 
 impl Item for SettingsItem {
     fn tab_content(&self, _cx: &App) -> TabContent {
-        TabContent::new("Settings")
-            .icon(IconName::Settings, Color::Muted)
-            .tooltip("Cryo preferences")
+        TabContent::new("Settings").icon(IconName::Settings, Color::Muted)
     }
 
     fn dedup_key(&self, _cx: &App) -> Option<SharedString> {
         Some(SharedString::from(Self::KEY))
-    }
-
-    fn status(&self, _cx: &App) -> ItemStatus {
-        ItemStatus {
-            language: Some(SharedString::from("Settings")),
-            ..ItemStatus::default()
-        }
     }
 }
 

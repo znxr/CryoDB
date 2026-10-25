@@ -1,5 +1,6 @@
-use domain::NotificationLevel;
-use gpui::{ClipboardItem, Stateful};
+use std::time::Duration;
+
+use gpui::{ClipboardItem, Stateful, Timer};
 use ui::prelude::*;
 
 use crate::{
@@ -7,6 +8,8 @@ use crate::{
     form::hint,
     url::MASK,
 };
+
+const COPIED_FEEDBACK: Duration = Duration::from_millis(1500);
 
 fn busy(id: &'static str, label: &'static str, filled: bool, cx: &App) -> Stateful<Div> {
     let colors = cx.theme().colors;
@@ -43,6 +46,22 @@ fn busy(id: &'static str, label: &'static str, filled: bool, cx: &App) -> Statef
 }
 
 impl ConnectScreen {
+    fn copy_preview_url(&mut self, url: &str, cx: &mut Context<Self>) {
+        let url = url.replace(&format!(":{MASK}@"), "@");
+        cx.write_to_clipboard(ClipboardItem::new_string(url));
+        self.url_copied = true;
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            Timer::after(COPIED_FEEDBACK).await;
+            this.update(cx, |this, cx| {
+                this.url_copied = false;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn render_url_preview(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let url = SharedString::from(self.current_url(cx));
@@ -86,24 +105,25 @@ impl ConnectScreen {
                             .child(url),
                     )
                     .child(
-                        IconButton::new("connect-copy-url", IconName::Copy)
-                            .size(ButtonSize::Compact)
-                            .tooltip("Copy URL")
-                            .on_click(move |_, _, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(
-                                    copied.to_string(),
-                                ));
-                                session::notify(
-                                    cx,
-                                    NotificationLevel::Success,
-                                    "Connection URL copied",
-                                    if masked {
-                                        "Copied without the password."
-                                    } else {
-                                        "Copied to the clipboard."
-                                    },
-                                );
-                            }),
+                        IconButton::new(
+                            "connect-copy-url",
+                            if self.url_copied {
+                                IconName::Check
+                            } else {
+                                IconName::Copy
+                            },
+                        )
+                        .size(ButtonSize::Compact)
+                        .tooltip(if self.url_copied {
+                            "Copied"
+                        } else if masked {
+                            "Copy URL without password"
+                        } else {
+                            "Copy URL"
+                        })
+                        .on_click(
+                            cx.listener(move |this, _, _, cx| this.copy_preview_url(&copied, cx)),
+                        ),
                     ),
             )
             .into_any_element()
@@ -130,10 +150,7 @@ impl ConnectScreen {
                         .color(color)
                         .truncate(),
                 )
-                .tooltip(ui::Tooltip::text(format!(
-                    "{} · click to dismiss",
-                    result.detail
-                )))
+                .tooltip(ui::Tooltip::text(result.detail.clone()))
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.result = None;
                     cx.notify();
@@ -163,7 +180,7 @@ impl ConnectScreen {
             }
             _ => Button::new("connect-go", "Connect")
                 .style(ButtonStyle::Filled)
-                .key_hint("↵")
+                .key_hint("Enter")
                 .disabled(busy_state)
                 .on_click(cx.listener(|this, _, window, cx| this.connect(window, cx)))
                 .into_any_element(),
@@ -183,7 +200,7 @@ impl ConnectScreen {
                 Button::new("connect-save", "Save")
                     .style(ButtonStyle::Ghost)
                     .disabled(busy_state)
-                    .tooltip("Save without connecting (Ctrl S)")
+                    .tooltip("Ctrl S")
                     .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
             )
             .child(connect)

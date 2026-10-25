@@ -4,9 +4,8 @@ use ui::{Switch, prelude::*};
 use crate::{
     connect_screen::ConnectScreen,
     drivers,
-    form::{PORT_WIDTH, control, fixed, hint, row},
+    form::{PORT_WIDTH, control, fixed, row},
     model::{Field, Method},
-    url,
 };
 
 impl ConnectScreen {
@@ -40,11 +39,7 @@ impl ConnectScreen {
         self.field_with(
             "Database file",
             Field::File,
-            self.browse(
-                "connect-browse-file",
-                Field::File,
-                drivers::file_placeholder(self.form.driver),
-            ),
+            self.browse("connect-browse-file", Field::File),
             cx,
         )
         .into_any_element()
@@ -65,11 +60,7 @@ impl ConnectScreen {
             Method::Socket => {
                 let link =
                     self.method_link("connect-use-host", "Use host & port", Method::HostPort, cx);
-                let browse = self.browse(
-                    "connect-browse-socket",
-                    Field::Socket,
-                    drivers::socket_placeholder(self.form.driver),
-                );
+                let browse = self.browse("connect-browse-socket", Field::Socket);
                 self.field_full(
                     "Socket path",
                     Field::Socket,
@@ -87,17 +78,14 @@ impl ConnectScreen {
                     .on_click(
                         cx.listener(|this, _, window, cx| this.parse_url_into_form(window, cx)),
                     );
-                v_flex()
-                    .gap_1p5()
-                    .child(self.field_full(
-                        "Connection URL",
-                        Field::Url,
-                        Some(parse.into_any_element()),
-                        link,
-                        cx,
-                    ))
-                    .child(hint(format!("e.g. {}", url::example(self.form.driver)), cx))
-                    .into_any_element()
+                self.field_full(
+                    "Connection URL",
+                    Field::Url,
+                    Some(parse.into_any_element()),
+                    link,
+                    cx,
+                )
+                .into_any_element()
             }
         }
     }

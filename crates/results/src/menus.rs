@@ -1,15 +1,18 @@
-use gpui::{ClipboardItem, WeakEntity};
+use gpui::WeakEntity;
 use ui::prelude::*;
 
 use crate::{
     ResultsView,
-    column_ops::{RowFormat, read_only},
-    columns::SortDirection,
+    clipboard::copy_to_clipboard,
+    column_ops::RowFormat,
+    columns::{ColumnLayout, SortDirection},
     filters::FilterOp,
     format::thousands,
 };
 
 type View = WeakEntity<ResultsView>;
+
+const READ_ONLY: &str = "Read-only";
 
 fn act(
     view: &View,
@@ -35,12 +38,19 @@ fn copy_formats(menu: ContextMenu, view: &View, row: usize) -> ContextMenu {
         act(view, move |this, cx| this.copy_row(row, RowFormat::Csv, cx)),
     )
     .entry(
-        "Copy as SQL INSERT",
+        "Copy row as SQL INSERT",
         Some(IconName::Database),
         act(view, move |this, cx| {
             this.copy_row(row, RowFormat::Insert, cx)
         }),
     )
+}
+
+fn read_only_item(label: &'static str, icon: IconName) -> ContextMenuItem {
+    ContextMenuItem::new(label)
+        .icon(icon)
+        .detail(READ_ONLY)
+        .disabled(true)
 }
 
 pub(crate) fn cell_menu(
@@ -75,25 +85,14 @@ pub(crate) fn cell_menu(
             .separator()
             .entry(
                 "Filter by this value",
-                Some(IconName::ListFilter),
+                Some(IconName::Filter),
                 act(&view, move |this, cx| {
                     this.add_filter(column, op, value.clone(), cx);
                 }),
             )
             .separator()
-            .item(
-                ContextMenuItem::new("Set to NULL")
-                    .icon(IconName::XCircle)
-                    .danger()
-                    .on_click(|_, cx| read_only(cx)),
-            )
-            .item(
-                ContextMenuItem::new("Delete row")
-                    .icon(IconName::Trash)
-                    .danger()
-                    .key("Del")
-                    .on_click(|_, cx| read_only(cx)),
-            )
+            .item(read_only_item("Set to NULL", IconName::XCircle))
+            .item(read_only_item("Delete row", IconName::Trash))
     }
 }
 
@@ -118,23 +117,15 @@ pub(crate) fn row_menu(
         let menu = menu
             .header(format!("Row {}", thousands(data_row + 1)))
             .entry(
-                "Select row",
-                Some(IconName::List),
-                act(&view, move |this, cx| this.select_row(row, cx)),
-            )
-            .entry(
                 "Copy row",
                 Some(IconName::Copy),
                 act(&view, move |this, cx| {
                     this.copy_row(row, RowFormat::Tsv, cx)
                 }),
             );
-        copy_formats(menu, &view, row).separator().item(
-            ContextMenuItem::new("Delete row")
-                .icon(IconName::Trash)
-                .danger()
-                .on_click(|_, cx| read_only(cx)),
-        )
+        copy_formats(menu, &view, row)
+            .separator()
+            .item(read_only_item("Delete row", IconName::Trash))
     }
 }
 
@@ -180,10 +171,11 @@ pub(crate) fn header_menu(
             menu
         };
         menu.separator()
-            .entry(
-                "Hide column",
-                Some(IconName::EyeOff),
-                act(&view, move |this, cx| this.hide_column(data, cx)),
+            .item(
+                ContextMenuItem::new("Hide column")
+                    .icon(IconName::EyeOff)
+                    .disabled(!info.can_hide)
+                    .on_click(act(&view, move |this, cx| this.hide_column(data, cx))),
             )
             .item(
                 ContextMenuItem::new("Show all columns")
@@ -198,15 +190,15 @@ pub(crate) fn header_menu(
                 act(&view, move |this, cx| this.auto_fit(data, cx)),
             )
             .item(
-                ContextMenuItem::new("Freeze column")
+                ContextMenuItem::new("Pin to start")
                     .icon(IconName::Pin)
-                    .checked(info.frozen)
-                    .on_click(act(&view, move |this, cx| this.toggle_freeze(data, cx))),
+                    .checked(info.pinned)
+                    .on_click(act(&view, move |this, cx| this.toggle_pin(data, cx))),
             )
             .separator()
             .entry(
                 "Filter by this column…",
-                Some(IconName::ListFilter),
+                Some(IconName::Filter),
                 move |window, cx| {
                     filter_view
                         .update(cx, |this, cx| this.add_filter_and_edit(data, window, cx))
@@ -214,13 +206,7 @@ pub(crate) fn header_menu(
                 },
             )
             .entry("Copy column name", Some(IconName::Copy), move |_, cx| {
-                cx.write_to_clipboard(ClipboardItem::new_string(name.to_string()));
-                session::notify(
-                    cx,
-                    domain::NotificationLevel::Success,
-                    "Copied to clipboard",
-                    format!("Column name \"{name}\" copied."),
-                );
+                copy_to_clipboard(cx, name.to_string());
             })
     }
 }
@@ -228,7 +214,17 @@ pub(crate) fn header_menu(
 pub(crate) fn corner_menu(
     view: View,
 ) -> impl Fn(ContextMenu, &mut Window, &mut Context<ContextMenu>) -> ContextMenu + 'static {
-    move |menu, _, _| {
+    move |menu, _, cx| {
+        let hidden = view
+            .upgrade()
+            .and_then(|entity| {
+                entity
+                    .read(cx)
+                    .layout
+                    .as_ref()
+                    .map(ColumnLayout::hidden_count)
+            })
+            .unwrap_or(0);
         menu.header("Grid")
             .item(
                 ContextMenuItem::new("Select all")
@@ -243,10 +239,12 @@ pub(crate) fn corner_menu(
                     .on_click(act(&view, |this, cx| this.clear_selection(cx))),
             )
             .separator()
-            .entry(
-                "Show all columns",
-                Some(IconName::Eye),
-                act(&view, |this, cx| this.show_all_columns(cx)),
+            .item(
+                ContextMenuItem::new("Show all columns")
+                    .icon(IconName::Eye)
+                    .detail(format!("{hidden} hidden"))
+                    .disabled(hidden == 0)
+                    .on_click(act(&view, |this, cx| this.show_all_columns(cx))),
             )
             .entry(
                 "Auto-fit all columns",

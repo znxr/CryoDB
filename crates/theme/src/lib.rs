@@ -10,7 +10,7 @@ mod themes;
 
 pub use accent::Accent;
 pub use colors::ThemeColors;
-pub use fonts::ThemeFonts;
+pub use fonts::{DEFAULT_FONT_SIZE, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, ThemeFonts};
 pub use registry::{ThemeMeta, ThemePreview, ThemeRegistry};
 pub use setters::{
     MAX_FONT_SIZE, MIN_FONT_SIZE, active_accent, set_accent, set_mono_font_family,
@@ -19,6 +19,8 @@ pub use setters::{
 pub use syntax::SyntaxColors;
 
 use gpui::{App, Global, Hsla, SharedString, rgb, rgba};
+
+pub const DEFAULT_THEME: &str = "Midnight";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Appearance {

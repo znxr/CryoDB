@@ -5,12 +5,11 @@ mod search;
 
 pub use search::SearchPanel;
 
-use actions::{menu::Cancel, workspace::FocusSearch};
-use gpui::{App, AppContext, KeyBinding};
+use actions::workspace::FocusSearch;
+use gpui::{App, AppContext};
 use workspace::Workspace;
 
 pub fn init(cx: &mut App) {
-    cx.bind_keys([KeyBinding::new("escape", Cancel, Some("SearchPanel"))]);
     cx.observe_new(|workspace: &mut Workspace, window, cx| {
         let Some(window) = window else {
             return;

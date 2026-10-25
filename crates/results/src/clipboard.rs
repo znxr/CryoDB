@@ -1,6 +1,9 @@
 use domain::{ColumnType, ResultSet, Value};
+use gpui::{App, ClipboardItem};
 
-use crate::{columns::ColumnLayout, format, rows::RowView, selection::Selection};
+use crate::{
+    columns::ColumnLayout, export::ExportFormat, format, rows::RowView, selection::Selection,
+};
 
 pub(crate) const COPY_CAP: usize = 50_000;
 
@@ -8,6 +11,10 @@ pub(crate) struct Copied {
     pub text: String,
     pub cells: usize,
     pub total: usize,
+}
+
+pub fn copy_to_clipboard(cx: &mut App, text: impl Into<String>) {
+    cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
 }
 
 fn clean(text: &str) -> String {
@@ -112,10 +119,13 @@ fn quote_ident(name: &str) -> String {
     }
 }
 
-pub(crate) fn row_json(result: &dyn ResultSet, layout: &ColumnLayout, data_row: usize) -> String {
+fn markdown_cell(text: &str) -> String {
+    clean(text).replace('|', "\\|")
+}
+
+pub(crate) fn row_json(result: &dyn ResultSet, cols: &[usize], data_row: usize) -> String {
     let columns = result.columns();
-    let fields: Vec<String> = layout
-        .visible
+    let fields: Vec<String> = cols
         .iter()
         .filter_map(|col| {
             let column = columns.get(*col)?;
@@ -129,30 +139,36 @@ pub(crate) fn row_json(result: &dyn ResultSet, layout: &ColumnLayout, data_row: 
     format!("{{\n{}\n}}", fields.join(",\n"))
 }
 
-pub(crate) fn row_csv(result: &dyn ResultSet, layout: &ColumnLayout, data_row: usize) -> String {
+fn csv_header(result: &dyn ResultSet, cols: &[usize]) -> String {
     let columns = result.columns();
-    let header: Vec<String> = layout
-        .visible
-        .iter()
+    cols.iter()
         .filter_map(|col| columns.get(*col).map(|column| csv_field(&column.name)))
-        .collect();
-    let values: Vec<String> = layout
-        .visible
-        .iter()
-        .map(|col| csv_field(&format::plain(result.value(data_row, *col)).unwrap_or_default()))
-        .collect();
-    format!("{}\n{}", header.join(","), values.join(","))
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
-pub(crate) fn row_insert(result: &dyn ResultSet, layout: &ColumnLayout, data_row: usize) -> String {
+fn csv_values(result: &dyn ResultSet, cols: &[usize], data_row: usize) -> String {
+    cols.iter()
+        .map(|col| csv_field(&format::plain(result.value(data_row, *col)).unwrap_or_default()))
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+pub(crate) fn row_csv(result: &dyn ResultSet, cols: &[usize], data_row: usize) -> String {
+    format!(
+        "{}\n{}",
+        csv_header(result, cols),
+        csv_values(result, cols, data_row)
+    )
+}
+
+pub(crate) fn row_insert(result: &dyn ResultSet, cols: &[usize], data_row: usize) -> String {
     let columns = result.columns();
-    let names: Vec<String> = layout
-        .visible
+    let names: Vec<String> = cols
         .iter()
         .filter_map(|col| columns.get(*col).map(|column| quote_ident(&column.name)))
         .collect();
-    let values: Vec<String> = layout
-        .visible
+    let values: Vec<String> = cols
         .iter()
         .map(|col| sql_literal(result.value(data_row, *col)))
         .collect();
@@ -162,6 +178,54 @@ pub(crate) fn row_insert(result: &dyn ResultSet, layout: &ColumnLayout, data_row
         names.join(", "),
         values.join(", ")
     )
+}
+
+fn markdown(result: &dyn ResultSet, cols: &[usize], rows: &RowView) -> String {
+    let columns = result.columns();
+    let header: Vec<String> = cols
+        .iter()
+        .filter_map(|col| columns.get(*col).map(|column| markdown_cell(&column.name)))
+        .collect();
+    let mut lines = vec![
+        format!("| {} |", header.join(" | ")),
+        format!("|{}|", vec![" --- "; header.len()].join("|")),
+    ];
+    lines.extend((0..rows.len).map(|row| {
+        let data_row = rows.data_row(row);
+        let cells: Vec<String> = cols
+            .iter()
+            .map(|col| {
+                format::plain(result.value(data_row, *col))
+                    .map_or_else(|| "NULL".to_owned(), |text| markdown_cell(&text))
+            })
+            .collect();
+        format!("| {} |", cells.join(" | "))
+    }));
+    lines.join("\n")
+}
+
+pub(crate) fn export(
+    result: &dyn ResultSet,
+    cols: &[usize],
+    rows: &RowView,
+    format: ExportFormat,
+) -> String {
+    let data_rows = (0..rows.len).map(|row| rows.data_row(row));
+    match format {
+        ExportFormat::Csv => std::iter::once(csv_header(result, cols))
+            .chain(data_rows.map(|row| csv_values(result, cols, row)))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        ExportFormat::Json => {
+            let objects: Vec<String> = data_rows.map(|row| row_json(result, cols, row)).collect();
+            format!("[\n{}\n]", objects.join(",\n"))
+        }
+        ExportFormat::SqlInsert => data_rows
+            .map(|row| row_insert(result, cols, row))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        ExportFormat::Markdown => markdown(result, cols, rows),
+    }
 }
 
 pub(crate) fn table_name(statement: &str) -> String {

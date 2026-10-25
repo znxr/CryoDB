@@ -155,12 +155,8 @@ impl AssistantPanel {
                                 let rename = menu_weak.clone();
                                 let pin = menu_weak.clone();
                                 let delete = menu_weak.clone();
-                                let open = menu_weak.clone();
                                 let title = title.clone();
                                 menu.header(title.clone())
-                                    .entry("Open", Some(IconName::MessageSquare), move |_, cx| {
-                                        open.update(cx, |this, cx| this.select_thread(id, cx)).ok();
-                                    })
                                     .entry("Rename", Some(IconName::Pencil), move |window, cx| {
                                         rename
                                             .update(cx, |this, cx| {
@@ -176,7 +172,7 @@ impl AssistantPanel {
                                         },
                                     )
                                     .entry("Copy title", Some(IconName::Copy), move |_, cx| {
-                                        copy(title.to_string(), "Chat title", cx)
+                                        copy(title.to_string(), cx)
                                     })
                                     .separator()
                                     .item(

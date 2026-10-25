@@ -1,4 +1,3 @@
-use domain::NotificationLevel;
 use gpui::{AnyElement, ClipboardItem};
 use settings::Settings;
 use ui::prelude::*;
@@ -95,40 +94,12 @@ impl SettingRow {
                     Some(reset) => menu.entry(
                         "Reset to default",
                         Some(IconName::RotateCcw),
-                        move |_, cx| {
-                            Settings::update(cx, reset);
-                            session::notify(
-                                cx,
-                                NotificationLevel::Info,
-                                "Setting reset",
-                                format!("{label} was restored to its default value."),
-                            );
-                        },
+                        move |_, cx| Settings::update(cx, reset),
                     ),
                     None => menu,
                 };
                 menu.entry("Copy setting ID", Some(IconName::Copy), move |_, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(key.to_string()));
-                    session::notify(
-                        cx,
-                        NotificationLevel::Info,
-                        "Copied setting ID",
-                        format!("{key} is on the clipboard."),
-                    );
-                })
-                .entry("Copy link", Some(IconName::Link), move |_, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(format!(
-                        "cryo://settings/{key}"
-                    )));
-                })
-                .separator()
-                .entry("Learn more", Some(IconName::HelpCircle), move |_, cx| {
-                    session::notify(
-                        cx,
-                        NotificationLevel::Info,
-                        label,
-                        "Documentation for this setting arrives with the first public build.",
-                    );
+                    cx.write_to_clipboard(ClipboardItem::new_string(key.to_string()))
                 })
             })
             .into_any_element()

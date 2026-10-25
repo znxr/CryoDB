@@ -1,14 +1,93 @@
 # Cryo — Roadmap
 
-## Next
+Goal: turn the Cryo design prototype into a real multi-driver database client by
+migrating CryoDB's GUI functionality (not its CLI/TUI) and building every feature
+of the new design for real. No design feature is dropped.
 
-- **Schema diagram** (like CryoDB): ER diagram of a database/schema rendered on a canvas.
-  Tables as cards (columns, PK/FK badges, types), foreign keys as routed edges, pan/zoom,
-  auto-layout, minimap, filter by schema, click-through to table structure, export PNG/SVG.
-  Needs a canvas-based element (gpui `canvas` + custom paint for edges, virtualized cards).
+## Phase 0 — Repository
 
-## Known placeholders
+- [x] Push the design prototype to `master` on github.com/znxr/cryo
+- [x] Work on `feat/real-client`
 
-- Real drivers, connection pooling and query execution.
-- Real AI provider integration for Cryo AI.
+## Phase 1 — Audit
+
+- [x] Remove AI slop: filler copy, fake stats, "coming soon" toasts, emoji
+- [x] Remove repeated controls and duplicated entry points
+- [x] Make every button, menu entry and setting do something meaningful
+- [x] Consistent naming, Sentence case, icons and key hints across crates
+- [x] Regression review (layout rules: `w_full` rows, no collapsing truncation)
+
+## Phase 2 — Backends (gpui-free crates)
+
+- [ ] `runtime`: shared tokio runtime bridged to gpui
+- [ ] `db`: PostgreSQL, MySQL, MariaDB, SQLite, CockroachDB via sqlx
+  - [ ] connect (TLS modes, read-only sessions, timeouts)
+  - [ ] catalog tree, table structure, DDL, stats
+  - [ ] execute with row limit, cancellation, multi-statement, notices
+  - [ ] explain, completion columns
+- [ ] `storage`: connections (+ keyring secrets), history, saved queries,
+  settings, AI config, workspace state, import from CryoDB
+- [ ] `ai`: Anthropic, OpenAI-compatible, Ollama; streaming; tool calling;
+  approval gate; agent loop; DB tool specs
+
+## Phase 3 — Wire the UI to real backends
+
+- [ ] Connect screen and connection dialog save/test/connect for real
+- [ ] Explorer loads the real catalog per connection
+- [ ] Query editor runs real SQL (cancel, explain, limits, read-only)
+- [ ] Results grid on real result sets (filters, pagination, export CSV/XLSX/JSON)
+- [ ] Table structure from the real catalog
+- [ ] History, saved queries, console and notifications driven by real events
+- [ ] Settings persisted and applied (font sizes and density included)
+- [ ] Workspace state restored on start
+
+## Phase 4 — Cryo AI agent (10/10)
+
+- [ ] Real providers with streaming
+- [ ] Tools executed against the active connection, approvals for writes
+- [ ] Context chips from the active tab, selection and schema
+- [ ] Conversation persistence and titles
+
+## Phase 5 — Drivers beyond CryoDB
+
+- [ ] SQL Server (tiberius)
+- [ ] ClickHouse (HTTP)
+- [ ] DuckDB
+- [ ] MongoDB
+- [ ] Redis
+- [ ] Cassandra
+- [ ] Oracle (needs OCI client; decide approach)
+
+## Phase 6 — CryoDB GUI parity (inventory)
+
+- [ ] Read-only connect from the connection list ("Connect read-only")
+- [ ] Cancel an in-flight connection attempt (button and Escape)
+- [ ] Run the statement under the cursor; run the selection; multi-statement scripts
+- [ ] Inline cell editing, insert and delete rows, pending-changes commit (CryoDB `db/edits`)
+- [ ] Alter column type, nullability and default from the table menu
+- [ ] Table filters: any/all matching, raw SQL condition, filter badge in the bottom bar
+- [ ] Cell menu: filter by value, exclude value, start a filter on the column
+- [ ] Keyboard paging (Ctrl+Arrow, Ctrl+Alt+Home/End)
+- [ ] Export result as CSV, TSV, JSON, XLSX, Markdown
+- [ ] Compare a table with the same table on another connection
+- [ ] Data transfer between connections (CryoDB `transfer`)
+- [ ] Vector columns display and inspector, "Find similar rows"
+- [ ] Semantic search with embeddings (OpenAI, Voyage, Ollama)
+- [ ] PostgreSQL roles management
+- [ ] DDL viewer for the current table
+- [ ] Rename query tabs; tab icons per kind
+- [ ] AI modes: Ask, Draft to editor, Run read-only; reasoning rendering; activity status
+- [ ] AI autocomplete in the editor (per provider, schema context, opt-in)
+- [ ] Global AI kill switch
+- [ ] Local CLI AI providers (Claude Code, Codex) with model and effort
+- [ ] Schema diagram: ER canvas, crow's foot, pan/zoom, minimap, auto layout,
+  areas, notes, saved diagrams, editing (tables, columns, composite FKs),
+  export SVG/PNG, AI diagram agent (focus, arrange, areas, notes)
+- [ ] Onboarding (appearance, language) and release notes after updates
+- [ ] Translations: Spanish, Portuguese, Russian, Japanese
+- [ ] Per-section settings reset; folder rename for saved queries
+- [ ] Updater (signed releases)
+
+## Later
+
 - Windows/macOS packaging (signing, notarization, installers) and native CI builds.

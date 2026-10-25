@@ -3,18 +3,16 @@ use std::rc::Rc;
 use gpui::{App, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window};
 use ui::prelude::*;
 
-use crate::{HighlightedLine, highlight, styled_line};
+use crate::{HighlightedLine, styled_line};
 
 const LINE_HEIGHT: Pixels = px(19.);
+const TEXT_SIZE: Pixels = px(12.5);
 
 #[derive(IntoElement)]
 pub struct CodeBlock {
     id: ElementId,
     lines: Rc<[HighlightedLine]>,
     line_numbers: bool,
-    max_height: Option<Pixels>,
-    text_size: Pixels,
-    framed: bool,
 }
 
 impl CodeBlock {
@@ -23,33 +21,11 @@ impl CodeBlock {
             id: id.into(),
             lines,
             line_numbers: false,
-            max_height: None,
-            text_size: px(12.5),
-            framed: true,
         }
-    }
-
-    pub fn from_source(id: impl Into<ElementId>, source: &str) -> Self {
-        Self::new(id, highlight(source).into())
     }
 
     pub fn line_numbers(mut self, line_numbers: bool) -> Self {
         self.line_numbers = line_numbers;
-        self
-    }
-
-    pub fn max_height(mut self, max_height: Pixels) -> Self {
-        self.max_height = Some(max_height);
-        self
-    }
-
-    pub fn text_size(mut self, text_size: Pixels) -> Self {
-        self.text_size = text_size;
-        self
-    }
-
-    pub fn frameless(mut self) -> Self {
-        self.framed = false;
         self
     }
 }
@@ -88,19 +64,16 @@ impl RenderOnce for CodeBlock {
         div()
             .id(self.id)
             .w_full()
-            .when_some(self.max_height, |this, height| this.max_h(height))
             .overflow_y_scroll()
             .font_mono(cx)
-            .text_size(self.text_size)
+            .text_size(TEXT_SIZE)
             .line_height(LINE_HEIGHT)
-            .when(self.framed, |this| {
-                this.bg(colors.code_block)
-                    .border_1()
-                    .border_color(colors.border_variant)
-                    .rounded_md()
-                    .px_3()
-                    .py_2()
-            })
+            .bg(colors.code_block)
+            .border_1()
+            .border_color(colors.border_variant)
+            .rounded_md()
+            .px_3()
+            .py_2()
             .child(
                 div()
                     .id("code-block-scroll-x")

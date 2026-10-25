@@ -16,6 +16,7 @@ mod window_frame;
 mod workspace;
 
 pub use item::{Item, ItemEvent, ItemHandle, ItemState, ItemStatus, StateIndicator, TabContent};
+pub use layout::PANEL_FOOTER_HEIGHT;
 pub use modal_layer::ModalPlacement;
 pub use panel::{DockPosition, Panel, PanelEvent, PanelHandle};
 pub use workspace::{StatusSide, Workspace};

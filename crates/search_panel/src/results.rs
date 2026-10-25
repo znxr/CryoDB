@@ -1,6 +1,6 @@
 use std::{collections::HashMap, ops::Range};
 
-use actions::workspace::{OpenSql, OpenTable};
+use actions::workspace::{OpenSavedQuery, OpenSql, OpenTable};
 use domain::{
     Connection, ConnectionId, DriverKind, ObjectKind, SavedQuery, SearchHit, search_catalog,
 };
@@ -97,7 +97,6 @@ pub(crate) struct SavedHit {
     pub name: SharedString,
     pub folder: SharedString,
     pub statement: SharedString,
-    pub connection: Option<ConnectionId>,
 }
 
 #[derive(Clone)]
@@ -111,6 +110,7 @@ pub(crate) enum Row {
     },
     Hit {
         hit: SearchHit,
+        driver: DriverKind,
         matched: Option<Range<usize>>,
     },
     Saved {
@@ -158,42 +158,54 @@ pub(crate) fn table_target(hit: &SearchHit) -> Option<(SharedString, ObjectKind)
     }
 }
 
-pub(crate) fn open_action(hit: &SearchHit) -> Box<dyn Action> {
+pub(crate) fn open_action(hit: &SearchHit, driver: DriverKind) -> Option<Box<dyn Action>> {
     match table_target(hit) {
-        Some((name, kind)) => OpenTable {
-            connection: hit.connection,
-            name,
-            kind,
-        }
-        .boxed_clone(),
-        None => OpenSql {
-            connection: Some(hit.connection),
-            title: SharedString::from(format!("{}.sql", hit.name)),
-            sql: SharedString::from(definition(hit)),
-        }
-        .boxed_clone(),
+        Some((name, kind)) => Some(
+            OpenTable {
+                connection: hit.connection,
+                name,
+                kind,
+            }
+            .boxed_clone(),
+        ),
+        None => definition_sql(driver, hit.kind, &hit.name).map(|sql| {
+            OpenSql {
+                connection: Some(hit.connection),
+                title: SharedString::from(format!("{}.sql", hit.name)),
+                sql: SharedString::from(sql),
+            }
+            .boxed_clone()
+        }),
     }
 }
 
-fn definition(hit: &SearchHit) -> String {
-    let name = &hit.name;
-    match hit.kind {
-        ObjectKind::Sequence => format!(
-            "CREATE SEQUENCE {name}\n    START WITH 1\n    INCREMENT BY 1\n    NO MAXVALUE\n    CACHE 1;"
-        ),
-        _ => format!(
-            "CREATE OR REPLACE FUNCTION {name}()\nRETURNS trigger\nLANGUAGE plpgsql\nAS $$\nBEGIN\n    NEW.updated_at := now();\n    RETURN NEW;\nEND;\n$$;"
-        ),
-    }
+fn definition_sql(driver: DriverKind, kind: ObjectKind, name: &str) -> Option<String> {
+    let object = if kind == ObjectKind::Sequence {
+        "SEQUENCE"
+    } else {
+        "FUNCTION"
+    };
+    Some(match driver {
+        DriverKind::Postgres if kind == ObjectKind::Sequence => {
+            format!("SELECT * FROM pg_sequences WHERE sequencename = '{name}';")
+        }
+        DriverKind::Postgres => format!("SELECT pg_get_functiondef('{name}'::regproc);"),
+        DriverKind::CockroachDb | DriverKind::MySql | DriverKind::MariaDb => {
+            format!("SHOW CREATE {object} {name};")
+        }
+        DriverKind::SqlServer if kind == ObjectKind::Sequence => {
+            format!("SELECT * FROM sys.sequences WHERE name = '{name}';")
+        }
+        DriverKind::SqlServer => format!("EXEC sp_helptext '{name}';"),
+        DriverKind::Oracle => {
+            format!("SELECT DBMS_METADATA.GET_DDL('{object}', '{name}') FROM dual;")
+        }
+        _ => return None,
+    })
 }
 
 pub(crate) fn open_saved(hit: &SavedHit) -> Box<dyn Action> {
-    OpenSql {
-        connection: hit.connection,
-        title: hit.name.clone(),
-        sql: hit.statement.clone(),
-    }
-    .boxed_clone()
+    OpenSavedQuery { id: hit.id }.boxed_clone()
 }
 
 pub(crate) fn build(
@@ -243,9 +255,14 @@ pub(crate) fn build(
             collapsed: is_collapsed,
         });
         if !is_collapsed {
+            let driver = connection.driver;
             results.rows.extend(hits.into_iter().map(|hit| {
                 let matched = match_range(&hit.name, needle);
-                Row::Hit { hit, matched }
+                Row::Hit {
+                    hit,
+                    driver,
+                    matched,
+                }
             }));
         }
     }
@@ -292,6 +309,5 @@ fn saved_hit(query: &SavedQuery) -> SavedHit {
         name: SharedString::from(&query.name),
         folder: SharedString::from(&query.folder),
         statement: SharedString::from(&query.statement),
-        connection: query.connection,
     }
 }

@@ -3,7 +3,7 @@ use ui::{Checkbox, prelude::*};
 use crate::{
     connect_screen::ConnectScreen,
     drivers,
-    form::{checks, control, note},
+    form::{control, note},
     model::Field,
 };
 
@@ -41,30 +41,13 @@ impl ConnectScreen {
             .options(options)
     }
 
-    fn render_secret_options(&self, cx: &mut Context<Self>) -> Div {
-        checks()
-            .child(
-                Checkbox::new("connect-save-password", self.form.save_password)
-                    .label("Save password in keychain")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.form.save_password = !this.form.save_password;
-                        if this.form.save_password {
-                            this.form.ask_every_time = false;
-                        }
-                        cx.notify();
-                    })),
-            )
-            .child(
-                Checkbox::new("connect-ask-password", self.form.ask_every_time)
-                    .label("Ask every time")
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.form.ask_every_time = !this.form.ask_every_time;
-                        if this.form.ask_every_time {
-                            this.form.save_password = false;
-                        }
-                        cx.notify();
-                    })),
-            )
+    fn render_save_password(&self, cx: &mut Context<Self>) -> Checkbox {
+        Checkbox::new("connect-save-password", self.form.save_password)
+            .label("Save password in keychain")
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.form.save_password = !this.form.save_password;
+                cx.notify();
+            }))
     }
 
     pub(crate) fn render_auth(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -73,7 +56,7 @@ impl ConnectScreen {
             .gap_4()
             .child(control("Method", self.render_auth_select(cx), cx))
             .when(auth.uses_secret(), |this| {
-                this.child(self.render_secret_options(cx))
+                this.child(self.render_save_password(cx))
             })
             .children(auth.note().map(|text| note(IconName::Info, text, cx)))
             .into_any_element()

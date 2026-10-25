@@ -1,12 +1,11 @@
-use domain::NotificationLevel;
-use gpui::ClipboardItem;
 use ui::prelude::*;
 
 use crate::{
     ResultsView,
-    clipboard::{self, COPY_CAP},
+    clipboard::{self, COPY_CAP, copy_to_clipboard},
     columns::{self, MIN_WIDTH, SortDirection},
-    format::thousands,
+    format::{self, thousands},
+    selection::{CellPos, Selection},
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -28,17 +27,9 @@ pub(crate) struct ColumnInfo {
     pub data: usize,
     pub name: SharedString,
     pub sort: Option<SortDirection>,
-    pub frozen: bool,
+    pub pinned: bool,
     pub hidden: usize,
-}
-
-pub(crate) fn read_only(cx: &mut App) {
-    session::notify(
-        cx,
-        NotificationLevel::Warning,
-        "Result set is read-only",
-        "Open the table in the data editor to change or delete rows.",
-    );
+    pub can_hide: bool,
 }
 
 impl ResultsView {
@@ -53,8 +44,9 @@ impl ResultsView {
                 .sort
                 .filter(|(col, _)| *col == data)
                 .map(|(_, direction)| direction),
-            frozen: layout.frozen.get(data).copied().unwrap_or(false),
+            pinned: layout.is_pinned(data),
             hidden: layout.hidden_count(),
+            can_hide: layout.visible.len() > 1,
         })
     }
 
@@ -64,7 +56,7 @@ impl ResultsView {
         let data = layout.data_column(col)?;
         let column = result.columns().get(data)?;
         let data_row = self.data_row(row);
-        let value = crate::format::plain(result.value(data_row, data));
+        let value = format::plain(result.value(data_row, data));
         Some(CellInfo {
             data,
             row: data_row,
@@ -82,8 +74,7 @@ impl ResultsView {
         if let Some(layout) = self.layout.as_mut() {
             layout.sort = direction.map(|direction| (column, direction));
         }
-        self.page = 0;
-        self.reset_view(cx);
+        self.refilter(cx);
     }
 
     pub(crate) fn cycle_sort(&mut self, column: usize, cx: &mut Context<Self>) {
@@ -102,19 +93,12 @@ impl ResultsView {
     }
 
     pub(crate) fn hide_column(&mut self, column: usize, cx: &mut Context<Self>) {
-        let hidden = self
+        if self
             .layout
             .as_mut()
-            .is_some_and(|layout| layout.hide(column));
-        if hidden {
+            .is_some_and(|layout| layout.hide(column))
+        {
             self.set_selection(None, cx);
-        } else {
-            session::notify(
-                cx,
-                NotificationLevel::Info,
-                "Column kept visible",
-                "At least one column must stay visible.",
-            );
         }
     }
 
@@ -125,15 +109,11 @@ impl ResultsView {
         self.set_selection(None, cx);
     }
 
-    pub(crate) fn toggle_freeze(&mut self, column: usize, cx: &mut Context<Self>) {
-        if let Some(frozen) = self
-            .layout
-            .as_mut()
-            .and_then(|layout| layout.frozen.get_mut(column))
-        {
-            *frozen = !*frozen;
+    pub(crate) fn toggle_pin(&mut self, column: usize, cx: &mut Context<Self>) {
+        if let Some(layout) = self.layout.as_mut() {
+            layout.toggle_pin(column);
         }
-        cx.notify();
+        self.set_selection(None, cx);
     }
 
     pub(crate) fn auto_fit(&mut self, column: usize, cx: &mut Context<Self>) {
@@ -177,37 +157,28 @@ impl ResultsView {
         }
     }
 
-    pub(crate) fn copy_text(&self, text: String, title: &str, body: String, cx: &mut App) {
-        cx.write_to_clipboard(ClipboardItem::new_string(text));
-        session::notify(cx, NotificationLevel::Success, title.to_owned(), body);
-    }
-
     pub(crate) fn copy_selection(&mut self, cx: &mut Context<Self>) {
         let (Some(result), Some(layout), Some(selection)) = (
             self.result.as_ref(),
             self.layout.as_ref(),
             self.selection.as_ref(),
         ) else {
-            session::notify(
-                cx,
-                NotificationLevel::Info,
-                "Nothing selected",
-                "Click a cell, a row number or a column header first.",
-            );
             return;
         };
         let copied = clipboard::tsv(result.as_ref(), layout, &self.rows(), selection);
-        let body = if copied.cells < copied.total {
-            format!(
-                "Copied the first {} of {} cells (limit {}).",
-                thousands(copied.cells),
-                thousands(copied.total),
-                thousands(COPY_CAP)
-            )
-        } else {
-            format!("{} cells copied as TSV.", thousands(copied.cells))
-        };
-        self.copy_text(copied.text, "Copied to clipboard", body, cx);
+        if copied.cells < copied.total {
+            session::notify(
+                cx,
+                domain::NotificationLevel::Warning,
+                "Copy truncated",
+                format!(
+                    "Only the first {} of {} cells were copied.",
+                    thousands(COPY_CAP),
+                    thousands(copied.total)
+                ),
+            );
+        }
+        copy_to_clipboard(cx, copied.text);
     }
 
     pub(crate) fn copy_row(&mut self, row: usize, format: RowFormat, cx: &mut Context<Self>) {
@@ -216,28 +187,20 @@ impl ResultsView {
         };
         let rows = self.rows();
         let data_row = rows.data_row(row);
-        let (text, label) = match format {
+        let result = result.as_ref();
+        let cols = &layout.visible;
+        let text = match format {
             RowFormat::Tsv => {
-                let selection = crate::selection::Selection::new(
-                    crate::selection::CellPos::new(row, 0),
-                    crate::selection::CellPos::new(row, layout.visible.len().saturating_sub(1)),
+                let selection = Selection::new(
+                    CellPos::new(row, 0),
+                    CellPos::new(row, cols.len().saturating_sub(1)),
                 );
-                (
-                    clipboard::tsv(result.as_ref(), layout, &rows, &selection).text,
-                    "TSV",
-                )
+                clipboard::tsv(result, layout, &rows, &selection).text
             }
-            RowFormat::Json => (
-                clipboard::row_json(result.as_ref(), layout, data_row),
-                "JSON",
-            ),
-            RowFormat::Csv => (clipboard::row_csv(result.as_ref(), layout, data_row), "CSV"),
-            RowFormat::Insert => (
-                clipboard::row_insert(result.as_ref(), layout, data_row),
-                "SQL INSERT",
-            ),
+            RowFormat::Json => clipboard::row_json(result, cols, data_row),
+            RowFormat::Csv => clipboard::row_csv(result, cols, data_row),
+            RowFormat::Insert => clipboard::row_insert(result, cols, data_row),
         };
-        let body = format!("Row {} copied as {label}.", thousands(data_row + 1));
-        self.copy_text(text, "Copied to clipboard", body, cx);
+        copy_to_clipboard(cx, text);
     }
 }

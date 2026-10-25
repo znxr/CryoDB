@@ -1,17 +1,19 @@
-use gpui::ClipboardItem;
 use ui::prelude::*;
 
-use crate::{ResultsView, export::ExportFormat, results_view::ResultsTab};
+use crate::{
+    ResultsView, clipboard::copy_to_clipboard, export::ExportFormat, results_view::ResultsTab,
+};
+
+const TABS: [(ResultsTab, &str, IconName); 3] = [
+    (ResultsTab::Data, "Results", IconName::Table),
+    (ResultsTab::Messages, "Messages", IconName::Terminal),
+    (ResultsTab::Plan, "Plan", IconName::Zap),
+];
 
 impl ResultsView {
     pub(crate) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
-        let tabs = [
-            (ResultsTab::Data, "Results", IconName::Table),
-            (ResultsTab::Messages, "Messages", IconName::Terminal),
-            (ResultsTab::Plan, "Plan", IconName::Zap),
-        ];
         let data_tab = self.tab == ResultsTab::Data;
         let statement = self
             .result
@@ -26,37 +28,15 @@ impl ResultsView {
         let tab_strip = h_flex()
             .id("results-tabs")
             .gap_1()
-            .context_menu({
-                let view = weak.clone();
-                move |menu, _, _| {
+            .when_some(statement, |this, statement| {
+                this.context_menu(move |menu, _, _| {
                     let statement = statement.clone();
-                    let menu =
-                        tabs.into_iter()
-                            .fold(menu.header("Show"), |menu, (tab, label, icon)| {
-                                let view = view.clone();
-                                menu.entry(label, Some(icon), move |_, cx| {
-                                    view.update(cx, |this, cx| this.set_tab(tab, cx)).ok();
-                                })
-                            });
-                    match statement {
-                        Some(statement) => menu.separator().entry(
-                            "Copy statement",
-                            Some(IconName::Copy),
-                            move |_, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(statement.clone()));
-                                session::notify(
-                                    cx,
-                                    domain::NotificationLevel::Success,
-                                    "Copied to clipboard",
-                                    "The statement behind these results was copied.",
-                                );
-                            },
-                        ),
-                        None => menu,
-                    }
-                }
+                    menu.entry("Copy statement", Some(IconName::Copy), move |_, cx| {
+                        copy_to_clipboard(cx, statement.clone());
+                    })
+                })
             })
-            .children(tabs.into_iter().map(|(tab, label, icon)| {
+            .children(TABS.into_iter().map(|(tab, label, icon)| {
                 Button::new(label, label)
                     .icon(icon)
                     .size(ButtonSize::Compact)
@@ -68,7 +48,8 @@ impl ResultsView {
         let export = Select::new("results-export", "Export")
             .icon(IconName::Download)
             .size(ButtonSize::Compact)
-            .tooltip("Export the full result set")
+            .disabled(self.exporting.is_some())
+            .tooltip("Save the rows as shown to a file")
             .options(ExportFormat::ALL.into_iter().map(|format| {
                 let view = weak.clone();
                 SelectOption::new(format.label())
@@ -113,7 +94,7 @@ impl ResultsView {
                     div().pr_2().child(
                         Label::new(format!("{} ms", result.elapsed().as_millis()))
                             .size(LabelSize::Small)
-                            .color(Color::Success)
+                            .color(Color::Muted)
                             .mono(),
                     ),
                 )
@@ -149,7 +130,8 @@ impl ResultsView {
                     .child(
                         IconButton::new("results-copy", IconName::Copy)
                             .size(ButtonSize::Compact)
-                            .tooltip("Copy selection")
+                            .disabled(self.selection.is_none())
+                            .tooltip_with_key("Copy selection", "Ctrl C")
                             .on_click(cx.listener(|this, _, _, cx| this.copy_selection(cx))),
                     )
                     .child(export)

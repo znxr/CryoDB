@@ -1,6 +1,6 @@
 use crate::{
-    Accent, Appearance, SyntaxColors, Theme, ThemeColors, accent_tokens::AccentTokens, hex, hexa,
-    themes::default_fonts,
+    Accent, Appearance, DEFAULT_THEME, SyntaxColors, Theme, ThemeColors, ThemeFonts,
+    accent_tokens::AccentTokens, hex, hexa,
 };
 
 pub(crate) fn midnight() -> Theme {
@@ -8,7 +8,7 @@ pub(crate) fn midnight() -> Theme {
     let accent = Accent::default();
     let tokens = AccentTokens::derive(accent, appearance);
     Theme {
-        name: "Midnight".into(),
+        name: DEFAULT_THEME.into(),
         appearance,
         accent,
         colors: ThemeColors {
@@ -66,7 +66,6 @@ pub(crate) fn midnight() -> Theme {
             selection: tokens.selection,
             selection_border: tokens.selection_border,
 
-            scrollbar_thumb: hexa(0xffffff1f),
             resize_handle: tokens.resize_handle,
         },
         syntax: SyntaxColors {
@@ -81,6 +80,6 @@ pub(crate) fn midnight() -> Theme {
             identifier: hex(0xe4e7ee),
             constant: hex(0xff8f9e),
         },
-        fonts: default_fonts(),
+        fonts: ThemeFonts::default(),
     }
 }

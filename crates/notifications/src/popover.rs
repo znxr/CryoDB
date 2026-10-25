@@ -1,13 +1,10 @@
 use std::rc::Rc;
 
-use actions::{
-    menu::{Cancel, Confirm, SelectFirst, SelectLast, SelectNext, SelectPrevious},
-    workspace::OpenSettings,
-};
+use actions::menu::{Cancel, Confirm, SelectFirst, SelectLast, SelectNext, SelectPrevious};
 use domain::NotificationLevel;
 use gpui::{
-    Action, DismissEvent, EventEmitter, FocusHandle, Focusable, ListAlignment, ListState,
-    Subscription, point,
+    DismissEvent, EventEmitter, FocusHandle, Focusable, ListAlignment, ListState, Subscription,
+    point,
 };
 use session::{Notification, NotificationCenter, NotificationId};
 use settings::Settings;
@@ -18,8 +15,8 @@ use crate::{
     state,
 };
 
-pub(crate) const WIDTH: Pixels = px(380.);
-pub(crate) const HEIGHT: Pixels = px(480.);
+const WIDTH: Pixels = px(380.);
+const HEIGHT: Pixels = px(480.);
 const STATUS_BAR_HEIGHT: Pixels = px(26.);
 const EDGE_GAP: Pixels = px(6.);
 
@@ -132,7 +129,7 @@ impl NotificationPopover {
         let mut fresh = Vec::new();
         let mut earlier = Vec::new();
         for notification in items {
-            let unread = state::counts_as_unread(notification);
+            let unread = notification.counts_as_unread();
             if unread {
                 counts.unread += 1;
             }
@@ -202,7 +199,7 @@ impl NotificationPopover {
         let unread = NotificationCenter::global(cx)
             .read(cx)
             .get(id)
-            .is_some_and(|notification| state::is_unread(notification, cx));
+            .is_some_and(|notification| !notification.read);
         if unread {
             self.mark_read(id, cx);
         } else {
@@ -230,7 +227,7 @@ impl NotificationPopover {
             .rows
             .iter()
             .filter_map(|row| match row {
-                PopRow::Item(item) if !state::counts_as_unread(item) => Some(item.id),
+                PopRow::Item(item) if !item.counts_as_unread() => Some(item.id),
                 _ => None,
             })
             .collect();
@@ -255,38 +252,13 @@ impl NotificationPopover {
     }
 
     pub(crate) fn set_muted(&mut self, source: SharedString, muted: bool, cx: &mut Context<Self>) {
-        state::set_muted(source.clone(), muted, cx);
-        let (title, body) = if muted {
-            (
-                format!("Muted {source}"),
-                format!(
-                    "Toasts from {source} are hidden. They still appear in the notification center."
-                ),
-            )
-        } else {
-            (
-                format!("Unmuted {source}"),
-                format!("Toasts from {source} will pop up again."),
-            )
-        };
-        session::notify(cx, NotificationLevel::Info, title, body);
+        state::set_muted(source, muted, cx);
         self.rebuild(cx);
     }
 
     pub(crate) fn unmute_all(&mut self, cx: &mut Context<Self>) {
         state::unmute_all(cx);
-        session::notify(
-            cx,
-            NotificationLevel::Info,
-            "All sources unmuted",
-            "Every source can show toasts again.",
-        );
         self.rebuild(cx);
-    }
-
-    pub(crate) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        ui::dismiss_overlay(window, cx);
-        window.dispatch_action(OpenSettings.boxed_clone(), cx);
     }
 
     pub(crate) fn deploy_menu(

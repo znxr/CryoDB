@@ -14,7 +14,6 @@ mod key_binding_text;
 mod key_value_row;
 mod label;
 mod list_item;
-mod modal;
 mod popover;
 mod progress_bar;
 mod resize_handle;
@@ -26,7 +25,6 @@ mod status_dot;
 mod switch;
 mod tab;
 mod tag;
-mod text_field;
 mod text_input;
 mod tooltip;
 
@@ -45,11 +43,10 @@ pub use empty_state::EmptyState;
 pub use icon::{Icon, IconName, IconSize};
 pub use icon_button::IconButton;
 pub use kbd::Kbd;
-pub use key_binding_text::key_binding_text;
+pub use key_binding_text::{action_key, key_binding_text};
 pub use key_value_row::KeyValueRow;
 pub use label::{Label, LabelSize};
 pub use list_item::ListItem;
-pub use modal::Modal;
 pub use popover::Popover;
 pub use progress_bar::ProgressBar;
 pub use resize_handle::{DraggedResize, ResizeHandle};
@@ -61,9 +58,10 @@ pub use status_dot::StatusDot;
 pub use switch::Switch;
 pub use tab::Tab;
 pub use tag::Tag;
-pub use text_field::TextField;
 pub use text_input::{TextInput, TextInputEvent, input_actions};
 pub use tooltip::Tooltip;
+
+pub(crate) const DISABLED_OPACITY: f32 = 0.45;
 
 pub(crate) type ClickHandler =
     Box<dyn Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static>;

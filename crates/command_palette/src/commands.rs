@@ -1,8 +1,10 @@
+use std::rc::Rc;
+
 use actions::{assistant, query, workspace as ws};
 use gpui::{Action, FocusHandle};
 use ui::prelude::*;
 
-use crate::entry::{EntryKind, Leading, PaletteEntry, Section, Target};
+use crate::entry::{EntryKind, Leading, PaletteEntry, Section};
 
 pub(crate) struct CommandSpec {
     pub title: &'static str,
@@ -55,7 +57,7 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(query::SaveQuery),
     },
     CommandSpec {
-        title: "Toggle results panel",
+        title: "Toggle results",
         icon: IconName::PanelBottom,
         keywords: "grid output hide show",
         build: || Box::new(query::ToggleResults),
@@ -67,27 +69,21 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::ToggleLeftDock),
     },
     CommandSpec {
-        title: "Toggle right dock",
-        icon: IconName::PanelRight,
-        keywords: "right panel hide show",
-        build: || Box::new(ws::ToggleRightDock),
-    },
-    CommandSpec {
-        title: "Toggle assistant",
+        title: "Toggle Cryo AI",
         icon: IconName::Sparkles,
-        keywords: "ai chat claude help",
+        keywords: "assistant ai chat help right dock panel",
         build: || Box::new(assistant::ToggleAssistant),
     },
     CommandSpec {
-        title: "Assistant fullscreen",
+        title: "Toggle Cryo AI full screen",
         icon: IconName::Maximize2,
-        keywords: "ai chat zoom expand",
+        keywords: "assistant ai chat zoom expand fullscreen",
         build: || Box::new(assistant::ToggleAssistantFullscreen),
     },
     CommandSpec {
-        title: "New assistant chat",
+        title: "New Cryo AI chat",
         icon: IconName::MessageSquarePlus,
-        keywords: "ai conversation",
+        keywords: "assistant ai conversation",
         build: || Box::new(assistant::NewChat),
     },
     CommandSpec {
@@ -186,16 +182,9 @@ pub(crate) fn command_entries(window: &Window, focus: Option<&FocusHandle>) -> V
                 detail: None,
                 hint: binding.as_ref().map(ui::key_binding_text),
                 highlight: None,
-                target: Target::Action(action),
+                action: Rc::from(action),
                 kind: EntryKind::Command,
             }
         })
         .collect()
-}
-
-pub(crate) fn keywords(title: &str) -> &'static str {
-    COMMANDS
-        .iter()
-        .find(|spec| spec.title == title)
-        .map_or("", |spec| spec.keywords)
 }

@@ -12,7 +12,6 @@ pub struct Popover {
     title: Option<SharedString>,
     end_slot: Option<AnyElement>,
     width: Option<Pixels>,
-    padded: bool,
     children: SmallVec<[AnyElement; 2]>,
 }
 
@@ -22,7 +21,6 @@ impl Popover {
             title: None,
             end_slot: None,
             width: None,
-            padded: true,
             children: SmallVec::new(),
         }
     }
@@ -39,11 +37,6 @@ impl Popover {
 
     pub fn width(mut self, width: Pixels) -> Self {
         self.width = Some(width);
-        self
-    }
-
-    pub fn flush(mut self) -> Self {
-        self.padded = false;
         self
     }
 }
@@ -94,7 +87,7 @@ impl RenderOnce for Popover {
                     .flex()
                     .flex_col()
                     .min_h_0()
-                    .when(self.padded, |this| this.p_3())
+                    .p_3()
                     .children(self.children),
             )
     }

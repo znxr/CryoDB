@@ -213,14 +213,6 @@ impl ToastStack {
                                     .text_color(colors.text_muted)
                                     .line_clamp(2)
                                     .child(notification.body.clone()),
-                            )
-                            .child(
-                                Label::new(format!(
-                                    "{} \u{b7} {}",
-                                    notification.source, notification.age
-                                ))
-                                .size(LabelSize::XSmall)
-                                .color(Color::Placeholder),
                             ),
                     )
                     .child(

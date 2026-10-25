@@ -35,9 +35,9 @@ impl SortMode {
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Catalog => "Sort by catalog order",
-            Self::Name => "Sort by name",
-            Self::Type => "Sort by type",
+            Self::Catalog => "Catalog order",
+            Self::Name => "Name",
+            Self::Type => "Type",
         }
     }
 }

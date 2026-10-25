@@ -36,7 +36,7 @@ impl FilterEditor {
         let text = chip.text().to_owned();
         let input = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Value — use % as a wildcard with LIKE")
+                .placeholder("Value (% is a wildcard with LIKE)")
                 .mono()
                 .compact()
                 .with_text(text)
@@ -117,9 +117,9 @@ impl Render for FilterEditor {
                                     .justify_between()
                                     .child(
                                         Label::new(if takes_value {
-                                            "Enter to apply · Esc to cancel"
+                                            "Enter apply · Esc cancel"
                                         } else {
-                                            "No value needed · Enter to apply"
+                                            "No value needed · Enter apply"
                                         })
                                         .size(LabelSize::XSmall)
                                         .color(Color::Placeholder),

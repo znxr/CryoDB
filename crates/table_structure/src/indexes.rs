@@ -1,11 +1,9 @@
-use actions::workspace::OpenSql;
-use domain::{IndexDefinition, NotificationLevel};
-use gpui::Action;
+use domain::IndexDefinition;
 use ui::{ContextMenuItem, EmptyState, ProgressBar, Tag, prelude::*};
 
 use crate::{
     item::TableStructureItem,
-    util::{cell, copier, header_cell, header_row, notice, row_base, thousands},
+    util::{cell, copier, draft, header_cell, header_row, join, row_base, thousands},
 };
 
 const NAME: Pixels = px(220.);
@@ -20,12 +18,7 @@ fn create_statement(index: &IndexDefinition, table: &str) -> String {
         "CREATE {unique}INDEX {} ON {table} USING {} ({});",
         index.name,
         index.method,
-        index
-            .columns
-            .iter()
-            .map(|c| c.as_ref())
-            .collect::<Vec<_>>()
-            .join(", ")
+        join(&index.columns, ", ")
     )
 }
 
@@ -36,12 +29,13 @@ impl TableStructureItem {
             return EmptyState::new(
                 IconName::Zap,
                 "No indexes",
-                "This table is scanned sequentially. Add an index from a column's context menu.",
+                "Add one from a column's context menu.",
             )
             .into_any_element();
         }
         let qualified = SharedString::from(self.qualified_name());
         let connection = self.connection;
+        let sql = self.is_sql(cx);
         let weak = cx.entity().downgrade();
         let max_scans = structure
             .indexes
@@ -78,51 +72,45 @@ impl TableStructureItem {
             let menu = {
                 let name = name.clone();
                 let statement = statement.clone();
-                let qualified = qualified.clone();
                 let primary = index.primary;
                 move |menu: ContextMenu, _: &mut Window, _: &mut Context<ContextMenu>| {
-                    menu.header(name.clone())
+                    let menu = menu
+                        .header(name.clone())
+                        .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
                         .entry(
-                            "Copy name",
-                            Some(IconName::Copy),
-                            copier(name.clone(), "Index name"),
-                        )
-                        .entry(
-                            "Copy CREATE INDEX",
+                            "Copy definition",
                             Some(IconName::Code),
-                            copier(statement.clone(), "Index definition"),
+                            copier(statement.clone()),
                         )
                         .action(
                             "Open in editor",
                             Some(IconName::FilePlus),
-                            OpenSql {
-                                connection: Some(connection),
-                                title: SharedString::from(format!("{name}.sql")),
-                                sql: statement.clone(),
-                            }
-                            .boxed_clone(),
-                        )
-                        .entry(
-                            "Reindex",
-                            Some(IconName::RefreshCcw),
-                            notice(
-                                NotificationLevel::Success,
-                                "Reindex scheduled",
-                                format!("REINDEX INDEX CONCURRENTLY {name} on {qualified}."),
-                            ),
-                        )
-                        .separator()
-                        .item(
-                            ContextMenuItem::new("Drop index…")
-                                .icon(IconName::Trash)
-                                .danger()
-                                .disabled(primary)
-                                .on_click(notice(
-                                    NotificationLevel::Error,
-                                    "Drop index blocked",
-                                    format!("DROP INDEX {name} is disabled in this preview."),
-                                )),
-                        )
+                            draft(connection, format!("{name}.sql"), statement.clone()),
+                        );
+                    if !sql {
+                        return menu;
+                    }
+                    menu.action(
+                        "Reindex…",
+                        Some(IconName::RefreshCcw),
+                        draft(
+                            connection,
+                            format!("reindex-{name}.sql"),
+                            format!("REINDEX INDEX {name};"),
+                        ),
+                    )
+                    .separator()
+                    .item(
+                        ContextMenuItem::new("Drop index…")
+                            .icon(IconName::Trash)
+                            .danger()
+                            .disabled(primary)
+                            .action(draft(
+                                connection,
+                                format!("drop-{name}.sql"),
+                                format!("DROP INDEX {name};"),
+                            )),
+                    )
                 }
             };
 
@@ -153,9 +141,6 @@ impl TableStructureItem {
                         })
                         .when(index.unique, |this| {
                             this.child(Tag::new("UNIQUE").color(Color::Accent))
-                        })
-                        .when(!index.primary && !index.unique, |this| {
-                            this.child(Tag::new("INDEX"))
                         }),
                 )
                 .child(

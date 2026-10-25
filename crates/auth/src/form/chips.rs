@@ -4,14 +4,9 @@ use ui::{Chip, prelude::*};
 use crate::{
     connect_screen::ConnectScreen,
     drivers,
-    model::{AuthMethod, Field, FormState, Method, Section},
+    form::advanced::parameter_count,
+    model::{AuthMethod, Field, FormState, Method, Section, TIMEOUTS},
 };
-
-const TIMEOUTS: [(Field, &str, &str); 3] = [
-    (Field::ConnectTimeout, "10", "Connect timeout"),
-    (Field::QueryTimeout, "60", "Query timeout"),
-    (Field::Keepalive, "30", "Keepalive"),
-];
 
 pub(crate) struct Summary {
     pub section: Section,
@@ -61,7 +56,7 @@ impl ConnectScreen {
                 Color::Muted
             };
             out.push(Summary::new(Section::Authentication, form.auth.short()).color(color));
-        } else if form.auth.uses_secret() && (form.ask_every_time || !form.save_password) {
+        } else if form.auth.uses_secret() && !form.save_password {
             out.push(Summary::new(Section::Authentication, "Ask for password"));
         }
     }
@@ -131,29 +126,15 @@ impl ConnectScreen {
     }
 
     fn parameter_chips(&self, cx: &App, out: &mut Vec<Summary>) {
-        let pairs = self.param_pairs(cx);
-        let defaults = drivers::default_params(self.form.driver);
-        let unchanged = pairs.len() == defaults.len()
-            && pairs
-                .iter()
-                .zip(defaults)
-                .all(|((key, value), (default_key, default_value))| {
-                    key == default_key && value == default_value
-                });
-        if unchanged {
-            return;
+        let count = self.param_pairs(cx).len();
+        if count > 0 {
+            out.push(Summary::new(Section::Advanced, parameter_count(count)));
         }
-        let label = match pairs.len() {
-            0 => "No parameters".to_string(),
-            1 => "1 parameter".to_string(),
-            count => format!("{count} parameters"),
-        };
-        out.push(Summary::new(Section::Advanced, label));
     }
 
     fn general_chips(&self, out: &mut Vec<Summary>) {
         let form = &self.form;
-        if form.group.as_ref() != drivers::default_group(form.environment) {
+        if form.group.as_ref() != drivers::GROUPS[0] {
             out.push(Summary::new(Section::General, form.group.clone()));
         }
         if let Some(color) = form.color.color() {

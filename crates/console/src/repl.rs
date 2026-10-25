@@ -1,96 +1,83 @@
-use std::{sync::Arc, time::Duration};
+use std::{sync::Arc, time::Instant};
 
-use domain::{ConsoleLevel, ExecutionStatus};
-use session::{HistoryRecord, HistoryStore, Session};
-use ui::{Kbd, prelude::*};
+use domain::{ConnectionStatus, ConsoleLevel, ExecutionStatus};
+use gpui::Timer;
+use session::{HistoryRecord, HistoryStore, SIMULATED_LATENCY, Session};
+use ui::prelude::*;
 
 use crate::item::ConsoleItem;
 
+fn unreachable_error(source: &str, status: ConnectionStatus) -> Option<Arc<str>> {
+    let reason = match status {
+        ConnectionStatus::Failed => "connection failed",
+        ConnectionStatus::Disconnected => "not connected",
+        ConnectionStatus::Connected | ConnectionStatus::Connecting => return None,
+    };
+    Some(Arc::from(format!("could not reach {source}: {reason}")))
+}
+
 impl ConsoleItem {
-    pub(crate) fn submit(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn submit(&mut self, cx: &mut Context<Self>) {
+        if self.running.is_some() {
+            return;
+        }
         let text = self.prompt.read(cx).text().trim().to_string();
         if text.is_empty() {
             return;
         }
-        self.prompt.update(cx, |input, cx| input.clear(cx));
-        let session = Session::global(cx);
-        let connection = self
+        let session = Session::global(cx).read(cx);
+        let Some(connection) = self
             .repl_connection
-            .and_then(|id| session.read(cx).connection(id))
-            .or_else(|| session.read(cx).connections().first())
-            .map(|connection| (connection.id, connection.name.clone()));
-        let (connection_id, source): (Option<_>, Arc<str>) = match connection {
-            Some((id, name)) => (Some(id), name),
-            None => (None, Arc::from("Cryo")),
+            .and_then(|id| session.connection(id))
+            .or_else(|| session.connections().first())
+        else {
+            return;
         };
-        let statement: Arc<str> = Arc::from(text.as_str());
-        let failed = text.to_lowercase().contains("drop");
-        if !self.auto_scroll {
-            self.auto_scroll = true;
-        }
-        self.store.update(cx, |store, cx| {
-            store.push(
-                ConsoleLevel::Query,
-                source.clone(),
-                statement.clone(),
-                None,
-                cx,
-            )
-        });
+        let connection_id = connection.id;
+        let source = connection.name.clone();
+        let error = unreachable_error(&source, connection.status);
+        self.prompt.update(cx, |input, cx| input.clear(cx));
+        self.set_paused(false, cx);
+        let statement: Arc<str> = Arc::from(text);
         let store = self.store.clone();
-        cx.spawn(async move |_, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(300))
-                .await;
-            store
-                .update(cx, |store, cx| {
-                    if failed {
-                        store.push(
-                            ConsoleLevel::Error,
-                            source.clone(),
-                            "ERROR: permission denied: DROP statements are blocked in the console",
-                            Some(1),
-                            cx,
-                        )
-                    } else {
-                        store.push(
-                            ConsoleLevel::Info,
-                            source.clone(),
-                            "1 row in 0.4 ms",
-                            Some(0),
-                            cx,
-                        )
-                    }
-                })
-                .ok();
-            let Some(connection) = connection_id else {
-                return;
-            };
-            cx.update(|cx| {
-                let history = HistoryStore::global(cx);
-                history.update(cx, |history, cx| {
+        let started = Instant::now();
+        self.running = Some(cx.spawn(async move |this, cx| {
+            Timer::after(SIMULATED_LATENCY).await;
+            let duration_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+            this.update(cx, |this, cx| {
+                this.running = None;
+                store.update(cx, |store, cx| match &error {
+                    Some(error) => store.push(ConsoleLevel::Error, source, error.clone(), None, cx),
+                    None => store.push(
+                        ConsoleLevel::Query,
+                        source,
+                        statement.clone(),
+                        Some(duration_ms),
+                        cx,
+                    ),
+                });
+                HistoryStore::global(cx).update(cx, |history, cx| {
                     history.record(
                         HistoryRecord {
-                            connection,
+                            connection: connection_id,
                             statement,
-                            duration_ms: if failed { 1 } else { 0 },
-                            rows: (!failed).then_some(1),
-                            status: if failed {
+                            duration_ms,
+                            rows: None,
+                            status: if error.is_some() {
                                 ExecutionStatus::Failed
                             } else {
                                 ExecutionStatus::Success
                             },
-                            error: failed.then(|| {
-                                Arc::from("permission denied: DROP statements are blocked")
-                            }),
+                            error,
                         },
                         cx,
                     );
                 });
+                cx.notify();
             })
             .ok();
-        })
-        .detach();
+        }));
+        cx.notify();
     }
 
     pub(crate) fn render_repl(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -143,14 +130,21 @@ impl ConsoleItem {
                     .color(Color::Accent),
             )
             .child(div().flex_1().min_w_0().child(self.prompt.clone()))
-            .child(Kbd::new("Enter"))
-            .child(
-                IconButton::new("console-run", IconName::CornerDownLeft)
+            .child(if self.running.is_some() {
+                div()
+                    .flex()
+                    .flex_none()
+                    .size(ButtonSize::Compact.height())
+                    .items_center()
+                    .justify_center()
+                    .child(Spinner::new().size(IconSize::XSmall).id("console-running"))
+                    .into_any_element()
+            } else {
+                IconButton::new("console-run", IconName::Play)
                     .size(ButtonSize::Compact)
-                    .tooltip("Run statement")
-                    .on_click(
-                        cx.listener(|this, _: &ClickEvent, window, cx| this.submit(window, cx)),
-                    ),
-            )
+                    .tooltip_with_key("Run statement", "Enter")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit(cx)))
+                    .into_any_element()
+            })
     }
 }

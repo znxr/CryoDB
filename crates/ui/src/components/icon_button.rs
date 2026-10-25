@@ -1,10 +1,11 @@
 use gpui::{
-    App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
+    Action, App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
     SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use theme::ActiveTheme;
 
 use super::ClickHandler;
+use super::{DISABLED_OPACITY, key_binding_text::action_key};
 use crate::{ButtonSize, ButtonStyle, Color, Icon, IconName, IconSize, Tooltip};
 
 #[derive(IntoElement)]
@@ -81,6 +82,16 @@ impl IconButton {
         self
     }
 
+    pub fn tooltip_with_action(
+        mut self,
+        title: impl Into<SharedString>,
+        action: &dyn Action,
+        cx: &App,
+    ) -> Self {
+        self.tooltip = Some((title.into(), action_key(action, cx)));
+        self
+    }
+
     pub fn on_click(
         mut self,
         handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
@@ -122,7 +133,7 @@ impl RenderOnce for IconButton {
                     .hover(|style| style.bg(palette.hover))
                     .active(|style| style.opacity(0.8))
             })
-            .when(self.disabled, |this| this.opacity(0.4))
+            .when(self.disabled, |this| this.opacity(DISABLED_OPACITY))
             .child(Icon::new(self.icon).size(self.icon_size).color(icon_color))
             .when_some(self.on_click.filter(|_| interactive), |this, handler| {
                 this.on_click(move |event, window, cx| handler(event, window, cx))

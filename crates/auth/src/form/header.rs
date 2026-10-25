@@ -1,23 +1,13 @@
 use domain::Connection;
-use ui::{DriverMarkSize, StatusDot, prelude::*};
+use ui::{DriverMarkSize, prelude::*};
 
 use crate::{connect_screen::ConnectScreen, state::ConnectStore};
 
 impl ConnectScreen {
     fn render_new_header(&self) -> AnyElement {
-        v_flex()
-            .gap_1()
-            .child(
-                Label::new("Connect to a database")
-                    .size(LabelSize::Title)
-                    .semibold(),
-            )
-            .child(
-                Label::new(
-                    "Pick an engine and fill in the essentials. Everything else is optional.",
-                )
-                .color(Color::Muted),
-            )
+        Label::new("New connection")
+            .size(LabelSize::Title)
+            .semibold()
             .into_any_element()
     }
 
@@ -65,14 +55,8 @@ impl ConnectScreen {
                         h_flex()
                             .gap_2()
                             .min_w_0()
-                            .child(
-                                Label::new(name)
-                                    .size(LabelSize::Title)
-                                    .semibold()
-                                    .truncate(),
-                            )
-                            .child(domain_ui::environment_tag(self.form.environment))
-                            .child(StatusDot::new(domain_ui::status_color(connection.status))),
+                            .child(Label::new(name).size(LabelSize::Title).semibold())
+                            .child(domain_ui::environment_tag(self.form.environment)),
                     )
                     .child(
                         Label::new(subtitle)
@@ -92,10 +76,25 @@ impl ConnectScreen {
             Some(connection) => self.render_saved_header(&connection, cx),
             None => self.render_new_header(),
         };
-        div()
+        v_flex()
             .flex_none()
             .w(self.card_width)
             .px_1()
+            .gap_4()
+            .when(self.can_return, |this| {
+                this.child(
+                    h_flex().child(
+                        Button::new("connect-back", "Back to workspace")
+                            .icon(IconName::ArrowLeft)
+                            .style(ButtonStyle::Ghost)
+                            .size(ButtonSize::Compact)
+                            .key_hint("Esc")
+                            .on_click(
+                                cx.listener(|this, _, window, cx| this.enter_workspace(window, cx)),
+                            ),
+                    ),
+                )
+            })
             .child(content)
             .into_any_element()
     }

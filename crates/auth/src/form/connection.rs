@@ -164,11 +164,7 @@ impl ConnectScreen {
                     ),
             )
             .child(hint(
-                if self.form.driver == DriverKind::DuckDb {
-                    "Leave the path empty and use :memory: for a throwaway in-memory database."
-                } else {
-                    "SQLite opens the file directly. Nothing leaves this machine."
-                },
+                "Use :memory: as the path for an in-memory database.",
                 cx,
             ))
             .into_any_element()

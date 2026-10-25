@@ -10,7 +10,7 @@ use gpui::{
 };
 use theme::ActiveTheme;
 
-use super::key_binding_text::platform_keys;
+use super::{DISABLED_OPACITY, key_binding_text::platform_keys};
 use crate::overlay::{dismiss_overlay_view, show_overlay};
 use crate::{Color, Icon, IconName, IconSize, StyledExt, h_flex, key_binding_text, v_flex};
 
@@ -540,7 +540,7 @@ impl ContextMenu {
             .text_size(px(13.))
             .text_color(label_color.hsla(cx))
             .when(selected, |this| this.bg(colors.element_hover))
-            .when(item.disabled, |this| this.opacity(0.45))
+            .when(item.disabled, |this| this.opacity(DISABLED_OPACITY))
             .when_some(bounds, |this, bounds| {
                 this.relative().child(
                     canvas(move |row, _, _| bounds.set(row), |_, _, _, _| {})

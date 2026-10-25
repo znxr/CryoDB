@@ -7,17 +7,11 @@ pub(crate) enum Mode {
     Tables,
     Saved,
     History,
-    Line,
 }
 
 impl Mode {
-    pub(crate) const PREFIXED: [Mode; 5] = [
-        Mode::Commands,
-        Mode::Tables,
-        Mode::Saved,
-        Mode::History,
-        Mode::Line,
-    ];
+    pub(crate) const PREFIXED: [Mode; 4] =
+        [Mode::Commands, Mode::Tables, Mode::Saved, Mode::History];
 
     pub(crate) const fn prefix(self) -> &'static str {
         match self {
@@ -26,7 +20,6 @@ impl Mode {
             Mode::Tables => "@",
             Mode::Saved => "#",
             Mode::History => "!",
-            Mode::Line => ":",
         }
     }
 
@@ -34,10 +27,9 @@ impl Mode {
         match self {
             Mode::All => "Everything",
             Mode::Commands => "Commands",
-            Mode::Tables => "Tables & objects",
+            Mode::Tables => "Tables & views",
             Mode::Saved => "Saved queries",
             Mode::History => "History",
-            Mode::Line => "Go to line",
         }
     }
 
@@ -48,7 +40,6 @@ impl Mode {
             Mode::Tables => "tables",
             Mode::Saved => "saved",
             Mode::History => "history",
-            Mode::Line => "line",
         }
     }
 
@@ -59,7 +50,6 @@ impl Mode {
             Mode::Tables => IconName::Table,
             Mode::Saved => IconName::Bookmark,
             Mode::History => IconName::History,
-            Mode::Line => IconName::Hash,
         }
     }
 

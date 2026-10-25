@@ -7,7 +7,7 @@ use ui::prelude::*;
 use crate::{
     ResultsView,
     columns::{ColumnLayout, GUTTER, SortDirection},
-    format::{self, CellTone},
+    format::{self, CellTone, MONO_TEXT_SIZE},
     menus,
     selection::CellPos,
 };
@@ -36,7 +36,7 @@ impl ResultsView {
                 .justify_center()
                 .gap_1p5()
                 .child(
-                    Icon::new(IconName::ListFilter)
+                    Icon::new(IconName::Filter)
                         .size(IconSize::Medium)
                         .color(Color::Disabled),
                 )
@@ -132,7 +132,7 @@ impl ResultsView {
                     .sort
                     .filter(|(col, _)| *col == data)
                     .map(|(_, direction)| direction);
-                let frozen = layout.frozen.get(data).copied().unwrap_or(false);
+                let pinned = layout.is_pinned(data);
                 let highlighted = selection.is_some_and(|selection| {
                     selection.cols().contains(&display) || !selection.extra_rows.is_empty()
                 });
@@ -182,7 +182,7 @@ impl ResultsView {
                     .map(|this| {
                         if highlighted {
                             this.bg(colors.element_selected)
-                        } else if frozen {
+                        } else if pinned {
                             this.bg(colors.element)
                         } else {
                             this
@@ -190,7 +190,7 @@ impl ResultsView {
                     })
                     .hover(|style| style.bg(colors.element_hover))
                     .when(whole, |this| this.border_b_2().border_color(colors.accent))
-                    .when(frozen, |this| {
+                    .when(pinned, |this| {
                         this.child(
                             Icon::new(IconName::Pin)
                                 .size(IconSize::XSmall)
@@ -398,7 +398,7 @@ impl ResultsView {
                     .h(ROW_HEIGHT)
                     .flex_none()
                     .font_mono(cx)
-                    .text_size(px(12.5))
+                    .text_size(MONO_TEXT_SIZE)
                     .border_b_1()
                     .border_color(colors.grid_border)
                     .when(row % 2 == 1, |this| this.bg(colors.grid_row_alt))

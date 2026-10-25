@@ -1,50 +1,16 @@
 use actions::workspace::ToggleNotifications;
-use domain::{Connection, ConnectionStatus, NotificationLevel};
+use domain::{Connection, ConnectionStatus};
 use gpui::Action;
-use ui::{CountBadge, SelectOption, StatusDot, prelude::*};
+use ui::{CountBadge, StatusDot, Tooltip, prelude::*};
 
 use crate::{ItemState, ItemStatus, StateIndicator, Workspace, layout::STATUS_BAR_HEIGHT};
 
-const ENCODINGS: [&str; 3] = ["UTF-8", "UTF-16", "Latin-1"];
-
-struct ConnectionSummary {
-    name: SharedString,
-    status: ConnectionStatus,
-    version: SharedString,
-}
-
-impl ConnectionSummary {
-    fn new(connection: &Connection) -> Self {
-        Self {
-            name: SharedString::from(&connection.name),
-            status: connection.status,
-            version: SharedString::from(&connection.server_version),
-        }
-    }
-}
-
-fn item(id: impl Into<ElementId>, cx: &App) -> Stateful<Div> {
-    let hover = cx.theme().colors.element_hover;
-    h_flex()
-        .id(id)
-        .h_full()
-        .px_2()
-        .gap_1p5()
-        .rounded_sm()
-        .cursor_pointer()
-        .hover(move |style| style.bg(hover))
+fn item(id: impl Into<ElementId>) -> Stateful<Div> {
+    h_flex().id(id).h_full().px_2().gap_1p5()
 }
 
 fn muted(text: impl Into<SharedString>) -> Label {
     Label::new(text).size(LabelSize::XSmall).color(Color::Muted)
-}
-
-fn info(
-    title: &'static str,
-    body: impl Into<SharedString>,
-) -> impl Fn(&ClickEvent, &mut Window, &mut App) {
-    let body = body.into();
-    move |_, _, cx| session::notify(cx, NotificationLevel::Info, title, body.clone())
 }
 
 fn render_state(state: ItemState, cx: &App) -> Stateful<Div> {
@@ -54,8 +20,7 @@ fn render_state(state: ItemState, cx: &App) -> Stateful<Div> {
         color,
         detail,
     } = state;
-    let body = detail.unwrap_or_else(|| label.clone());
-    item("status-state", cx)
+    item("status-state")
         .when_some(indicator, |this, indicator| {
             this.child(match indicator {
                 StateIndicator::Spinner => Spinner::new()
@@ -68,157 +33,85 @@ fn render_state(state: ItemState, cx: &App) -> Stateful<Div> {
                     .rounded_full()
                     .bg(color.hsla(cx))
                     .into_any_element(),
-                StateIndicator::Icon(icon, color) => Icon::new(icon)
-                    .size(IconSize::XSmall)
-                    .color(color)
-                    .into_any_element(),
             })
         })
-        .child(
-            Label::new(label.clone())
-                .size(LabelSize::XSmall)
-                .color(color),
-        )
-        .on_click(move |_, _, cx| {
-            session::notify(cx, NotificationLevel::Info, label.clone(), body.clone())
-        })
+        .child(Label::new(label).size(LabelSize::XSmall).color(color))
+        .when_some(detail, |this, detail| this.tooltip(Tooltip::text(detail)))
 }
 
 impl Workspace {
-    fn render_connection_items(
-        &self,
-        connection: ConnectionSummary,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let status_color = domain_ui::status_color(connection.status);
-        let ConnectionSummary {
-            name,
-            status,
-            version,
-        } = connection;
-        let detail = format!("{name} is {}.", status.label().to_lowercase());
+    fn render_connection_items(&self, connection: &Connection) -> impl IntoElement + use<> {
+        let status = connection.status;
+        let status_color = domain_ui::status_color(status);
+        let name = SharedString::from(&connection.name);
+        let version = SharedString::from(&connection.server_version);
 
         h_flex()
             .h_full()
             .child(
-                item("status-connection", cx)
+                item("status-connection")
                     .child(StatusDot::new(status_color))
                     .child(
-                        Label::new(name.clone())
+                        Label::new(name)
                             .size(LabelSize::XSmall)
                             .color(Color::Default),
                     )
-                    .child(
-                        Label::new(status.label())
-                            .size(LabelSize::XSmall)
-                            .color(status_color),
-                    )
-                    .on_click(info("Connection", detail)),
-            )
-            .child(
-                item("status-server", cx)
-                    .child(Icon::new(IconName::Server).size(IconSize::XSmall))
-                    .child(muted(version.clone()))
-                    .on_click(info(
-                        "Server version",
-                        format!("{name} is running {version}."),
-                    )),
-            )
-            .when(status == ConnectionStatus::Connected, |this| {
-                this.child(
-                    item("status-tls", cx)
-                        .child(
-                            Icon::new(IconName::Lock)
-                                .size(IconSize::XSmall)
-                                .color(Color::Success),
+                    .when(status != ConnectionStatus::Connected, |this| {
+                        this.child(
+                            Label::new(status.label())
+                                .size(LabelSize::XSmall)
+                                .color(status_color),
                         )
-                        .child(muted("TLS 1.3"))
-                        .on_click(info(
-                            "Secure connection",
-                            "TLS 1.3 · TLS_AES_256_GCM_SHA384 · certificate verified.",
-                        )),
+                    }),
+            )
+            .when(!version.is_empty(), |this| {
+                this.child(
+                    item("status-server")
+                        .child(Icon::new(IconName::Server).size(IconSize::XSmall))
+                        .child(muted(version))
+                        .tooltip(Tooltip::text("Server version")),
                 )
             })
     }
 
-    fn render_item_status(
-        &self,
-        status: ItemStatus,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    fn render_item_status(&self, status: ItemStatus, cx: &App) -> impl IntoElement + use<> {
         h_flex()
             .h_full()
             .when_some(status.state, |this, state| {
                 this.child(render_state(state, cx))
             })
             .when_some(status.selection, |this, selection| {
-                this.child(
-                    item("status-selection", cx)
-                        .child(muted(selection.clone()))
-                        .on_click(info("Selection", selection)),
-                )
+                this.child(item("status-selection").child(muted(selection)))
             })
             .when_some(status.cursor, |this, (line, column)| {
-                this.child(
-                    item("status-cursor", cx)
-                        .child(muted(format!("Ln {line}, Col {column}")))
-                        .on_click(info("Go to line", "Jumping to a line is coming soon.")),
-                )
+                this.child(item("status-cursor").child(muted(format!("Ln {line}, Col {column}"))))
             })
             .when_some(status.language, |this, language| {
-                this.child(
-                    item("status-language", cx)
-                        .child(muted(language.clone()))
-                        .on_click(info(
-                            "Language mode",
-                            format!("Highlighting as {language}."),
-                        )),
-                )
+                this.child(item("status-language").child(muted(language)))
             })
-    }
-
-    fn render_encoding(&self) -> impl IntoElement + use<> {
-        let current = self.encoding.clone();
-        let weak = self.weak_handle();
-        Select::new("status-encoding", current.clone())
-            .size(ButtonSize::Compact)
-            .style(ButtonStyle::Ghost)
-            .tooltip("File encoding")
-            .options(ENCODINGS.into_iter().map(|encoding| {
-                let weak = weak.clone();
-                SelectOption::new(encoding)
-                    .selected(current.as_ref() == encoding)
-                    .on_select(move |_, cx| {
-                        weak.update(cx, |workspace, cx| {
-                            workspace.encoding = SharedString::from(encoding);
-                            cx.notify();
-                        })
-                        .ok();
-                    })
-            }))
     }
 
     fn render_notification_bell(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let unread = self.notifications.read(cx).unread_count();
-        item("status-notifications", cx)
+        let hover = cx.theme().colors.element_hover;
+        item("status-notifications")
             .relative()
+            .rounded_sm()
+            .cursor_pointer()
+            .hover(move |style| style.bg(hover))
             .child(
-                Icon::new(if unread > 0 {
-                    IconName::Bell
-                } else {
-                    IconName::BellOff
-                })
-                .size(IconSize::XSmall)
-                .color(if unread > 0 {
-                    Color::Default
-                } else {
-                    Color::Muted
-                }),
+                Icon::new(IconName::Bell)
+                    .size(IconSize::XSmall)
+                    .color(if unread > 0 {
+                        Color::Default
+                    } else {
+                        Color::Muted
+                    }),
             )
             .child(CountBadge::new(unread))
-            .tooltip(ui::Tooltip::with_key(
+            .tooltip(Tooltip::with_key(
                 "Notifications",
-                Some(SharedString::from("Ctrl Shift N")),
+                ui::action_key(&ToggleNotifications, cx),
             ))
             .on_click(|_, window, cx| window.dispatch_action(ToggleNotifications.boxed_clone(), cx))
     }
@@ -230,12 +123,10 @@ impl Workspace {
             .active_handle()
             .map(|item| item.status(cx))
             .unwrap_or_default();
-        let connection_id = self.active_connection_id(cx);
-        let connection = connection_id
+        let connection_items = self
+            .active_connection_id(cx)
             .and_then(|id| self.session.read(cx).connection(id))
-            .map(ConnectionSummary::new);
-        let connection_items =
-            connection.map(|connection| self.render_connection_items(connection, cx));
+            .map(|connection| self.render_connection_items(connection));
         let item_status = self.render_item_status(status, cx);
 
         h_flex()
@@ -261,7 +152,6 @@ impl Workspace {
                     .h_full()
                     .flex_none()
                     .child(item_status)
-                    .child(self.render_encoding())
                     .children(self.right_status_items.iter().cloned())
                     .child(self.render_notification_bell(cx)),
             )

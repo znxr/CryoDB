@@ -1,11 +1,13 @@
-use domain::{NotificationLevel, ResultSet};
-use gpui::ClipboardItem;
+use domain::ResultSet;
 use ui::prelude::*;
 
-use crate::{ResultsView, format::thousands};
+use crate::{
+    ResultsView,
+    clipboard::copy_to_clipboard,
+    format::{MONO_TEXT_SIZE, thousands},
+};
 
 struct Message {
-    time: &'static str,
     level: Color,
     text: SharedString,
 }
@@ -13,32 +15,26 @@ struct Message {
 impl ResultsView {
     pub(crate) fn render_messages(&self, result: &dyn ResultSet, cx: &App) -> AnyElement {
         let colors = cx.theme().colors;
-        let elapsed = result.elapsed().as_millis();
+        let rows = result.row_count();
         let messages = [
             Message {
-                time: "09:30:00.118",
-                level: Color::Info,
-                text: "Session opened · read-only transaction".into(),
-            },
-            Message {
-                time: "09:30:00.121",
                 level: Color::Muted,
                 text: SharedString::from(result.statement().to_owned()),
             },
             Message {
-                time: "09:30:00.159",
                 level: Color::Success,
                 text: format!(
-                    "{} rows returned in {elapsed} ms · execution #{}",
-                    thousands(result.row_count()),
-                    self.executions
+                    "{} {} returned in {} ms",
+                    thousands(rows),
+                    if rows == 1 { "row" } else { "rows" },
+                    result.elapsed().as_millis()
                 )
                 .into(),
             },
         ];
         let all: String = messages
             .iter()
-            .map(|message| format!("{}  {}", message.time, message.text))
+            .map(|message| message.text.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -49,9 +45,9 @@ impl ResultsView {
             .p_3()
             .gap_1()
             .font_mono(cx)
-            .text_size(px(12.5))
+            .text_size(MONO_TEXT_SIZE)
             .children(messages.into_iter().enumerate().map(|(ix, message)| {
-                let line = format!("{}  {}", message.time, message.text);
+                let line = message.text.clone();
                 let all = all.clone();
                 h_flex()
                     .id(("message", ix))
@@ -64,34 +60,16 @@ impl ResultsView {
                     .context_menu(move |menu, _, _| {
                         let (line, all) = (line.clone(), all.clone());
                         menu.entry("Copy message", Some(IconName::Copy), move |_, cx| {
-                            cx.write_to_clipboard(ClipboardItem::new_string(line.clone()));
-                            session::notify(
-                                cx,
-                                NotificationLevel::Success,
-                                "Copied to clipboard",
-                                "Message copied.",
-                            );
+                            copy_to_clipboard(cx, line.to_string());
                         })
                         .entry(
                             "Copy all messages",
-                            Some(IconName::FileText),
+                            Some(IconName::Copy),
                             move |_, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(all.clone()));
-                                session::notify(
-                                    cx,
-                                    NotificationLevel::Success,
-                                    "Copied to clipboard",
-                                    "All messages copied.",
-                                );
+                                copy_to_clipboard(cx, all.clone());
                             },
                         )
                     })
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_color(colors.text_placeholder)
-                            .child(message.time),
-                    )
                     .child(
                         div()
                             .w(px(3.))

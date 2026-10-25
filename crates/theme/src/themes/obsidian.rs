@@ -1,6 +1,6 @@
 use crate::{
-    Accent, Appearance, SyntaxColors, Theme, ThemeColors, accent_tokens::AccentTokens, hex, hexa,
-    themes::default_fonts,
+    Accent, Appearance, SyntaxColors, Theme, ThemeColors, ThemeFonts, accent_tokens::AccentTokens,
+    hex, hexa,
 };
 
 pub(crate) fn obsidian() -> Theme {
@@ -66,7 +66,6 @@ pub(crate) fn obsidian() -> Theme {
             selection: tokens.selection,
             selection_border: tokens.selection_border,
 
-            scrollbar_thumb: hexa(0xffffff26),
             resize_handle: tokens.resize_handle,
         },
         syntax: SyntaxColors {
@@ -81,6 +80,6 @@ pub(crate) fn obsidian() -> Theme {
             identifier: hex(0xf5f5f8),
             constant: hex(0xff95a3),
         },
-        fonts: default_fonts(),
+        fonts: ThemeFonts::default(),
     }
 }

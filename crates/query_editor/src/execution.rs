@@ -1,7 +1,4 @@
-use std::{
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{sync::Arc, time::Instant};
 
 use domain::{ConnectionStatus, ConsoleLevel, ExecutionStatus, NotificationLevel, fixtures};
 use gpui::Task;
@@ -12,8 +9,6 @@ use crate::{
     QueryItem,
     sql::{first_line, from_table},
 };
-
-const RUN_DELAY: Duration = Duration::from_millis(700);
 
 pub(crate) struct Running {
     _task: Task<()>,
@@ -41,34 +36,18 @@ impl QueryItem {
             )
     }
 
-    fn has_statement(&self, cx: &mut Context<Self>) -> bool {
-        if self.document.doc.text.trim().is_empty() {
-            session::notify(
-                cx,
-                NotificationLevel::Warning,
-                "Nothing to run",
-                "Write a statement first, then press Ctrl Enter.",
-            );
-            return false;
-        }
-        true
+    pub(crate) fn has_statement(&self) -> bool {
+        !self.document.doc.text.trim().is_empty()
     }
 
     pub fn run(&mut self, cx: &mut Context<Self>) {
-        if self.running.is_some() {
-            session::notify(
-                cx,
-                NotificationLevel::Info,
-                "Query already running",
-                "Wait for it to finish or press Stop to cancel it.",
-            );
-            return;
-        }
-        if !self.has_statement(cx) {
+        if self.running.is_some() || !self.has_statement() {
             return;
         }
         let task = cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(RUN_DELAY).await;
+            cx.background_executor()
+                .timer(session::SIMULATED_LATENCY)
+                .await;
             this.update(cx, |item, cx| item.finish_run(cx)).ok();
         });
         self.running = Some(Running {
@@ -114,12 +93,7 @@ impl QueryItem {
                     cx,
                 );
             });
-            session::notify(
-                cx,
-                NotificationLevel::Error,
-                "Query failed",
-                format!("{source}: {error}"),
-            );
+            session::notify(cx, NotificationLevel::Error, "Query failed", error);
             cx.notify();
             return;
         }
@@ -133,7 +107,7 @@ impl QueryItem {
             if let Some(result) = fallback {
                 results.set_result(Some(result), cx);
             }
-            results.run(cx);
+            results.show_data(cx);
         });
         let results = self.results.read(cx);
         let rows = results.row_count();
@@ -161,9 +135,9 @@ impl QueryItem {
         cx.notify();
     }
 
-    pub fn cancel(&mut self, cx: &mut Context<Self>) -> bool {
+    pub fn cancel(&mut self, cx: &mut Context<Self>) {
         let Some(running) = self.running.take() else {
-            return false;
+            return;
         };
         let duration_ms = running.elapsed_ms();
         drop(running);
@@ -190,33 +164,25 @@ impl QueryItem {
             history.record(record, cx);
         });
         cx.notify();
-        true
     }
 
     pub fn explain(&mut self, cx: &mut Context<Self>) {
-        if !self.has_statement(cx) {
+        if !self.has_statement() {
             return;
         }
         let (source, _) = self.connection_label(cx);
         let summary = first_line(&self.document.doc.text);
-        let cost = 40 + self.document.doc.text.len() % 900;
-        self.results.update(cx, |results, cx| results.run(cx));
+        self.results.update(cx, |results, cx| results.show_plan(cx));
         self.results_open = true;
         ConsoleStore::global(cx).update(cx, |console, cx| {
             console.push(
                 ConsoleLevel::Notice,
-                source.clone(),
+                source,
                 format!("EXPLAIN {summary}"),
-                Some(12),
+                None,
                 cx,
             );
         });
-        session::notify(
-            cx,
-            NotificationLevel::Info,
-            "Execution plan ready",
-            format!("{source}: estimated cost 0.42..{cost}.18, plan shown in the results pane."),
-        );
         cx.notify();
     }
 }

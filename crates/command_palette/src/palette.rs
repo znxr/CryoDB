@@ -1,9 +1,8 @@
 use std::rc::Rc;
 
 use actions::menu::{Cancel, Confirm, SelectFirst, SelectLast, SelectNext, SelectPrevious};
-use domain::NotificationLevel;
 use gpui::{
-    DismissEvent, EventEmitter, FocusHandle, Focusable, ScrollStrategy, Subscription,
+    Action, DismissEvent, EventEmitter, FocusHandle, Focusable, ScrollStrategy, Subscription,
     UniformListScrollHandle, WeakEntity,
 };
 use ui::prelude::*;
@@ -11,7 +10,7 @@ use workspace::Workspace;
 
 use crate::{
     commands,
-    entry::{PaletteEntry, Section, Target},
+    entry::{PaletteEntry, Section},
     mode::Mode,
     recent,
     sources::{self, Group},
@@ -215,26 +214,13 @@ impl CommandPalette {
             return;
         };
         recent::record(entry, cx);
-        let target = entry.target.clone();
-        self.run_target(target, window, cx);
+        let action = entry.action.clone();
+        self.run(&*action, window, cx);
     }
 
-    pub(crate) fn run_target(
-        &mut self,
-        target: Target,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
+    pub(crate) fn run(&mut self, action: &dyn Action, window: &mut Window, cx: &mut Context<Self>) {
         self.close(window, cx);
-        match target {
-            Target::Action(action) => window.dispatch_action(action, cx),
-            Target::GoToLine(line) => session::notify(
-                cx,
-                NotificationLevel::Info,
-                format!("Go to line {line}"),
-                format!("The active editor would jump to line {line} and center it."),
-            ),
-        }
+        window.dispatch_action(action.boxed_clone(), cx);
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -39,7 +39,6 @@ impl TabContent {
 pub enum StateIndicator {
     Spinner,
     Dot(Color),
-    Icon(IconName, Color),
 }
 
 #[derive(Clone, PartialEq, Debug)]

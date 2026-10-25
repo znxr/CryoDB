@@ -60,7 +60,7 @@ impl Explorer {
                         .id("explorer-refresh-spinner")
                         .size(IconSize::Small),
                 )
-                .tooltip(Tooltip::text("Refreshing catalog…"))
+                .tooltip(Tooltip::text("Refreshing…"))
                 .into_any_element()
         } else {
             IconButton::new("explorer-refresh", IconName::Refresh)
@@ -76,7 +76,7 @@ impl Explorer {
             .action(
                 IconButton::new("explorer-new", IconName::Plus)
                     .size(ButtonSize::Compact)
-                    .tooltip_with_key("New connection", "Ctrl N")
+                    .tooltip_with_action("New connection", &NewConnection, cx)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(NewConnection.boxed_clone(), cx)
                     }),
@@ -102,9 +102,7 @@ impl Explorer {
 
     pub(crate) fn render_filter(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let filtering = !self.options.query.is_empty();
-        let input = self.filter.clone();
         h_flex()
-            .id("explorer-filter")
             .w_full()
             .flex_none()
             .px_2()
@@ -115,22 +113,11 @@ impl Explorer {
                 this.child(
                     IconButton::new("explorer-filter-clear", IconName::Close)
                         .size(ButtonSize::Compact)
-                        .tooltip("Clear filter")
+                        .tooltip_with_key("Clear filter", "Esc")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.filter.update(cx, |input, cx| input.clear(cx))
                         })),
                 )
-            })
-            .context_menu(move |menu, _, cx| {
-                let text = SharedString::from(input.read(cx).text().to_string());
-                let input = input.clone();
-                menu.header("Filter")
-                    .entry("Clear filter", Some(IconName::Close), move |_, cx| {
-                        input.update(cx, |input, cx| input.clear(cx))
-                    })
-                    .entry("Copy filter text", Some(IconName::Copy), move |_, cx| {
-                        crate::ops::copy_text(text.clone(), cx)
-                    })
             })
     }
 }

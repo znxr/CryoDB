@@ -1,4 +1,3 @@
-use domain::NotificationLevel;
 use ui::prelude::*;
 
 use crate::{filter::LevelFilter, item::ConsoleItem};
@@ -7,7 +6,6 @@ impl ConsoleItem {
     pub(crate) fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
-        let paused = self.store.read(cx).is_paused();
 
         let levels = LevelFilter::ALL.iter().enumerate().fold(
             SegmentedControl::new("console-levels")
@@ -59,7 +57,9 @@ impl ConsoleItem {
             .option(all_option)
             .options(source_options);
 
-        let visible = self.visible.len();
+        let paused = self.paused;
+        let has_lines = !self.visible.is_empty();
+        let store_empty = self.store.read(cx).lines().is_empty();
 
         h_flex()
             .w_full()
@@ -81,70 +81,41 @@ impl ConsoleItem {
                     .gap_2()
                     .child(
                         Button::new("console-pause", if paused { "Resume" } else { "Pause" })
-                            .icon(if paused {
-                                IconName::Play
-                            } else {
-                                IconName::Stop
-                            })
                             .size(ButtonSize::Compact)
                             .selected(paused)
                             .tooltip(if paused {
-                                "Resume live keepalive lines"
+                                "Show new lines and follow the end of the log"
                             } else {
-                                "Pause live keepalive lines"
+                                "Hold new lines so the log stops moving"
                             })
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                this.store
-                                    .update(cx, |store, cx| store.set_paused(!paused, cx));
-                            })),
-                    )
-                    .child(
-                        IconButton::new("console-autoscroll", IconName::ArrowDown)
-                            .size(ButtonSize::Compact)
-                            .selected(self.auto_scroll)
-                            .tooltip(if self.auto_scroll {
-                                "Auto-scroll on"
-                            } else {
-                                "Auto-scroll off"
-                            })
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.auto_scroll = !this.auto_scroll;
-                                this.scroll_to_end();
-                                cx.notify();
+                                this.set_paused(!paused, cx)
                             })),
                     )
                     .child(
                         IconButton::new("console-wrap", IconName::CornerDownLeft)
                             .size(ButtonSize::Compact)
                             .selected(self.wrap)
-                            .tooltip(if self.wrap {
-                                "Wrap long lines: on"
-                            } else {
-                                "Wrap long lines: off"
-                            })
+                            .tooltip("Wrap long lines")
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.wrap = !this.wrap;
                                 cx.notify();
                             })),
                     )
                     .child(
-                        IconButton::new("console-export", IconName::Download)
+                        IconButton::new("console-save", IconName::Download)
                             .size(ButtonSize::Compact)
-                            .tooltip("Export visible lines")
-                            .on_click(move |_, _, cx| {
-                                session::notify(
-                                    cx,
-                                    NotificationLevel::Success,
-                                    "Console exported",
-                                    format!(
-                                        "{visible} lines written to ~/Downloads/cryo-console.log"
-                                    ),
-                                )
-                            }),
+                            .disabled(!has_lines)
+                            .tooltip("Save visible lines…")
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                let text = this.visible_text(cx);
+                                results::save_text_as("cryo-console.log".to_string(), text, cx);
+                            })),
                     )
                     .child(
                         IconButton::new("console-clear", IconName::Trash)
                             .size(ButtonSize::Compact)
+                            .disabled(store_empty)
                             .tooltip("Clear console")
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.selected = None;

@@ -17,19 +17,18 @@ pub struct ConsoleItem {
     pub(crate) source: Option<SharedString>,
     pub(crate) query: String,
     pub(crate) visible: Vec<usize>,
-    pub(crate) counts: [usize; 5],
+    pub(crate) counts: [usize; LevelFilter::ALL.len()],
     pub(crate) sources: Vec<SharedString>,
     pub(crate) processed: usize,
-    pub(crate) auto_scroll: bool,
+    pub(crate) paused: bool,
     pub(crate) wrap: bool,
     pub(crate) selected: Option<usize>,
     pub(crate) search: Entity<TextInput>,
     pub(crate) prompt: Entity<TextInput>,
     pub(crate) repl_connection: Option<ConnectionId>,
     pub(crate) scroll: UniformListScrollHandle,
-    pub(crate) ticks: usize,
+    pub(crate) running: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
-    _heartbeat: Task<()>,
 }
 
 impl EventEmitter<ItemEvent> for ConsoleItem {}
@@ -53,7 +52,7 @@ impl ConsoleItem {
         });
         let prompt = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Type a statement and press Enter")
+                .placeholder("Type a statement")
                 .mono()
                 .compact()
                 .borderless()
@@ -61,6 +60,7 @@ impl ConsoleItem {
         let subscriptions = vec![
             cx.subscribe(&store, |this, _, event: &StoreEvent, cx| {
                 match event {
+                    StoreEvent::Added if this.paused => {}
                     StoreEvent::Added => this.ingest(cx),
                     StoreEvent::Changed => this.refilter(cx),
                 }
@@ -73,15 +73,11 @@ impl ConsoleItem {
                     cx.notify();
                 }
             }),
-            cx.subscribe_in(
-                &prompt,
-                window,
-                |this, _, event: &TextInputEvent, window, cx| {
-                    if let TextInputEvent::Submitted = event {
-                        this.submit(window, cx);
-                    }
-                },
-            ),
+            cx.subscribe_in(&prompt, window, |this, _, event: &TextInputEvent, _, cx| {
+                if let TextInputEvent::Submitted = event {
+                    this.submit(cx);
+                }
+            }),
         ];
         let repl_connection = Session::global(cx).read(cx).active_id();
         let mut this = Self {
@@ -90,19 +86,18 @@ impl ConsoleItem {
             source: None,
             query: String::new(),
             visible: Vec::new(),
-            counts: [0; 5],
+            counts: [0; LevelFilter::ALL.len()],
             sources: Vec::new(),
             processed: 0,
-            auto_scroll: true,
+            paused: false,
             wrap: false,
             selected: None,
             search,
             prompt,
             repl_connection,
             scroll: UniformListScrollHandle::new(),
-            ticks: 0,
+            running: None,
             _subscriptions: subscriptions,
-            _heartbeat: Self::start_heartbeat(cx),
         };
         this.refilter(cx);
         this
@@ -145,17 +140,23 @@ impl ConsoleItem {
         let store = self.store.clone();
         let store = store.read(cx);
         self.visible.clear();
-        self.counts = [0; 5];
+        self.counts = [0; LevelFilter::ALL.len()];
         self.sources = Session::global(cx)
             .read(cx)
             .connections()
             .iter()
             .map(|connection| SharedString::from(connection.name.to_string()))
             .collect();
-        for (ix, line) in store.lines().iter().enumerate() {
+        let total = store.lines().len();
+        let limit = if self.paused {
+            self.processed.min(total)
+        } else {
+            total
+        };
+        for (ix, line) in store.lines().iter().take(limit).enumerate() {
             self.take_line(ix, line);
         }
-        self.processed = store.lines().len();
+        self.processed = limit;
         if self.selected.is_some_and(|ix| ix >= self.processed) {
             self.selected = None;
         }
@@ -177,10 +178,39 @@ impl ConsoleItem {
     }
 
     pub(crate) fn scroll_to_end(&self) {
-        if self.auto_scroll && !self.visible.is_empty() {
+        if !self.paused && !self.visible.is_empty() {
             self.scroll
                 .scroll_to_item(self.visible.len() - 1, ScrollStrategy::Bottom);
         }
+    }
+
+    pub(crate) fn pending(&self, cx: &App) -> usize {
+        self.store
+            .read(cx)
+            .lines()
+            .len()
+            .saturating_sub(self.processed)
+    }
+
+    pub(crate) fn set_paused(&mut self, paused: bool, cx: &mut Context<Self>) {
+        if self.paused == paused {
+            return;
+        }
+        self.paused = paused;
+        if !paused {
+            self.ingest(cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn visible_text(&self, cx: &App) -> String {
+        let lines = self.store.read(cx).lines();
+        self.visible
+            .iter()
+            .filter_map(|ix| lines.get(*ix))
+            .map(line_text)
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     pub(crate) fn set_level(&mut self, level: LevelFilter, cx: &mut Context<Self>) {
@@ -234,7 +264,7 @@ impl ConsoleItem {
                     if has_filters {
                         "Try another level, source or search term."
                     } else {
-                        "Run a statement below or wait for the next keepalive."
+                        "Run a statement below."
                     },
                 ))
                 .into_any_element();
@@ -254,18 +284,8 @@ impl ConsoleItem {
 
     fn render_status(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
-        let paused = self.store.read(cx).is_paused();
-        let total = self.processed;
-        let mut parts: Vec<String> = Vec::new();
-        if self.level != LevelFilter::All {
-            parts.push(format!("level {}", self.level.label()));
-        }
-        if let Some(source) = &self.source {
-            parts.push(format!("source {source}"));
-        }
-        if !self.query.is_empty() {
-            parts.push(format!("\u{201c}{}\u{201d}", self.query));
-        }
+        let paused = self.paused;
+        let pending = self.pending(cx);
         h_flex()
             .w_full()
             .flex_none()
@@ -290,18 +310,23 @@ impl ConsoleItem {
                     }),
             )
             .child(
-                Label::new(format!("{} of {total} lines", self.visible.len()))
-                    .size(LabelSize::XSmall)
-                    .color(Color::Muted),
+                Label::new(format!(
+                    "{} of {} lines",
+                    self.visible.len(),
+                    self.processed
+                ))
+                .size(LabelSize::XSmall)
+                .color(Color::Muted),
             )
-            .when(!parts.is_empty(), |this| {
+            .when(paused && pending > 0, |this| {
                 this.child(
-                    Label::new(format!("filtered by {}", parts.join(", ")))
+                    Label::new(format!("{pending} new"))
                         .size(LabelSize::XSmall)
-                        .color(Color::Accent)
-                        .truncate(),
+                        .color(Color::Accent),
                 )
-                .child(
+            })
+            .when(self.has_filters(), |this| {
+                this.child(div().flex_1()).child(
                     Button::new("console-clear-filters", "Clear filters")
                         .size(ButtonSize::Compact)
                         .style(ButtonStyle::Ghost)

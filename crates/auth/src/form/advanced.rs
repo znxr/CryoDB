@@ -7,13 +7,17 @@ use crate::{
 
 const KEY_WIDTH: Pixels = px(180.);
 
+pub(crate) fn parameter_count(count: usize) -> SharedString {
+    match count {
+        0 => SharedString::new_static("None"),
+        1 => SharedString::new_static("1 parameter"),
+        count => format!("{count} parameters").into(),
+    }
+}
+
 impl ConnectScreen {
     pub(crate) fn advanced_summary(&self, cx: &App) -> SharedString {
-        match self.param_pairs(cx).len() {
-            0 => SharedString::new_static("No parameters"),
-            1 => SharedString::new_static("1 parameter"),
-            count => format!("{count} parameters").into(),
-        }
+        parameter_count(self.param_pairs(cx).len())
     }
 
     fn add_param(&mut self, window: &mut Window, cx: &mut Context<Self>) {

@@ -6,22 +6,6 @@ use crate::{connect_screen::ConnectScreen, model::Section};
 const PANEL_WIDTH: Pixels = px(520.);
 
 impl ConnectScreen {
-    fn advanced_hint(&self) -> String {
-        let mut sections = self.visible_sections();
-        sections.sort_by_key(|section| section.hint_rank());
-        let named: Vec<&str> = sections
-            .iter()
-            .take(2)
-            .map(|section| section.short())
-            .collect();
-        let rest = sections.len().saturating_sub(named.len());
-        let mut hint = named.join(" · ");
-        if rest > 0 {
-            hint.push_str(&format!(" · {rest} more"));
-        }
-        hint
-    }
-
     pub(crate) fn render_advanced_link(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let has_error = self.errors.iter().any(|(field, _)| !field.in_card());
@@ -51,12 +35,6 @@ impl ConnectScreen {
                             })
                             .group_hover("connect-advanced", |style| style.text_color(colors.text))
                             .child("Advanced options"),
-                    )
-                    .child(
-                        div()
-                            .text_size(px(12.))
-                            .text_color(colors.text_placeholder)
-                            .child(self.advanced_hint()),
                     )
                     .child(
                         Icon::new(IconName::ChevronRight)

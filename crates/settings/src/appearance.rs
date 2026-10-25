@@ -1,22 +1,11 @@
 use gpui::SharedString;
-use theme::{Accent, MAX_FONT_SIZE, MIN_FONT_SIZE};
+use theme::{Accent, DEFAULT_FONT_SIZE, DEFAULT_THEME, MAX_FONT_SIZE, MIN_FONT_SIZE};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
 pub enum Density {
     Compact,
     #[default]
     Comfortable,
-}
-
-impl Density {
-    pub const ALL: [Density; 2] = [Density::Compact, Density::Comfortable];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Density::Compact => "Compact",
-            Density::Comfortable => "Comfortable",
-        }
-    }
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -41,10 +30,10 @@ impl AppearanceSettings {
 impl Default for AppearanceSettings {
     fn default() -> Self {
         Self {
-            theme: SharedString::new_static("Midnight"),
+            theme: SharedString::new_static(DEFAULT_THEME),
             accent: Accent::default(),
-            ui_font_size: 13.0,
-            mono_font_size: 13.0,
+            ui_font_size: f32::from(DEFAULT_FONT_SIZE),
+            mono_font_size: f32::from(DEFAULT_FONT_SIZE),
             density: Density::default(),
             show_status_bar: true,
         }

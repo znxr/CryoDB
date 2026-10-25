@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use domain::{ConnectionId, DriverKind, Environment};
+use domain::ConnectionId;
 use gpui::{App, Global, SharedString};
 
 use crate::model::{Field, FormState};
@@ -24,7 +24,7 @@ pub(crate) struct Profile {
 }
 
 #[derive(Default)]
-pub struct ConnectStore {
+pub(crate) struct ConnectStore {
     starred: HashSet<ConnectionId>,
     recent: Vec<(ConnectionId, SharedString)>,
     profiles: HashMap<ConnectionId, Profile>,
@@ -44,15 +44,15 @@ impl ConnectStore {
         }
     }
 
-    pub fn global(cx: &App) -> &Self {
+    pub(crate) fn global(cx: &App) -> &Self {
         cx.global::<Self>()
     }
 
-    pub fn is_starred(&self, id: ConnectionId) -> bool {
+    pub(crate) fn is_starred(&self, id: ConnectionId) -> bool {
         self.starred.contains(&id)
     }
 
-    pub fn last_used(&self, id: ConnectionId) -> Option<SharedString> {
+    pub(crate) fn last_used(&self, id: ConnectionId) -> Option<SharedString> {
         self.recent
             .iter()
             .find(|(recent, _)| *recent == id)
@@ -90,28 +90,6 @@ impl ConnectStore {
 
     pub(crate) fn save_profile(id: ConnectionId, profile: Profile, cx: &mut App) {
         cx.global_mut::<Self>().profiles.insert(id, profile);
-    }
-
-    pub(crate) fn sync_profile(
-        id: ConnectionId,
-        values: Vec<(Field, String)>,
-        driver: DriverKind,
-        environment: Environment,
-        cx: &mut App,
-    ) {
-        let store = cx.global_mut::<Self>();
-        let Some(profile) = store.profiles.get_mut(&id) else {
-            return;
-        };
-        if profile.form.driver != driver {
-            store.profiles.remove(&id);
-            return;
-        }
-        profile.form.environment = environment;
-        for (field, value) in values {
-            profile.values.retain(|(existing, _)| *existing != field);
-            profile.values.push((field, value));
-        }
     }
 
     pub(crate) fn forget(id: ConnectionId, cx: &mut App) {

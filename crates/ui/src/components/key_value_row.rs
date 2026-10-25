@@ -4,14 +4,13 @@ use gpui::{
 };
 use theme::ActiveTheme;
 
-use crate::{Color, StyledExt, h_flex};
+use crate::{StyledExt, h_flex};
 
 #[derive(IntoElement)]
 pub struct KeyValueRow {
     key: SharedString,
     value: SharedString,
     key_width: Pixels,
-    value_color: Color,
     mono: bool,
     end_slot: Option<AnyElement>,
 }
@@ -22,7 +21,6 @@ impl KeyValueRow {
             key: key.into(),
             value: value.into(),
             key_width: px(120.),
-            value_color: Color::Default,
             mono: false,
             end_slot: None,
         }
@@ -30,11 +28,6 @@ impl KeyValueRow {
 
     pub fn key_width(mut self, width: Pixels) -> Self {
         self.key_width = width;
-        self
-    }
-
-    pub fn value_color(mut self, color: impl Into<Color>) -> Self {
-        self.value_color = color.into();
         self
     }
 
@@ -70,7 +63,7 @@ impl RenderOnce for KeyValueRow {
                     .flex_1()
                     .min_w_0()
                     .ellipsis()
-                    .text_color(self.value_color.hsla(cx))
+                    .text_color(colors.text)
                     .when(self.mono, |this| this.font_mono(cx))
                     .child(self.value),
             )

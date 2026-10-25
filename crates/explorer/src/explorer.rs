@@ -1,15 +1,12 @@
-use std::{collections::HashSet, ops::Range, rc::Rc, time::Duration};
+use std::{collections::HashSet, ops::Range, rc::Rc};
 
 use actions::{menu::Cancel, workspace::OpenTable};
-use domain::{
-    ConnectionId, ConnectionStatus, Environment, NotificationLevel, ObjectId, ObjectKind,
-    QueryLanguage,
-};
+use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectId, ObjectKind};
 use gpui::{
     EventEmitter, FocusHandle, Focusable, Subscription, Timer, UniformListScrollHandle,
     uniform_list,
 };
-use session::Session;
+use session::{SIMULATED_LATENCY, Session};
 use settings::{Density, Settings};
 use ui::{DriverMarkSize, EmptyState, ListItem, StatusDot, prelude::*};
 use workspace::PanelEvent;
@@ -22,7 +19,6 @@ use crate::{
 
 const ROW_HEIGHT: Pixels = px(28.);
 const COMPACT_ROW_HEIGHT: Pixels = px(24.);
-const REFRESH_DELAY: Duration = Duration::from_millis(900);
 
 fn row_height(cx: &App) -> Pixels {
     match cx
@@ -62,7 +58,7 @@ impl Explorer {
         let expanded = tree::default_expanded(session.read(cx).connections());
         let filter = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Filter objects…")
+                .placeholder("Filter objects")
                 .icon(IconName::Search)
                 .compact()
         });
@@ -139,17 +135,10 @@ impl Explorer {
         self.refreshing = true;
         cx.notify();
         cx.spawn(async move |this, cx| {
-            Timer::after(REFRESH_DELAY).await;
+            Timer::after(SIMULATED_LATENCY).await;
             this.update(cx, |this, cx| {
                 this.refreshing = false;
                 this.rebuild(cx);
-                let total = this.session.read(cx).connections().len();
-                session::notify(
-                    cx,
-                    NotificationLevel::Success,
-                    "Catalog refreshed",
-                    format!("Schemas, tables and columns were reloaded for {total} connections."),
-                );
             })
             .ok();
         })
@@ -245,7 +234,7 @@ impl Explorer {
                 RowKind::Connection { .. } => None,
                 RowKind::Object(kind) => Some(kind),
             },
-            language: found.map_or(QueryLanguage::Sql, |found| found.driver.info().language),
+            driver: found.map_or(DriverKind::Postgres, |found| found.driver),
             environment: found.map_or(Environment::Development, |found| found.environment),
             status: found.map_or(ConnectionStatus::Disconnected, |found| found.status),
             parent: row.parent.clone(),
@@ -260,6 +249,7 @@ impl Explorer {
 
     fn render_row(&self, ix: usize, row: &Row, cx: &mut Context<Self>) -> ListItem {
         let target = self.row_target(row, cx);
+        let explorer = cx.entity().downgrade();
         let item = ListItem::new(ix)
             .height(row_height(cx))
             .depth(row.depth)
@@ -268,7 +258,7 @@ impl Explorer {
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 this.click_row(ix, event, window, cx)
             }))
-            .context_menu(move |menu, _, _| row_menu(menu, &target));
+            .context_menu(move |menu, _, _| row_menu(menu, &target, explorer.clone()));
 
         match row.kind {
             RowKind::Connection {
@@ -377,43 +367,28 @@ impl Explorer {
         .into_any_element()
     }
 
-    fn render_footer(&self, cx: &App) -> impl IntoElement {
-        let session = self.session.read(cx);
-        let total = session.connections().len();
-        let online = session
-            .connections()
-            .iter()
-            .filter(|connection| connection.status == ConnectionStatus::Connected)
-            .count();
-        let left = if self.options.query.is_empty() {
-            format!("{total} connections")
-        } else {
-            format!("{} matches", self.matches)
+    fn render_footer(&self, cx: &App) -> Option<impl IntoElement + use<>> {
+        if self.options.query.is_empty() {
+            return None;
+        }
+        let label = match self.matches {
+            1 => "1 match".to_string(),
+            count => format!("{count} matches"),
         };
-
-        h_flex()
-            .w_full()
-            .flex_none()
-            .h(px(30.))
-            .px_3()
-            .justify_between()
-            .border_t_1()
-            .border_color(cx.theme().colors.border_variant)
-            .child(
-                Label::new(left)
-                    .size(LabelSize::XSmall)
-                    .color(Color::Placeholder),
-            )
-            .child(
-                h_flex()
-                    .gap_1p5()
-                    .child(StatusDot::new(Color::Success))
-                    .child(
-                        Label::new(format!("{online} online"))
-                            .size(LabelSize::XSmall)
-                            .color(Color::Muted),
-                    ),
-            )
+        Some(
+            h_flex()
+                .w_full()
+                .flex_none()
+                .h(workspace::PANEL_FOOTER_HEIGHT)
+                .px_3()
+                .border_t_1()
+                .border_color(cx.theme().colors.border_variant)
+                .child(
+                    Label::new(label)
+                        .size(LabelSize::XSmall)
+                        .color(Color::Placeholder),
+                ),
+        )
     }
 }
 
@@ -427,6 +402,6 @@ impl Render for Explorer {
             .child(self.render_header(cx))
             .child(self.render_filter(cx))
             .child(self.render_list(cx))
-            .child(self.render_footer(cx))
+            .children(self.render_footer(cx))
     }
 }

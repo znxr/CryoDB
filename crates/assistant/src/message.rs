@@ -4,17 +4,17 @@ use ui::prelude::*;
 
 use crate::{
     ops::copy,
-    panel::{AssistantPanel, COLUMN_WIDTH},
-    parts::{PartCx, open_sql, render_part},
-    thread::{Feedback, Message, Part},
+    panel::{ASSISTANT_NAME, AssistantPanel, COLUMN_WIDTH},
+    parts::{OPEN_ICON, OPEN_IN_EDITOR, PartCx, open_sql, render_part},
+    thread::{Feedback, Message, Part, format_duration},
 };
 
 fn summary(message: &Message) -> Option<SharedString> {
     let (count, total) = message.tool_summary()?;
     let noun = if count == 1 { "tool" } else { "tools" };
     Some(SharedString::from(format!(
-        "Used {count} {noun} · {:.1}s",
-        total as f32 / 1000.
+        "Used {count} {noun} · {}",
+        format_duration(total)
     )))
 }
 
@@ -91,33 +91,25 @@ impl AssistantPanel {
             let retry = panel.clone();
             let menu = menu
                 .entry("Copy", Some(IconName::Copy), move |_, cx| {
-                    copy(text.clone(), "Message", cx)
+                    copy(text.clone(), cx)
                 })
                 .entry(
                     "Copy as Markdown",
                     Some(IconName::FileText),
-                    move |_, cx| copy(markdown.clone(), "Message as Markdown", cx),
+                    move |_, cx| copy(markdown.clone(), cx),
                 );
             let menu = match code.clone() {
-                Some(code) => menu.entry(
-                    "Insert into editor",
-                    Some(IconName::CornerDownLeft),
-                    move |window, cx| {
-                        open_sql(
-                            connection,
-                            SharedString::from(code.to_string()),
-                            false,
-                            zoomed,
-                            window,
-                            cx,
-                        )
-                    },
-                ),
-                None => menu.item(
-                    ContextMenuItem::new("Insert into editor")
-                        .icon(IconName::CornerDownLeft)
-                        .disabled(true),
-                ),
+                Some(code) => menu.entry(OPEN_IN_EDITOR, Some(OPEN_ICON), move |window, cx| {
+                    open_sql(
+                        connection,
+                        SharedString::from(code.to_string()),
+                        false,
+                        zoomed,
+                        window,
+                        cx,
+                    )
+                }),
+                None => menu,
             };
             let menu = if is_assistant {
                 menu.entry("Retry", Some(IconName::RotateCcw), move |_, cx| {
@@ -184,7 +176,7 @@ impl AssistantPanel {
                             .size(ButtonSize::Compact)
                             .icon_size(IconSize::XSmall)
                             .tooltip("Copy")
-                            .on_click(move |_, _, cx| copy(text.clone(), "Message", cx)),
+                            .on_click(move |_, _, cx| copy(text.clone(), cx)),
                     )
                     .child(
                         IconButton::new(("user-edit", id as usize), IconName::Pencil)
@@ -220,7 +212,6 @@ impl AssistantPanel {
         let feedback = message.feedback;
 
         let actions = if generating {
-            let panel = pcx.panel.clone();
             h_flex()
                 .gap_2()
                 .child(
@@ -232,15 +223,6 @@ impl AssistantPanel {
                     Label::new("Working…")
                         .size(LabelSize::XSmall)
                         .color(Color::Muted),
-                )
-                .child(
-                    Button::new(("assistant-stop", id as usize), "Stop")
-                        .icon(IconName::Stop)
-                        .style(ButtonStyle::Ghost)
-                        .size(ButtonSize::Compact)
-                        .on_click(move |_, _, cx| {
-                            panel.update(cx, |this, cx| this.stop(cx)).ok();
-                        }),
                 )
                 .into_any_element()
         } else {
@@ -256,7 +238,7 @@ impl AssistantPanel {
                         .size(ButtonSize::Compact)
                         .icon_size(IconSize::XSmall)
                         .tooltip("Copy")
-                        .on_click(move |_, _, cx| copy(text.clone(), "Answer", cx)),
+                        .on_click(move |_, _, cx| copy(text.clone(), cx)),
                 )
                 .child(
                     IconButton::new(("assistant-retry", id as usize), IconName::RotateCcw)
@@ -319,7 +301,7 @@ impl AssistantPanel {
                             .flex_wrap()
                             .gap_x_2()
                             .gap_y_1()
-                            .child(Label::new("Cryo AI").size(LabelSize::Small).semibold())
+                            .child(Label::new(ASSISTANT_NAME).size(LabelSize::Small).semibold())
                             .child(
                                 Label::new(message.time.clone())
                                     .size(LabelSize::XSmall)

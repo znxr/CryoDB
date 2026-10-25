@@ -49,14 +49,6 @@ impl NotificationPopover {
                     .tooltip("Clear all")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_all(cx))),
             )
-            .child(
-                IconButton::new("notifications-settings", IconName::Settings)
-                    .size(ButtonSize::Compact)
-                    .tooltip("Notification settings")
-                    .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                        this.open_settings(window, cx)
-                    })),
-            )
             .into_any_element()
     }
 
@@ -95,45 +87,32 @@ impl NotificationPopover {
     pub(crate) fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let (title, description) = match self.filter {
             Filter::All => (
-                "You're all caught up",
-                "Alerts from queries, connections and the assistant will show up here.",
+                "No notifications",
+                "Query, connection and Cryo AI alerts appear here.",
             ),
-            Filter::Unread => (
-                "No unread notifications",
-                "Everything has been read. Switch to All to see earlier alerts.",
-            ),
+            Filter::Unread => ("No unread notifications", ""),
             Filter::Errors => (
                 "No errors",
-                "Failed queries and connection problems will be listed here.",
+                "Failed queries and connection problems appear here.",
             ),
         };
-        let action = match self.filter {
-            Filter::All => Button::new("notifications-test", "Send a test notification")
-                .icon(IconName::Bell)
+        let show_all = (self.filter != Filter::All && self.counts.all > 0).then(|| {
+            Button::new("notifications-show-all", "Show all")
+                .icon(IconName::List)
                 .style(ButtonStyle::Outlined)
                 .size(ButtonSize::Compact)
-                .on_click(|_, _, cx| {
-                    session::notify(
-                        cx,
-                        domain::NotificationLevel::Info,
-                        "Test notification",
-                        "Notifications are working. This one was sent from the notification center.",
-                    )
-                }),
-            Filter::Unread | Filter::Errors => {
-                Button::new("notifications-show-all", "Show all")
-                    .icon(IconName::List)
-                    .style(ButtonStyle::Outlined)
-                    .size(ButtonSize::Compact)
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.set_filter(Filter::All, cx)
-                    }))
-            }
-        };
+                .on_click(
+                    cx.listener(|this, _: &ClickEvent, _, cx| this.set_filter(Filter::All, cx)),
+                )
+        });
+        let empty = EmptyState::new(IconName::BellOff, title, description);
         div()
             .flex_1()
             .min_h_0()
-            .child(EmptyState::new(IconName::BellOff, title, description).action(action))
+            .child(match show_all {
+                Some(button) => empty.action(button),
+                None => empty,
+            })
             .into_any_element()
     }
 

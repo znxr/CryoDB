@@ -4,7 +4,7 @@ use crate::{
     connect_screen::ConnectScreen,
     drivers,
     form::{control, hint, row, toggle_row},
-    model::{Field, FormState},
+    model::{Field, FormState, TIMEOUTS},
 };
 
 type Apply = fn(&mut FormState, SharedString);
@@ -114,12 +114,9 @@ impl ConnectScreen {
         v_flex()
             .gap_4()
             .child(self.render_switches(cx))
-            .child(
-                row()
-                    .child(self.field("Connect timeout (s)", Field::ConnectTimeout, cx))
-                    .child(self.field("Query timeout (s)", Field::QueryTimeout, cx))
-                    .child(self.field("Keepalive (s)", Field::Keepalive, cx)),
-            )
+            .child(row().children(
+                TIMEOUTS.map(|(field, _, label)| self.field(format!("{label} (s)"), field, cx)),
+            ))
             .child(selects)
             .when(drivers::has_app_name(driver), |this| {
                 this.child(self.field("Application name", Field::AppName, cx))
@@ -128,10 +125,7 @@ impl ConnectScreen {
                 v_flex()
                     .gap_1p5()
                     .child(self.field(drivers::startup_label(driver), Field::StartupSql, cx))
-                    .child(hint(
-                        "Runs after every connect. Shift+Enter adds a new line.",
-                        cx,
-                    )),
+                    .child(hint("Runs after every connect.", cx)),
             )
             .into_any_element()
     }

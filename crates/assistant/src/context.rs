@@ -6,6 +6,7 @@ pub(crate) enum ContextKind {
     Table,
     Results,
     Schema,
+    File,
 }
 
 impl ContextKind {
@@ -14,6 +15,15 @@ impl ContextKind {
             Self::Table => IconName::Table2,
             Self::Results => IconName::Layers,
             Self::Schema => IconName::ListTree,
+            Self::File => IconName::Paperclip,
+        }
+    }
+
+    pub fn color(self) -> Color {
+        match self {
+            Self::Table => Color::Success,
+            Self::Results => Color::Warning,
+            Self::Schema | Self::File => Color::Muted,
         }
     }
 }
@@ -34,13 +44,15 @@ pub(crate) struct ContextState {
 }
 
 impl ContextState {
-    pub fn add(&mut self, kind: ContextKind, label: SharedString) -> bool {
-        if self
-            .chips
+    pub fn contains(&self, kind: ContextKind, label: &str) -> bool {
+        self.chips
             .iter()
             .any(|chip| chip.kind == kind && chip.label == label)
-        {
-            return false;
+    }
+
+    pub fn add(&mut self, kind: ContextKind, label: SharedString) {
+        if self.contains(kind, &label) {
+            return;
         }
         self.next += 1;
         self.chips.push(ContextChip {
@@ -48,12 +60,19 @@ impl ContextState {
             kind,
             label,
         });
-        true
     }
 
-    pub fn remove(&mut self, id: u32) -> Option<ContextChip> {
-        let index = self.chips.iter().position(|chip| chip.id == id)?;
-        Some(self.chips.remove(index))
+    pub fn toggle(&mut self, kind: ContextKind, label: SharedString) {
+        if self.contains(kind, &label) {
+            self.chips
+                .retain(|chip| !(chip.kind == kind && chip.label == label));
+        } else {
+            self.add(kind, label);
+        }
+    }
+
+    pub fn remove(&mut self, id: u32) {
+        self.chips.retain(|chip| chip.id != id);
     }
 
     pub fn clear(&mut self) {
@@ -63,19 +82,26 @@ impl ContextState {
     }
 }
 
-pub(crate) fn queryable_objects(connection: &Connection, limit: usize) -> Vec<SharedString> {
+pub(crate) fn queryable(connection: &Connection, limit: usize) -> Vec<&SchemaObject> {
     let mut out = Vec::new();
     collect(&connection.objects, &mut out, limit);
     out
 }
 
-fn collect(objects: &[SchemaObject], out: &mut Vec<SharedString>, limit: usize) {
+pub(crate) fn queryable_objects(connection: &Connection, limit: usize) -> Vec<SharedString> {
+    queryable(connection, limit)
+        .into_iter()
+        .map(|object| SharedString::from(object.name.to_string()))
+        .collect()
+}
+
+fn collect<'a>(objects: &'a [SchemaObject], out: &mut Vec<&'a SchemaObject>, limit: usize) {
     for object in objects {
         if out.len() >= limit {
             return;
         }
         if object.kind.is_queryable() {
-            out.push(SharedString::from(object.name.to_string()));
+            out.push(object);
         } else if object.kind != ObjectKind::Column {
             collect(&object.children, out, limit);
         }

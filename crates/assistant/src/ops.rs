@@ -1,20 +1,15 @@
 use domain::NotificationLevel;
-use gpui::ClipboardItem;
+use gpui::{ClipboardItem, PathPromptOptions};
 use ui::prelude::*;
 
 use crate::{
+    context::ContextKind,
     panel::{AssistantPanel, Rename},
     thread::{Feedback, Part, Thread},
 };
 
-pub(crate) fn copy(text: impl Into<String>, what: &str, cx: &mut App) {
+pub(crate) fn copy(text: impl Into<String>, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
-    session::notify(
-        cx,
-        NotificationLevel::Info,
-        "Copied to clipboard",
-        format!("{what} copied."),
-    );
 }
 
 impl AssistantPanel {
@@ -64,12 +59,7 @@ impl AssistantPanel {
             self.active = self.active.saturating_sub(1);
         }
         self.reset_list();
-        session::notify(
-            cx,
-            NotificationLevel::Info,
-            "Chat deleted",
-            format!("\u{201c}{}\u{201d} was removed.", removed.title),
-        );
+        session::notify(cx, NotificationLevel::Info, "Chat deleted", removed.title);
         cx.notify();
     }
 
@@ -158,16 +148,8 @@ impl AssistantPanel {
         let Some(message) = thread.message_mut(message_id) else {
             return;
         };
-        let next = (message.feedback != Some(feedback)).then_some(feedback);
-        message.feedback = next;
+        message.feedback = (message.feedback != Some(feedback)).then_some(feedback);
         self.remeasure(thread_id, message_id, false);
-        if next.is_some() {
-            let body = match feedback {
-                Feedback::Up => "Thanks! This helps Cryo AI learn what works.",
-                Feedback::Down => "Thanks for the feedback. Try Retry for a different answer.",
-            };
-            session::notify(cx, NotificationLevel::Info, "Feedback recorded", body);
-        }
         cx.notify();
     }
 
@@ -191,6 +173,33 @@ impl AssistantPanel {
         cx.notify();
     }
 
+    pub(crate) fn attach_files(&mut self, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some(SharedString::from("Attach")),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                for path in paths {
+                    let name = path.file_name().map_or_else(
+                        || path.display().to_string(),
+                        |name| name.to_string_lossy().into_owned(),
+                    );
+                    this.context
+                        .add(ContextKind::File, SharedString::from(name));
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
     pub(crate) fn toggle_tool(&mut self, name: &'static str, cx: &mut Context<Self>) {
         if !self.enabled_tools.remove(name) {
             self.enabled_tools.insert(name);
@@ -200,12 +209,6 @@ impl AssistantPanel {
 
     pub(crate) fn set_model(&mut self, model: SharedString, cx: &mut Context<Self>) {
         if self.model != model {
-            session::notify(
-                cx,
-                NotificationLevel::Info,
-                "Model switched",
-                format!("New messages will use {model}."),
-            );
             self.model = model;
             cx.notify();
         }

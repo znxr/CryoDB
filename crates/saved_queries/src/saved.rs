@@ -1,9 +1,9 @@
 use std::{rc::Rc, sync::Arc};
 
-use actions::menu::Cancel;
-use domain::NotificationLevel;
+use actions::{menu::Cancel, query::SaveQuery, workspace::OpenSavedQuery};
 use gpui::{
-    EventEmitter, FocusHandle, Focusable, ListAlignment, ListState, Subscription, WeakEntity, list,
+    Action, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset, ListState,
+    Subscription, WeakEntity, list,
 };
 use session::{SavedQueryStore, Session};
 use ui::{DriverMarkSize, EmptyState, SectionHeader, prelude::*};
@@ -11,12 +11,18 @@ use workspace::PanelEvent;
 
 use crate::{
     menu::{query_menu, section_menu},
-    model::{self, QueryRow, Row, SectionKey, Sort},
-    ops::{self, copy_text},
+    model::{self, QueryRow, RenameTarget, Row, SectionKey, Sort},
+    ops,
 };
 
 const SECTION_HEIGHT: Pixels = px(28.);
 const MAX_TAGS: usize = 3;
+
+struct Rename {
+    target: RenameTarget,
+    input: Entity<TextInput>,
+    _subscriptions: [Subscription; 2],
+}
 
 pub struct SavedQueriesPanel {
     store: Entity<SavedQueryStore>,
@@ -30,6 +36,7 @@ pub struct SavedQueriesPanel {
     rows: Rc<[Row]>,
     matched: usize,
     selected: Option<u32>,
+    renaming: Option<Rename>,
     list: ListState,
     focus_handle: FocusHandle,
     _subscriptions: [Subscription; 3],
@@ -57,8 +64,11 @@ impl SavedQueriesPanel {
         let observe_session = cx.observe(&session, |this, _, cx| this.rebuild(true, cx));
         let subscribe_input = cx.subscribe(&input, |this, input, event, cx| match event {
             TextInputEvent::Changed => {
-                this.needle = input.read(cx).text().trim().to_lowercase();
-                this.rebuild(false, cx);
+                let needle = input.read(cx).text().trim().to_lowercase();
+                if needle != this.needle {
+                    this.needle = needle;
+                    this.rebuild(false, cx);
+                }
             }
             TextInputEvent::Submitted => this.open_first(cx),
         });
@@ -75,6 +85,7 @@ impl SavedQueriesPanel {
             rows: Rc::from([]),
             matched: 0,
             selected: None,
+            renaming: None,
             list,
             focus_handle: cx.focus_handle(),
             _subscriptions: [observe_store, observe_session, subscribe_input],
@@ -111,6 +122,108 @@ impl SavedQueriesPanel {
     pub(crate) fn select(&mut self, id: u32, cx: &mut Context<Self>) {
         self.selected = Some(id);
         cx.notify();
+    }
+
+    pub(crate) fn reveal(&mut self, id: u32, cx: &mut Context<Self>) {
+        let Some(query) = ops::query(id, cx) else {
+            return;
+        };
+        if !model::matches(&query, &self.needle) {
+            self.needle.clear();
+            self.input.update(cx, |input, cx| input.clear(cx));
+        }
+        let key = SectionKey::Folder(query.folder.clone());
+        self.collapsed.retain(|current| *current != key);
+        self.selected = Some(id);
+        self.rebuild(false, cx);
+        self.scroll_to_section(&key);
+    }
+
+    fn scroll_to_section(&self, key: &SectionKey) {
+        let section = self
+            .rows
+            .iter()
+            .position(|row| matches!(row, Row::Section { key: current, .. } if current == key));
+        if let Some(item_ix) = section {
+            self.list.scroll_to(ListOffset {
+                item_ix,
+                offset_in_item: px(0.),
+            });
+        }
+    }
+
+    pub(crate) fn start_rename(
+        &mut self,
+        target: RenameTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let text = match &target {
+            RenameTarget::Query(id) => match ops::query(*id, cx) {
+                Some(query) => query.name.to_string(),
+                None => return,
+            },
+            RenameTarget::Folder(folder) => folder.to_string(),
+        };
+        let input = cx.new(|cx| TextInput::new(cx).with_text(text).compact());
+        let submit = cx.subscribe_in(&input, window, |this, _, event, window, cx| {
+            if let TextInputEvent::Submitted = event {
+                this.commit_rename(cx);
+                window.focus(&this.focus_handle);
+            }
+        });
+        let blur = cx.on_blur(&input.focus_handle(cx), window, |this, _, cx| {
+            this.commit_rename(cx)
+        });
+        input.read(cx).focus(window);
+        if let RenameTarget::Folder(folder) = &target {
+            self.collapsed
+                .retain(|current| *current != SectionKey::Folder(folder.clone()));
+        }
+        self.renaming = Some(Rename {
+            target,
+            input,
+            _subscriptions: [submit, blur],
+        });
+        self.rebuild(true, cx);
+    }
+
+    fn commit_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(rename) = self.renaming.take() else {
+            return;
+        };
+        let name: Arc<str> = Arc::from(rename.input.read(cx).text().trim());
+        match rename.target {
+            RenameTarget::Query(id) => {
+                let unchanged = ops::query(id, cx).is_none_or(|query| query.name == name);
+                if !name.is_empty() && !unchanged {
+                    ops::rename(id, name, cx);
+                }
+            }
+            RenameTarget::Folder(from) => {
+                let taken = self.folders.iter().any(|folder| **folder == *name);
+                if !name.is_empty() && !taken {
+                    ops::rename_folder(&from, name.clone(), cx);
+                    for folder in &mut self.extra_folders {
+                        if *folder == from {
+                            *folder = name.clone();
+                        }
+                    }
+                    for key in &mut self.collapsed {
+                        if *key == SectionKey::Folder(from.clone()) {
+                            *key = SectionKey::Folder(name.clone());
+                        }
+                    }
+                }
+            }
+        }
+        self.rebuild(true, cx);
+    }
+
+    fn cancel_rename(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.renaming = None;
+        window.focus(&self.focus_handle);
+        self.rebuild(true, cx);
     }
 
     pub(crate) fn toggle_section(&mut self, key: SectionKey, cx: &mut Context<Self>) {
@@ -151,6 +264,12 @@ impl SavedQueriesPanel {
         self.rebuild(false, cx);
     }
 
+    fn all_collapsed(&self) -> bool {
+        self.folders
+            .iter()
+            .all(|folder| self.collapsed.contains(&SectionKey::Folder(folder.clone())))
+    }
+
     fn set_filter(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
         self.input
             .update(cx, |input, cx| input.set_text(text.clone(), cx));
@@ -159,7 +278,7 @@ impl SavedQueriesPanel {
         self.rebuild(false, cx);
     }
 
-    fn new_folder(&mut self, cx: &mut Context<Self>) {
+    fn new_folder(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let existing = model::ordered_folders(self.store.read(cx).folders(), &self.extra_folders);
         let name = (1..)
             .map(|ix| {
@@ -171,14 +290,14 @@ impl SavedQueriesPanel {
             })
             .find(|name| !existing.iter().any(|folder| **folder == **name))
             .unwrap_or_default();
-        self.extra_folders.push(Arc::from(name.as_str()));
-        self.rebuild(true, cx);
-        session::notify(
-            cx,
-            NotificationLevel::Success,
-            "Folder created",
-            format!("\u{201c}{name}\u{201d} is ready. Right-click a query and use Move to."),
-        );
+        let folder: Arc<str> = Arc::from(name.as_str());
+        self.extra_folders.push(folder.clone());
+        if !self.needle.is_empty() {
+            self.needle.clear();
+            self.input.update(cx, |input, cx| input.clear(cx));
+        }
+        self.start_rename(RenameTarget::Folder(folder.clone()), window, cx);
+        self.scroll_to_section(&SectionKey::Folder(folder));
     }
 
     fn open_first(&mut self, cx: &mut Context<Self>) {
@@ -187,14 +306,18 @@ impl SavedQueriesPanel {
             _ => None,
         });
         if let Some(row) = first {
-            self.selected = Some(row.query.id);
-            let action = ops::open_action(&row.query, row.name());
-            cx.defer(move |cx| cx.dispatch_action(action.as_ref()));
+            let id = row.query.id;
+            self.selected = Some(id);
+            cx.defer(move |cx| cx.dispatch_action(&OpenSavedQuery { id }));
             cx.notify();
         }
     }
 
-    fn cancel(&mut self, _: &Cancel, _window: &mut Window, cx: &mut Context<Self>) {
+    fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.renaming.is_some() {
+            self.cancel_rename(window, cx);
+            return;
+        }
         if self.input.read(cx).is_empty() {
             cx.propagate();
             return;
@@ -213,7 +336,27 @@ impl SavedQueriesPanel {
                     weak.update(cx, |this, cx| this.set_sort(sort, cx)).ok();
                 })
         });
+        let all_collapsed = self.all_collapsed();
         SectionHeader::new("SAVED QUERIES")
+            .action(
+                IconButton::new(
+                    "saved-collapse-all",
+                    if all_collapsed {
+                        IconName::Maximize2
+                    } else {
+                        IconName::Minimize2
+                    },
+                )
+                .size(ButtonSize::Compact)
+                .tooltip(if all_collapsed {
+                    "Expand all folders"
+                } else {
+                    "Collapse all folders"
+                })
+                .on_click(
+                    cx.listener(move |this, _, _, cx| this.set_all_collapsed(!all_collapsed, cx)),
+                ),
+            )
             .action(
                 Select::new("saved-sort", self.sort.label())
                     .icon(self.sort.icon())
@@ -225,40 +368,28 @@ impl SavedQueriesPanel {
                 IconButton::new("saved-new-folder", IconName::FolderPlus)
                     .size(ButtonSize::Compact)
                     .tooltip("New folder")
-                    .on_click(cx.listener(|this, _, _, cx| this.new_folder(cx))),
+                    .on_click(cx.listener(|this, _, window, cx| this.new_folder(window, cx))),
             )
     }
 
     fn render_filter(&self) -> impl IntoElement + use<> {
-        let input = self.input.clone();
-        div().flex_none().px_2().pb_2().child(
-            div()
-                .id("saved-input")
-                .child(self.input.clone())
-                .context_menu(move |menu, _, cx| {
-                    let text = SharedString::from(input.read(cx).text().to_string());
-                    let clear = input.clone();
-                    menu.header("Filter")
-                        .entry("Clear filter", Some(IconName::Close), move |_, cx| {
-                            clear.update(cx, |input, cx| input.clear(cx))
-                        })
-                        .entry("Copy filter text", Some(IconName::Copy), move |_, cx| {
-                            copy_text("Filter copied", text.clone(), cx)
-                        })
-                }),
-        )
+        div().flex_none().px_2().pb_2().child(self.input.clone())
     }
 
     fn render_list(&self, cx: &mut Context<Self>) -> AnyElement {
         if self.rows.is_empty() {
             if self.needle.is_empty() {
+                let description = match ui::action_key(&SaveQuery, cx) {
+                    Some(keys) => format!("Save a statement from the editor with {keys}."),
+                    None => String::from("Save a statement from the editor."),
+                };
                 return div()
                     .flex_1()
                     .p_4()
                     .child(EmptyState::new(
                         IconName::Bookmark,
                         "No saved queries",
-                        "Save a statement from the editor with Ctrl S.",
+                        description,
                     ))
                     .into_any_element();
             }
@@ -270,7 +401,7 @@ impl SavedQueriesPanel {
                 .flex_1()
                 .p_4()
                 .child(
-                    EmptyState::new(IconName::Bookmark, "No saved queries", description).action(
+                    EmptyState::new(IconName::Bookmark, "No matches", description).action(
                         Button::new("saved-empty-clear", "Clear filter")
                             .icon(IconName::Close)
                             .size(ButtonSize::Compact)
@@ -285,21 +416,37 @@ impl SavedQueriesPanel {
         let rows = self.rows.clone();
         let weak = cx.entity().downgrade();
         let selected = self.selected;
+        let editor = self.renaming.as_ref().and_then(|rename| {
+            let ix = self
+                .rows
+                .iter()
+                .position(|row| match (row, &rename.target) {
+                    (Row::Query(row), RenameTarget::Query(id)) => row.query.id == *id,
+                    (Row::Section { key, .. }, RenameTarget::Folder(folder)) => {
+                        *key == SectionKey::Folder(folder.clone())
+                    }
+                    _ => false,
+                })?;
+            Some((ix, rename.input.clone()))
+        });
         list(self.list.clone(), move |ix, _window, cx| {
+            let editor = editor
+                .as_ref()
+                .filter(|(editor_ix, _)| *editor_ix == ix)
+                .map(|(_, input)| input.clone());
             match rows.get(ix) {
                 Some(Row::Section {
                     key,
-                    label,
                     count,
                     collapsed,
-                }) => render_section(ix, key, label, *count, *collapsed, &weak, cx),
-                Some(Row::Query(row)) => render_query(ix, row, selected, &weak, cx),
-                Some(Row::Empty(text)) => div()
+                }) => render_section(ix, key, *count, *collapsed, editor, &weak, cx),
+                Some(Row::Query(row)) => render_query(ix, row, selected, editor, &weak, cx),
+                Some(Row::Empty) => div()
                     .w_full()
                     .pl(px(34.))
                     .py_1()
                     .child(
-                        Label::new(text.clone())
+                        Label::new("Empty folder")
                             .size(LabelSize::XSmall)
                             .color(Color::Placeholder)
                             .italic(),
@@ -315,8 +462,6 @@ impl SavedQueriesPanel {
 
     fn render_footer(&self, cx: &App) -> impl IntoElement + use<> {
         let queries = self.store.read(cx).queries();
-        let starred = queries.iter().filter(|query| query.starred).count();
-        let shared = queries.iter().filter(|query| query.shared).count();
         let text = if self.needle.is_empty() {
             format!(
                 "{} queries \u{b7} {} folders",
@@ -329,10 +474,8 @@ impl SavedQueriesPanel {
         h_flex()
             .w_full()
             .flex_none()
-            .h(px(30.))
+            .h(workspace::PANEL_FOOTER_HEIGHT)
             .px_3()
-            .gap_3()
-            .justify_between()
             .border_t_1()
             .border_color(cx.theme().colors.border_variant)
             .child(
@@ -343,38 +486,20 @@ impl SavedQueriesPanel {
                         .truncate(),
                 ),
             )
-            .child(
-                div().flex_none().child(
-                    Label::new(format!("{starred} starred \u{b7} {shared} shared"))
-                        .size(LabelSize::XSmall)
-                        .color(Color::Muted),
-                ),
-            )
     }
-}
-
-fn owner_color(owner: &str, cx: &App) -> Hsla {
-    let colors = &cx.theme().colors;
-    if owner == "You" {
-        return colors.accent;
-    }
-    let palette = [colors.info, colors.success, colors.warning, colors.danger];
-    let hash = owner.bytes().fold(0usize, |acc, byte| {
-        acc.wrapping_mul(31).wrapping_add(byte as usize)
-    });
-    palette[hash % palette.len()]
 }
 
 fn render_section(
     ix: usize,
     key: &SectionKey,
-    label: &SharedString,
     count: usize,
     collapsed: bool,
+    editor: Option<Entity<TextInput>>,
     panel: &WeakEntity<SavedQueriesPanel>,
     cx: &App,
 ) -> AnyElement {
     let colors = &cx.theme().colors;
+    let editing = editor.is_some();
     let (icon, color) = match key {
         SectionKey::Starred => (IconName::Star, Color::Warning),
         SectionKey::Folder(_) if collapsed => (IconName::Folder, Color::IconMuted),
@@ -384,6 +509,7 @@ fn render_section(
     let toggle_key = key.clone();
     let menu_panel = panel.clone();
     let menu_key = key.clone();
+    let label = key.label();
     let menu_label = label.clone();
     let header = h_flex()
         .id(("saved-section", ix))
@@ -404,32 +530,37 @@ fn render_section(
             .color(Color::IconMuted),
         )
         .child(Icon::new(icon).size(IconSize::Small).color(color))
-        .child(
-            div().flex_1().min_w_0().child(
-                Label::new(label.clone())
-                    .size(LabelSize::Small)
-                    .medium()
-                    .truncate(),
-            ),
-        )
+        .child(div().flex_1().min_w_0().map(|this| {
+            match editor {
+                Some(input) => this.child(input),
+                None => this.child(
+                    Label::new(label.clone())
+                        .size(LabelSize::Small)
+                        .medium()
+                        .truncate(),
+                ),
+            }
+        }))
         .child(
             div()
                 .flex_none()
                 .child(CountBadge::new(count).color(Color::Muted)),
         )
-        .on_click(move |_, _, cx| {
-            toggle
-                .update(cx, |this, cx| this.toggle_section(toggle_key.clone(), cx))
-                .ok();
-        })
-        .context_menu(move |menu, _, _| {
-            section_menu(
-                menu,
-                menu_key.clone(),
-                menu_label.clone(),
-                collapsed,
-                menu_panel.clone(),
-            )
+        .when(!editing, |this| {
+            this.on_click(move |_, _, cx| {
+                toggle
+                    .update(cx, |this, cx| this.toggle_section(toggle_key.clone(), cx))
+                    .ok();
+            })
+            .context_menu(move |menu, _, _| {
+                section_menu(
+                    menu,
+                    menu_key.clone(),
+                    menu_label.clone(),
+                    collapsed,
+                    menu_panel.clone(),
+                )
+            })
         });
     div()
         .w_full()
@@ -443,6 +574,7 @@ fn render_query(
     ix: usize,
     row: &Rc<QueryRow>,
     selected: Option<u32>,
+    editor: Option<Entity<TextInput>>,
     panel: &WeakEntity<SavedQueriesPanel>,
     cx: &App,
 ) -> AnyElement {
@@ -450,7 +582,7 @@ fn render_query(
     let query = &row.query;
     let id = query.id;
     let is_selected = selected == Some(id);
-    let open_row = row.clone();
+    let editing = editor.is_some();
     let menu_row = row.clone();
     let click_panel = panel.clone();
     let menu_panel = panel.clone();
@@ -511,35 +643,24 @@ fn render_query(
                             Color::Accent
                         }),
                     )
-                    .child(
-                        div().flex_1().min_w_0().child(
-                            Label::new(row.name())
-                                .size(LabelSize::Small)
-                                .medium()
-                                .truncate(),
-                        ),
-                    )
+                    .child(div().flex_1().min_w_0().map(|this| {
+                        match editor {
+                            Some(input) => this.child(input),
+                            None => this.child(
+                                Label::new(row.name())
+                                    .size(LabelSize::Small)
+                                    .medium()
+                                    .truncate(),
+                            ),
+                        }
+                    }))
                     .when(query.starred && !row.in_starred, |this| {
                         this.child(
                             Icon::new(IconName::Star)
                                 .size(IconSize::XSmall)
                                 .color(Color::Warning),
                         )
-                    })
-                    .when(query.shared, |this| {
-                        this.child(
-                            Icon::new(IconName::Users)
-                                .size(IconSize::XSmall)
-                                .color(Color::IconMuted),
-                        )
-                    })
-                    .child(
-                        div().flex_none().child(
-                            Avatar::new(row.initials.clone())
-                                .size(px(18.))
-                                .color(owner_color(&query.owner, cx)),
-                        ),
-                    ),
+                    }),
             )
             .when(!query.description.is_empty(), |this| {
                 this.child(
@@ -587,11 +708,13 @@ fn render_query(
                     ),
             )
             .tooltip(ui::Tooltip::text(row.connection_name.clone()))
-            .on_click(move |_, window, cx| {
-                click_panel.update(cx, |this, cx| this.select(id, cx)).ok();
-                ops::open(&open_row.query, window, cx);
-            })
-            .context_menu(move |menu, _, _| query_menu(menu, &menu_row, menu_panel.clone()));
+            .when(!editing, |this| {
+                this.on_click(move |_, window, cx| {
+                    click_panel.update(cx, |this, cx| this.select(id, cx)).ok();
+                    window.dispatch_action(OpenSavedQuery { id }.boxed_clone(), cx);
+                })
+                .context_menu(move |menu, _, _| query_menu(menu, &menu_row, menu_panel.clone()))
+            });
     div()
         .w_full()
         .px_1p5()

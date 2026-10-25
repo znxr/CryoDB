@@ -1,6 +1,5 @@
-use domain::NotificationLevel;
-use gpui::{ClipboardItem, Hsla, Rgba, Stateful, transparent_black};
-use settings::{Density, Settings};
+use gpui::{Hsla, Stateful, transparent_black};
+use settings::{AppearanceSettings, Density, Settings};
 use theme::{Accent, Appearance, ThemeMeta, ThemePreview};
 use ui::prelude::*;
 
@@ -21,19 +20,19 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
         SettingRow::new(
             "appearance.theme",
             "Theme",
-            "Color scheme for every window. Applies instantly.",
+            "Color scheme for every window.",
             theme_cards(&appearance.theme, cx),
         )
         .stacked()
-        .reset(|s| s.appearance.theme = settings::AppearanceSettings::default().theme),
+        .reset(|s| s.appearance.theme = AppearanceSettings::default().theme),
         SettingRow::new(
             "appearance.accent",
             "Accent color",
-            "Used for focus rings, selections, primary buttons and the cursor.",
+            "Focus rings, selections, primary buttons and the cursor.",
             accent_swatches(appearance.accent, cx),
         )
         .stacked()
-        .reset(|s| s.appearance.accent = Accent::default()),
+        .reset(|s| s.appearance.accent = AppearanceSettings::default().accent),
         SettingRow::new(
             "appearance.ui_font_size",
             "UI font size",
@@ -45,7 +44,7 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
                 |s, size| s.appearance.ui_font_size = size,
             ),
         )
-        .reset(|s| s.appearance.ui_font_size = 13.0),
+        .reset(|s| s.appearance.ui_font_size = AppearanceSettings::default().ui_font_size),
         SettingRow::new(
             "appearance.mono_font_size",
             "Editor font size",
@@ -57,7 +56,7 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
                 |s, size| s.appearance.mono_font_size = size,
             ),
         )
-        .reset(|s| s.appearance.mono_font_size = 13.0),
+        .reset(|s| s.appearance.mono_font_size = AppearanceSettings::default().mono_font_size),
         SettingRow::new(
             "appearance.density",
             "Density",
@@ -66,16 +65,16 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
                 s.appearance.density = density
             }),
         )
-        .reset(|s| s.appearance.density = Density::default()),
+        .reset(|s| s.appearance.density = AppearanceSettings::default().density),
         SettingRow::new(
             "appearance.show_status_bar",
             "Show status bar",
-            "Connection, cursor and notification indicators at the bottom of the window.",
+            "Connection, cursor and notifications at the bottom of the window.",
             switch("show-status-bar", appearance.show_status_bar, |s| {
                 s.appearance.show_status_bar = !s.appearance.show_status_bar
             }),
         )
-        .reset(|s| s.appearance.show_status_bar = true),
+        .reset(|s| s.appearance.show_status_bar = AppearanceSettings::default().show_status_bar),
     ]
 }
 
@@ -92,7 +91,6 @@ fn theme_cards(current: &SharedString, cx: &App) -> Div {
 fn theme_card(ix: usize, meta: ThemeMeta, selected: bool, cx: &App) -> Stateful<Div> {
     let colors = &cx.theme().colors;
     let name = meta.name.clone();
-    let menu_name = meta.name.clone();
     let appearance = match meta.appearance {
         Appearance::Dark => "Dark",
         Appearance::Light => "Light",
@@ -136,32 +134,6 @@ fn theme_card(ix: usize, meta: ThemeMeta, selected: bool, cx: &App) -> Stateful<
         .on_click(move |_, _, cx| {
             let name = name.clone();
             Settings::update(cx, |s| s.appearance.theme = name);
-        })
-        .context_menu(move |menu, _, _| {
-            let apply = menu_name.clone();
-            let copy = menu_name.clone();
-            let duplicate = menu_name.clone();
-            menu.header(menu_name.clone())
-                .entry("Apply theme", Some(IconName::Check), move |_, cx| {
-                    let name = apply.clone();
-                    Settings::update(cx, |s| s.appearance.theme = name);
-                })
-                .entry("Copy theme name", Some(IconName::Copy), move |_, cx| {
-                    cx.write_to_clipboard(ClipboardItem::new_string(copy.to_string()));
-                })
-                .separator()
-                .entry(
-                    "Duplicate as custom theme…",
-                    Some(IconName::Palette),
-                    move |_, cx| {
-                        session::notify(
-                            cx,
-                            NotificationLevel::Info,
-                            "Custom themes arrive soon",
-                            format!("{duplicate} will be the starting point for your own theme."),
-                        );
-                    },
-                )
         })
 }
 
@@ -284,31 +256,4 @@ fn swatch(
                 }),
         )
         .on_click(move |_, _, cx| Settings::update(cx, |s| s.appearance.accent = accent))
-        .context_menu(move |menu, _, _| {
-            menu.header(accent.label())
-                .entry("Use this accent", Some(IconName::Check), move |_, cx| {
-                    Settings::update(cx, |s| s.appearance.accent = accent)
-                })
-                .entry("Copy hex color", Some(IconName::Copy), move |_, cx| {
-                    let hex = hex(color);
-                    cx.write_to_clipboard(ClipboardItem::new_string(hex.clone()));
-                    session::notify(
-                        cx,
-                        NotificationLevel::Info,
-                        "Copied color",
-                        format!("{} accent {hex} is on the clipboard.", accent.label()),
-                    );
-                })
-        })
-}
-
-fn hex(color: Hsla) -> String {
-    let rgba = Rgba::from(color);
-    let channel = |value: f32| (value.clamp(0., 1.) * 255.).round() as u8;
-    format!(
-        "#{:02x}{:02x}{:02x}",
-        channel(rgba.r),
-        channel(rgba.g),
-        channel(rgba.b)
-    )
 }

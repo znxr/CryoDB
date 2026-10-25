@@ -1,32 +1,21 @@
 use actions::workspace::{OpenStructure, OpenTable};
-use domain::{ForeignKeyDefinition, NotificationLevel, ObjectKind};
+use domain::{ForeignKeyDefinition, ObjectKind};
 use gpui::Action;
-use ui::{ContextMenuItem, EmptyState, Tag, prelude::*};
+use ui::{EmptyState, Tag, prelude::*};
 
 use crate::{
+    constraints::constraint_actions,
     item::TableStructureItem,
-    util::{card, card_title, copier, notice},
+    util::{card, card_title, copier, join, unqualified},
 };
-
-fn join(items: &[std::sync::Arc<str>]) -> String {
-    items
-        .iter()
-        .map(|item| item.as_ref())
-        .collect::<Vec<_>>()
-        .join(", ")
-}
-
-fn unqualified(name: &str) -> SharedString {
-    SharedString::from(name.rsplit('.').next().unwrap_or(name).to_string())
-}
 
 fn alter_statement(table: &str, fk: &ForeignKeyDefinition) -> String {
     format!(
         "ALTER TABLE {table} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
         fk.name,
-        join(&fk.columns),
+        join(&fk.columns, ", "),
         fk.references_table,
-        join(&fk.references_columns),
+        join(&fk.references_columns, ", "),
         fk.on_delete.label(),
         fk.on_update.label()
     )
@@ -110,17 +99,20 @@ impl TableStructureItem {
         let colors = cx.theme().colors;
         let qualified = SharedString::from(self.qualified_name());
         let connection = self.connection;
+        let sql = self.is_sql(cx);
 
         let list = structure.foreign_keys.iter().enumerate().map(|(ix, fk)| {
             let name = SharedString::from(fk.name.to_string());
-            let target = unqualified(&fk.references_table);
+            let target = SharedString::from(unqualified(&fk.references_table).to_string());
             let statement = SharedString::from(alter_statement(&qualified, fk));
             let menu = {
                 let name = name.clone();
                 let target = target.clone();
                 let statement = statement.clone();
+                let qualified = qualified.clone();
                 move |menu: ContextMenu, _: &mut Window, _: &mut Context<ContextMenu>| {
-                    menu.header(name.clone())
+                    let menu = menu
+                        .header(name.clone())
                         .action(
                             format!("Open {target} structure"),
                             Some(IconName::Table2),
@@ -141,36 +133,16 @@ impl TableStructureItem {
                             .boxed_clone(),
                         )
                         .separator()
-                        .entry(
-                            "Copy name",
-                            Some(IconName::Copy),
-                            copier(name.clone(), "Constraint name"),
-                        )
+                        .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
                         .entry(
                             "Copy definition",
                             Some(IconName::Code),
-                            copier(statement.clone(), "Foreign key"),
-                        )
-                        .entry(
-                            "Validate",
-                            Some(IconName::CheckCircle),
-                            notice(
-                                NotificationLevel::Success,
-                                "Foreign key valid",
-                                format!("{name}: 0 orphaned rows found."),
-                            ),
-                        )
-                        .separator()
-                        .item(
-                            ContextMenuItem::new("Drop constraint…")
-                                .icon(IconName::Trash)
-                                .danger()
-                                .on_click(notice(
-                                    NotificationLevel::Error,
-                                    "Drop blocked",
-                                    format!("Dropping {name} is disabled in this preview."),
-                                )),
-                        )
+                            copier(statement.clone()),
+                        );
+                    if !sql {
+                        return menu;
+                    }
+                    constraint_actions(menu, connection, &qualified, &name)
                 }
             };
             h_flex()
@@ -204,9 +176,9 @@ impl TableStructureItem {
                         .child(
                             Label::new(format!(
                                 "({}) → {} ({})",
-                                join(&fk.columns),
+                                join(&fk.columns, ", "),
                                 fk.references_table,
-                                join(&fk.references_columns)
+                                join(&fk.references_columns, ", ")
                             ))
                             .size(LabelSize::XSmall)
                             .mono()
@@ -254,7 +226,7 @@ impl TableStructureItem {
 
         let line = colors.border_focused;
         let branches = structure.foreign_keys.iter().enumerate().map(|(ix, fk)| {
-            let target = unqualified(&fk.references_table);
+            let target = SharedString::from(unqualified(&fk.references_table).to_string());
             let columns = fk
                 .references_columns
                 .iter()
@@ -271,8 +243,8 @@ impl TableStructureItem {
                         .child(
                             Label::new(format!(
                                 "{} → {}",
-                                join(&fk.columns),
-                                join(&fk.references_columns)
+                                join(&fk.columns, ", "),
+                                join(&fk.references_columns, ", ")
                             ))
                             .size(LabelSize::XSmall)
                             .mono()
@@ -346,11 +318,6 @@ impl TableStructureItem {
                                 .children(branches),
                         ),
                 ),
-            )
-            .child(
-                Label::new("Click a referenced table to open its structure.")
-                    .size(LabelSize::XSmall)
-                    .color(Color::Placeholder),
             );
 
         v_flex()

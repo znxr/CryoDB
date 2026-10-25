@@ -17,13 +17,9 @@ fn kv(id: &'static str, key: &'static str, value: impl Into<SharedString>) -> St
                 .entry(
                     "Copy value",
                     Some(IconName::Copy),
-                    copier(copy_value.clone(), "Value"),
+                    copier(copy_value.clone()),
                 )
-                .entry(
-                    "Copy row",
-                    Some(IconName::Copy),
-                    copier(copy_text.clone(), "Stat"),
-                )
+                .entry("Copy row", Some(IconName::Copy), copier(copy_text.clone()))
         })
         .child(KeyValueRow::new(key, value).key_width(px(130.)).mono())
 }
@@ -66,7 +62,7 @@ impl TableStructureItem {
     fn maintenance_button(&self, kind: Maintenance, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let (id, label, icon) = match kind {
-            Maintenance::Vacuum => ("stats-vacuum", "Vacuum now", IconName::Wand),
+            Maintenance::Vacuum => ("stats-vacuum", "Vacuum", IconName::Wand),
             Maintenance::Analyze => ("stats-analyze", "Analyze", IconName::Activity),
         };
         if self.maintenance == Some(kind) {
@@ -160,8 +156,7 @@ impl TableStructureItem {
                                 thousands(stats.rows_estimate),
                             ))
                             .child(kv("kv-live", "Live tuples", thousands(stats.live_tuples)))
-                            .child(kv("kv-dead", "Dead tuples", thousands(stats.dead_tuples)))
-                            .child(kv("kv-dead-ratio", "Dead ratio", percent(dead_ratio))),
+                            .child(kv("kv-dead", "Dead tuples", thousands(stats.dead_tuples))),
                     )
                     .child(
                         card(cx)
@@ -213,30 +208,23 @@ impl TableStructureItem {
                     )),
             )
             .child(
-                card(cx)
-                    .child(card_title("Bloat", IconName::Gauge))
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .child(
-                                div().flex_1().min_w_0().child(
-                                    ProgressBar::new(dead_ratio as f32)
-                                        .color(dead_color)
-                                        .height(px(8.)),
-                                ),
-                            )
-                            .child(
-                                Label::new(format!("{} dead", percent(dead_ratio)))
-                                    .size(LabelSize::Small)
-                                    .mono()
-                                    .color(dead_color),
+                card(cx).child(card_title("Bloat", IconName::Gauge)).child(
+                    h_flex()
+                        .gap_3()
+                        .child(
+                            div().flex_1().min_w_0().child(
+                                ProgressBar::new(dead_ratio as f32)
+                                    .color(dead_color)
+                                    .height(px(8.)),
                             ),
-                    )
-                    .child(
-                        Label::new("Autovacuum triggers at 20% dead tuples.")
-                            .size(LabelSize::XSmall)
-                            .color(Color::Placeholder),
-                    ),
+                        )
+                        .child(
+                            Label::new(format!("{} dead", percent(dead_ratio)))
+                                .size(LabelSize::Small)
+                                .mono()
+                                .color(dead_color),
+                        ),
+                ),
             )
             .child(
                 card(cx)

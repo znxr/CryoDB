@@ -1,4 +1,6 @@
 use std::{
+    borrow::Cow,
+    cmp::Ordering as CmpOrdering,
     fmt::Write,
     sync::{
         Arc,
@@ -9,6 +11,7 @@ use std::{
 use domain::{ColumnType, ResultSet, Value};
 
 use crate::{
+    columns::SortDirection,
     filters::{FilterChip, FilterOp},
     format,
 };
@@ -172,9 +175,59 @@ pub(crate) fn compile(result: &dyn ResultSet, chips: &[FilterChip]) -> Vec<Predi
         .collect()
 }
 
+#[derive(PartialEq, PartialOrd)]
+enum SortKey {
+    Bool(bool),
+    Number(f64),
+    Text(Cow<'static, str>),
+}
+
+fn sort_key(value: Value) -> Option<SortKey> {
+    match value {
+        Value::Null => None,
+        Value::Bool(value) => Some(SortKey::Bool(value)),
+        Value::Int(value) => Some(SortKey::Number(value as f64)),
+        Value::Float(value) => Some(SortKey::Number(value)),
+        Value::Text(text) => Some(SortKey::Text(text)),
+    }
+}
+
+fn compare_keys(a: &Option<SortKey>, b: &Option<SortKey>) -> CmpOrdering {
+    match (a, b) {
+        (None, None) => CmpOrdering::Equal,
+        (None, Some(_)) => CmpOrdering::Greater,
+        (Some(_), None) => CmpOrdering::Less,
+        (Some(a), Some(b)) => a.partial_cmp(b).unwrap_or(CmpOrdering::Equal),
+    }
+}
+
+fn sort_rows(
+    result: &dyn ResultSet,
+    rows: Vec<u32>,
+    (column, direction): (usize, SortDirection),
+    cancel: &AtomicBool,
+) -> Option<Vec<u32>> {
+    let mut keyed = Vec::with_capacity(rows.len());
+    for (ix, row) in rows.into_iter().enumerate() {
+        if ix % CANCEL_STRIDE == 0 && cancel.load(Ordering::Relaxed) {
+            return None;
+        }
+        keyed.push((sort_key(result.value(row as usize, column)), row));
+    }
+    keyed.sort_by(|a, b| {
+        let ordering = compare_keys(&a.0, &b.0);
+        match direction {
+            SortDirection::Ascending => ordering,
+            SortDirection::Descending => ordering.reverse(),
+        }
+    });
+    Some(keyed.into_iter().map(|(_, row)| row).collect())
+}
+
 pub(crate) fn run(
     result: &dyn ResultSet,
     predicates: &[Predicate],
+    sort: Option<(usize, SortDirection)>,
     cancel: &AtomicBool,
 ) -> Option<Arc<[u32]>> {
     let mut scratch = Scratch::default();
@@ -190,5 +243,9 @@ pub(crate) fn run(
             rows.push(row as u32);
         }
     }
+    let rows = match sort {
+        Some(sort) => sort_rows(result, rows, sort, cancel)?,
+        None => rows,
+    };
     Some(rows.into())
 }

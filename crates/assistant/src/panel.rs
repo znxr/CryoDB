@@ -1,10 +1,14 @@
 use std::{cell::Cell, collections::HashSet, rc::Rc, time::Duration};
 
-use actions::{assistant::SendMessage, menu::Cancel};
+use actions::{
+    assistant::{SendMessage, ToggleAssistant},
+    menu::Cancel,
+};
 use domain::{ConnectionId, fixtures};
 use gpui::{
-    Animation, AnimationExt, EventEmitter, FocusHandle, Focusable, ListAlignment, ListOffset,
-    ListState, Subscription, Task, Timer, UniformListScrollHandle, WeakEntity, ease_out_quint,
+    Action, Animation, AnimationExt, EventEmitter, FocusHandle, Focusable, ListAlignment,
+    ListOffset, ListState, Subscription, Task, Timer, UniformListScrollHandle, WeakEntity,
+    ease_out_quint,
 };
 use session::Session;
 use ui::prelude::*;
@@ -16,6 +20,7 @@ use crate::{
     thread::{self, Thread},
 };
 
+pub(crate) const ASSISTANT_NAME: &str = "Cryo AI";
 pub(crate) const COLUMN_WIDTH: Pixels = px(820.);
 pub(crate) const SIDEBAR_WIDTH: Pixels = px(240.);
 pub(crate) const COMPOSER_ESTIMATE: Pixels = px(150.);
@@ -378,7 +383,7 @@ impl Panel for AssistantPanel {
     }
 
     fn title(&self) -> SharedString {
-        SharedString::from("Cryo AI")
+        SharedString::from(ASSISTANT_NAME)
     }
 
     fn icon(&self) -> IconName {
@@ -393,8 +398,8 @@ impl Panel for AssistantPanel {
         px(420.)
     }
 
-    fn key_hint(&self) -> Option<SharedString> {
-        Some(SharedString::from("Ctrl L"))
+    fn focus_action(&self) -> Option<Box<dyn Action>> {
+        Some(Box::new(ToggleAssistant))
     }
 }
 
@@ -432,7 +437,7 @@ impl Render for AssistantPanel {
             .child(stage)
             .with_animation(
                 ("assistant-layout", epoch),
-                Animation::new(Duration::from_millis(220)).with_easing(ease_out_quint()),
+                Animation::new(MOTION_DURATION).with_easing(ease_out_quint()),
                 |this, delta| this.opacity(0.3 + 0.7 * delta),
             );
 

@@ -64,11 +64,6 @@ pub fn dismiss_overlay(window: &mut Window, cx: &mut App) {
     }
 }
 
-pub fn is_overlay_open(cx: &App) -> bool {
-    cx.try_global::<OverlayState>()
-        .is_some_and(|state| state.active.is_some())
-}
-
 pub fn is_overlay_view_open(view_id: EntityId, cx: &App) -> bool {
     active_view_id(cx) == Some(view_id)
 }

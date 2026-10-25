@@ -8,6 +8,8 @@ use domain::{
 };
 use gpui::{App, Context, Entity, EventEmitter, Global};
 
+pub const DEFAULT_SAVED_FOLDER: &str = "Personal";
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum StoreEvent {
     Added,
@@ -50,11 +52,6 @@ impl ConsoleStore {
 
     pub fn global(cx: &App) -> Entity<ConsoleStore> {
         cx.global::<GlobalConsoleStore>().0.clone()
-    }
-
-    pub fn try_global(cx: &App) -> Option<Entity<ConsoleStore>> {
-        cx.try_global::<GlobalConsoleStore>()
-            .map(|global| global.0.clone())
     }
 
     pub fn set_global(store: Entity<ConsoleStore>, cx: &mut App) {
@@ -131,11 +128,6 @@ impl HistoryStore {
         cx.global::<GlobalHistoryStore>().0.clone()
     }
 
-    pub fn try_global(cx: &App) -> Option<Entity<HistoryStore>> {
-        cx.try_global::<GlobalHistoryStore>()
-            .map(|global| global.0.clone())
-    }
-
     pub fn set_global(store: Entity<HistoryStore>, cx: &mut App) {
         cx.set_global(GlobalHistoryStore(store));
     }
@@ -204,21 +196,12 @@ impl SavedQueryStore {
         cx.global::<GlobalSavedQueryStore>().0.clone()
     }
 
-    pub fn try_global(cx: &App) -> Option<Entity<SavedQueryStore>> {
-        cx.try_global::<GlobalSavedQueryStore>()
-            .map(|global| global.0.clone())
-    }
-
     pub fn set_global(store: Entity<SavedQueryStore>, cx: &mut App) {
         cx.set_global(GlobalSavedQueryStore(store));
     }
 
     pub fn queries(&self) -> &[SavedQuery] {
         &self.queries
-    }
-
-    pub fn get(&self, id: u32) -> Option<&SavedQuery> {
-        self.queries.iter().find(|query| query.id == id)
     }
 
     pub fn folders(&self) -> Vec<Arc<str>> {

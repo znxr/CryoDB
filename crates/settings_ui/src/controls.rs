@@ -1,20 +1,9 @@
 use gpui::{ElementId, SharedString};
 use settings::Settings;
-use ui::{Checkbox, Select, SelectOption, Switch, prelude::*};
+use ui::{Select, SelectOption, Switch, prelude::*};
 
 pub(crate) fn switch(id: &'static str, on: bool, toggle: fn(&mut Settings)) -> Switch {
     Switch::new(id, on).on_click(move |_, _, cx| Settings::update(cx, toggle))
-}
-
-pub(crate) fn checkbox(
-    id: &'static str,
-    checked: bool,
-    label: &'static str,
-    toggle: fn(&mut Settings),
-) -> Checkbox {
-    Checkbox::new(id, checked)
-        .label(label)
-        .on_click(move |_, _, cx| Settings::update(cx, toggle))
 }
 
 pub(crate) fn segmented<T: PartialEq + Copy + 'static>(

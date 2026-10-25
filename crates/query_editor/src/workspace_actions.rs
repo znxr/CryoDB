@@ -7,7 +7,7 @@ use gpui::App;
 use ui::prelude::*;
 use workspace::Workspace;
 
-use crate::QueryItem;
+use crate::{QueryItem, sql::extension};
 
 const FALLBACK_CONNECTION: ConnectionId = ConnectionId(1);
 
@@ -37,16 +37,8 @@ pub fn init(cx: &mut App) {
                 with_active(workspace, cx, |item, cx| item.format(cx))
             })
             .register_action(|workspace, _: &CancelQuery, _, cx| {
-                let cancelled = workspace
-                    .active_item_as::<QueryItem>()
-                    .is_some_and(|item| item.update(cx, |item, cx| item.cancel(cx)));
-                if !cancelled {
-                    session::notify(
-                        cx,
-                        NotificationLevel::Info,
-                        "Nothing to cancel",
-                        "No statement is running in this tab.",
-                    );
+                if let Some(item) = workspace.active_item_as::<QueryItem>() {
+                    item.update(cx, |item, cx| item.cancel(cx));
                 }
             });
     })
@@ -77,7 +69,14 @@ fn new_query(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Wo
         .items_of_type::<QueryItem>()
         .filter(|item| item.read(cx).document().title.starts_with("untitled"))
         .count();
-    let title = format!("untitled-{}.sql", untitled + 1);
+    let language = workspace
+        .session()
+        .read(cx)
+        .connection(connection)
+        .map_or(QueryLanguage::Sql, |connection| {
+            connection.driver.info().language
+        });
+    let title = format!("untitled-{}.{}", untitled + 1, extension(language));
     let item =
         cx.new(|cx| QueryItem::new(DocumentKind::Query, title, connection, "", None, true, cx));
     workspace.add_item(item, window, cx);

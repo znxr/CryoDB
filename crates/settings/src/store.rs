@@ -2,8 +2,7 @@ use gpui::{App, Global, px};
 use theme::ActiveTheme;
 
 use crate::{
-    AppearanceSettings, AssistantSettings, ConnectionSettings, EditorSettings, PrivacySettings,
-    ResultsSettings,
+    AppearanceSettings, AssistantSettings, ConnectionSettings, EditorSettings, ResultsSettings,
 };
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -13,7 +12,6 @@ pub struct Settings {
     pub results: ResultsSettings,
     pub connections: ConnectionSettings,
     pub assistant: AssistantSettings,
-    pub privacy: PrivacySettings,
 }
 
 impl Global for Settings {}

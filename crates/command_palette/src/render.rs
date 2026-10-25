@@ -1,10 +1,10 @@
 use std::ops::Range;
 
-use gpui::{DismissEvent, HighlightStyle, MouseMoveEvent, StyledText, uniform_list};
+use gpui::{HighlightStyle, MouseMoveEvent, StyledText, uniform_list};
 use ui::{DriverMarkSize, EmptyState, Kbd, prelude::*};
 
 use crate::{
-    entry::{Leading, PaletteEntry, Section},
+    entry::{EntryKind, Leading, PaletteEntry, Section},
     menu,
     mode::Mode,
     palette::{CommandPalette, Row},
@@ -18,26 +18,10 @@ const LIST_PADDING: Pixels = px(4.);
 impl CommandPalette {
     pub(crate) fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let hint = if self.mode == Mode::All {
+        let mode = self.mode;
+        let chip = (mode != Mode::All).then(|| {
             h_flex()
-                .flex_none()
-                .gap_1()
-                .child(
-                    Label::new("Type")
-                        .size(LabelSize::XSmall)
-                        .color(Color::Placeholder),
-                )
-                .children(Mode::PREFIXED.map(|mode| Kbd::new(mode.prefix())))
-                .child(
-                    Label::new("to filter")
-                        .size(LabelSize::XSmall)
-                        .color(Color::Placeholder),
-                )
-                .into_any_element()
-        } else {
-            let mode = self.mode;
-            h_flex()
-                .id("palette-mode-hint")
+                .id("palette-mode-chip")
                 .flex_none()
                 .h(px(22.))
                 .pl_2()
@@ -65,12 +49,7 @@ impl CommandPalette {
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.set_mode(Mode::All, window, cx)
                 }))
-                .context_menu({
-                    let palette = cx.entity().downgrade();
-                    move |menu, _, _| menu::mode_menu(menu, mode, &palette)
-                })
-                .into_any_element()
-        };
+        });
 
         h_flex()
             .flex_none()
@@ -81,7 +60,7 @@ impl CommandPalette {
             .border_b_1()
             .border_color(colors.border_variant)
             .child(div().flex_1().min_w_0().child(self.input.clone()))
-            .child(hint)
+            .children(chip)
             .into_any_element()
     }
 
@@ -140,7 +119,7 @@ impl CommandPalette {
             (_, Some(mode)) => Some(
                 Button::new(
                     SharedString::from(format!("palette-more-{}", section.title())),
-                    format!("Show all {count}"),
+                    "Show all",
                 )
                 .end_icon(IconName::ArrowRight)
                 .style(ButtonStyle::Ghost)
@@ -200,9 +179,7 @@ impl CommandPalette {
         };
         let title = highlighted(entry, colors.text_accent);
         let hint = entry.hint.clone().map(|hint| {
-            if entry.section == Section::Commands
-                || matches!(entry.kind, crate::entry::EntryKind::Command)
-            {
+            if matches!(entry.kind, EntryKind::Command) {
                 Kbd::new(hint).into_any_element()
             } else {
                 Label::new(hint)
@@ -235,7 +212,7 @@ impl CommandPalette {
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                 this.confirm_entry(ix, window, cx)
             }))
-            .context_menu(move |menu, _, _| menu::entry_menu(menu, &menu_entry, &palette))
+            .context_menu(move |menu, _, cx| menu::entry_menu(menu, &menu_entry, &palette, cx))
             .child(leading)
             .child(
                 h_flex()
@@ -274,24 +251,10 @@ impl CommandPalette {
     }
 
     fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
-        let (title, description) = match self.mode {
-            Mode::Line => (
-                SharedString::new_static("Type a line number"),
-                SharedString::new_static("For example :42 jumps to line 42 in the active editor."),
-            ),
-            _ if self.query.is_empty() => (
-                SharedString::new_static("Nothing here yet"),
-                SharedString::from(format!(
-                    "There are no {} to show.",
-                    self.mode.label().to_lowercase()
-                )),
-            ),
-            _ => (
-                SharedString::from(format!("No results for \u{201c}{}\u{201d}", self.query)),
-                SharedString::new_static(
-                    "Try another word, or remove the prefix to search everything.",
-                ),
-            ),
+        let title = if self.query.is_empty() {
+            SharedString::from(format!("No {}", self.mode.label().to_lowercase()))
+        } else {
+            SharedString::from(format!("No results for \u{201c}{}\u{201d}", self.query))
         };
         let action = if self.mode != Mode::All {
             Button::new("palette-search-all", "Search everything")
@@ -313,15 +276,13 @@ impl CommandPalette {
         div()
             .w_full()
             .h(px(220.))
-            .child(EmptyState::new(IconName::Search, title, description).action(action))
+            .child(EmptyState::new(IconName::Search, title, "").action(action))
             .into_any_element()
     }
 
     pub(crate) fn render_footer(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let palette = cx.entity().downgrade();
         let legend = Mode::PREFIXED.map(|mode| {
-            let palette = palette.clone();
             let active = self.mode == mode;
             h_flex()
                 .id(SharedString::from(format!(
@@ -346,7 +307,6 @@ impl CommandPalette {
                     let next = if this.mode == mode { Mode::All } else { mode };
                     this.set_mode(next, window, cx)
                 }))
-                .context_menu(move |menu, _, _| menu::mode_menu(menu, mode, &palette))
         });
         h_flex()
             .w_full()
@@ -363,16 +323,8 @@ impl CommandPalette {
                 h_flex()
                     .gap_3()
                     .child(key_hint("\u{2191}\u{2193}", "navigate"))
-                    .child(key_hint("\u{21b5}", "open"))
-                    .child(
-                        h_flex()
-                            .id("palette-escape-hint")
-                            .cursor_pointer()
-                            .child(key_hint("esc", "close"))
-                            .on_click(
-                                cx.listener(|_, _: &ClickEvent, _, cx| cx.emit(DismissEvent)),
-                            ),
-                    ),
+                    .child(key_hint("Enter", "open"))
+                    .child(key_hint("Esc", "close")),
             )
             .child(h_flex().gap_0p5().children(legend))
             .into_any_element()

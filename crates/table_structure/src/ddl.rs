@@ -1,11 +1,9 @@
-use actions::workspace::OpenSql;
-use gpui::Action;
 use syntax::CodeBlock;
 use ui::prelude::*;
 
 use crate::{
     item::TableStructureItem,
-    util::{copier, copy_to_clipboard},
+    util::{copier, draft},
 };
 
 impl TableStructureItem {
@@ -14,11 +12,7 @@ impl TableStructureItem {
         let ddl = SharedString::from(self.structure.ddl.to_string());
         let connection = self.connection;
         let title = SharedString::from(format!("{}.ddl.sql", self.table));
-        let open = OpenSql {
-            connection: Some(connection),
-            title,
-            sql: ddl.clone(),
-        };
+        let open = draft(connection, title.clone(), ddl.clone());
 
         v_flex()
             .size_full()
@@ -37,7 +31,7 @@ impl TableStructureItem {
                             .color(Color::Muted),
                     )
                     .child(
-                        Label::new(format!("CREATE statement · {} lines", self.ddl.len()))
+                        Label::new(format!("{} lines", self.ddl.len()))
                             .size(LabelSize::Small)
                             .color(Color::Muted),
                     )
@@ -47,7 +41,7 @@ impl TableStructureItem {
                             .icon(IconName::FilePlus)
                             .size(ButtonSize::Compact)
                             .on_click({
-                                let open = open.clone();
+                                let open = open.boxed_clone();
                                 move |_, window, cx| window.dispatch_action(open.boxed_clone(), cx)
                             }),
                     )
@@ -56,8 +50,19 @@ impl TableStructureItem {
                             .icon(IconName::Copy)
                             .size(ButtonSize::Compact)
                             .on_click({
+                                let copy = copier(ddl.clone());
+                                move |_, window, cx| copy(window, cx)
+                            }),
+                    )
+                    .child(
+                        Button::new("ddl-save", "Save…")
+                            .icon(IconName::Download)
+                            .size(ButtonSize::Compact)
+                            .on_click({
                                 let ddl = ddl.clone();
-                                move |_, _, cx| copy_to_clipboard(cx, &ddl, "DDL")
+                                move |_, _, cx| {
+                                    results::save_text_as(title.to_string(), ddl.to_string(), cx)
+                                }
                             }),
                     ),
             )
@@ -70,7 +75,7 @@ impl TableStructureItem {
                     .p_4()
                     .context_menu(move |menu, _, _| {
                         menu.header("DDL")
-                            .entry("Copy DDL", Some(IconName::Copy), copier(ddl.clone(), "DDL"))
+                            .entry("Copy", Some(IconName::Copy), copier(ddl.clone()))
                             .action(
                                 "Open in editor",
                                 Some(IconName::FilePlus),

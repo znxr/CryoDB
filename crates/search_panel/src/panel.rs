@@ -1,3 +1,5 @@
+use actions::workspace::FocusSearch;
+use gpui::Action;
 use ui::prelude::*;
 use workspace::{DockPosition, Panel};
 
@@ -24,7 +26,7 @@ impl Panel for SearchPanel {
         px(320.)
     }
 
-    fn key_hint(&self) -> Option<SharedString> {
-        Some(SharedString::from("Ctrl Shift F"))
+    fn focus_action(&self) -> Option<Box<dyn Action>> {
+        Some(Box::new(FocusSearch))
     }
 }

@@ -1,13 +1,16 @@
+mod connection;
 mod notification_center;
 mod session;
 mod stores;
 
+pub use connection::{ENVIRONMENTS, SIMULATED_LATENCY, connection_url, environment_name};
 pub use notification_center::{
     Notification, NotificationCenter, NotificationEvent, NotificationId,
 };
 pub use session::{Session, SessionEvent};
 pub use stores::{
-    ConsoleStore, HistoryRecord, HistoryStore, SavedQueryStore, StoreEvent, clock_time,
+    ConsoleStore, DEFAULT_SAVED_FOLDER, HistoryRecord, HistoryStore, SavedQueryStore, StoreEvent,
+    clock_time,
 };
 
 use domain::{NotificationLevel, fixtures};

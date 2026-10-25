@@ -1,12 +1,8 @@
-use domain::{Environment, NotificationLevel};
+use domain::Environment;
+use session::{ENVIRONMENTS, environment_name};
 use ui::prelude::*;
 
-use crate::{
-    connect_screen::ConnectScreen,
-    drivers,
-    form::control,
-    model::{ColorTag, ENVIRONMENTS, environment_name},
-};
+use crate::{connect_screen::ConnectScreen, drivers, form::control, model::ColorTag};
 
 impl ConnectScreen {
     pub(crate) fn general_summary(&self) -> SharedString {
@@ -19,10 +15,6 @@ impl ConnectScreen {
     pub(crate) fn set_environment(&mut self, environment: Environment, cx: &mut Context<Self>) {
         if self.form.environment == environment {
             return;
-        }
-        let previous = drivers::default_group(self.form.environment);
-        if self.form.group.as_ref() == previous {
-            self.form.group = SharedString::new_static(drivers::default_group(environment));
         }
         self.form.environment = environment;
         if environment == Environment::Production {
@@ -146,18 +138,6 @@ impl ConnectScreen {
             .icon(IconName::Folder)
             .full_width()
             .options(options)
-            .option(
-                SelectOption::new("New group…")
-                    .icon(IconName::FolderPlus)
-                    .on_select(|_, cx| {
-                        session::notify(
-                            cx,
-                            NotificationLevel::Info,
-                            "New group",
-                            "Groups are created from the explorer. Pick an existing one for now.",
-                        )
-                    }),
-            )
     }
 
     pub(crate) fn render_general(&self, cx: &mut Context<Self>) -> AnyElement {

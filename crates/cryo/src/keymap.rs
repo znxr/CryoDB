@@ -6,20 +6,20 @@ use actions::{
     workspace::{
         ActivateNextItem, ActivatePreviousItem, CloseActiveItem, FocusExplorer, FocusHistory,
         FocusSavedQueries, FocusSearch, NewConnection, NewQuery, OpenConsole, OpenSettings, Quit,
-        ToggleCommandPalette, ToggleLeftDock, ToggleNotifications, ToggleRightDock,
+        ToggleCommandPalette, ToggleLeftDock, ToggleNotifications,
     },
 };
 use gpui::{App, KeyBinding};
 
 const WORKSPACE: Option<&str> = Some("Workspace");
 const GRID: Option<&str> = Some("Grid");
-const MENU_CONTEXTS: [&str; 3] = ["Modal", "Picker", "ConnectionDialog"];
+const MENU_CONTEXTS: [&str; 2] = ["Modal", "Picker"];
+const PANEL_CONTEXTS: [&str; 3] = ["SearchPanel", "HistoryPanel", "SavedQueriesPanel"];
 
 pub fn init(cx: &mut App) {
     cx.bind_keys([
         KeyBinding::new("secondary-q", Quit, None),
         KeyBinding::new("secondary-b", ToggleLeftDock, WORKSPACE),
-        KeyBinding::new("secondary-alt-b", ToggleRightDock, WORKSPACE),
         KeyBinding::new("secondary-l", ToggleAssistant, WORKSPACE),
         KeyBinding::new("secondary-shift-l", ToggleAssistantFullscreen, WORKSPACE),
         KeyBinding::new("secondary-n", NewConnection, WORKSPACE),
@@ -28,7 +28,6 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-tab", ActivateNextItem, WORKSPACE),
         KeyBinding::new("ctrl-shift-tab", ActivatePreviousItem, WORKSPACE),
         KeyBinding::new("secondary-k", ToggleCommandPalette, WORKSPACE),
-        KeyBinding::new("secondary-shift-p", ToggleCommandPalette, WORKSPACE),
         KeyBinding::new("secondary-,", OpenSettings, WORKSPACE),
         KeyBinding::new("ctrl-`", OpenConsole, WORKSPACE),
         KeyBinding::new("secondary-shift-e", FocusExplorer, WORKSPACE),
@@ -57,4 +56,6 @@ pub fn init(cx: &mut App) {
             KeyBinding::new("end", SelectLast, context),
         ]);
     }
+
+    cx.bind_keys(PANEL_CONTEXTS.map(|context| KeyBinding::new("escape", Cancel, Some(context))));
 }

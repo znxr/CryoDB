@@ -33,11 +33,6 @@ impl Session {
         cx.global::<GlobalSession>().0.clone()
     }
 
-    pub fn try_global(cx: &App) -> Option<Entity<Session>> {
-        cx.try_global::<GlobalSession>()
-            .map(|global| global.0.clone())
-    }
-
     pub fn set_global(session: Entity<Session>, cx: &mut App) {
         cx.set_global(GlobalSession(session));
     }
@@ -84,6 +79,20 @@ impl Session {
         self.connections.push(connection);
         cx.emit(SessionEvent::ConnectionAdded(id));
         cx.notify();
+    }
+
+    pub fn duplicate_connection(
+        &mut self,
+        id: ConnectionId,
+        cx: &mut Context<Self>,
+    ) -> Option<ConnectionId> {
+        let mut copy = self.connection(id)?.clone();
+        copy.id = self.next_connection_id();
+        copy.name = format!("{} (copy)", copy.name).into();
+        copy.status = ConnectionStatus::Disconnected;
+        let new_id = copy.id;
+        self.add_connection(copy, cx);
+        Some(new_id)
     }
 
     pub fn update_connection(

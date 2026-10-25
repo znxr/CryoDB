@@ -1,6 +1,8 @@
 use domain::{Column, ColumnType, Value};
 use gpui::{Pixels, SharedString, px};
 
+pub(crate) const MONO_TEXT_SIZE: Pixels = px(12.5);
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum CellTone {
     Null,

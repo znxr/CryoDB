@@ -1,11 +1,9 @@
-use actions::workspace::OpenSql;
-use domain::{NotificationLevel, TriggerDefinition};
-use gpui::Action;
+use domain::TriggerDefinition;
 use ui::{ContextMenuItem, EmptyState, Switch, Tag, prelude::*};
 
 use crate::{
     item::TableStructureItem,
-    util::{cell, copier, header_cell, header_row, notice, row_base},
+    util::{cell, copier, draft, header_cell, header_row, join, row_base},
 };
 
 const ENABLED: Pixels = px(54.);
@@ -14,23 +12,12 @@ const TIMING: Pixels = px(90.);
 const EVENTS: Pixels = px(220.);
 
 fn create_statement(trigger: &TriggerDefinition, table: &str) -> String {
-    let events = trigger
-        .events
-        .iter()
-        .map(|event| event.as_ref())
-        .collect::<Vec<_>>()
-        .join(" OR ");
+    let events = join(&trigger.events, " OR ");
     format!(
         "CREATE TRIGGER {}\n  {} {events} ON {table}\n  FOR EACH ROW EXECUTE FUNCTION {}();",
         trigger.name,
         trigger.timing.label(),
         trigger.function
-    )
-}
-
-fn function_source(function: &str) -> String {
-    format!(
-        "CREATE OR REPLACE FUNCTION {function}()\nRETURNS trigger\nLANGUAGE plpgsql AS $$\nBEGIN\n  NEW.updated_at := now();\n  RETURN NEW;\nEND;\n$$;"
     )
 }
 
@@ -47,6 +34,7 @@ impl TableStructureItem {
         }
         let qualified = SharedString::from(self.qualified_name());
         let connection = self.connection;
+        let sql = self.is_sql(cx);
         let weak = cx.entity().downgrade();
 
         let header = header_row(cx)
@@ -64,11 +52,12 @@ impl TableStructureItem {
             let menu = {
                 let name = name.clone();
                 let statement = statement.clone();
-                let function = function.clone();
+                let qualified = qualified.clone();
                 let weak = weak.clone();
                 move |menu: ContextMenu, _: &mut Window, _: &mut Context<ContextMenu>| {
                     let weak = weak.clone();
-                    menu.header(name.clone())
+                    let menu = menu
+                        .header(name.clone())
                         .item(
                             ContextMenuItem::new(if enabled {
                                 "Disable trigger"
@@ -84,37 +73,30 @@ impl TableStructureItem {
                                 weak.update(cx, |this, cx| this.toggle_trigger(ix, cx)).ok();
                             }),
                         )
-                        .entry(
-                            "Copy name",
-                            Some(IconName::Copy),
-                            copier(name.clone(), "Trigger name"),
-                        )
+                        .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
                         .entry(
                             "Copy definition",
                             Some(IconName::Code),
-                            copier(statement.clone(), "Trigger definition"),
+                            copier(statement.clone()),
                         )
                         .action(
-                            "Edit function…",
-                            Some(IconName::Function),
-                            OpenSql {
-                                connection: Some(connection),
-                                title: SharedString::from(format!("{function}.sql")),
-                                sql: SharedString::from(function_source(&function)),
-                            }
-                            .boxed_clone(),
-                        )
-                        .separator()
-                        .item(
-                            ContextMenuItem::new("Drop trigger…")
-                                .icon(IconName::Trash)
-                                .danger()
-                                .on_click(notice(
-                                    NotificationLevel::Error,
-                                    "Drop blocked",
-                                    format!("DROP TRIGGER {name} is disabled in this preview."),
-                                )),
-                        )
+                            "Open in editor",
+                            Some(IconName::FilePlus),
+                            draft(connection, format!("{name}.sql"), statement.clone()),
+                        );
+                    if !sql {
+                        return menu;
+                    }
+                    menu.separator().item(
+                        ContextMenuItem::new("Drop trigger…")
+                            .icon(IconName::Trash)
+                            .danger()
+                            .action(draft(
+                                connection,
+                                format!("drop-{name}.sql"),
+                                format!("DROP TRIGGER {name} ON {qualified};"),
+                            )),
+                    )
                 }
             };
             let events = trigger
@@ -159,14 +141,7 @@ impl TableStructureItem {
                                 .mono()
                                 .color(Color::Muted)
                                 .truncate(),
-                        )
-                        .when(!enabled, |this| {
-                            this.child(
-                                div()
-                                    .flex_none()
-                                    .child(Tag::new("DISABLED").color(Color::Warning)),
-                            )
-                        }),
+                        ),
                 )
         });
 

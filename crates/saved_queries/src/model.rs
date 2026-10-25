@@ -4,7 +4,6 @@ use domain::{Connection, DriverKind, SavedQuery};
 use gpui::SharedString;
 use ui::IconName;
 
-const PERSONAL: &str = "Personal";
 const TODAY_DAY_OF_YEAR: u32 = 297;
 const MINUTES_PER_DAY: u32 = 1_440;
 const MONTHS: [(&str, u32); 12] = [
@@ -27,17 +26,15 @@ pub(crate) enum Sort {
     #[default]
     Name,
     Updated,
-    Owner,
 }
 
 impl Sort {
-    pub const ALL: [Self; 3] = [Self::Name, Self::Updated, Self::Owner];
+    pub const ALL: [Self; 2] = [Self::Name, Self::Updated];
 
     pub const fn label(self) -> &'static str {
         match self {
             Self::Name => "Name",
             Self::Updated => "Updated",
-            Self::Owner => "Owner",
         }
     }
 
@@ -45,7 +42,6 @@ impl Sort {
         match self {
             Self::Name => IconName::SortAsc,
             Self::Updated => IconName::Clock,
-            Self::Owner => IconName::Users,
         }
     }
 
@@ -56,18 +52,11 @@ impl Sort {
             Self::Updated => age_minutes(&a.updated)
                 .cmp(&age_minutes(&b.updated))
                 .then_with(by_name),
-            Self::Owner => owner_rank(&a.owner)
-                .cmp(&owner_rank(&b.owner))
-                .then_with(by_name),
         }
     }
 }
 
-fn owner_rank(owner: &str) -> (bool, String) {
-    (owner != "You", owner.to_lowercase())
-}
-
-pub(crate) fn age_minutes(updated: &str) -> u32 {
+fn age_minutes(updated: &str) -> u32 {
     let text = updated.trim();
     match text {
         "now" | "just now" => return 0,
@@ -98,19 +87,24 @@ pub(crate) fn age_minutes(updated: &str) -> u32 {
     }
 }
 
-pub(crate) fn initials(owner: &str) -> SharedString {
-    let letters: String = owner
-        .split_whitespace()
-        .filter_map(|word| word.chars().next())
-        .take(2)
-        .flat_map(char::to_uppercase)
-        .collect();
-    SharedString::from(letters)
-}
-
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) enum SectionKey {
     Starred,
+    Folder(Arc<str>),
+}
+
+impl SectionKey {
+    pub fn label(&self) -> SharedString {
+        match self {
+            Self::Starred => SharedString::from("Starred"),
+            Self::Folder(folder) => SharedString::from(folder),
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum RenameTarget {
+    Query(u32),
     Folder(Arc<str>),
 }
 
@@ -118,7 +112,6 @@ pub(crate) struct QueryRow {
     pub query: SavedQuery,
     pub connection_name: SharedString,
     pub driver: Option<DriverKind>,
-    pub initials: SharedString,
     pub folders: Rc<[Arc<str>]>,
     pub in_starred: bool,
 }
@@ -136,12 +129,11 @@ impl QueryRow {
 pub(crate) enum Row {
     Section {
         key: SectionKey,
-        label: SharedString,
         count: usize,
         collapsed: bool,
     },
     Query(Rc<QueryRow>),
-    Empty(SharedString),
+    Empty,
 }
 
 pub(crate) fn ordered_folders(store: Vec<Arc<str>>, extra: &[Arc<str>]) -> Vec<Arc<str>> {
@@ -152,14 +144,14 @@ pub(crate) fn ordered_folders(store: Vec<Arc<str>>, extra: &[Arc<str>]) -> Vec<A
         }
     }
     folders.sort_by(|a, b| {
-        (&**a == PERSONAL)
-            .cmp(&(&**b == PERSONAL))
+        (&**a == session::DEFAULT_SAVED_FOLDER)
+            .cmp(&(&**b == session::DEFAULT_SAVED_FOLDER))
             .then_with(|| a.to_lowercase().cmp(&b.to_lowercase()))
     });
     folders
 }
 
-fn matches(query: &SavedQuery, needle: &str) -> bool {
+pub(crate) fn matches(query: &SavedQuery, needle: &str) -> bool {
     if needle.is_empty() {
         return true;
     }
@@ -207,7 +199,6 @@ pub(crate) fn build(
                 SharedString::from(&c.name)
             }),
             driver: connection.map(|c| c.driver),
-            initials: initials(&query.owner),
             folders: shared_folders.clone(),
             in_starred,
         }))
@@ -223,7 +214,6 @@ pub(crate) fn build(
         let is_collapsed = collapsed.contains(&SectionKey::Starred);
         rows.push(Row::Section {
             key: SectionKey::Starred,
-            label: SharedString::from("Starred"),
             count: starred.len(),
             collapsed: is_collapsed,
         });
@@ -245,7 +235,6 @@ pub(crate) fn build(
         let is_collapsed = collapsed.contains(&key);
         rows.push(Row::Section {
             key,
-            label: SharedString::from(folder),
             count: inside.len(),
             collapsed: is_collapsed,
         });
@@ -253,9 +242,7 @@ pub(crate) fn build(
             continue;
         }
         if inside.is_empty() {
-            rows.push(Row::Empty(SharedString::from(
-                "Empty folder \u{b7} right-click a query to move it here",
-            )));
+            rows.push(Row::Empty);
         }
         rows.extend(inside.into_iter().map(|query| make_row(query, false)));
     }

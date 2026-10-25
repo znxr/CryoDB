@@ -1,5 +1,5 @@
 use actions::query::{CancelQuery, ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults};
-use domain::{ConnectionId, NotificationLevel};
+use domain::ConnectionId;
 use gpui::{Action, ClickEvent, MouseButton, WeakEntity};
 use session::Session;
 use ui::{
@@ -9,6 +9,8 @@ use ui::{
 use workspace::ItemEvent;
 
 use crate::QueryItem;
+
+const CONTROL_HEIGHT: Pixels = px(28.);
 
 fn dispatch(action: impl Action) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)
@@ -48,10 +50,10 @@ fn target_menu(
 
 fn more_menu(menu: ContextMenu, item: WeakEntity<QueryItem>, title: SharedString) -> ContextMenu {
     let duplicate = item.clone();
+    let export = item.clone();
     let copy = item.clone();
     let close = item;
-    let rename_title = title.clone();
-    menu.header(title.clone())
+    menu.header(title)
         .entry(
             "Duplicate tab",
             Some(IconName::FilePlus),
@@ -61,23 +63,14 @@ fn more_menu(menu: ContextMenu, item: WeakEntity<QueryItem>, title: SharedString
                     .ok();
             },
         )
-        .entry("Rename…", Some(IconName::Pencil), move |_, cx| {
-            session::notify(
-                cx,
-                NotificationLevel::Info,
-                "Rename query",
-                format!("Renaming {rename_title} inline is coming soon."),
-            );
-        })
-        .entry("Export as .sql", Some(IconName::Download), move |_, cx| {
-            session::notify(
-                cx,
-                NotificationLevel::Success,
-                "Export finished",
-                format!("{title} was written to ~/Downloads."),
-            );
-        })
-        .entry("Copy SQL", Some(IconName::Copy), move |_, cx| {
+        .entry(
+            "Export to file…",
+            Some(IconName::Download),
+            move |_, cx| {
+                export.update(cx, |item, cx| item.export(cx)).ok();
+            },
+        )
+        .entry("Copy all", Some(IconName::Copy), move |_, cx| {
             copy.update(cx, |item, cx| item.copy_all(cx)).ok();
         })
         .separator()
@@ -102,7 +95,7 @@ impl QueryItem {
         Some(
             h_flex()
                 .id("toolbar-target")
-                .h(px(28.))
+                .h(CONTROL_HEIGHT)
                 .pl_1p5()
                 .pr_2()
                 .gap_2()
@@ -176,7 +169,7 @@ impl QueryItem {
         if self.is_running() {
             return h_flex()
                 .id("toolbar-running")
-                .h(px(28.))
+                .h(CONTROL_HEIGHT)
                 .px_2p5()
                 .gap_1p5()
                 .rounded_md()
@@ -199,7 +192,8 @@ impl QueryItem {
         Button::new("toolbar-run", "Run")
             .icon(IconName::Play)
             .style(ButtonStyle::Filled)
-            .key_hint("Ctrl ↵")
+            .key_hint("Ctrl Enter")
+            .disabled(!self.has_statement())
             .on_click(dispatch(RunQuery))
             .into_any_element()
     }
@@ -210,6 +204,8 @@ impl QueryItem {
         let target = self.render_target(cx);
         let database = self.render_database(cx);
         let running = self.is_running();
+        let has_statement = self.has_statement();
+        let can_format = self.can_format(cx);
         let results_open = self.results_open;
         let weak = cx.entity().downgrade();
         let title = SharedString::from(&self.document.doc.title);
@@ -237,12 +233,19 @@ impl QueryItem {
                 Button::new("toolbar-explain", "Explain")
                     .icon(IconName::Zap)
                     .style(ButtonStyle::Ghost)
+                    .disabled(!has_statement)
                     .on_click(dispatch(ExplainQuery)),
             )
             .child(
                 Button::new("toolbar-format", "Format")
                     .icon(IconName::Wand)
                     .style(ButtonStyle::Ghost)
+                    .disabled(!can_format)
+                    .tooltip(if can_format {
+                        "Format statement"
+                    } else {
+                        "Formatting supports SQL and CQL"
+                    })
                     .on_click(dispatch(FormatQuery)),
             )
             .child(div().flex_1())
@@ -258,12 +261,12 @@ impl QueryItem {
             .child(
                 IconButton::new("toolbar-results", IconName::PanelBottom)
                     .selected(results_open)
-                    .tooltip_with_key("Toggle results", "Ctrl J")
+                    .tooltip_with_action("Toggle results", &ToggleResults, cx)
                     .on_click(dispatch(ToggleResults)),
             )
             .child(
                 IconButton::new("toolbar-save", IconName::Save)
-                    .tooltip_with_key("Save", "Ctrl S")
+                    .tooltip_with_action("Save query", &SaveQuery, cx)
                     .on_click(dispatch(SaveQuery)),
             )
             .child(
@@ -281,25 +284,6 @@ impl QueryItem {
                         }
                     }),
             )
-            .context_menu(move |menu, _, _| {
-                let menu = menu
-                    .header("Query")
-                    .action("Run", Some(IconName::Play), RunQuery.boxed_clone())
-                    .item(
-                        ContextMenuItem::new("Cancel")
-                            .icon(IconName::Stop)
-                            .disabled(!running)
-                            .action(CancelQuery.boxed_clone()),
-                    )
-                    .action("Explain", Some(IconName::Zap), ExplainQuery.boxed_clone())
-                    .action("Format", Some(IconName::Wand), FormatQuery.boxed_clone())
-                    .item(
-                        ContextMenuItem::new("Show results")
-                            .checked(results_open)
-                            .action(ToggleResults.boxed_clone()),
-                    )
-                    .separator();
-                more_menu(menu, weak.clone(), title.clone())
-            })
+            .context_menu(move |menu, _, _| more_menu(menu, weak.clone(), title.clone()))
     }
 }

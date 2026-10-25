@@ -16,8 +16,6 @@ use crate::{
     execution::Running,
 };
 
-const SAVED_FOLDER: &str = "Personal";
-
 pub struct QueryItem {
     pub(crate) session: Entity<Session>,
     pub(crate) document: OpenDocument,
@@ -113,10 +111,6 @@ impl QueryItem {
         &self.document.doc
     }
 
-    pub fn results(&self) -> &Entity<ResultsView> {
-        &self.results
-    }
-
     pub(crate) fn set_connection(&mut self, connection: ConnectionId, cx: &mut Context<Self>) {
         if self.document.doc.connection != connection {
             self.document.doc.connection = connection;
@@ -143,23 +137,23 @@ impl QueryItem {
                 store.update(id, cx, |query| {
                     query.statement = statement.clone();
                     query.connection = Some(connection);
-                    query.updated = Arc::from("Just now");
+                    query.updated = Arc::from("now");
                 })
             })
         });
         if !updated {
             let query = SavedQuery {
                 id: 0,
-                folder: Arc::from(SAVED_FOLDER),
+                folder: Arc::from(session::DEFAULT_SAVED_FOLDER),
                 name: name.clone(),
-                description: Arc::from("Saved from the query editor"),
+                description: Arc::from(""),
                 statement,
                 connection: Some(connection),
                 tags: Vec::new(),
                 shared: false,
                 starred: false,
                 owner: Arc::from("You"),
-                updated: Arc::from("Just now"),
+                updated: Arc::from("now"),
             };
             let id = store.update(cx, |store, cx| store.save(query, cx));
             self.saved_id = Some(id);
@@ -167,13 +161,14 @@ impl QueryItem {
         self.document.doc.dirty = false;
         cx.emit(ItemEvent::UpdateTab);
         cx.notify();
-        let verb = if updated { "updated in" } else { "added to" };
-        session::notify(
-            cx,
-            NotificationLevel::Success,
-            "Query saved",
-            format!("{name} was {verb} Saved queries › {SAVED_FOLDER}."),
-        );
+        if !updated {
+            session::notify(
+                cx,
+                NotificationLevel::Success,
+                "Query saved",
+                format!("{name} · Saved queries › {}", session::DEFAULT_SAVED_FOLDER),
+            );
+        }
     }
 
     pub(crate) fn language_of(&self, cx: &App) -> Option<QueryLanguage> {
@@ -219,19 +214,12 @@ impl Item for QueryItem {
             language: self
                 .language_of(cx)
                 .map(|language| SharedString::from(language.label())),
-            state: match (self.running.is_some(), self.document.doc.dirty) {
-                (true, true) => Some(
-                    ItemState::busy("Running…")
-                        .detail("The statement is executing. This query has unsaved changes."),
-                ),
-                (true, false) => {
-                    Some(ItemState::busy("Running…").detail("The statement is executing."))
-                }
-                (false, true) => Some(
-                    ItemState::unsaved("Unsaved changes")
-                        .detail("Save the query to keep your edits."),
-                ),
-                (false, false) => None,
+            state: if self.running.is_some() {
+                Some(ItemState::busy("Running…").detail("The statement is still executing."))
+            } else if self.document.doc.dirty {
+                Some(ItemState::unsaved("Unsaved changes").detail("Press Ctrl S to save."))
+            } else {
+                None
             },
             ..ItemStatus::default()
         }

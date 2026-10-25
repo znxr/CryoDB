@@ -11,15 +11,14 @@ mod state;
 mod url;
 mod validate;
 
-pub use connect_screen::ConnectScreen;
-pub use state::ConnectStore;
-
 use actions::{
     menu::Cancel,
     workspace::{SignOut, ToggleLeftDock},
 };
-use domain::{ConnectionStatus, NotificationLevel};
-use gpui::{App, AppContext, Context, KeyBinding, SharedString, Window, actions};
+use connect_screen::ConnectScreen;
+use domain::{ConnectionId, ConnectionStatus};
+use gpui::{App, AppContext, Context, KeyBinding, Window, actions};
+use state::ConnectStore;
 use workspace::Workspace;
 
 actions!(
@@ -31,7 +30,6 @@ actions!(
         Connect,
         TestConnection,
         SaveConnection,
-        NewDraft,
         SelectNextConnection,
         SelectPreviousConnection,
         NextDriver,
@@ -55,7 +53,6 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("ctrl-enter", Connect, CONTEXT),
         KeyBinding::new("ctrl-t", TestConnection, CONTEXT),
         KeyBinding::new("ctrl-s", SaveConnection, CONTEXT),
-        KeyBinding::new("ctrl-n", NewDraft, CONTEXT),
         KeyBinding::new("alt-down", SelectNextConnection, CONTEXT),
         KeyBinding::new("alt-up", SelectPreviousConnection, CONTEXT),
         KeyBinding::new("alt-right", NextDriver, CONTEXT),
@@ -89,25 +86,42 @@ pub fn init(cx: &mut App) {
 
 fn disconnect(workspace: &mut Workspace, cx: &mut Context<Workspace>) {
     let session = workspace.session().clone();
-    let active = session
-        .read(cx)
-        .active()
-        .map(|connection| (connection.id, SharedString::from(&connection.name)));
-    let body = match &active {
-        Some((id, name)) => {
-            let id = *id;
-            session.update(cx, |session, cx| {
-                session.set_status(id, ConnectionStatus::Disconnected, cx)
-            });
-            format!("{name} was closed. Pick a connection to continue.")
-        }
-        None => "Pick a connection to continue.".to_string(),
+    let Some(id) = session.read(cx).active_id() else {
+        return;
     };
-    session::notify(cx, NotificationLevel::Info, "Disconnected", body);
+    session.update(cx, |session, cx| {
+        session.set_status(id, ConnectionStatus::Disconnected, cx)
+    });
 }
 
 fn gate(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     let handle = workspace.weak_handle();
     let screen = cx.new(|cx| ConnectScreen::new(handle, window, cx));
     workspace.set_gate(screen, cx);
+}
+
+pub fn open_editor(
+    workspace: &mut Workspace,
+    connection: Option<ConnectionId>,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let screen = match workspace.gate_view::<ConnectScreen>() {
+        Some(screen) => {
+            workspace.show_gate(window, cx);
+            screen
+        }
+        None => {
+            gate(workspace, window, cx);
+            let Some(screen) = workspace.gate_view::<ConnectScreen>() else {
+                return;
+            };
+            screen.update(cx, |screen, _| screen.allow_return());
+            screen
+        }
+    };
+    screen.update(cx, |screen, cx| match connection {
+        Some(id) => screen.edit(id, window, cx),
+        None => screen.new_draft(window, cx),
+    });
 }

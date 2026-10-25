@@ -1,11 +1,11 @@
 use actions::workspace::OpenStructure;
-use domain::{ColumnDefinition, NotificationLevel};
+use domain::ColumnDefinition;
 use gpui::{Action, ClickEvent};
 use ui::{ContextMenuItem, Tag, prelude::*};
 
 use crate::{
     item::TableStructureItem,
-    util::{cell, copier, header_cell, header_row, notice, row_base},
+    util::{cell, copier, draft, header_cell, header_row, row_base},
 };
 
 const POSITION: Pixels = px(28.);
@@ -42,6 +42,8 @@ impl TableStructureItem {
         let structure = self.structure.clone();
         let qualified = SharedString::from(self.qualified_name());
         let connection = self.connection;
+        let table = self.table.clone();
+        let sql = self.is_sql(cx);
         let weak = cx.entity().downgrade();
 
         let header = header_row(cx)
@@ -85,7 +87,11 @@ impl TableStructureItem {
                     .cursor_pointer()
                     .text_color(colors.link)
                     .hover(|this| this.underline())
-                    .child(Icon::new(IconName::Link).size(IconSize::XSmall).color(Color::Custom(colors.link)))
+                    .child(
+                        Icon::new(IconName::Link)
+                            .size(IconSize::XSmall)
+                            .color(Color::Custom(colors.link)),
+                    )
                     .child(
                         div()
                             .min_w_0()
@@ -115,61 +121,55 @@ impl TableStructureItem {
                 let name = name.clone();
                 let def = def.clone();
                 let qualified = qualified.clone();
+                let table = table.clone();
                 let fk_target = fk_target.clone();
                 move |menu: ContextMenu, _: &mut Window, _: &mut Context<ContextMenu>| {
                     let menu = menu
                         .header(name.clone())
-                        .entry("Copy name", Some(IconName::Copy), copier(name.clone(), "Column name"))
-                        .entry(
-                            "Copy definition",
-                            Some(IconName::Code),
-                            copier(def.clone(), "Column definition"),
-                        )
-                        .entry(
-                            "Add index on column",
-                            Some(IconName::Zap),
-                            notice(
-                                NotificationLevel::Success,
-                                "Index creation queued",
-                                format!(
-                                    "CREATE INDEX CONCURRENTLY ON {qualified} ({name}); will run in the background."
-                                ),
-                            ),
-                        );
+                        .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
+                        .entry("Copy definition", Some(IconName::Code), copier(def.clone()));
                     let menu = match fk_target.clone() {
-                        Some((table, _)) => menu.action(
-                            format!("Open {table} structure"),
+                        Some((target, _)) => menu.action(
+                            format!("Open {target} structure"),
                             Some(IconName::Table2),
                             OpenStructure {
                                 connection,
-                                name: table,
+                                name: target,
                             }
                             .boxed_clone(),
                         ),
                         None => menu,
                     };
+                    if !sql {
+                        return menu;
+                    }
                     menu.separator()
-                        .item(
-                            ContextMenuItem::new("Rename…")
-                                .icon(IconName::Pencil)
-                                .on_click(notice(
-                                    NotificationLevel::Warning,
-                                    "Rename staged",
-                                    format!(
-                                        "Renaming {name} breaks 3 dependent views; review before applying."
-                                    ),
-                                )),
+                        .action(
+                            "Add index…",
+                            Some(IconName::Zap),
+                            draft(
+                                connection,
+                                format!("{table}_{name}_idx.sql"),
+                                format!("CREATE INDEX {table}_{name}_idx ON {qualified} ({name});"),
+                            ),
+                        )
+                        .action(
+                            "Rename…",
+                            Some(IconName::Pencil),
+                            draft(
+                                connection,
+                                format!("rename-{name}.sql"),
+                                format!("ALTER TABLE {qualified} RENAME COLUMN {name} TO {name};"),
+                            ),
                         )
                         .item(
                             ContextMenuItem::new("Drop column…")
                                 .icon(IconName::Trash)
                                 .danger()
-                                .on_click(notice(
-                                    NotificationLevel::Error,
-                                    "Drop column blocked",
-                                    format!(
-                                        "ALTER TABLE {qualified} DROP COLUMN {name} needs owner privileges."
-                                    ),
+                                .action(draft(
+                                    connection,
+                                    format!("drop-{name}.sql"),
+                                    format!("ALTER TABLE {qualified} DROP COLUMN {name};"),
                                 )),
                         )
                 }
@@ -202,7 +202,12 @@ impl TableStructureItem {
                                     .color(Color::Warning),
                             )
                         })
-                        .child(Label::new(name.clone()).size(LabelSize::Small).medium().truncate()),
+                        .child(
+                            Label::new(name.clone())
+                                .size(LabelSize::Small)
+                                .medium()
+                                .truncate(),
+                        ),
                 )
                 .child(
                     cell(Some(TYPE)).child(
@@ -216,35 +221,35 @@ impl TableStructureItem {
                 .child(cell(Some(NULLABLE)).child({
                     let weak = weak.clone();
                     Checkbox::new(("nullable", ix), column.nullable).on_click(move |_, _, cx| {
-                        weak.update(cx, |this, cx| this.toggle_nullable(ix, cx)).ok();
+                        weak.update(cx, |this, cx| this.toggle_nullable(ix, cx))
+                            .ok();
                     })
                 }))
-                .child(cell(Some(DEFAULT)).child(match &column.default {
-                    Some(default) => Label::new(default.to_string())
-                        .size(LabelSize::Small)
-                        .mono()
-                        .color(Color::Muted)
-                        .truncate(),
-                    None => Label::new("—").size(LabelSize::Small).color(Color::Placeholder),
-                }))
+                .child(
+                    cell(Some(DEFAULT)).child(match &column.default {
+                        Some(default) => Label::new(default.to_string())
+                            .size(LabelSize::Small)
+                            .mono()
+                            .color(Color::Muted)
+                            .truncate(),
+                        None => Label::new("—")
+                            .size(LabelSize::Small)
+                            .color(Color::Placeholder),
+                    }),
+                )
                 .child(cell(Some(KEYS)).child(keys))
                 .child(cell(Some(REFERENCES)).child(references))
-                .child(cell(None).child(match &column.comment {
-                    Some(comment) => Label::new(comment.to_string())
-                        .size(LabelSize::Small)
-                        .color(Color::Muted)
-                        .truncate(),
-                    None => Label::new("").size(LabelSize::Small),
-                }))
+                .child(
+                    cell(None).when_some(column.comment.clone(), |this, comment| {
+                        this.child(
+                            Label::new(comment.to_string())
+                                .size(LabelSize::Small)
+                                .color(Color::Muted)
+                                .truncate(),
+                        )
+                    }),
+                )
         });
-
-        let primary = structure.columns.iter().filter(|c| c.primary_key).count();
-        let foreign = structure
-            .columns
-            .iter()
-            .filter(|c| c.foreign_key.is_some())
-            .count();
-        let nullable = structure.columns.iter().filter(|c| c.nullable).count();
 
         v_flex()
             .size_full()
@@ -257,42 +262,35 @@ impl TableStructureItem {
                     .overflow_y_scroll()
                     .children(rows),
             )
-            .child(
-                h_flex()
-                    .w_full()
-                    .flex_none()
-                    .h(px(34.))
-                    .px_4()
-                    .gap_3()
-                    .border_t_1()
-                    .border_color(colors.border_variant)
-                    .bg(colors.surface)
-                    .child(
-                        Label::new(format!(
-                            "{} columns · {primary} primary key · {foreign} foreign keys · {nullable} nullable",
-                            structure.columns.len()
-                        ))
-                        .size(LabelSize::XSmall)
-                        .color(Color::Muted),
-                    )
-                    .child(div().flex_1())
-                    .child(
-                        Button::new("add-column", "Add column…")
-                            .icon(IconName::Plus)
-                            .size(ButtonSize::Compact)
-                            .style(ButtonStyle::Ghost)
-                            .on_click({
-                                let qualified = qualified.clone();
-                                move |_, _, cx| {
-                                    session::notify(
+            .when(sql, |this| {
+                this.child(
+                    h_flex()
+                        .w_full()
+                        .flex_none()
+                        .h(px(34.))
+                        .px_4()
+                        .border_t_1()
+                        .border_color(colors.border_variant)
+                        .bg(colors.surface)
+                        .child(
+                            Button::new("add-column", "Add column…")
+                                .icon(IconName::Plus)
+                                .size(ButtonSize::Compact)
+                                .style(ButtonStyle::Ghost)
+                                .on_click(move |_, window, cx| {
+                                    window.dispatch_action(
+                                        draft(
+                                            connection,
+                                            format!("add-column-{table}.sql"),
+                                            format!(
+                                                "ALTER TABLE {qualified} ADD COLUMN new_column text;"
+                                            ),
+                                        ),
                                         cx,
-                                        NotificationLevel::Info,
-                                        "New column draft",
-                                        format!("ALTER TABLE {qualified} ADD COLUMN new_column text; opened as draft."),
                                     )
-                                }
-                            }),
-                    ),
-            )
+                                }),
+                        ),
+                )
+            })
     }
 }

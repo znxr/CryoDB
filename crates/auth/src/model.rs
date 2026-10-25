@@ -30,35 +30,11 @@ impl Section {
         match self {
             Self::Connection => "Connection method",
             Self::Authentication => "Authentication",
-            Self::Security => "SSL / TLS",
+            Self::Security => "SSL/TLS",
             Self::Ssh => "SSH tunnel",
             Self::Options => "Session & timeouts",
             Self::Advanced => "Driver parameters",
             Self::General => "Group & color",
-        }
-    }
-
-    pub(crate) const fn short(self) -> &'static str {
-        match self {
-            Self::Connection => "Method",
-            Self::Authentication => "Auth",
-            Self::Security => "SSL",
-            Self::Ssh => "SSH",
-            Self::Options => "Timeouts",
-            Self::Advanced => "Parameters",
-            Self::General => "Group",
-        }
-    }
-
-    pub(crate) const fn hint_rank(self) -> usize {
-        match self {
-            Self::Security => 0,
-            Self::Ssh => 1,
-            Self::Options => 2,
-            Self::Advanced => 3,
-            Self::Authentication => 4,
-            Self::Connection => 5,
-            Self::General => 6,
         }
     }
 
@@ -199,7 +175,7 @@ impl AuthMethod {
             }
             Self::Windows => Some("Signs in as the current Windows account through SSPI."),
             Self::Certificate => {
-                Some("Authenticates with the client certificate configured under SSL / TLS.")
+                Some("Authenticates with the client certificate configured under SSL/TLS.")
             }
         }
     }
@@ -271,20 +247,19 @@ impl ColorTag {
     }
 }
 
-pub(crate) const ENVIRONMENTS: [Environment; 4] = [
-    Environment::Production,
-    Environment::Staging,
-    Environment::Development,
-    Environment::Local,
+pub(crate) const DEFAULT_SSH_PORT: &str = "22";
+
+pub(crate) const TIMEOUTS: [(Field, &str, &str); 3] = [
+    (Field::ConnectTimeout, "10", "Connect timeout"),
+    (Field::QueryTimeout, "60", "Query timeout"),
+    (Field::Keepalive, "30", "Keepalive"),
 ];
 
-pub(crate) const fn environment_name(environment: Environment) -> &'static str {
-    match environment {
-        Environment::Production => "Production",
-        Environment::Staging => "Staging",
-        Environment::Development => "Development",
-        Environment::Local => "Local",
-    }
+pub(crate) fn timeout_default(field: Field) -> &'static str {
+    TIMEOUTS
+        .iter()
+        .find(|(candidate, _, _)| *candidate == field)
+        .map_or("", |(_, default, _)| default)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -405,27 +380,21 @@ impl Field {
 
     pub(crate) fn build(self, input: TextInput) -> TextInput {
         let input = match self {
-            Self::Name => input.placeholder("My PostgreSQL"),
+            Self::Name | Self::Database => input,
             Self::Host => input.placeholder("localhost"),
-            Self::Port => input.placeholder("5432").mono(),
-            Self::Socket => input.placeholder("/var/run/postgresql").mono(),
-            Self::Url => input
-                .placeholder("postgresql://user@host:5432/database")
-                .icon(IconName::Link)
-                .mono(),
-            Self::Database => input.placeholder("postgres"),
+            Self::Port | Self::Socket | Self::File => input.mono(),
+            Self::Url => input.icon(IconName::Link).mono(),
             Self::Schema => input.placeholder("public"),
             Self::AuthDatabase => input.placeholder("admin"),
             Self::ReplicaSet => input.placeholder("rs0"),
             Self::Datacenter => input.placeholder("datacenter1"),
-            Self::File => input.placeholder("~/data/app.db").mono(),
-            Self::User => input.placeholder("postgres").icon(IconName::User),
+            Self::User => input.icon(IconName::User),
             Self::Password => input.placeholder("Password").icon(IconName::Lock).masked(),
             Self::CaCert => input.placeholder("~/.postgresql/root.crt").mono(),
             Self::ClientCert => input.placeholder("~/.postgresql/client.crt").mono(),
             Self::ClientKey => input.placeholder("~/.postgresql/client.key").mono(),
             Self::SshHost => input.placeholder("bastion.example.com"),
-            Self::SshPort => input.placeholder("22").mono(),
+            Self::SshPort => input.placeholder(DEFAULT_SSH_PORT).mono(),
             Self::SshUser => input.placeholder("ubuntu").icon(IconName::User),
             Self::SshPassword => input
                 .placeholder("SSH password")
@@ -434,16 +403,11 @@ impl Field {
             Self::SshKey => input.placeholder("~/.ssh/id_ed25519").mono(),
             Self::SshPassphrase => input.placeholder("Optional").icon(IconName::Lock).masked(),
             Self::JumpHost => input.placeholder("user@jump.example.com:22").mono(),
-            Self::ConnectTimeout => input.placeholder("10").mono(),
-            Self::QueryTimeout => input.placeholder("0").mono(),
-            Self::Keepalive => input.placeholder("30").mono(),
-            Self::AppName => input.placeholder("Cryo"),
-            Self::StartupSql => {
-                return input
-                    .placeholder("SET search_path TO public;")
-                    .mono()
-                    .multiline(4);
+            Self::ConnectTimeout | Self::QueryTimeout | Self::Keepalive => {
+                input.placeholder(timeout_default(self)).mono()
             }
+            Self::AppName => input.placeholder("Cryo"),
+            Self::StartupSql => return input.mono().multiline(4),
         };
         input.compact()
     }
@@ -458,7 +422,6 @@ pub(crate) struct FormState {
     pub method: Method,
     pub auth: AuthMethod,
     pub save_password: bool,
-    pub ask_every_time: bool,
     pub ssl: bool,
     pub ssl_mode: usize,
     pub tls13: bool,
@@ -484,11 +447,10 @@ impl FormState {
             driver,
             environment,
             color: ColorTag::None,
-            group: SharedString::new_static(drivers::default_group(environment)),
+            group: SharedString::new_static(drivers::GROUPS[0]),
             method: Method::HostPort,
             auth: drivers::auth_methods(driver)[0],
             save_password: true,
-            ask_every_time: false,
             ssl: drivers::ssl_by_default(environment),
             ssl_mode: drivers::default_ssl_mode(driver),
             tls13: false,

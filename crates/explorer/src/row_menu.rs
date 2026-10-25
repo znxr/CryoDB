@@ -1,33 +1,39 @@
 use actions::workspace::{EditConnection, OpenSql, OpenStructure, OpenTable};
 use domain::{
-    ConnectionId, ConnectionStatus, Environment, NotificationLevel, ObjectKind, QueryLanguage,
-    fixtures,
+    ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage, fixtures,
 };
-use gpui::Action;
+use gpui::{Action, WeakEntity};
+use session::{ENVIRONMENTS, environment_name};
 use ui::{ContextMenu, ContextMenuItem, prelude::*};
 
-use crate::ops::{self, notice};
-
-const ENVIRONMENTS: [Environment; 4] = [
-    Environment::Production,
-    Environment::Staging,
-    Environment::Development,
-    Environment::Local,
-];
+use crate::{Explorer, ops};
 
 #[derive(Clone)]
 pub(crate) struct RowTarget {
     pub connection: ConnectionId,
     pub name: SharedString,
     pub kind: Option<ObjectKind>,
-    pub language: QueryLanguage,
+    pub driver: DriverKind,
     pub environment: Environment,
     pub status: ConnectionStatus,
     pub parent: Option<SharedString>,
 }
 
-fn copy_name(name: SharedString) -> impl Fn(&mut Window, &mut App) + 'static {
-    move |_, cx| ops::copy_text(name.clone(), cx)
+impl RowTarget {
+    fn language(&self) -> QueryLanguage {
+        self.driver.info().language
+    }
+}
+
+fn copy(text: impl Into<String>) -> impl Fn(&mut Window, &mut App) + 'static {
+    let text = text.into();
+    move |_, cx| ops::copy_text(text.clone(), cx)
+}
+
+fn refresh(explorer: WeakEntity<Explorer>) -> impl Fn(&mut Window, &mut App) + 'static {
+    move |_, cx| {
+        explorer.update(cx, |this, cx| this.refresh(cx)).ok();
+    }
 }
 
 fn open_sql(connection: ConnectionId, title: String, sql: String) -> Box<dyn Action> {
@@ -39,12 +45,16 @@ fn open_sql(connection: ConnectionId, title: String, sql: String) -> Box<dyn Act
     .boxed_clone()
 }
 
-pub(crate) fn row_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
+pub(crate) fn row_menu(
+    menu: ContextMenu,
+    target: &RowTarget,
+    explorer: WeakEntity<Explorer>,
+) -> ContextMenu {
     let menu = menu.header(target.name.clone());
     match target.kind {
-        None => connection_menu(menu, target),
+        None => connection_menu(menu, target, explorer),
         Some(ObjectKind::Database | ObjectKind::Schema | ObjectKind::Group) => {
-            container_menu(menu, target)
+            container_menu(menu, target, explorer)
         }
         Some(kind) if kind.is_queryable() => table_menu(menu, target, kind),
         Some(ObjectKind::Column | ObjectKind::PrimaryKey | ObjectKind::Index) => {
@@ -54,9 +64,12 @@ pub(crate) fn row_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
     }
 }
 
-fn connection_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
+fn connection_menu(
+    menu: ContextMenu,
+    target: &RowTarget,
+    explorer: WeakEntity<Explorer>,
+) -> ContextMenu {
     let id = target.connection;
-    let name = target.name.clone();
     let menu = menu.action(
         "New query",
         Some(IconName::FilePlus),
@@ -79,16 +92,8 @@ fn connection_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
             })
         }
     };
-    let menu = menu
-        .entry(
-            "Refresh",
-            Some(IconName::Refresh),
-            notice(
-                NotificationLevel::Success,
-                "Catalog refreshed",
-                format!("{name} schema metadata is up to date."),
-            ),
-        )
+    let current = target.environment;
+    menu.entry("Refresh", Some(IconName::Refresh), refresh(explorer))
         .separator()
         .action(
             "Edit connection…",
@@ -101,143 +106,166 @@ fn connection_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
         .entry("Copy connection URL", Some(IconName::Link), move |_, cx| {
             ops::copy_url(id, cx)
         })
-        .separator();
-    let current = target.environment;
-    let menu = menu.submenu("Environment", Some(IconName::Tag), move |menu, _, _| {
-        ENVIRONMENTS.into_iter().fold(menu, |menu, environment| {
-            menu.item(
-                ContextMenuItem::new(environment.label())
-                    .checked(environment == current)
-                    .on_click(move |_, cx| {
-                        if environment != current {
-                            ops::set_environment(id, environment, cx)
-                        }
-                    }),
-            )
+        .submenu("Environment", Some(IconName::Tag), move |menu, _, _| {
+            ENVIRONMENTS.into_iter().fold(menu, |menu, environment| {
+                menu.item(
+                    ContextMenuItem::new(environment_name(environment))
+                        .checked(environment == current)
+                        .on_click(move |_, cx| {
+                            if environment != current {
+                                ops::set_environment(id, environment, cx)
+                            }
+                        }),
+                )
+            })
         })
-    });
-    menu.separator().item(
-        ContextMenuItem::new("Remove connection")
-            .icon(IconName::Trash)
-            .danger()
-            .on_click(move |_, cx| ops::remove(id, cx)),
-    )
+        .separator()
+        .item(
+            ContextMenuItem::new("Remove connection")
+                .icon(IconName::Trash)
+                .danger()
+                .on_click(move |_, cx| ops::remove(id, cx)),
+        )
 }
 
-fn container_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
-    let name = target.name.clone();
-    menu.action(
-        "New query here",
-        Some(IconName::FilePlus),
-        open_sql(
-            target.connection,
-            format!("{name}.sql"),
-            format!("-- {name}\n"),
-        ),
-    )
-    .entry(
-        "Refresh",
-        Some(IconName::Refresh),
-        notice(
-            NotificationLevel::Success,
-            "Catalog refreshed",
-            format!("{name} was reloaded."),
-        ),
-    )
-    .entry(
-        "Create table…",
-        Some(IconName::Plus),
-        notice(
-            NotificationLevel::Info,
-            "Create table",
-            format!("The table designer for {name} is not available in this preview."),
-        ),
-    )
-    .separator()
-    .entry("Copy name", Some(IconName::Copy), copy_name(name))
+fn create_sql(target: &RowTarget, kind: ObjectKind) -> Option<(&'static str, String)> {
+    let name = &target.name;
+    match (target.language(), kind) {
+        (_, ObjectKind::Group) | (QueryLanguage::RedisCommands, _) => None,
+        (QueryLanguage::MongoQuery, _) => Some((
+            "Create collection…",
+            "db.createCollection(\"new_collection\")".to_string(),
+        )),
+        (QueryLanguage::Sql | QueryLanguage::Cql, ObjectKind::Schema) => Some((
+            "Create table…",
+            format!("CREATE TABLE {name}.new_table (\n    id bigint PRIMARY KEY\n);"),
+        )),
+        (QueryLanguage::Sql | QueryLanguage::Cql, _) => Some((
+            "Create table…",
+            "CREATE TABLE new_table (\n    id bigint PRIMARY KEY\n);".to_string(),
+        )),
+    }
 }
 
-fn destructive(label: &'static str, verb: &'static str, target: &RowTarget) -> ContextMenuItem {
+fn container_menu(
+    menu: ContextMenu,
+    target: &RowTarget,
+    explorer: WeakEntity<Explorer>,
+) -> ContextMenu {
     let name = target.name.clone();
-    let production = target.environment == Environment::Production;
-    ContextMenuItem::new(label)
-        .icon(IconName::Trash)
-        .danger()
-        .on_click(move |_, cx| {
-            if production {
-                session::notify(
-                    cx,
-                    NotificationLevel::Error,
-                    "Blocked: production is read-only",
-                    format!("{verb} {name} was refused on a PROD connection."),
-                );
-            } else {
-                session::notify(
-                    cx,
-                    NotificationLevel::Warning,
-                    format!("{verb} simulated"),
-                    format!("{verb} {name} would run here. Nothing was changed in this preview."),
-                );
-            }
-        })
+    let connection = target.connection;
+    let create = target
+        .kind
+        .and_then(|kind| create_sql(target, kind))
+        .map(|(label, sql)| {
+            ContextMenuItem::new(label)
+                .icon(IconName::Plus)
+                .action(open_sql(connection, "new_table.sql".into(), sql))
+        });
+    let menu = menu
+        .action(
+            "New query here",
+            Some(IconName::FilePlus),
+            open_sql(connection, format!("{name}.sql"), format!("-- {name}\n")),
+        )
+        .entry("Refresh", Some(IconName::Refresh), refresh(explorer));
+    let menu = match create {
+        Some(create) => menu.item(create),
+        None => menu,
+    };
+    menu.separator()
+        .entry("Copy name", Some(IconName::Copy), copy(name))
+}
+
+fn destructive_sql(target: &RowTarget, kind: ObjectKind, truncate: bool) -> String {
+    let name = &target.name;
+    match target.language() {
+        QueryLanguage::MongoQuery if truncate => format!("db.{name}.deleteMany({{}})"),
+        QueryLanguage::MongoQuery => format!("db.{name}.drop()"),
+        QueryLanguage::RedisCommands => format!("UNLINK {name}"),
+        QueryLanguage::Sql | QueryLanguage::Cql if truncate => format!("TRUNCATE TABLE {name};"),
+        QueryLanguage::Sql | QueryLanguage::Cql => {
+            let object = match kind {
+                ObjectKind::View => "VIEW",
+                ObjectKind::MaterializedView => "MATERIALIZED VIEW",
+                _ => "TABLE",
+            };
+            format!("DROP {object} {name};")
+        }
+    }
+}
+
+fn destructive(
+    label: &'static str,
+    target: &RowTarget,
+    kind: ObjectKind,
+    truncate: bool,
+) -> ContextMenuItem {
+    let item = ContextMenuItem::new(label).icon(IconName::Trash).danger();
+    if target.environment == Environment::Production {
+        return item.disabled(true).detail("Production");
+    }
+    item.action(open_sql(
+        target.connection,
+        format!("{}.sql", target.name),
+        destructive_sql(target, kind, truncate),
+    ))
 }
 
 fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind) -> ContextMenu {
     let connection = target.connection;
     let name = target.name.clone();
-    let select = fixtures::select_all(&name, target.language);
-    menu.action(
-        "Open data",
-        Some(IconName::Table),
-        OpenTable {
-            connection,
-            name: name.clone(),
-            kind,
-        }
-        .boxed_clone(),
-    )
-    .action(
-        "View structure",
-        Some(IconName::Table2),
-        OpenStructure {
-            connection,
-            name: name.clone(),
-        }
-        .boxed_clone(),
-    )
-    .action(
-        "Query in new tab",
-        Some(IconName::FilePlus),
-        open_sql(connection, format!("{name}.sql"), select.clone()),
-    )
-    .separator()
-    .entry("Copy name", Some(IconName::Copy), copy_name(name.clone()))
-    .entry(
-        "Copy SELECT statement",
-        Some(IconName::Code),
-        copy_name(SharedString::from(select)),
-    )
-    .entry(
-        "Export…",
-        Some(IconName::Download),
-        notice(
-            NotificationLevel::Info,
-            "Export queued",
-            format!("{name} will be exported as CSV once drivers are wired up."),
-        ),
-    )
-    .separator()
-    .item(destructive("Truncate…", "Truncate", target))
-    .item(destructive("Drop…", "Drop", target))
+    let select = fixtures::select_all(&name, target.language());
+    let truncatable = matches!(kind, ObjectKind::Table | ObjectKind::Collection);
+    let drop_label = if target.language() == QueryLanguage::RedisCommands {
+        "Delete…"
+    } else {
+        "Drop…"
+    };
+    let menu = menu
+        .action(
+            "Open data",
+            Some(IconName::Table),
+            OpenTable {
+                connection,
+                name: name.clone(),
+                kind,
+            }
+            .boxed_clone(),
+        )
+        .action(
+            "View structure",
+            Some(IconName::Table2),
+            OpenStructure {
+                connection,
+                name: name.clone(),
+            }
+            .boxed_clone(),
+        )
+        .action(
+            "Query in new tab",
+            Some(IconName::FilePlus),
+            open_sql(connection, format!("{name}.sql"), select.clone()),
+        )
+        .separator()
+        .entry("Copy name", Some(IconName::Copy), copy(name))
+        .entry("Copy SELECT statement", Some(IconName::Code), copy(select))
+        .separator();
+    let menu = if truncatable {
+        menu.item(destructive("Truncate…", target, kind, true))
+    } else {
+        menu
+    };
+    menu.item(destructive(drop_label, target, kind, false))
 }
 
 fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
     let name = target.name.clone();
-    let menu = menu.entry("Copy name", Some(IconName::Copy), copy_name(name.clone()));
+    let menu = menu.entry("Copy name", Some(IconName::Copy), copy(name.clone()));
     let Some(table) = target.parent.clone() else {
         return menu;
     };
-    let sql = match target.language {
+    let sql = match target.language() {
         QueryLanguage::MongoQuery => format!("db.{table}.find({{ {name}: \"\" }}).limit(500)"),
         QueryLanguage::RedisCommands => format!("SCAN 0 MATCH {table}:* COUNT 500"),
         QueryLanguage::Sql | QueryLanguage::Cql => {
@@ -250,7 +278,7 @@ fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
         open_sql(target.connection, format!("{table}.sql"), sql),
     )
     .action(
-        "View in structure",
+        "View structure",
         Some(IconName::Table2),
         OpenStructure {
             connection: target.connection,
@@ -260,21 +288,42 @@ fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
     )
 }
 
+fn definition_sql(driver: DriverKind, kind: ObjectKind, name: &str) -> Option<String> {
+    let object = if kind == ObjectKind::Sequence {
+        "SEQUENCE"
+    } else {
+        "FUNCTION"
+    };
+    Some(match driver {
+        DriverKind::Postgres if kind == ObjectKind::Sequence => {
+            format!("SELECT * FROM pg_sequences WHERE sequencename = '{name}';")
+        }
+        DriverKind::Postgres => format!("SELECT pg_get_functiondef('{name}'::regproc);"),
+        DriverKind::CockroachDb | DriverKind::MySql | DriverKind::MariaDb => {
+            format!("SHOW CREATE {object} {name};")
+        }
+        DriverKind::SqlServer if kind == ObjectKind::Sequence => {
+            format!("SELECT * FROM sys.sequences WHERE name = '{name}';")
+        }
+        DriverKind::SqlServer => format!("EXEC sp_helptext '{name}';"),
+        DriverKind::Oracle => {
+            format!("SELECT DBMS_METADATA.GET_DDL('{object}', '{name}') FROM dual;")
+        }
+        _ => return None,
+    })
+}
+
 fn routine_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind) -> ContextMenu {
     let name = target.name.clone();
-    let definition = match kind {
-        ObjectKind::Sequence => format!(
-            "CREATE SEQUENCE {name}\n    START WITH 1\n    INCREMENT BY 1\n    NO MAXVALUE\n    CACHE 1;"
-        ),
-        _ => format!(
-            "CREATE OR REPLACE FUNCTION {name}()\nRETURNS trigger\nLANGUAGE plpgsql\nAS $$\nBEGIN\n    NEW.updated_at := now();\n    RETURN NEW;\nEND;\n$$;"
-        ),
+    let menu = match definition_sql(target.driver, kind, &name) {
+        Some(sql) => menu
+            .action(
+                "Show definition",
+                Some(IconName::Code),
+                open_sql(target.connection, format!("{name}.sql"), sql),
+            )
+            .separator(),
+        None => menu,
     };
-    menu.action(
-        "Open definition",
-        Some(IconName::Code),
-        open_sql(target.connection, format!("{name}.sql"), definition),
-    )
-    .separator()
-    .entry("Copy name", Some(IconName::Copy), copy_name(name))
+    menu.entry("Copy name", Some(IconName::Copy), copy(name))
 }

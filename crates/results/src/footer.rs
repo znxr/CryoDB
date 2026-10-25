@@ -1,7 +1,13 @@
-use gpui::ClipboardItem;
 use ui::prelude::*;
 
-use crate::{ResultsView, format::thousands, rows::PAGE_SIZES};
+use crate::{ResultsView, clipboard::copy_to_clipboard, format::thousands, rows::PAGE_SIZES};
+
+fn page_size_label(size: Option<usize>) -> String {
+    match size {
+        Some(size) => format!("{} / page", thousands(size)),
+        None => "All rows".to_owned(),
+    }
+}
 
 impl ResultsView {
     pub(crate) fn render_footer(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -20,18 +26,14 @@ impl ResultsView {
                 thousands(rows)
             )
         };
-        let filtered_label = self.is_filtered().then(|| {
-            format!(
-                "{} of {} rows",
-                thousands(rows),
-                thousands(self.source_rows())
-            )
-        });
+        let filtered_label = self
+            .is_filtered()
+            .then(|| format!("filtered from {}", thousands(self.source_rows())));
         let last_page = pages - 1;
         let summary = self.summary.clone();
-        let numeric = summary
-            .as_ref()
-            .is_some_and(|summary| summary.starts_with("Count"));
+        let has_summary = summary.is_some();
+        let numeric = summary.as_ref().is_some_and(|summary| summary.numeric);
+        let summary_text = summary.map(|summary| summary.text);
 
         let summary_view = h_flex()
             .id("selection-summary")
@@ -40,7 +42,7 @@ impl ResultsView {
             .min_w_0()
             .overflow_hidden()
             .context_menu({
-                let summary = summary.clone();
+                let summary = summary_text.clone();
                 let view = weak.clone();
                 move |menu, _, _| {
                     let text = summary.clone();
@@ -52,15 +54,7 @@ impl ResultsView {
                             .disabled(text.is_none())
                             .on_click(move |_, cx| {
                                 if let Some(text) = text.as_ref() {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(
-                                        text.to_string(),
-                                    ));
-                                    session::notify(
-                                        cx,
-                                        domain::NotificationLevel::Success,
-                                        "Copied to clipboard",
-                                        text.clone(),
-                                    );
+                                    copy_to_clipboard(cx, text.to_string());
                                 }
                             }),
                     )
@@ -83,75 +77,61 @@ impl ResultsView {
                     IconName::Table
                 })
                 .size(IconSize::XSmall)
-                .color(if summary.is_some() {
+                .color(if has_summary {
                     Color::Accent
                 } else {
                     Color::Disabled
                 }),
             )
             .child(
-                Label::new(
-                    summary.unwrap_or_else(|| "Click a cell to select · drag to extend".into()),
-                )
-                .size(LabelSize::Small)
-                .color(if self.summary.is_some() {
-                    Color::Default
-                } else {
-                    Color::Placeholder
-                })
-                .mono()
-                .truncate(),
+                Label::new(summary_text.unwrap_or_else(|| "No selection".into()))
+                    .size(LabelSize::Small)
+                    .color(if has_summary {
+                        Color::Default
+                    } else {
+                        Color::Placeholder
+                    })
+                    .mono()
+                    .truncate(),
             );
 
-        let page_view = div()
-            .id("page-label")
-            .context_menu({
-                let view = weak.clone();
-                move |menu, _, _| {
-                    let (first, last) = (view.clone(), view.clone());
-                    menu.entry("First page", Some(IconName::ChevronLeft), move |_, cx| {
-                        first.update(cx, |this, cx| this.set_page(0, cx)).ok();
-                    })
-                    .entry(
-                        "Last page",
-                        Some(IconName::ChevronRight),
-                        move |_, cx| {
-                            last.update(cx, |this, cx| this.set_page(last_page, cx))
-                                .ok();
-                        },
-                    )
-                }
-            })
+        let page_view = h_flex()
+            .flex_none()
+            .gap_1p5()
             .child(
                 Label::new(page_label)
                     .size(LabelSize::Small)
                     .color(Color::Muted)
                     .mono(),
-            );
+            )
+            .when_some(filtered_label, |this, label| {
+                this.child(
+                    h_flex()
+                        .gap_1()
+                        .child(
+                            Icon::new(IconName::Filter)
+                                .size(IconSize::XSmall)
+                                .color(Color::Accent),
+                        )
+                        .child(
+                            Label::new(label)
+                                .size(LabelSize::Small)
+                                .color(Color::Accent)
+                                .mono(),
+                        ),
+                )
+            });
 
-        let size_label = match self.page_size {
-            Some(size) => format!("{} / page", thousands(size)),
-            None => "All rows".to_owned(),
-        };
         let size_options = PAGE_SIZES.into_iter().map(Some).chain([None]).map(|size| {
             let view = weak.clone();
-            let label = match size {
-                Some(size) => format!("{} rows", thousands(size)),
-                None => "All rows".to_owned(),
-            };
-            let option = SelectOption::new(label)
+            SelectOption::new(page_size_label(size))
                 .selected(size == self.page_size)
                 .on_select(move |_, cx| {
                     view.update(cx, |this, cx| this.set_page_size(size, cx))
                         .ok();
-                });
-            if size.is_none() {
-                option.detail("no paging")
-            } else {
-                option
-            }
+                })
         });
-        let size_select = Select::new("page-size", size_label)
+        let size_select = Select::new("page-size", page_size_label(self.page_size))
             .size(ButtonSize::Compact)
             .style(ButtonStyle::Ghost)
             .options(size_options);
@@ -213,26 +193,8 @@ impl ResultsView {
             .border_color(colors.border_variant)
             .bg(colors.surface)
             .child(summary_view)
-            .when_some(filtered_label, |this, label| {
-                this.child(
-                    h_flex()
-                        .flex_none()
-                        .gap_1()
-                        .child(
-                            Icon::new(IconName::ListFilter)
-                                .size(IconSize::XSmall)
-                                .color(Color::Accent),
-                        )
-                        .child(
-                            Label::new(label)
-                                .size(LabelSize::Small)
-                                .color(Color::Accent)
-                                .mono(),
-                        ),
-                )
-            })
             .child(page_view)
-            .when(self.page_size.is_some(), |this| this.child(pager))
+            .when(pages > 1, |this| this.child(pager))
             .child(size_select)
             .into_any_element()
     }

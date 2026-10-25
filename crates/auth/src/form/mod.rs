@@ -13,7 +13,7 @@ mod panel;
 mod security;
 mod ssh;
 
-use domain::NotificationLevel;
+use gpui::PathPromptOptions;
 use ui::{Switch, prelude::*};
 
 use crate::{connect_screen::ConnectScreen, model::Field};
@@ -187,24 +187,36 @@ impl ConnectScreen {
         self.field_full(text, field, Some(trailing.into_any_element()), None, cx)
     }
 
-    pub(crate) fn browse(&self, id: &'static str, field: Field, path: impl Into<String>) -> Button {
+    pub(crate) fn browse(&self, id: &'static str, field: Field) -> Button {
         let input = self.input(field).clone();
-        let path = path.into();
         Button::new(id, "Browse…")
             .icon(IconName::FolderOpen)
             .on_click(move |_, window, cx| {
-                let path = path.clone();
-                input.update(cx, |input, cx| {
-                    input.clear(cx);
-                    input.set_text(path.clone(), cx);
-                    input.focus(window);
+                let paths = cx.prompt_for_paths(PathPromptOptions {
+                    files: true,
+                    directories: field == Field::Socket,
+                    multiple: false,
+                    prompt: None,
                 });
-                session::notify(
-                    cx,
-                    NotificationLevel::Info,
-                    "File selected",
-                    format!("{path} (the native file picker is simulated in this preview)"),
-                );
+                let input = input.clone();
+                window
+                    .spawn(cx, async move |cx| {
+                        let Ok(Ok(Some(paths))) = paths.await else {
+                            return;
+                        };
+                        let Some(path) = paths.into_iter().next() else {
+                            return;
+                        };
+                        let path = path.to_string_lossy().into_owned();
+                        cx.update(|window, cx| {
+                            input.update(cx, |input, cx| {
+                                input.set_text(path, cx);
+                                input.focus(window);
+                            })
+                        })
+                        .ok();
+                    })
+                    .detach();
             })
     }
 }

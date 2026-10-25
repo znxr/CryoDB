@@ -1,16 +1,37 @@
-use actions::workspace::NewQuery;
+use actions::{
+    assistant::ToggleAssistant,
+    workspace::{NewConnection, NewQuery, ToggleCommandPalette, ToggleLeftDock},
+};
 use gpui::{Action, ClipboardItem, EntityId, MouseButton};
 use ui::{ContextMenu, Tab, Tooltip, prelude::*};
 
 use crate::{TabContent, Workspace, layout::TAB_BAR_HEIGHT};
 
-const EMPTY_SHORTCUTS: [(&str, &str, IconName); 5] = [
-    ("New query", "Ctrl T", IconName::FilePlus),
-    ("New connection", "Ctrl N", IconName::Plug),
-    ("Command palette", "Ctrl K", IconName::Command),
-    ("Toggle sidebar", "Ctrl B", IconName::PanelLeft),
-    ("Ask the assistant", "Ctrl L", IconName::Sparkles),
-];
+fn empty_shortcuts() -> [(&'static str, IconName, Box<dyn Action>); 5] {
+    [
+        ("New query", IconName::FilePlus, NewQuery.boxed_clone()),
+        (
+            "New connection",
+            IconName::Plug,
+            NewConnection.boxed_clone(),
+        ),
+        (
+            "Command palette",
+            IconName::Command,
+            ToggleCommandPalette.boxed_clone(),
+        ),
+        (
+            "Toggle sidebar",
+            IconName::PanelLeft,
+            ToggleLeftDock.boxed_clone(),
+        ),
+        (
+            "Ask Cryo AI",
+            IconName::Sparkles,
+            ToggleAssistant.boxed_clone(),
+        ),
+    ]
+}
 
 fn tab_menu(
     menu: ContextMenu,
@@ -50,13 +71,7 @@ fn tab_menu(
     })
     .separator()
     .entry("Copy title", Some(IconName::Copy), move |_, cx| {
-        cx.write_to_clipboard(ClipboardItem::new_string(label.to_string()));
-        session::notify(
-            cx,
-            domain::NotificationLevel::Success,
-            "Copied to clipboard",
-            label.clone(),
-        );
+        cx.write_to_clipboard(ClipboardItem::new_string(label.to_string()))
     })
 }
 
@@ -161,7 +176,7 @@ impl Workspace {
                     h_flex().flex_none().h_full().px_1().child(
                         IconButton::new("pane-new-query", IconName::Plus)
                             .size(ButtonSize::Compact)
-                            .tooltip_with_key("New query", "Ctrl T")
+                            .tooltip_with_action("New query", &NewQuery, cx)
                             .on_click(|_, window, cx| {
                                 window.dispatch_action(NewQuery.boxed_clone(), cx)
                             }),
@@ -172,27 +187,35 @@ impl Workspace {
 
     fn render_empty_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
-        let rows = EMPTY_SHORTCUTS.into_iter().map(move |(label, key, icon)| {
-            h_flex()
-                .w(px(320.))
-                .h(px(32.))
-                .px_2()
-                .gap_2p5()
-                .rounded_md()
-                .hover(|style| style.bg(colors.element_hover))
-                .child(
-                    Icon::new(icon)
-                        .size(IconSize::Small)
-                        .color(Color::IconMuted),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .child(Label::new(label).size(LabelSize::Small)),
-                )
-                .child(Kbd::new(key))
-        });
+        let rows: Vec<_> = empty_shortcuts()
+            .into_iter()
+            .enumerate()
+            .map(|(ix, (label, icon, action))| {
+                let key = ui::action_key(action.as_ref(), cx);
+                h_flex()
+                    .id(("empty-pane-shortcut", ix))
+                    .w(px(320.))
+                    .h(px(32.))
+                    .px_2()
+                    .gap_2p5()
+                    .rounded_md()
+                    .hover(|style| style.bg(colors.element_hover))
+                    .child(
+                        Icon::new(icon)
+                            .size(IconSize::Small)
+                            .color(Color::IconMuted),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .child(Label::new(label).size(LabelSize::Small)),
+                    )
+                    .children(key.map(Kbd::new))
+                    .cursor_pointer()
+                    .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
+            })
+            .collect();
 
         v_flex()
             .size_full()

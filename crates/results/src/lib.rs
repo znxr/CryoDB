@@ -18,5 +18,6 @@ mod selection;
 mod selection_ops;
 mod toolbar;
 
-pub use format::thousands;
+pub use clipboard::copy_to_clipboard;
+pub use export::save_text_as;
 pub use results_view::ResultsView;

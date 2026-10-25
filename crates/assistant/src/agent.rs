@@ -1,31 +1,34 @@
 use std::{sync::Arc, time::Duration};
 
 use domain::{
-    ChatRole, ConnectionId, NotificationLevel, ToolCall, ToolOutput, ToolStatus, fixtures,
+    ChatRole, ConnectionId, ObjectKind, QueryLanguage, ToolCall, ToolOutput, ToolStatus, Value,
+    fixtures,
 };
 use gpui::Timer;
 use session::Session;
 use ui::prelude::*;
 
 use crate::{
-    context::{ContextKind, queryable_objects},
+    context::{ContextKind, queryable},
     panel::{AssistantPanel, Mode, Run},
-    thread::{Message, Part, ThinkingPart, Thread},
+    thread::{Message, Part, ThinkingPart, Thread, ToolPart},
 };
 
 const THINK_DELAY: Duration = Duration::from_millis(300);
 const TOOL_DELAY: Duration = Duration::from_millis(850);
 const APPROVAL_DELAY: Duration = Duration::from_millis(1200);
 const STREAM_DELAY: Duration = Duration::from_millis(220);
+const TABLE_LIMIT: usize = 200;
+const LISTED_TABLES: usize = 12;
+const DESCRIBED_COLUMNS: usize = 10;
+const SAMPLE_ROWS: usize = 3;
+const QUERY_PREVIEW_ROWS: usize = 5;
+const TITLE_CHARS: usize = 48;
 
 pub(crate) enum Event {
     EndThinking,
     StartTool(ToolCall),
-    FinishTool {
-        id: u32,
-        duration_ms: u32,
-        output: ToolOutput,
-    },
+    FinishTool { id: u32, output: ToolOutput },
     Text(Arc<str>),
     Code(Arc<str>, Arc<str>),
 }
@@ -35,9 +38,9 @@ struct Step {
     title: String,
     arguments: String,
     output: ToolOutput,
-    duration_ms: u32,
 }
 
+#[derive(Default)]
 struct Plan {
     thinking: String,
     steps: Vec<Step>,
@@ -45,24 +48,60 @@ struct Plan {
     code: Option<(Arc<str>, Arc<str>)>,
 }
 
-fn table_output(columns: &[&str], rows: &[&[&str]]) -> ToolOutput {
+struct Target {
+    id: ConnectionId,
+    name: SharedString,
+    language: QueryLanguage,
+    tables: Vec<(SharedString, ObjectKind, Option<Arc<str>>)>,
+}
+
+fn kind_label(kind: ObjectKind) -> &'static str {
+    match kind {
+        ObjectKind::View => "view",
+        ObjectKind::MaterializedView => "materialized view",
+        ObjectKind::Collection => "collection",
+        ObjectKind::Key => "key",
+        _ => "table",
+    }
+}
+
+fn value_text(value: Value) -> Arc<str> {
+    match value {
+        Value::Null => Arc::from("NULL"),
+        Value::Bool(value) => Arc::from(value.to_string()),
+        Value::Int(value) => Arc::from(value.to_string()),
+        Value::Float(value) => Arc::from(value.to_string()),
+        Value::Text(text) => Arc::from(text.as_ref()),
+    }
+}
+
+fn sample_output(table: &str, limit: usize) -> ToolOutput {
+    let data = fixtures::dataset_for(table);
     ToolOutput::Table {
-        columns: columns.iter().map(|column| Arc::from(*column)).collect(),
-        rows: rows
+        columns: data
+            .columns()
             .iter()
-            .map(|row| row.iter().map(|cell| Arc::from(*cell)).collect())
+            .map(|column| column.name.clone())
+            .collect(),
+        rows: (0..data.row_count().min(limit))
+            .map(|row| {
+                (0..data.columns().len())
+                    .map(|column| value_text(data.value(row, column)))
+                    .collect()
+            })
             .collect(),
     }
 }
 
-fn describe_output(connection: ConnectionId, table: &str) -> ToolOutput {
+fn describe(connection: ConnectionId, table: &str) -> (ToolOutput, String) {
     let structure = fixtures::structure_for(connection, table);
     if structure.columns.is_empty() {
-        return ToolOutput::Text(Arc::from(format!(
-            "No structure found for {table}; the table may live in another schema."
-        )));
+        return (
+            ToolOutput::Text(Arc::from(format!("No structure found for {table}."))),
+            format!("I couldn't find the structure of **{table}**."),
+        );
     }
-    ToolOutput::Table {
+    let output = ToolOutput::Table {
         columns: ["column", "type", "nullable", "key"]
             .into_iter()
             .map(Arc::from)
@@ -70,7 +109,7 @@ fn describe_output(connection: ConnectionId, table: &str) -> ToolOutput {
         rows: structure
             .columns
             .iter()
-            .take(10)
+            .take(DESCRIBED_COLUMNS)
             .map(|column| {
                 let key = if column.primary_key {
                     "PK"
@@ -89,24 +128,78 @@ fn describe_output(connection: ConnectionId, table: &str) -> ToolOutput {
                 ]
             })
             .collect(),
+    };
+    let names = |filter: fn(&domain::ColumnDefinition) -> bool| {
+        structure
+            .columns
+            .iter()
+            .filter(|column| filter(column))
+            .map(|column| format!("`{}`", column.name))
+            .collect::<Vec<_>>()
+    };
+    let mut lines = vec![format!(
+        "**{table}** has {} columns.",
+        structure.columns.len()
+    )];
+    let keys = names(|column| column.primary_key);
+    if !keys.is_empty() {
+        lines.push(format!("- Primary key: {}", keys.join(", ")));
     }
+    let references: Vec<String> = structure
+        .columns
+        .iter()
+        .filter_map(|column| {
+            let target = column.foreign_key.as_ref()?;
+            Some(format!("`{}` → `{}`", column.name, target.table))
+        })
+        .collect();
+    if !references.is_empty() {
+        lines.push(format!("- References: {}", references.join(", ")));
+    }
+    let required = names(|column| !column.nullable && !column.primary_key);
+    if !required.is_empty() {
+        lines.push(format!("- Required: {}", required.join(", ")));
+    }
+    (output, lines.join("\n"))
+}
+
+fn disabled_note(skipped: &[&str]) -> Option<String> {
+    (!skipped.is_empty()).then(|| {
+        format!(
+            "`{}` is turned off in Tools, so I skipped it.",
+            skipped.join("`, `")
+        )
+    })
 }
 
 impl AssistantPanel {
-    fn pick_table(&self, prompt: &str, cx: &App) -> SharedString {
+    fn target(&self, cx: &App) -> Option<Target> {
+        let id = self.sql_connection()?;
+        let connection = Session::global(cx).read(cx).connection(id)?;
+        Some(Target {
+            id,
+            name: SharedString::from(connection.name.to_string()),
+            language: connection.driver.info().language,
+            tables: queryable(connection, TABLE_LIMIT)
+                .into_iter()
+                .map(|object| {
+                    (
+                        SharedString::from(object.name.to_string()),
+                        object.kind,
+                        object.detail.clone(),
+                    )
+                })
+                .collect(),
+        })
+    }
+
+    fn pick_table(&self, prompt: &str, target: &Target) -> Option<SharedString> {
         let lower = prompt.to_lowercase();
-        let tables = self
-            .sql_connection()
-            .and_then(|id| {
-                Session::global(cx)
-                    .read(cx)
-                    .connection(id)
-                    .map(|connection| queryable_objects(connection, 200))
-            })
-            .unwrap_or_default();
-        tables
+        target
+            .tables
             .iter()
-            .find(|table| lower.contains(&table.to_lowercase()))
+            .map(|(name, _, _)| name)
+            .find(|name| lower.contains(&name.to_lowercase()))
             .cloned()
             .or_else(|| {
                 self.context
@@ -115,153 +208,153 @@ impl AssistantPanel {
                     .find(|chip| chip.kind == ContextKind::Table)
                     .map(|chip| chip.label.clone())
             })
-            .or_else(|| tables.first().cloned())
-            .unwrap_or_else(|| SharedString::from("users"))
+            .or_else(|| target.tables.first().map(|(name, _, _)| name.clone()))
     }
 
     fn plan(&self, prompt: &str, cx: &App) -> Plan {
-        let lower = prompt.to_lowercase();
-        let connection_name = self
-            .connection_name(cx)
-            .unwrap_or_else(|| SharedString::from("Production · Core"));
-        let connection = self.sql_connection().unwrap_or(ConnectionId(1));
-        let enabled = |tool: &str| self.enabled_tools.contains(tool);
-        let schema_question = lower.contains("table") || lower.contains("schema");
-        let mut steps = Vec::new();
-        let mut skipped = Vec::new();
-
-        if schema_question {
-            let table = self.pick_table(prompt, cx);
-            let thinking = format!(
-                "The question is about the shape of `{table}`. I'll describe the table first and peek at a few rows so the answer is grounded in the real columns."
-            );
-            if self.mode == Mode::Agent {
-                if enabled("describe_table") {
-                    steps.push(Step {
-                        tool: "describe_table",
-                        title: format!("Describe {table}"),
-                        arguments: format!(
-                            "{{\n  \"connection\": \"{connection_name}\",\n  \"table\": \"public.{table}\"\n}}"
-                        ),
-                        output: describe_output(connection, &table),
-                        duration_ms: 140,
-                    });
-                } else {
-                    skipped.push("describe_table");
-                }
-                if enabled("sample_rows") {
-                    steps.push(Step {
-                        tool: "sample_rows",
-                        title: format!("Sample 3 rows from {table}"),
-                        arguments: format!(
-                            "{{\n  \"table\": \"public.{table}\",\n  \"limit\": 3\n}}"
-                        ),
-                        output: table_output(
-                            &["id", "created_at", "status"],
-                            &[
-                                &["1042", "2026-10-24 08:12", "active"],
-                                &["1041", "2026-10-24 07:58", "active"],
-                                &["1040", "2026-10-23 22:31", "paused"],
-                            ],
-                        ),
-                        duration_ms: 95,
-                    });
-                }
-            }
-            let mut answer = format!(
-                "Here's what I found about **{table}** on {connection_name}:\n\n- It has a surrogate primary key `id` and audit timestamps.\n- Foreign keys point back to the core entities, so joins are cheap on indexed columns.\n- Recent rows look healthy: no NULLs in required columns.\n\nA good starting query is below."
-            );
-            if self.mode == Mode::Ask {
-                answer = format!(
-                    "In **Ask** mode I can't call tools, but based on the cached schema **{table}** is a regular table you can explore with the query below. Switch to **Agent** mode and I'll describe it live."
-                );
-            }
-            if !skipped.is_empty() {
-                answer.push_str(&format!(
-                    "\n\nNote: `{}` is disabled in Tools, so I skipped it.",
-                    skipped.join("`, `")
-                ));
-            }
+        let Some(target) = self.target(cx) else {
             return Plan {
-                thinking,
-                steps,
+                thinking: String::from("No connection is active, so there is no schema to read."),
+                answer: String::from(
+                    "Connect to a database first. I need its schema to answer questions or write queries.",
+                ),
+                ..Plan::default()
+            };
+        };
+        let Some(table) = self.pick_table(prompt, &target) else {
+            return Plan {
+                thinking: format!("{} has no queryable objects.", target.name),
+                answer: format!(
+                    "**{}** has no tables or collections I can query.",
+                    target.name
+                ),
+                ..Plan::default()
+            };
+        };
+        let lower = prompt.to_lowercase();
+        let schema_question = ["table", "schema", "column", "structure"]
+            .iter()
+            .any(|word| lower.contains(word));
+        let query = fixtures::select_all(&table, target.language);
+        let code = Some((
+            Arc::from(target.language.label().to_lowercase()),
+            Arc::from(query.as_str()),
+        ));
+        let name = &target.name;
+
+        if self.mode == Mode::Ask {
+            let answer = if schema_question {
+                format!(
+                    "Ask mode doesn't call tools, so I can't inspect **{table}** live. The query below is a starting point; switch to Agent mode and I'll describe it."
+                )
+            } else {
+                format!(
+                    "Ask mode doesn't call tools, so I haven't run anything. The query below reads **{table}**; run it from the editor and I can help with the results."
+                )
+            };
+            return Plan {
+                thinking: String::from("Ask mode: answer without calling tools."),
                 answer,
-                code: Some((
-                    Arc::from("sql"),
-                    Arc::from(format!(
-                        "SELECT *\nFROM public.{table}\nORDER BY created_at DESC\nLIMIT 50;"
-                    )),
-                )),
+                code,
+                ..Plan::default()
             };
         }
 
-        let sql = "SELECT date_trunc('day', created_at) AS day,\n       count(*) AS orders,\n       sum(total) AS revenue\nFROM public.orders\nWHERE created_at > now() - interval '5 days'\nGROUP BY 1\nORDER BY 1;";
-        if self.mode == Mode::Agent {
+        let enabled = |tool: &str| self.enabled_tools.contains(tool);
+        let mut steps = Vec::new();
+        let mut skipped = Vec::new();
+        let mut answer = Vec::new();
+
+        if schema_question {
+            if enabled("describe_table") {
+                let (output, summary) = describe(target.id, &table);
+                steps.push(Step {
+                    tool: "describe_table",
+                    title: format!("Describe {table}"),
+                    arguments: format!(
+                        "{{\n  \"connection\": \"{name}\",\n  \"table\": \"{table}\"\n}}"
+                    ),
+                    output,
+                });
+                answer.push(summary);
+            } else {
+                skipped.push("describe_table");
+            }
+            if enabled("sample_rows") {
+                steps.push(Step {
+                    tool: "sample_rows",
+                    title: format!("Sample {SAMPLE_ROWS} rows from {table}"),
+                    arguments: format!(
+                        "{{\n  \"table\": \"{table}\",\n  \"limit\": {SAMPLE_ROWS}\n}}"
+                    ),
+                    output: sample_output(&table, SAMPLE_ROWS),
+                });
+            }
+            answer.push(String::from("The query below reads its rows."));
+        } else {
             if enabled("list_tables") {
                 steps.push(Step {
                     tool: "list_tables",
-                    title: String::from("List tables in public"),
-                    arguments: format!(
-                        "{{\n  \"connection\": \"{connection_name}\",\n  \"schema\": \"public\"\n}}"
-                    ),
-                    output: table_output(
-                        &["table", "rows", "size"],
-                        &[
-                            &["orders", "1.2M", "412 MB"],
-                            &["users", "84k", "38 MB"],
-                            &["subscriptions", "61k", "21 MB"],
-                        ],
-                    ),
-                    duration_ms: 80,
+                    title: format!("List tables in {name}"),
+                    arguments: format!("{{\n  \"connection\": \"{name}\"\n}}"),
+                    output: ToolOutput::Table {
+                        columns: ["name", "kind", "rows"]
+                            .into_iter()
+                            .map(Arc::from)
+                            .collect(),
+                        rows: target
+                            .tables
+                            .iter()
+                            .take(LISTED_TABLES)
+                            .map(|(table, kind, detail)| {
+                                vec![
+                                    Arc::from(table.as_ref()),
+                                    Arc::from(kind_label(*kind)),
+                                    detail.clone().unwrap_or_else(|| Arc::from("")),
+                                ]
+                            })
+                            .collect(),
+                    },
                 });
             }
             if enabled("run_query") {
                 steps.push(Step {
                     tool: "run_query",
-                    title: String::from("Run read-only query"),
+                    title: format!("Query {table}"),
                     arguments: format!(
-                        "{{\n  \"connection\": \"{connection_name}\",\n  \"read_only\": true,\n  \"sql\": \"{}\"\n}}",
-                        sql.replace('\n', " ")
+                        "{{\n  \"connection\": \"{name}\",\n  \"read_only\": true,\n  \"query\": \"{}\"\n}}",
+                        query.replace('\n', " ")
                     ),
-                    output: table_output(
-                        &["day", "orders", "revenue"],
-                        &[
-                            &["2026-10-20", "3,412", "$182,940"],
-                            &["2026-10-21", "3,587", "$191,204"],
-                            &["2026-10-22", "3,301", "$176,511"],
-                            &["2026-10-23", "3,876", "$204,388"],
-                            &["2026-10-24", "1,209", "$63,072"],
-                        ],
-                    ),
-                    duration_ms: 412,
+                    output: sample_output(&table, QUERY_PREVIEW_ROWS),
                 });
+                answer.push(format!(
+                    "I read the first {QUERY_PREVIEW_ROWS} rows of **{table}** on {name}. Open the query below in the editor for the full result."
+                ));
             } else {
                 skipped.push("run_query");
+                answer.push(format!(
+                    "I haven't run anything. The query below reads **{table}** on {name}."
+                ));
             }
         }
-        let mut answer = if self.mode == Mode::Agent && !skipped.contains(&"run_query") {
-            String::from(
-                "Orders over the last five days are **stable around 3.4k/day**, with revenue peaking on **Oct 23** at `$204,388`.\n\n- Today is partial (data up to 09:30).\n- Average order value holds at roughly `$53`.\n\nYou can re-run the query below to refresh the numbers.",
-            )
+        answer.extend(disabled_note(&skipped));
+        let thinking = if steps.is_empty() {
+            String::from("No tools available for this, so I'll suggest a query.")
         } else {
-            String::from(
-                "I didn't run anything against the database, but this query answers the question. Run it from the editor and I can help interpret the results.",
+            format!(
+                "Plan: {}.",
+                steps
+                    .iter()
+                    .map(|step| step.title.to_lowercase())
+                    .collect::<Vec<_>>()
+                    .join(", then ")
             )
         };
-        if !skipped.is_empty() {
-            answer.push_str(&format!(
-                "\n\nNote: `{}` is disabled in Tools, so I skipped it.",
-                skipped.join("`, `")
-            ));
-        }
         Plan {
-            thinking: format!(
-                "The user wants: \"{}\". I'll check which tables are relevant, then run a small read-only aggregate so the answer uses real numbers.",
-                prompt.lines().next().unwrap_or(prompt)
-            ),
+            thinking,
             steps,
-            answer,
-            code: Some((Arc::from("sql"), Arc::from(sql))),
+            answer: answer.join("\n\n"),
+            code,
         }
     }
 
@@ -294,7 +387,13 @@ impl AssistantPanel {
             return;
         };
         if thread.messages.is_empty() {
-            let title: String = text.lines().next().unwrap_or("").chars().take(48).collect();
+            let title: String = text
+                .lines()
+                .next()
+                .unwrap_or("")
+                .chars()
+                .take(TITLE_CHARS)
+                .collect();
             thread.title = SharedString::from(title);
         }
         thread.updated = SharedString::from("now");
@@ -306,7 +405,7 @@ impl AssistantPanel {
         thread.messages.push(Message::new(
             assistant_id,
             ChatRole::Assistant,
-            vec![Part::Thinking(ThinkingPart::new(Arc::from(""), true))],
+            vec![Part::Thinking(ThinkingPart::active(Arc::from("")))],
         ));
         let thread_id = thread.id;
         if self.active != 0 {
@@ -329,7 +428,7 @@ impl AssistantPanel {
             .and_then(|thread| thread.message_mut(message_id))
             .and_then(|message| message.parts.first_mut())
         {
-            *thinking = ThinkingPart::new(Arc::from(plan.thinking.as_str()), true);
+            *thinking = ThinkingPart::active(Arc::from(plan.thinking.as_str()));
         }
         let mut events: Vec<(Duration, Event)> = vec![(THINK_DELAY, Event::EndThinking)];
         for step in plan.steps {
@@ -350,12 +449,13 @@ impl AssistantPanel {
                 TOOL_DELAY,
                 Event::FinishTool {
                     id,
-                    duration_ms: step.duration_ms,
                     output: step.output,
                 },
             ));
         }
-        events.push((STREAM_DELAY, Event::Text(Arc::from(plan.answer))));
+        if !plan.answer.is_empty() {
+            events.push((STREAM_DELAY, Event::Text(Arc::from(plan.answer))));
+        }
         if let Some((language, code)) = plan.code {
             events.push((STREAM_DELAY, Event::Code(language, code)));
         }
@@ -403,22 +503,18 @@ impl AssistantPanel {
             Event::EndThinking => {
                 for part in &mut message.parts {
                     if let Part::Thinking(thinking) = part {
-                        thinking.active = false;
+                        thinking.finish();
                     }
                 }
             }
-            Event::StartTool(call) => message
-                .parts
-                .push(Part::Tool(crate::thread::ToolPart::new(call))),
-            Event::FinishTool {
-                id,
-                duration_ms,
-                output,
-            } => {
+            Event::StartTool(call) => {
+                let mut tool = ToolPart::new(call);
+                tool.start();
+                message.parts.push(Part::Tool(tool));
+            }
+            Event::FinishTool { id, output } => {
                 if let Some(tool) = message.tool_mut(id) {
-                    tool.call.status = ToolStatus::Succeeded;
-                    tool.call.duration_ms = Some(duration_ms);
-                    tool.set_output(Some(output));
+                    tool.finish(ToolStatus::Succeeded, output);
                 }
             }
             Event::Text(text) => message.parts.push(Part::text(text)),
@@ -435,17 +531,14 @@ impl AssistantPanel {
         if let Some(message) = self.message_mut(run.thread, run.message) {
             for part in &mut message.parts {
                 match part {
-                    Part::Thinking(thinking) => thinking.active = false,
+                    Part::Thinking(thinking) => thinking.finish(),
                     Part::Tool(tool) if tool.call.status == ToolStatus::Running => {
-                        tool.call.status = ToolStatus::Failed;
-                        tool.set_output(Some(ToolOutput::Text(Arc::from("Cancelled by user"))));
+                        tool.finish(ToolStatus::Failed, ToolOutput::Text(Arc::from("Cancelled")));
                     }
                     _ => {}
                 }
             }
-            message.parts.push(Part::text(Arc::from(
-                "_Generation stopped._ Ask again whenever you're ready.",
-            )));
+            message.parts.push(Part::text(Arc::from("Stopped.")));
         }
         self.remeasure(run.thread, run.message, true);
         cx.notify();
@@ -471,7 +564,7 @@ impl AssistantPanel {
         };
         let thread_id = thread.id;
         if let Some(message) = thread.messages.get_mut(index) {
-            message.parts = vec![Part::Thinking(ThinkingPart::new(Arc::from(""), true))];
+            message.parts = vec![Part::Thinking(ThinkingPart::active(Arc::from("")))];
             message.feedback = None;
         }
         self.remeasure(thread_id, message_id, true);
@@ -498,26 +591,18 @@ impl AssistantPanel {
         if tool.call.status != ToolStatus::AwaitingApproval {
             return;
         }
-        let name = tool.call.tool.clone();
         if !approved {
-            tool.call.status = ToolStatus::Failed;
-            tool.set_output(Some(ToolOutput::Text(Arc::from("Rejected by user"))));
+            tool.finish(ToolStatus::Failed, ToolOutput::Text(Arc::from("Rejected")));
             if let Some(message) = self.message_mut(thread_id, message_id) {
-                message.parts.push(Part::text(Arc::from(
-                    "Understood, I left the database untouched. I can suggest a cheaper alternative if you like.",
-                )));
+                message
+                    .parts
+                    .push(Part::text(Arc::from("Skipped. Nothing was changed.")));
             }
             self.remeasure(thread_id, message_id, true);
-            session::notify(
-                cx,
-                NotificationLevel::Warning,
-                "Tool call rejected",
-                format!("{name} was not executed."),
-            );
             cx.notify();
             return;
         }
-        tool.call.status = ToolStatus::Running;
+        tool.start();
         self.remeasure(thread_id, message_id, true);
         cx.notify();
         cx.spawn(async move |this, cx| {
@@ -527,22 +612,15 @@ impl AssistantPanel {
                     return;
                 };
                 if let Some(tool) = message.tool_mut(tool_id) {
-                    tool.call.status = ToolStatus::Succeeded;
-                    tool.call.duration_ms = Some(1200);
-                    tool.set_output(Some(ToolOutput::Text(Arc::from(
-                        "Statement executed successfully in 1.2s. 0 rows affected; catalog updated.",
-                    ))));
+                    tool.finish(
+                        ToolStatus::Succeeded,
+                        ToolOutput::Text(Arc::from("Executed after approval.")),
+                    );
                 }
                 message.parts.push(Part::text(Arc::from(
-                    "Done. The change is applied and the planner already picks it up.\n\n- Re-run the original query to compare timings.\n- I logged the statement to **History** so you can audit it later.",
+                    "Done. Re-run the original query to compare.",
                 )));
                 this.remeasure(thread_id, message_id, true);
-                session::notify(
-                    cx,
-                    NotificationLevel::Success,
-                    "Tool call finished",
-                    format!("{name} completed after approval."),
-                );
                 cx.notify();
             })
             .ok();

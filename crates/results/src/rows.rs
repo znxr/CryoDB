@@ -6,25 +6,19 @@ use ui::prelude::*;
 use crate::ResultsView;
 
 pub(crate) const PAGE_SIZES: [usize; 4] = [100, 500, 1000, 5000];
+pub(crate) const DEFAULT_PAGE_SIZE: usize = PAGE_SIZES[1];
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct RowView {
-    filtered: Option<Arc<[u32]>>,
-    descending: bool,
-    pub total: usize,
+    order: Option<Arc<[u32]>>,
     pub start: usize,
     pub len: usize,
 }
 
 impl RowView {
     pub fn data_row(&self, visible: usize) -> usize {
-        let ordered = self.start + visible;
-        let ix = if self.descending {
-            self.total.saturating_sub(ordered + 1)
-        } else {
-            ordered
-        };
-        match self.filtered.as_ref() {
+        let ix = self.start + visible;
+        match self.order.as_ref() {
             Some(rows) => rows.get(ix).map_or(ix, |row| *row as usize),
             None => ix,
         }
@@ -37,14 +31,14 @@ impl ResultsView {
     }
 
     pub(crate) fn filtered_rows(&self) -> usize {
-        match self.filtered.as_ref() {
+        match self.order.as_ref() {
             Some(rows) => rows.len(),
             None => self.source_rows(),
         }
     }
 
     pub(crate) fn is_filtered(&self) -> bool {
-        self.filtered.is_some()
+        self.order.is_some() && !self.filters.is_empty()
     }
 
     pub(crate) fn page_count(&self) -> usize {
@@ -65,18 +59,20 @@ impl ResultsView {
         }
     }
 
-    pub(crate) fn rows(&self) -> RowView {
-        let range = self.page_range();
+    fn row_view(&self, range: Range<usize>) -> RowView {
         RowView {
-            filtered: self.filtered.clone(),
-            descending: self
-                .layout
-                .as_ref()
-                .is_some_and(|layout| layout.descending()),
-            total: self.filtered_rows(),
+            order: self.order.clone(),
             start: range.start,
             len: range.len(),
         }
+    }
+
+    pub(crate) fn rows(&self) -> RowView {
+        self.row_view(self.page_range())
+    }
+
+    pub(crate) fn all_rows(&self) -> RowView {
+        self.row_view(0..self.filtered_rows())
     }
 
     pub(crate) fn data_row(&self, visible: usize) -> usize {

@@ -3,7 +3,7 @@ use theme::SyntaxColors;
 
 use crate::{HighlightedLine, TokenKind};
 
-pub fn highlight_style(kind: TokenKind, syntax: &SyntaxColors) -> HighlightStyle {
+fn highlight_style(kind: TokenKind, syntax: &SyntaxColors) -> HighlightStyle {
     let color = match kind {
         TokenKind::Keyword => syntax.keyword,
         TokenKind::Function => syntax.function,

@@ -15,7 +15,7 @@ pub struct EditorSettings {
 impl Default for EditorSettings {
     fn default() -> Self {
         Self {
-            font_family: SharedString::new_static("Geist Mono"),
+            font_family: SharedString::new_static(theme::DEFAULT_MONO_FONT),
             tab_size: 4,
             line_numbers: true,
             highlight_active_line: true,

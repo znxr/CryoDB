@@ -1,13 +1,16 @@
-use std::{rc::Rc, sync::Arc};
+use std::{rc::Rc, sync::Arc, time::Instant};
 
 use domain::{
-    ChatMessage, ChatRole, ConnectionId, Conversation, MessagePart, ToolCall, ToolCategory,
-    ToolOutput, fixtures,
+    AssistantTool, ChatMessage, ChatRole, ConnectionId, Conversation, MessagePart, ToolCall,
+    ToolCategory, ToolOutput, ToolStatus, fixtures,
 };
 use syntax::HighlightedLine;
 use ui::prelude::*;
 
-use crate::markdown::{self, Block};
+use crate::{
+    markdown::{self, Block},
+    panel::ASSISTANT_NAME,
+};
 
 pub(crate) type Lines = Rc<[HighlightedLine]>;
 
@@ -128,7 +131,11 @@ impl Message {
     }
 
     pub fn markdown(&self) -> String {
-        let mut out = vec![format!("**{}** · {}", self.role.label(), self.time)];
+        let author = match self.role {
+            ChatRole::User => ChatRole::User.label(),
+            ChatRole::Assistant => ASSISTANT_NAME,
+        };
+        let mut out = vec![format!("**{author}** · {}", self.time)];
         for part in &self.parts {
             match part {
                 Part::Text(rich) => out.push(rich.source.to_string()),
@@ -173,7 +180,7 @@ impl Part {
         match part {
             MessagePart::Text(text) => Self::text(text),
             MessagePart::Code { language, code } => Self::code(language, code),
-            MessagePart::Thinking(text) => Self::Thinking(ThinkingPart::new(text, false)),
+            MessagePart::Thinking(text) => Self::Thinking(ThinkingPart::new(text)),
             MessagePart::ToolCall(call) => Self::Tool(ToolPart::new(call)),
         }
     }
@@ -213,27 +220,56 @@ pub(crate) struct CodePart {
 
 pub(crate) struct ThinkingPart {
     pub text: SharedString,
-    pub seconds: u32,
     pub expanded: bool,
-    pub active: bool,
+    pub started: Option<Instant>,
+    pub duration_ms: Option<u32>,
 }
 
 impl ThinkingPart {
-    pub fn new(text: Arc<str>, active: bool) -> Self {
-        let seconds = 1 + (text.len() / 90) as u32;
+    pub fn new(text: Arc<str>) -> Self {
         Self {
             text: text.into(),
-            seconds,
             expanded: false,
-            active,
+            started: None,
+            duration_ms: None,
         }
     }
+
+    pub fn active(text: Arc<str>) -> Self {
+        Self {
+            started: Some(Instant::now()),
+            ..Self::new(text)
+        }
+    }
+
+    pub fn is_active(&self) -> bool {
+        self.started.is_some()
+    }
+
+    pub fn finish(&mut self) {
+        if let Some(started) = self.started.take() {
+            self.duration_ms = Some(elapsed_ms(started));
+        }
+    }
+}
+
+pub(crate) fn elapsed_ms(started: Instant) -> u32 {
+    u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX)
+}
+
+pub(crate) fn format_duration(ms: u32) -> SharedString {
+    SharedString::from(if ms >= 1000 {
+        format!("{:.1} s", ms as f32 / 1000.)
+    } else {
+        format!("{ms} ms")
+    })
 }
 
 pub(crate) struct ToolPart {
     pub call: ToolCall,
     pub category: ToolCategory,
     pub expanded: bool,
+    pub started: Option<Instant>,
     pub arguments: Lines,
     pub output: Option<OutputView>,
 }
@@ -245,6 +281,7 @@ impl ToolPart {
         let output = call.output.as_ref().map(OutputView::from_output);
         Self {
             expanded: false,
+            started: None,
             category,
             arguments,
             output,
@@ -252,9 +289,16 @@ impl ToolPart {
         }
     }
 
-    pub fn set_output(&mut self, output: Option<ToolOutput>) {
-        self.output = output.as_ref().map(OutputView::from_output);
-        self.call.output = output;
+    pub fn start(&mut self) {
+        self.call.status = ToolStatus::Running;
+        self.started = Some(Instant::now());
+    }
+
+    pub fn finish(&mut self, status: ToolStatus, output: ToolOutput) {
+        self.call.status = status;
+        self.call.duration_ms = self.started.take().map(elapsed_ms);
+        self.output = Some(OutputView::from_output(&output));
+        self.call.output = Some(output);
     }
 }
 
@@ -285,11 +329,14 @@ pub(crate) struct TableView {
     pub rows: Vec<Vec<SharedString>>,
 }
 
-pub(crate) fn tool_category(name: &str) -> ToolCategory {
+pub(crate) fn tool_info(name: &str) -> Option<&'static AssistantTool> {
     fixtures::assistant_tools()
         .iter()
         .find(|tool| tool.name == name)
-        .map_or(ToolCategory::Read, |tool| tool.category)
+}
+
+pub(crate) fn tool_category(name: &str) -> ToolCategory {
+    tool_info(name).map_or(ToolCategory::Read, |tool| tool.category)
 }
 
 pub(crate) fn category_icon(category: ToolCategory) -> IconName {

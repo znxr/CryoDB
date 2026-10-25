@@ -14,7 +14,8 @@ impl Workspace {
         let width = dock.width(cx);
         let content = match dock.active_panel() {
             Some(panel) => panel.to_any().into_any_element(),
-            None => empty_dock(position).into_any_element(),
+            None => EmptyState::new(IconName::PanelLeft, "No panels", "Nothing is docked here.")
+                .into_any_element(),
         };
 
         v_flex()
@@ -82,20 +83,5 @@ impl Workspace {
             .border_color(colors.border_variant)
             .children(buttons)
             .into_any_element()
-    }
-}
-
-fn empty_dock(position: DockPosition) -> EmptyState {
-    match position {
-        DockPosition::Left => EmptyState::new(
-            IconName::PanelLeft,
-            "No panels",
-            "Panels registered on the left dock appear here.",
-        ),
-        DockPosition::Right => EmptyState::new(
-            IconName::Sparkles,
-            "Assistant",
-            "The AI assistant and other right-side panels will appear here.",
-        ),
     }
 }

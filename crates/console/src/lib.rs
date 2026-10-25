@@ -1,5 +1,4 @@
 mod filter;
-mod heartbeat;
 mod item;
 mod repl;
 mod rows;

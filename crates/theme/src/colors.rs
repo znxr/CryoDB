@@ -56,6 +56,5 @@ pub struct ThemeColors {
     pub selection: Hsla,
     pub selection_border: Hsla,
 
-    pub scrollbar_thumb: Hsla,
     pub resize_handle: Hsla,
 }

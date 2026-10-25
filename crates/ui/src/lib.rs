@@ -8,7 +8,6 @@ pub mod prelude;
 pub use components::*;
 pub use keymap::init;
 pub use overlay::{
-    ManagedView, dismiss_overlay, is_overlay_open, is_overlay_view_open, overlay_layer,
-    show_overlay,
+    ManagedView, dismiss_overlay, is_overlay_view_open, overlay_layer, show_overlay,
 };
 pub use styles::*;

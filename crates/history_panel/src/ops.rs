@@ -10,9 +10,8 @@ use crate::rows::{EntryRow, preview_text};
 
 const SAVED_NAME_CHARS: usize = 48;
 
-pub(crate) fn copy_text(label: &'static str, text: SharedString, cx: &mut App) {
+pub(crate) fn copy_text(text: SharedString, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
-    session::notify(cx, NotificationLevel::Success, label, text);
 }
 
 pub(crate) fn open_action(row: &EntryRow) -> Box<dyn Action> {
@@ -37,7 +36,7 @@ pub(crate) fn save_to_saved(row: &EntryRow, cx: &mut App) {
     }
     let query = SavedQuery {
         id: 0,
-        folder: Arc::from("Personal"),
+        folder: Arc::from(session::DEFAULT_SAVED_FOLDER),
         name: Arc::from(name.as_str()),
         description: Arc::from(format!(
             "Saved from history \u{b7} {} at {}",
@@ -55,19 +54,13 @@ pub(crate) fn save_to_saved(row: &EntryRow, cx: &mut App) {
     session::notify(
         cx,
         NotificationLevel::Success,
-        "Saved to Personal",
-        format!("\u{201c}{name}\u{201d} is now in your saved queries."),
+        "Query saved",
+        format!("{name} · Saved queries › {}", session::DEFAULT_SAVED_FOLDER),
     );
 }
 
 pub(crate) fn delete(id: u32, cx: &mut App) {
     HistoryStore::global(cx).update(cx, |store, cx| store.remove(id, cx));
-    session::notify(
-        cx,
-        NotificationLevel::Info,
-        "Removed from history",
-        "The statement was deleted from your local history.",
-    );
 }
 
 pub(crate) fn clear_day(day: HistoryDay, cx: &mut App) {
@@ -79,28 +72,13 @@ pub(crate) fn clear_day(day: HistoryDay, cx: &mut App) {
         .filter(|entry| entry.day == day)
         .map(|entry| entry.id)
         .collect();
-    let count = ids.len();
     store.update(cx, |store, cx| {
         for id in ids {
             store.remove(id, cx);
         }
     });
-    session::notify(
-        cx,
-        NotificationLevel::Warning,
-        format!("{} cleared", day.label()),
-        format!("{count} statements were removed from history."),
-    );
 }
 
 pub(crate) fn clear_all(cx: &mut App) {
-    let store = HistoryStore::global(cx);
-    let count = store.read(cx).entries().len();
-    store.update(cx, |store, cx| store.clear(cx));
-    session::notify(
-        cx,
-        NotificationLevel::Warning,
-        "History cleared",
-        format!("{count} statements were removed."),
-    );
+    HistoryStore::global(cx).update(cx, |store, cx| store.clear(cx));
 }

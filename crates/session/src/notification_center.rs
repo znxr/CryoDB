@@ -3,6 +3,8 @@ use std::collections::BTreeSet;
 use domain::{NotificationLevel, NotificationSeed};
 use gpui::{App, Context, Entity, EventEmitter, Global, SharedString};
 
+const SEEDED_UNREAD: u32 = 3;
+
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct NotificationId(pub u32);
 
@@ -54,7 +56,7 @@ impl NotificationCenter {
                 body: SharedString::from(seed.body),
                 source: SharedString::from(seed.source),
                 age: SharedString::from(seed.age),
-                read: id > 3,
+                read: id > SEEDED_UNREAD,
                 muted: false,
             })
             .collect();
@@ -104,14 +106,6 @@ impl NotificationCenter {
 
     pub fn muted_count(&self) -> usize {
         self.muted.len()
-    }
-
-    pub fn mute(&mut self, source: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.set_muted(source.into(), true, cx);
-    }
-
-    pub fn unmute(&mut self, source: impl Into<SharedString>, cx: &mut Context<Self>) {
-        self.set_muted(source.into(), false, cx);
     }
 
     pub fn set_muted(&mut self, source: SharedString, muted: bool, cx: &mut Context<Self>) {

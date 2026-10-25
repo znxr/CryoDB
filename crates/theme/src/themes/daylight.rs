@@ -1,6 +1,6 @@
 use crate::{
-    Accent, Appearance, SyntaxColors, Theme, ThemeColors, accent_tokens::AccentTokens, hex, hexa,
-    themes::default_fonts,
+    Accent, Appearance, SyntaxColors, Theme, ThemeColors, ThemeFonts, accent_tokens::AccentTokens,
+    hex, hexa,
 };
 
 pub(crate) fn daylight() -> Theme {
@@ -66,7 +66,6 @@ pub(crate) fn daylight() -> Theme {
             selection: tokens.selection,
             selection_border: tokens.selection_border,
 
-            scrollbar_thumb: hexa(0x0f172a2e),
             resize_handle: tokens.resize_handle,
         },
         syntax: SyntaxColors {
@@ -81,6 +80,6 @@ pub(crate) fn daylight() -> Theme {
             identifier: hex(0x1a1d24),
             constant: hex(0xc4304a),
         },
-        fonts: default_fonts(),
+        fonts: ThemeFonts::default(),
     }
 }

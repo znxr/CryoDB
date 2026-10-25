@@ -5,7 +5,7 @@ use gpui::{
 };
 use theme::ActiveTheme;
 
-use super::ClickHandler;
+use super::{ClickHandler, DISABLED_OPACITY};
 use crate::{Color, Icon, IconName, IconSize, Kbd, StyledExt, Tooltip, h_flex};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
@@ -236,7 +236,7 @@ impl RenderOnce for Button {
                     .hover(|style| style.bg(palette.hover))
                     .active(|style| style.opacity(0.85))
             })
-            .when(self.disabled, |this| this.opacity(0.45))
+            .when(self.disabled, |this| this.opacity(DISABLED_OPACITY))
             .when_some(self.icon, |this, icon| {
                 this.child(Icon::new(icon).size(IconSize::Small).color(icon_color))
             })

@@ -11,11 +11,11 @@ use crate::{
 impl ConnectScreen {
     pub(crate) fn security_summary(&self) -> SharedString {
         if !self.form.ssl {
-            return SharedString::new_static("SSL · off");
+            return SharedString::new_static("Off");
         }
         let modes = drivers::ssl_modes(self.form.driver);
         let mode = modes.get(self.form.ssl_mode).copied().unwrap_or(modes[0]);
-        format!("SSL · {mode}").into()
+        SharedString::new_static(mode)
     }
 
     fn render_ssl_mode(&self, cx: &mut Context<Self>) -> Select {
@@ -100,27 +100,19 @@ impl ConnectScreen {
             .child(self.field_with(
                 "CA certificate",
                 Field::CaCert,
-                self.browse("connect-browse-ca", Field::CaCert, "~/certs/ca.pem"),
+                self.browse("connect-browse-ca", Field::CaCert),
                 cx,
             ))
             .child(self.field_with(
                 "Client certificate",
                 Field::ClientCert,
-                self.browse(
-                    "connect-browse-cert",
-                    Field::ClientCert,
-                    "~/certs/client.pem",
-                ),
+                self.browse("connect-browse-cert", Field::ClientCert),
                 cx,
             ))
             .child(self.field_with(
                 "Client key",
                 Field::ClientKey,
-                self.browse(
-                    "connect-browse-key",
-                    Field::ClientKey,
-                    "~/certs/client-key.pem",
-                ),
+                self.browse("connect-browse-key", Field::ClientKey),
                 cx,
             ))
             .into_any_element()

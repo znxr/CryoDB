@@ -7,7 +7,6 @@ pub struct ResultsSettings {
     pub date_format: SharedString,
     pub row_numbers: bool,
     pub zebra_rows: bool,
-    pub confirm_destructive: bool,
     pub max_cell_chars: u32,
 }
 
@@ -19,7 +18,6 @@ impl Default for ResultsSettings {
             date_format: SharedString::new_static("YYYY-MM-DD HH:mm:ss"),
             row_numbers: true,
             zebra_rows: true,
-            confirm_destructive: true,
             max_cell_chars: 256,
         }
     }

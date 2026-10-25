@@ -2,7 +2,7 @@ use actions::{
     assistant::{ToggleAssistant, ToggleAssistantFullscreen},
     workspace::{FocusExplorer, OpenStructure},
 };
-use domain::{NotificationLevel, fixtures};
+use domain::fixtures;
 use gpui::{Action, WeakEntity};
 use session::Session;
 use ui::{ContextMenu, deploy_context_menu, prelude::*};
@@ -13,58 +13,34 @@ use crate::{
     panel::AssistantPanel,
 };
 
-pub(crate) fn history_menu(
-    menu: ContextMenu,
-    panel: WeakEntity<AssistantPanel>,
-    cx: &App,
-) -> ContextMenu {
-    let Some(entity) = panel.upgrade() else {
-        return menu;
-    };
-    let this = entity.read(cx);
-    let active = this.active_thread().map(|thread| thread.id);
-    let entries: Vec<_> = this
-        .threads
-        .iter()
-        .map(|thread| (thread.id, thread.title.clone(), thread.updated.clone()))
-        .collect();
-    let menu = entries.into_iter().fold(
-        menu.header("Recent chats").min_width(px(280.)),
-        |menu, (id, title, updated)| {
-            let panel = panel.clone();
-            menu.item(
-                ContextMenuItem::new(title)
-                    .icon(IconName::MessageSquare)
-                    .detail(updated)
-                    .checked(Some(id) == active)
-                    .on_click(move |_, cx| {
-                        panel.update(cx, |this, cx| this.select_thread(id, cx)).ok();
-                    }),
-            )
-        },
-    );
+const CONTEXT_TABLE_LIMIT: usize = 12;
+
+fn chat_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) -> ContextMenu {
+    let active = panel
+        .upgrade()
+        .and_then(|entity| entity.read(cx).active_thread().map(|thread| thread.id));
     let new_panel = panel.clone();
-    menu.separator()
-        .entry(
-            "New chat",
-            Some(IconName::MessageSquarePlus),
-            move |window, cx| {
-                new_panel
-                    .update(cx, |this, cx| this.new_chat(window, cx))
-                    .ok();
-            },
-        )
-        .item(
-            ContextMenuItem::new("Delete current chat")
-                .icon(IconName::Trash)
-                .danger()
-                .disabled(active.is_none())
-                .on_click(move |_, cx| {
-                    if let Some(id) = active {
-                        panel.update(cx, |this, cx| this.delete_thread(id, cx)).ok();
-                    }
-                }),
-        )
+    menu.entry(
+        "New chat",
+        Some(IconName::MessageSquarePlus),
+        move |window, cx| {
+            new_panel
+                .update(cx, |this, cx| this.new_chat(window, cx))
+                .ok();
+        },
+    )
+    .separator()
+    .item(
+        ContextMenuItem::new("Delete chat")
+            .icon(IconName::Trash)
+            .danger()
+            .disabled(active.is_none())
+            .on_click(move |_, cx| {
+                if let Some(id) = active {
+                    panel.update(cx, |this, cx| this.delete_thread(id, cx)).ok();
+                }
+            }),
+    )
 }
 
 pub(crate) fn model_select(
@@ -111,7 +87,7 @@ impl AssistantPanel {
             .icon(IconName::MessageSquare)
             .size(ButtonSize::Compact)
             .style(ButtonStyle::Ghost)
-            .tooltip("Switch conversation")
+            .tooltip("Switch chat")
             .options(self.threads.iter().map(|thread| {
                 let weak = weak.clone();
                 let id = thread.id;
@@ -178,13 +154,14 @@ impl AssistantPanel {
                 )
                 .size(ButtonSize::Compact)
                 .selected(zoomed)
-                .tooltip_with_key(
+                .tooltip_with_action(
                     if zoomed {
                         "Exit full screen"
                     } else {
                         "Full screen"
                     },
-                    "Ctrl Shift L",
+                    &ToggleAssistantFullscreen,
+                    cx,
                 )
                 .on_click(|_, window, cx| {
                     window.dispatch_action(ToggleAssistantFullscreen.boxed_clone(), cx)
@@ -193,12 +170,21 @@ impl AssistantPanel {
             .child(
                 IconButton::new("assistant-close", IconName::Close)
                     .size(ButtonSize::Compact)
-                    .tooltip_with_key("Close", "Ctrl L")
+                    .tooltip_with_action("Close", &ToggleAssistant, cx)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(ToggleAssistant.boxed_clone(), cx)
                     }),
             )
-            .context_menu(move |menu, _, cx| history_menu(menu, history_weak.clone(), cx))
+            .context_menu(move |menu, _, cx| chat_menu(menu, history_weak.clone(), cx))
+    }
+
+    fn set_active_hidden(&mut self, connection: bool, hidden: bool, cx: &mut Context<Self>) {
+        if connection {
+            self.context.hide_connection = hidden;
+        } else {
+            self.context.hide_tab = hidden;
+        }
+        cx.notify();
     }
 
     pub(crate) fn render_context_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -243,7 +229,7 @@ impl AssistantPanel {
                                 Box::new(FocusExplorer),
                             )
                             .entry("Copy name", Some(IconName::Copy), move |_, cx| {
-                                copy(name.to_string(), "Connection name", cx)
+                                copy(name.to_string(), cx)
                             })
                             .separator()
                             .entry(
@@ -251,8 +237,7 @@ impl AssistantPanel {
                                 Some(IconName::Close),
                                 move |_, cx| {
                                     weak.update(cx, |this, cx| {
-                                        this.context.hide_connection = true;
-                                        cx.notify();
+                                        this.set_active_hidden(true, true, cx)
                                     })
                                     .ok();
                                 },
@@ -267,10 +252,7 @@ impl AssistantPanel {
                             })
                             .on_remove(move |_, _, cx| {
                                 remove
-                                    .update(cx, |this, cx| {
-                                        this.context.hide_connection = true;
-                                        cx.notify();
-                                    })
+                                    .update(cx, |this, cx| this.set_active_hidden(true, true, cx))
                                     .ok();
                             }),
                     ),
@@ -289,17 +271,17 @@ impl AssistantPanel {
                     .context_menu(move |menu, _, _| {
                         let weak = menu_weak.clone();
                         let tab = menu_tab.clone();
-                        menu.header("Active tab")
-                            .entry("Copy tab name", Some(IconName::Copy), move |_, cx| {
-                                copy(tab.to_string(), "Tab name", cx)
+                        menu.header(tab.clone())
+                            .entry("Copy name", Some(IconName::Copy), move |_, cx| {
+                                copy(tab.to_string(), cx)
                             })
+                            .separator()
                             .entry(
                                 "Remove from context",
                                 Some(IconName::Close),
                                 move |_, cx| {
                                     weak.update(cx, |this, cx| {
-                                        this.context.hide_tab = true;
-                                        cx.notify();
+                                        this.set_active_hidden(false, true, cx)
                                     })
                                     .ok();
                                 },
@@ -311,10 +293,7 @@ impl AssistantPanel {
                             .color(Color::Info)
                             .on_remove(move |_, _, cx| {
                                 remove
-                                    .update(cx, |this, cx| {
-                                        this.context.hide_tab = true;
-                                        cx.notify();
-                                    })
+                                    .update(cx, |this, cx| this.set_active_hidden(false, true, cx))
                                     .ok();
                             }),
                     ),
@@ -327,11 +306,6 @@ impl AssistantPanel {
             let menu_weak = weak.clone();
             let label = chip.label.clone();
             let kind = chip.kind;
-            let color = match kind {
-                ContextKind::Table => Color::Success,
-                ContextKind::Results => Color::Warning,
-                ContextKind::Schema => Color::Muted,
-            };
             row = row.child(
                 div()
                     .id(("ctx-chip", id as usize))
@@ -352,12 +326,12 @@ impl AssistantPanel {
                             ),
                             _ => menu,
                         };
-                        menu.entry("Copy", Some(IconName::Copy), move |_, cx| {
-                            copy(label.to_string(), "Context item", cx)
+                        menu.entry("Copy name", Some(IconName::Copy), move |_, cx| {
+                            copy(label.to_string(), cx)
                         })
                         .separator()
                         .entry(
-                            "Remove",
+                            "Remove from context",
                             Some(IconName::Close),
                             move |_, cx| {
                                 weak.update(cx, |this, cx| {
@@ -371,7 +345,7 @@ impl AssistantPanel {
                     .child(
                         Chip::new(("ctx-chip-inner", id as usize), chip.label.clone())
                             .icon(kind.icon())
-                            .color(color)
+                            .color(kind.color())
                             .when_some(
                                 sql_connection.filter(|_| kind == ContextKind::Table),
                                 |this, connection| {
@@ -423,79 +397,95 @@ fn add_context_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &A
         return menu;
     };
     let this = entity.read(cx);
-    let connection_id = this.sql_connection();
     let session = Session::global(cx).read(cx);
-    let connection = connection_id.and_then(|id| session.connection(id));
-    let connection_label = connection.map_or(SharedString::from("No connection"), |connection| {
-        SharedString::from(connection.name.to_string())
+    let connection = this.sql_connection().and_then(|id| session.connection(id));
+    let connection_name =
+        connection.map(|connection| SharedString::from(connection.name.to_string()));
+    let tables = connection.map_or_else(Vec::new, |connection| {
+        queryable_objects(connection, CONTEXT_TABLE_LIMIT)
     });
-    let tables = connection.map_or_else(Vec::new, |connection| queryable_objects(connection, 12));
     let rows = this.snapshot.rows;
-    let hidden_connection = this.context.hide_connection;
+    let hidden_connection = this.context.hide_connection && connection_name.is_some();
     let hidden_tab = this.context.hide_tab && this.snapshot.tab.is_some();
+    let context = &this.context;
 
-    let add = move |panel: WeakEntity<AssistantPanel>, kind: ContextKind, label: SharedString| {
-        move |_: &mut Window, cx: &mut App| {
-            let label = label.clone();
-            panel
-                .update(cx, |this, cx| {
-                    if !this.context.add(kind, label.clone()) {
-                        session::notify(
-                            cx,
-                            NotificationLevel::Info,
-                            "Already in context",
-                            format!("{label} is already attached."),
-                        );
-                    }
-                    cx.notify();
-                })
-                .ok();
-        }
-    };
+    let toggle =
+        move |panel: WeakEntity<AssistantPanel>, kind: ContextKind, label: SharedString| {
+            move |_: &mut Window, cx: &mut App| {
+                let label = label.clone();
+                panel
+                    .update(cx, |this, cx| {
+                        this.context.toggle(kind, label);
+                        cx.notify();
+                    })
+                    .ok();
+            }
+        };
 
-    let menu = menu
-        .min_width(px(260.))
-        .header(format!("Tables · {connection_label}"));
+    let menu = menu.min_width(px(260.)).header(match &connection_name {
+        Some(name) => SharedString::from(format!("Tables in {name}")),
+        None => SharedString::from("Tables"),
+    });
     let menu = if tables.is_empty() {
-        menu.item(ContextMenuItem::new("No tables available").disabled(true))
+        menu.item(
+            ContextMenuItem::new(if connection.is_some() {
+                "No tables"
+            } else {
+                "Not connected"
+            })
+            .disabled(true),
+        )
     } else {
         tables.into_iter().fold(menu, |menu, table| {
             menu.item(
                 ContextMenuItem::new(table.clone())
                     .icon(IconName::Table2)
-                    .on_click(add(panel.clone(), ContextKind::Table, table)),
+                    .checked(context.contains(ContextKind::Table, &table))
+                    .on_click(toggle(panel.clone(), ContextKind::Table, table)),
             )
         })
     };
     let rows_label = rows.map_or(SharedString::from("Current results"), |rows| {
         SharedString::from(format!("Current results ({rows} rows)"))
     });
+    let schema_label = connection_name
+        .as_ref()
+        .map_or(SharedString::from("Schema"), |name| {
+            SharedString::from(format!("{name} schema"))
+        });
+    let attach = panel.clone();
     let menu = menu
         .separator()
         .item(
             ContextMenuItem::new(rows_label.clone())
                 .icon(IconName::Layers)
                 .disabled(rows.is_none())
-                .on_click(add(panel.clone(), ContextKind::Results, rows_label)),
+                .checked(context.contains(ContextKind::Results, &rows_label))
+                .on_click(toggle(panel.clone(), ContextKind::Results, rows_label)),
         )
         .item(
-            ContextMenuItem::new(format!("Schema of {connection_label}"))
+            ContextMenuItem::new(schema_label.clone())
                 .icon(IconName::ListTree)
-                .disabled(connection_id.is_none())
-                .on_click(add(
-                    panel.clone(),
-                    ContextKind::Schema,
-                    SharedString::from(format!("{connection_label} schema")),
-                )),
+                .disabled(connection_name.is_none())
+                .checked(context.contains(ContextKind::Schema, &schema_label))
+                .on_click(toggle(panel.clone(), ContextKind::Schema, schema_label)),
+        )
+        .entry(
+            "Attach files…",
+            Some(IconName::Paperclip),
+            move |_, cx| {
+                attach.update(cx, |this, cx| this.attach_files(cx)).ok();
+            },
         );
-    if !hidden_connection && !hidden_tab {
-        return menu;
-    }
+    let restore_label = match (hidden_connection, hidden_tab) {
+        (true, true) => "Restore connection and tab",
+        (true, false) => "Restore connection",
+        (false, true) => "Restore tab",
+        (false, false) => return menu,
+    };
     let restore = panel.clone();
-    menu.separator().entry(
-        "Restore active connection and tab",
-        Some(IconName::RotateCcw),
-        move |_, cx| {
+    menu.separator()
+        .entry(restore_label, Some(IconName::RotateCcw), move |_, cx| {
             restore
                 .update(cx, |this, cx| {
                     this.context.hide_connection = false;
@@ -503,6 +493,5 @@ fn add_context_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &A
                     cx.notify();
                 })
                 .ok();
-        },
-    )
+        })
 }

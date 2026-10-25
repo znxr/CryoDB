@@ -9,8 +9,10 @@ use gpui::{FocusHandle, Focusable, MouseButton, Task, UniformListScrollHandle};
 use ui::{EmptyState, prelude::*};
 
 use crate::{
+    aggregate::Summary,
     columns::ColumnLayout,
     filters::FilterChip,
+    rows::DEFAULT_PAGE_SIZE,
     selection::{DragMode, Selection},
 };
 
@@ -27,7 +29,7 @@ pub struct ResultsView {
     pub(crate) layouts: HashMap<SharedString, ColumnLayout>,
     pub(crate) selection: Option<Selection>,
     pub(crate) dragging: Option<DragMode>,
-    pub(crate) summary: Option<SharedString>,
+    pub(crate) summary: Option<Summary>,
     pub(crate) scroll: UniformListScrollHandle,
     pub(crate) focus_handle: FocusHandle,
     pub(crate) filters: Vec<FilterChip>,
@@ -35,7 +37,7 @@ pub struct ResultsView {
     pub(crate) next_filter: usize,
     pub(crate) page: usize,
     pub(crate) page_size: Option<usize>,
-    pub(crate) filtered: Option<Arc<[u32]>>,
+    pub(crate) order: Option<Arc<[u32]>>,
     pub(crate) filtering: bool,
     pub(crate) filter_task: Option<Task<()>>,
     pub(crate) filter_cancel: Arc<AtomicBool>,
@@ -45,7 +47,6 @@ pub struct ResultsView {
     pub(crate) plan_running: bool,
     pub(crate) plan_task: Option<Task<()>>,
     pub(crate) tab: ResultsTab,
-    pub(crate) executions: u32,
 }
 
 impl ResultsView {
@@ -64,8 +65,8 @@ impl ResultsView {
             filter_bar: false,
             next_filter: 1,
             page: 0,
-            page_size: Some(500),
-            filtered: None,
+            page_size: Some(DEFAULT_PAGE_SIZE),
+            order: None,
             filtering: false,
             filter_task: None,
             filter_cancel: Arc::new(AtomicBool::new(false)),
@@ -75,7 +76,6 @@ impl ResultsView {
             plan_running: false,
             plan_task: None,
             tab: ResultsTab::Data,
-            executions: 1,
         }
     }
 
@@ -96,10 +96,8 @@ impl ResultsView {
         self.refilter(cx);
     }
 
-    pub fn run(&mut self, cx: &mut Context<Self>) {
-        self.executions += 1;
-        self.tab = ResultsTab::Data;
-        cx.notify();
+    pub fn show_data(&mut self, cx: &mut Context<Self>) {
+        self.set_tab(ResultsTab::Data, cx);
     }
 
     pub fn row_count(&self) -> Option<usize> {
@@ -112,16 +110,8 @@ impl ResultsView {
             .map(|result| result.elapsed().as_millis())
     }
 
-    pub fn selection_summary(&self) -> Option<SharedString> {
-        self.summary.clone()
-    }
-
     pub fn show_plan(&mut self, cx: &mut Context<Self>) {
         self.set_tab(ResultsTab::Plan, cx);
-    }
-
-    pub fn show_messages(&mut self, cx: &mut Context<Self>) {
-        self.set_tab(ResultsTab::Messages, cx);
     }
 
     pub(crate) fn set_tab(&mut self, tab: ResultsTab, cx: &mut Context<Self>) {

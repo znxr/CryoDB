@@ -1,10 +1,11 @@
 use std::rc::Rc;
 
-use domain::NotificationLevel;
 use gpui::{AnyElement, ClipboardItem, Stateful};
 use ui::{Kbd, key_binding_text, prelude::*};
 
-pub(crate) const ROW_HEIGHT: Pixels = px(44.);
+const ROW_HEIGHT: Pixels = px(44.);
+const CONTEXT_WIDTH: Pixels = px(170.);
+const KEYS_WIDTH: Pixels = px(150.);
 const NAMESPACES: [&str; 5] = ["workspace", "query", "assistant", "grid", "menu"];
 
 pub(crate) struct Shortcut {
@@ -92,10 +93,9 @@ pub(crate) fn header(cx: &App) -> Div {
         .bg(colors.grid_header)
         .border_b_1()
         .border_color(colors.border_variant)
-        .child(div().flex_1().min_w_0().child(column("ACTION")))
-        .child(div().w(px(170.)).flex_none().child(column("CONTEXT")))
-        .child(div().w(px(150.)).flex_none().child(column("KEYSTROKE")))
-        .child(div().w(px(76.)).flex_none())
+        .child(div().flex_1().min_w_0().child(column("Action")))
+        .child(div().w(CONTEXT_WIDTH).flex_none().child(column("Context")))
+        .child(div().w(KEYS_WIDTH).flex_none().child(column("Keystroke")))
 }
 
 pub(crate) fn render(id: SharedString, shortcut: &Shortcut, cx: &App) -> Stateful<Div> {
@@ -103,7 +103,6 @@ pub(crate) fn render(id: SharedString, shortcut: &Shortcut, cx: &App) -> Statefu
     let action = shortcut.action.clone();
     let name = shortcut.name.clone();
     let keys = shortcut.keys.clone();
-    let rebind_action = shortcut.action.clone();
     h_flex()
         .id(id.clone())
         .w_full()
@@ -128,7 +127,7 @@ pub(crate) fn render(id: SharedString, shortcut: &Shortcut, cx: &App) -> Statefu
                 ),
         )
         .child(
-            div().w(px(170.)).flex_none().child(
+            div().w(CONTEXT_WIDTH).flex_none().child(
                 Label::new(shortcut.context.clone())
                     .size(LabelSize::Small)
                     .color(Color::Muted)
@@ -137,46 +136,20 @@ pub(crate) fn render(id: SharedString, shortcut: &Shortcut, cx: &App) -> Statefu
         )
         .child(
             h_flex()
-                .w(px(150.))
+                .w(KEYS_WIDTH)
                 .flex_none()
                 .child(Kbd::new(shortcut.keys.clone())),
         )
-        .child(
-            h_flex().w(px(76.)).flex_none().justify_end().child(
-                Button::new(SharedString::from(format!("{id}-rebind")), "Rebind")
-                    .size(ButtonSize::Compact)
-                    .style(ButtonStyle::Outlined)
-                    .on_click(move |_, _, cx| rebind(&rebind_action, cx)),
-            ),
-        )
         .context_menu(move |menu, _, _| {
-            let rebind_action = action.clone();
             let copy_keys = keys.clone();
             let copy_name = name.clone();
-            let reset_action = action.clone();
             menu.header(action.clone())
-                .entry("Rebind…", Some(IconName::Keyboard), move |_, cx| {
-                    rebind(&rebind_action, cx)
-                })
                 .entry("Copy keystroke", Some(IconName::Copy), move |_, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(copy_keys.to_string()))
                 })
                 .entry("Copy action name", Some(IconName::Code), move |_, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(copy_name.to_string()))
                 })
-                .separator()
-                .entry(
-                    "Reset to default",
-                    Some(IconName::RotateCcw),
-                    move |_, cx| {
-                        session::notify(
-                            cx,
-                            NotificationLevel::Info,
-                            "Shortcut unchanged",
-                            format!("{reset_action} already uses its default keystroke."),
-                        )
-                    },
-                )
         })
 }
 
@@ -193,13 +166,4 @@ pub(crate) fn render_rows(
             render(SharedString::from(format!("shortcut-{ix}")), shortcut, cx).into_any_element()
         })
         .collect()
-}
-
-fn rebind(action: &SharedString, cx: &mut App) {
-    session::notify(
-        cx,
-        NotificationLevel::Info,
-        "Recording shortcuts arrives soon",
-        format!("Rebinding {action} will be available in a future Cryo build."),
-    );
 }

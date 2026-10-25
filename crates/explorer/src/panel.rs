@@ -1,3 +1,5 @@
+use actions::workspace::FocusExplorer;
+use gpui::Action;
 use ui::prelude::*;
 use workspace::{DockPosition, Panel};
 
@@ -24,7 +26,7 @@ impl Panel for Explorer {
         px(296.)
     }
 
-    fn key_hint(&self) -> Option<SharedString> {
-        Some(SharedString::from("Ctrl Shift E"))
+    fn focus_action(&self) -> Option<Box<dyn Action>> {
+        Some(Box::new(FocusExplorer))
     }
 }

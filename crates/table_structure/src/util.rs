@@ -1,40 +1,38 @@
-use domain::NotificationLevel;
-use gpui::ClipboardItem;
+use std::sync::Arc;
+
+use actions::workspace::OpenSql;
+use domain::ConnectionId;
+use gpui::{Action, ClipboardItem};
 use ui::prelude::*;
 
-pub(crate) fn copy_to_clipboard(cx: &mut App, text: &str, what: &str) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()));
-    let preview: String = text
-        .lines()
-        .next()
-        .unwrap_or_default()
-        .chars()
-        .take(80)
-        .collect();
-    session::notify(
-        cx,
-        NotificationLevel::Success,
-        format!("{what} copied"),
-        preview,
-    );
-}
-
-pub(crate) fn copier(
-    text: impl Into<SharedString>,
-    what: &'static str,
-) -> impl Fn(&mut Window, &mut App) + 'static {
+pub(crate) fn copier(text: impl Into<SharedString>) -> impl Fn(&mut Window, &mut App) + 'static {
     let text = text.into();
-    move |_, cx| copy_to_clipboard(cx, &text, what)
+    move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))
 }
 
-pub(crate) fn notice(
-    level: NotificationLevel,
+pub(crate) fn draft(
+    connection: ConnectionId,
     title: impl Into<SharedString>,
-    body: impl Into<SharedString>,
-) -> impl Fn(&mut Window, &mut App) + 'static {
-    let title = title.into();
-    let body = body.into();
-    move |_, cx| session::notify(cx, level, title.clone(), body.clone())
+    sql: impl Into<SharedString>,
+) -> Box<dyn Action> {
+    OpenSql {
+        connection: Some(connection),
+        title: title.into(),
+        sql: sql.into(),
+    }
+    .boxed_clone()
+}
+
+pub(crate) fn unqualified(name: &str) -> &str {
+    name.rsplit('.').next().unwrap_or(name)
+}
+
+pub(crate) fn join(items: &[Arc<str>], separator: &str) -> String {
+    items
+        .iter()
+        .map(|item| item.as_ref())
+        .collect::<Vec<_>>()
+        .join(separator)
 }
 
 pub(crate) fn thousands(value: u64) -> String {

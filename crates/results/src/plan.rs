@@ -1,10 +1,6 @@
-use std::time::Duration;
-
-use domain::NotificationLevel;
-use gpui::ClipboardItem;
 use ui::{ProgressBar, prelude::*};
 
-use crate::{ResultsView, format::thousands};
+use crate::{ResultsView, clipboard::copy_to_clipboard, format::thousands};
 
 struct PlanNode {
     depth: usize,
@@ -18,8 +14,11 @@ struct PlanNode {
 }
 
 const PLANNING_MS: f32 = 0.84;
+const BUFFERS: &str = "hit 4,812 · read 96";
 const INDEX_HINT: &str =
     "CREATE INDEX CONCURRENTLY users_active_idx ON public.users (id) WHERE deleted_at IS NULL;";
+const INDEX_HINT_REASON: &str =
+    "A partial index on active users would turn this into an index scan.";
 
 const NODES: [PlanNode; 6] = [
     PlanNode {
@@ -113,11 +112,6 @@ fn plan_text() -> String {
     text.join("\n")
 }
 
-fn copy(cx: &mut App, text: String, body: &'static str) {
-    cx.write_to_clipboard(ClipboardItem::new_string(text));
-    session::notify(cx, NotificationLevel::Success, "Copied to clipboard", body);
-}
-
 fn stat(label: &'static str, value: String, color: Color) -> impl IntoElement {
     v_flex()
         .gap_0p5()
@@ -144,16 +138,10 @@ impl ResultsView {
         cx.notify();
         self.plan_task = Some(cx.spawn(async move |this, cx| {
             cx.background_executor()
-                .timer(Duration::from_millis(900))
+                .timer(session::SIMULATED_LATENCY)
                 .await;
             this.update(cx, |this, cx| {
                 this.plan_running = false;
-                session::notify(
-                    cx,
-                    NotificationLevel::Success,
-                    "EXPLAIN ANALYZE finished",
-                    format!("Execution time {:.2} ms · 6 plan nodes", total_ms()),
-                );
                 cx.notify();
             })
             .ok();
@@ -167,7 +155,6 @@ impl ResultsView {
 
     pub(crate) fn render_plan(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let weak = cx.entity().downgrade();
         let total = total_ms();
         let slowest = slowest();
         let max_ms = NODES.iter().map(|node| node.ms).fold(0.0f32, f32::max);
@@ -187,13 +174,12 @@ impl ResultsView {
                 format!("{PLANNING_MS:.2} ms"),
                 Color::Default,
             ))
-            .child(stat("Rows", thousands(38), Color::Default))
             .child(stat(
-                "Buffers",
-                "hit 4,812 · read 96".into(),
+                "Rows",
+                thousands(NODES[0].actual as usize),
                 Color::Default,
             ))
-            .child(stat("Nodes", NODES.len().to_string(), Color::Default))
+            .child(stat("Buffers", BUFFERS.into(), Color::Default))
             .child(div().flex_1())
             .when(self.plan_running, |this| {
                 this.child(
@@ -216,9 +202,7 @@ impl ResultsView {
                     .icon(IconName::Copy)
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
-                    .on_click(|_, _, cx| {
-                        copy(cx, plan_text(), "EXPLAIN ANALYZE output copied as text.")
-                    }),
+                    .on_click(|_, _, cx| copy_to_clipboard(cx, plan_text())),
             );
 
         let rows = NODES.iter().enumerate().map(|(ix, node)| {
@@ -226,7 +210,6 @@ impl ResultsView {
             let is_slowest = ix == slowest;
             let share = node.ms / total.max(0.001);
             let misestimate = node.actual as f32 / node.estimated.max(1) as f32;
-            let view = weak.clone();
             let indent = px(node.depth as f32 * 22.);
 
             h_flex()
@@ -247,37 +230,13 @@ impl ResultsView {
                 .cursor_pointer()
                 .on_click(cx.listener(move |this, _, _, cx| this.select_plan_node(ix, cx)))
                 .context_menu(move |menu, _, _| {
-                    let select = view.clone();
                     menu.header(node.operation)
                         .entry("Copy node", Some(IconName::Copy), move |_, cx| {
-                            copy(cx, node_text(node), "Plan node copied.")
+                            copy_to_clipboard(cx, node_text(node))
                         })
-                        .entry("Copy plan as text", Some(IconName::FileText), |_, cx| {
-                            copy(cx, plan_text(), "EXPLAIN ANALYZE output copied as text.")
+                        .entry("Copy plan", Some(IconName::Copy), |_, cx| {
+                            copy_to_clipboard(cx, plan_text())
                         })
-                        .separator()
-                        .entry("Highlight node", Some(IconName::Eye), move |_, cx| {
-                            select
-                                .update(cx, |this, cx| this.select_plan_node(ix, cx))
-                                .ok();
-                        })
-                        .entry(
-                            "Explain this node",
-                            Some(IconName::Sparkles),
-                            move |_, cx| {
-                                session::notify(
-                                    cx,
-                                    NotificationLevel::Info,
-                                    node.operation,
-                                    format!(
-                                        "{:.1}% of execution time, {} rows produced. {}",
-                                        share * 100.,
-                                        thousands(node.actual as usize),
-                                        node.detail
-                                    ),
-                                )
-                            },
-                        )
                 })
                 .child(
                     h_flex()
@@ -333,12 +292,9 @@ impl ResultsView {
                                 .child(Label::new(node.operation).size(LabelSize::Small).semibold())
                                 .when(is_slowest, |this| {
                                     this.child(
-                                        Chip::new(
-                                            "plan-slowest",
-                                            format!("Slowest · {:.0}%", share * 100.),
-                                        )
-                                        .icon(IconName::AlertTriangle)
-                                        .color(Color::Warning),
+                                        Chip::new("plan-slowest", "Slowest")
+                                            .icon(IconName::AlertTriangle)
+                                            .color(Color::Warning),
                                     )
                                 })
                                 .when(!(0.8..=1.2).contains(&misestimate), |this| {
@@ -424,11 +380,6 @@ impl ResultsView {
             .border_1()
             .border_color(colors.warning.opacity(0.3))
             .bg(colors.warning.opacity(0.08))
-            .context_menu(|menu, _, _| {
-                menu.entry("Copy index suggestion", Some(IconName::Copy), |_, cx| {
-                    copy(cx, INDEX_HINT.into(), "Index suggestion copied.")
-                })
-            })
             .child(
                 Icon::new(IconName::Lightbulb)
                     .size(IconSize::Small)
@@ -453,9 +404,7 @@ impl ResultsView {
                         div()
                             .text_size(LabelSize::XSmall.px())
                             .text_color(colors.text_muted)
-                            .child(
-                                "A partial index on active users would turn this into an index scan.",
-                            ),
+                            .child(INDEX_HINT_REASON),
                     ),
             )
             .child(
@@ -463,7 +412,7 @@ impl ResultsView {
                     .icon(IconName::Copy)
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Outlined)
-                    .on_click(|_, _, cx| copy(cx, INDEX_HINT.into(), "Index suggestion copied.")),
+                    .on_click(|_, _, cx| copy_to_clipboard(cx, INDEX_HINT)),
             );
 
         v_flex()

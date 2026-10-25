@@ -1,4 +1,4 @@
-use gpui::{AnyView, App, Entity, EntityId, EventEmitter, FocusHandle, Focusable, Render};
+use gpui::{Action, AnyView, App, Entity, EntityId, EventEmitter, FocusHandle, Focusable, Render};
 use gpui::{Pixels, SharedString};
 use ui::IconName;
 
@@ -21,7 +21,7 @@ pub trait Panel: Render + Focusable + EventEmitter<PanelEvent> {
     fn order(&self) -> u32;
     fn default_width(&self) -> Pixels;
 
-    fn key_hint(&self) -> Option<SharedString> {
+    fn focus_action(&self) -> Option<Box<dyn Action>> {
         None
     }
 
@@ -73,7 +73,9 @@ impl<P: Panel> PanelHandle for Entity<P> {
     }
 
     fn key_hint(&self, cx: &App) -> Option<SharedString> {
-        self.read(cx).key_hint()
+        self.read(cx)
+            .focus_action()
+            .and_then(|action| ui::action_key(action.as_ref(), cx))
     }
 
     fn badge(&self, cx: &App) -> Option<usize> {

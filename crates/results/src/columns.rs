@@ -19,7 +19,7 @@ pub(crate) enum SortDirection {
 pub(crate) struct ColumnLayout {
     pub widths: Vec<Pixels>,
     pub hidden: Vec<bool>,
-    pub frozen: Vec<bool>,
+    pub pinned: Vec<bool>,
     pub sort: Option<(usize, SortDirection)>,
     pub visible: Rc<[usize]>,
 }
@@ -30,7 +30,7 @@ impl ColumnLayout {
         let mut layout = Self {
             widths: columns.iter().map(format::column_width).collect(),
             hidden: vec![false; columns.len()],
-            frozen: vec![false; columns.len()],
+            pinned: vec![false; columns.len()],
             sort: None,
             visible: Rc::from([]),
         };
@@ -39,9 +39,20 @@ impl ColumnLayout {
     }
 
     pub fn refresh_visible(&mut self) {
-        self.visible = (0..self.hidden.len())
-            .filter(|ix| !self.hidden[*ix])
-            .collect();
+        let shown = (0..self.hidden.len()).filter(|ix| !self.hidden[*ix]);
+        let (pinned, rest): (Vec<usize>, Vec<usize>) = shown.partition(|ix| self.is_pinned(*ix));
+        self.visible = pinned.into_iter().chain(rest).collect();
+    }
+
+    pub fn is_pinned(&self, column: usize) -> bool {
+        self.pinned.get(column).copied().unwrap_or(false)
+    }
+
+    pub fn toggle_pin(&mut self, column: usize) {
+        if let Some(pinned) = self.pinned.get_mut(column) {
+            *pinned = !*pinned;
+            self.refresh_visible();
+        }
     }
 
     pub fn width(&self, column: usize) -> Pixels {
@@ -63,10 +74,6 @@ impl ColumnLayout {
 
     pub fn data_column(&self, display: usize) -> Option<usize> {
         self.visible.get(display).copied()
-    }
-
-    pub fn descending(&self) -> bool {
-        matches!(self.sort, Some((_, SortDirection::Descending)))
     }
 
     pub fn hide(&mut self, column: usize) -> bool {

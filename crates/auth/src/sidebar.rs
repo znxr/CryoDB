@@ -1,16 +1,15 @@
-use actions::workspace::EditConnection;
-use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, NotificationLevel};
+use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment};
 use gpui::WeakEntity;
-use ui::{DriverMarkSize, EmptyState, SectionHeader, StatusDot, deploy_context_menu, prelude::*};
+use session::environment_name;
+use ui::{DriverMarkSize, EmptyState, SectionHeader, StatusDot, prelude::*};
 
-use crate::{connect_screen::ConnectScreen, model::environment_name, state::ConnectStore};
+use crate::{connect_screen::ConnectScreen, state::ConnectStore};
 
 pub(crate) const SIDEBAR_WIDTH: Pixels = px(320.);
 pub(crate) const SIDEBAR_MIN_WIDTH: Pixels = px(240.);
 pub(crate) const SIDEBAR_MAX_WIDTH: Pixels = px(480.);
 pub(crate) const SIDEBAR_RESIZE_ID: &str = "connect-sidebar";
 const SIDEBAR_PADDING: Pixels = px(12.);
-const FOOTER_STACK_WIDTH: Pixels = px(296.);
 const META_WIDTH: Pixels = px(80.);
 const ROW_HEIGHT: Pixels = px(44.);
 const ROW_GROUP: &str = "connect-row";
@@ -34,7 +33,6 @@ fn row_menu(
     starred: bool,
 ) -> ContextMenu {
     let connect = weak.clone();
-    let edit = weak.clone();
     let duplicate = weak.clone();
     let star = weak.clone();
     let copy = weak.clone();
@@ -45,19 +43,6 @@ fn row_menu(
                 .ok();
         })
         .item(
-            ContextMenuItem::new("Edit…")
-                .icon(IconName::Pencil)
-                .on_click(move |window, cx| {
-                    edit.update(cx, |this, cx| this.edit(id, window, cx)).ok();
-                })
-                .action(Box::new(EditConnection { connection: id })),
-        )
-        .entry("Duplicate", Some(IconName::Copy), move |window, cx| {
-            duplicate
-                .update(cx, |this, cx| this.duplicate(id, window, cx))
-                .ok();
-        })
-        .item(
             ContextMenuItem::new("Favorite")
                 .icon(IconName::Star)
                 .checked(starred)
@@ -65,50 +50,24 @@ fn row_menu(
                     star.update(cx, |this, cx| this.toggle_star(id, cx)).ok();
                 }),
         )
-        .entry("Copy URL", Some(IconName::Link), move |_, cx| {
+        .separator()
+        .entry("Duplicate", Some(IconName::Copy), move |window, cx| {
+            duplicate
+                .update(cx, |this, cx| this.duplicate(id, window, cx))
+                .ok();
+        })
+        .entry("Copy connection URL", Some(IconName::Link), move |_, cx| {
             copy.update(cx, |this, cx| this.copy_url(id, cx)).ok();
         })
         .separator()
         .item(
-            ContextMenuItem::new("Remove")
+            ContextMenuItem::new("Remove connection")
                 .icon(IconName::Trash)
                 .danger()
                 .on_click(move |window, cx| {
                     weak.update(cx, |this, cx| this.remove(id, window, cx)).ok();
                 }),
         )
-}
-
-fn import_menu(menu: ContextMenu, weak: WeakEntity<ConnectScreen>) -> ContextMenu {
-    menu.header("Import connections")
-        .entry("From connection URL", Some(IconName::Link), move |window, cx| {
-            weak.update(cx, |this, cx| this.import_url(window, cx)).ok();
-        })
-        .entry("From ~/.pgpass", Some(IconName::FileText), |_, cx| {
-            session::notify(
-                cx,
-                NotificationLevel::Info,
-                "Scanned ~/.pgpass",
-                "3 entries match connections you already have. Nothing new to import.",
-            )
-        })
-        .separator()
-        .entry("From DBeaver", Some(IconName::Database), |_, cx| {
-            session::notify(
-                cx,
-                NotificationLevel::Warning,
-                "No DBeaver workspace found",
-                "Cryo looked in ~/.local/share/DBeaverData/workspace6. Export data-sources.json and try again.",
-            )
-        })
-        .entry("From TablePlus", Some(IconName::Table2), |_, cx| {
-            session::notify(
-                cx,
-                NotificationLevel::Info,
-                "TablePlus import",
-                "Export connections from TablePlus as .tableplusconnection and drop the file here.",
-            )
-        })
 }
 
 fn matches(query: &str, fields: [&str; 5]) -> bool {
@@ -335,37 +294,19 @@ impl ConnectScreen {
 
     fn render_footer(&self, cx: &mut Context<Self>) -> Div {
         let colors = cx.theme().colors;
-        let weak = cx.entity().downgrade();
-        let stacked = self.sidebar_width() < FOOTER_STACK_WIDTH;
-        let new = Button::new("connect-new", "New connection")
-            .icon(IconName::Plus)
-            .full_width()
-            .tooltip("Ctrl N")
-            .on_click(cx.listener(|this, _, window, cx| this.new_draft(window, cx)));
-        let import = Button::new("connect-import", "Import…")
-            .icon(IconName::Download)
-            .end_icon(IconName::ChevronDown)
-            .when(stacked, |this| this.full_width())
-            .on_click(move |event, window, cx| {
-                let weak = weak.clone();
-                deploy_context_menu(event.position(), window, cx, move |menu, _, _| {
-                    import_menu(menu, weak)
-                });
-            });
-        let footer = if stacked {
-            v_flex().child(new).child(import)
-        } else {
-            h_flex()
-                .child(v_flex().flex_1().min_w_0().child(new))
-                .child(div().flex_none().child(import))
-        };
-        footer
+        v_flex()
             .flex_none()
             .w_full()
             .p(SIDEBAR_PADDING)
-            .gap_2()
             .border_t_1()
             .border_color(colors.border_variant)
+            .child(
+                Button::new("connect-new", "New connection")
+                    .icon(IconName::Plus)
+                    .full_width()
+                    .tooltip("Ctrl N")
+                    .on_click(cx.listener(|this, _, window, cx| this.new_draft(window, cx))),
+            )
     }
 
     pub(crate) fn render_sidebar(&self, cx: &mut Context<Self>) -> Div {

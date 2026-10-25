@@ -3,12 +3,12 @@ use std::collections::HashSet;
 use actions::{menu::Cancel, workspace::NewConnection};
 use domain::{ConnectionId, DriverKind, Environment};
 use gpui::{DragMoveEvent, FocusHandle, Focusable, ScrollHandle, Subscription, Task, WeakEntity};
-use session::{Session, SessionEvent};
+use session::Session;
 use ui::{DraggedResize, ResizeHandle, prelude::*};
 use workspace::{DockPosition, Workspace};
 
 use crate::{
-    Connect, FocusNextField, FocusPreviousField, FocusSearch, NewDraft, NextDriver, PreviousDriver,
+    Connect, FocusNextField, FocusPreviousField, FocusSearch, NextDriver, PreviousDriver,
     SaveConnection, SelectNextConnection, SelectPreviousConnection, TestConnection, ToggleSections,
     form::{CARD_GUTTER, CARD_HEIGHT, CARD_WIDTH},
     guard,
@@ -48,7 +48,6 @@ pub struct ConnectScreen {
     pub(crate) params: Vec<ParamRow>,
     pub(crate) form: FormState,
     pub(crate) selected: Option<ConnectionId>,
-    pub(crate) external_edit: Option<ConnectionId>,
     pub(crate) collapsed: HashSet<Section>,
     pub(crate) errors: Vec<(Field, SharedString)>,
     pub(crate) pending: Option<Pending>,
@@ -58,6 +57,8 @@ pub struct ConnectScreen {
     pub(crate) card_width: Pixels,
     pub(crate) card_top: Pixels,
     pub(crate) advanced_open: bool,
+    pub(crate) can_return: bool,
+    pub(crate) url_copied: bool,
     pub(crate) picker_open: bool,
     pub(crate) sidebar_open: bool,
     pub(crate) sidebar_width: Option<Pixels>,
@@ -101,14 +102,6 @@ impl ConnectScreen {
                 this.focus_initial(window, cx)
             }),
             cx.observe(&session, |_, _, cx| cx.notify()),
-            cx.subscribe_in(&session, window, |this, _, event, window, cx| {
-                if let SessionEvent::ConnectionUpdated(id) = *event
-                    && this.external_edit == Some(id)
-                {
-                    this.external_edit = None;
-                    this.sync_external_edit(id, window, cx);
-                }
-            }),
             cx.subscribe_in(
                 &search,
                 window,
@@ -138,7 +131,6 @@ impl ConnectScreen {
             params: Vec::new(),
             form: FormState::new(DriverKind::Postgres, Environment::Development),
             selected: None,
-            external_edit: None,
             collapsed: HashSet::new(),
             errors: Vec::new(),
             pending: None,
@@ -148,6 +140,8 @@ impl ConnectScreen {
             card_width: CARD_WIDTH,
             card_top: px(40.),
             advanced_open: false,
+            can_return: false,
+            url_copied: false,
             picker_open: false,
             sidebar_open: true,
             sidebar_width: None,
@@ -367,6 +361,8 @@ impl ConnectScreen {
             self.errors.clear();
             self.result = None;
             cx.notify();
+        } else if self.can_return {
+            self.enter_workspace(window, cx);
         } else {
             cx.propagate();
         }
@@ -434,6 +430,10 @@ impl ConnectScreen {
             None => self.advanced_open = true,
         }
         cx.notify();
+    }
+
+    pub(crate) fn allow_return(&mut self) {
+        self.can_return = true;
     }
 
     pub fn toggle_sidebar(&mut self, cx: &mut Context<Self>) -> bool {
@@ -516,7 +516,6 @@ impl Render for ConnectScreen {
             .on_action(cx.listener(|this, _: &Connect, window, cx| this.connect(window, cx)))
             .on_action(cx.listener(|this, _: &TestConnection, window, cx| this.test(window, cx)))
             .on_action(cx.listener(|this, _: &SaveConnection, window, cx| this.save(window, cx)))
-            .on_action(cx.listener(|this, _: &NewDraft, window, cx| this.new_draft(window, cx)))
             .on_action(
                 cx.listener(|this, _: &NewConnection, window, cx| this.new_draft(window, cx)),
             )

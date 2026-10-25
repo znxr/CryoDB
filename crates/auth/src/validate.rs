@@ -5,10 +5,8 @@ use crate::{
     connect_screen::ConnectScreen,
     drivers,
     fill::user_less,
-    model::{AuthMethod, Field, Method, Section, SshAuth},
+    model::{AuthMethod, Field, Method, Section, SshAuth, TIMEOUTS},
 };
-
-const NUMERIC: [Field; 3] = [Field::ConnectTimeout, Field::QueryTimeout, Field::Keepalive];
 
 impl ConnectScreen {
     pub(crate) fn card_fields(&self) -> Vec<Field> {
@@ -77,7 +75,7 @@ impl ConnectScreen {
                     }
                 }
                 Section::Options => {
-                    fields.extend(NUMERIC);
+                    fields.extend(TIMEOUTS.map(|(field, _, _)| field));
                     if drivers::has_app_name(form.driver) {
                         fields.push(Field::AppName);
                     }
@@ -144,7 +142,7 @@ impl ConnectScreen {
                 }
             }
         }
-        for field in NUMERIC {
+        for (field, _, _) in TIMEOUTS {
             let text = self.text(field, cx);
             if !text.is_empty() && text.parse::<u32>().is_err() {
                 errors.push((field, "Use whole seconds.".into()));

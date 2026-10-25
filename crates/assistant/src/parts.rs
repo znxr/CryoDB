@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use actions::{assistant::ToggleAssistantFullscreen, query::RunQuery, workspace::OpenSql};
-use domain::{ConnectionId, ToolOutput, ToolStatus};
+use domain::{ConnectionId, QueryLanguage, ToolOutput, ToolStatus};
 use gpui::{Action, Stateful, WeakEntity};
 use syntax::styled_line;
 use ui::prelude::*;
@@ -10,10 +10,27 @@ use crate::{
     markdown,
     ops::copy,
     panel::{AssistantPanel, ellipsis},
-    thread::{CodePart, Lines, OutputView, Part, TableView, ThinkingPart, ToolPart, category_icon},
+    thread::{
+        CodePart, Lines, OutputView, Part, TableView, ThinkingPart, ToolPart, category_icon,
+        format_duration,
+    },
 };
 
 const CODE_LINE_HEIGHT: Pixels = px(18.);
+const SCROLL_LINE_HEIGHT: Pixels = px(19.);
+pub(crate) const OPEN_IN_EDITOR: &str = "Open in editor";
+pub(crate) const OPEN_ICON: IconName = IconName::FilePlus;
+
+pub(crate) fn is_query_language(language: &str) -> bool {
+    [
+        QueryLanguage::Sql,
+        QueryLanguage::MongoQuery,
+        QueryLanguage::RedisCommands,
+        QueryLanguage::Cql,
+    ]
+    .iter()
+    .any(|query| query.label().eq_ignore_ascii_case(language))
+}
 
 fn axis_locked(mut element: Stateful<Div>) -> Stateful<Div> {
     element.style().restrict_scroll_to_axis = Some(true);
@@ -61,7 +78,7 @@ fn scrolling_code(
         .overflow_y_scroll()
         .font_mono(cx)
         .text_size(px(12.5))
-        .line_height(px(19.))
+        .line_height(SCROLL_LINE_HEIGHT)
         .child(
             axis_locked(
                 h_flex()
@@ -76,7 +93,7 @@ fn scrolling_code(
                     .pr_3()
                     .children(lines.iter().map(|line| {
                         div()
-                            .h(px(19.))
+                            .h(SCROLL_LINE_HEIGHT)
                             .whitespace_nowrap()
                             .text_color(syntax.identifier)
                             .child(styled_line(line, &syntax))
@@ -135,7 +152,7 @@ fn part_id(prefix: &'static str, pcx: &PartCx, ix: usize) -> ElementId {
 fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoElement + use<> {
     let colors = cx.theme().colors;
     let sql: SharedString = code.code.to_string().into();
-    let is_sql = code.language.eq_ignore_ascii_case("sql");
+    let runnable = is_query_language(&code.language);
     let copy_text = sql.clone();
     let insert_sql = sql.clone();
     let run_sql = sql.clone();
@@ -155,18 +172,20 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
             let copy_sql = menu_sql.clone();
             let open = menu_sql.clone();
             let run = menu_sql.clone();
-            menu.header("Code")
+            let menu = menu
                 .entry("Copy code", Some(IconName::Copy), move |_, cx| {
-                    copy(copy_sql.to_string(), "Code", cx)
+                    copy(copy_sql.to_string(), cx)
                 })
-                .entry(
-                    "Insert into editor",
-                    Some(IconName::CornerDownLeft),
-                    move |window, cx| open_sql(connection, open.clone(), false, zoomed, window, cx),
-                )
-                .entry("Run in editor", Some(IconName::Play), move |window, cx| {
+                .entry(OPEN_IN_EDITOR, Some(OPEN_ICON), move |window, cx| {
+                    open_sql(connection, open.clone(), false, zoomed, window, cx)
+                });
+            if runnable {
+                menu.entry("Run in editor", Some(IconName::Play), move |window, cx| {
                     open_sql(connection, run.clone(), true, zoomed, window, cx)
                 })
+            } else {
+                menu
+            }
         })
         .child(
             h_flex()
@@ -190,26 +209,26 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                 .child(
                     IconButton::new(part_id("code-copy", pcx, ix), IconName::Copy)
                         .size(ButtonSize::Compact)
-                        .tooltip("Copy")
-                        .on_click(move |_, _, cx| copy(copy_text.to_string(), "Code", cx)),
+                        .tooltip("Copy code")
+                        .on_click(move |_, _, cx| copy(copy_text.to_string(), cx)),
                 )
                 .child(
-                    Button::new(part_id("code-insert", pcx, ix), "Insert")
-                        .icon(IconName::CornerDownLeft)
+                    Button::new(part_id("code-open", pcx, ix), "Open")
+                        .icon(OPEN_ICON)
                         .style(ButtonStyle::Ghost)
                         .size(ButtonSize::Compact)
-                        .tooltip("Insert into a new editor tab")
+                        .tooltip("Open in a new editor tab")
                         .on_click(move |_, window, cx| {
                             open_sql(connection, insert_sql.clone(), false, zoomed, window, cx)
                         }),
                 )
-                .when(is_sql, |this| {
+                .when(runnable, |this| {
                     this.child(
                         Button::new(part_id("code-run", pcx, ix), "Run")
                             .icon(IconName::Play)
                             .style(ButtonStyle::Subtle)
                             .size(ButtonSize::Compact)
-                            .tooltip("Open in the editor and run")
+                            .tooltip("Open in a new editor tab and run")
                             .on_click(move |_, window, cx| {
                                 open_sql(connection, run_sql.clone(), true, zoomed, window, cx)
                             }),
@@ -234,10 +253,11 @@ fn thinking_block(
     let colors = cx.theme().colors;
     let panel = pcx.panel.clone();
     let message = pcx.message;
-    let label = if thinking.active {
-        SharedString::from("Thinking…")
-    } else {
-        SharedString::from(format!("Thought for {}s", thinking.seconds))
+    let active = thinking.is_active();
+    let label = match thinking.duration_ms {
+        _ if active => SharedString::from("Thinking…"),
+        Some(ms) => SharedString::from(format!("Thought for {}", format_duration(ms))),
+        None => SharedString::from("Reasoning"),
     };
     let expanded = thinking.expanded && !thinking.text.is_empty();
     let menu_text = thinking.text.clone();
@@ -253,7 +273,7 @@ fn thinking_block(
                 .cursor_pointer()
                 .text_color(colors.text_muted)
                 .hover(|style| style.text_color(colors.text))
-                .child(if thinking.active {
+                .child(if active {
                     Spinner::new()
                         .id(part_id("thinking-spinner", pcx, ix))
                         .size(IconSize::XSmall)
@@ -284,7 +304,11 @@ fn thinking_block(
                     let panel = menu_panel.clone();
                     menu.entry(
                         if expanded { "Collapse" } else { "Expand" },
-                        Some(IconName::Brain),
+                        Some(if expanded {
+                            IconName::ChevronUp
+                        } else {
+                            IconName::ChevronDown
+                        }),
                         move |_, cx| {
                             panel
                                 .update(cx, |this, cx| this.toggle_part(message, ix, cx))
@@ -294,7 +318,7 @@ fn thinking_block(
                     .entry(
                         "Copy reasoning",
                         Some(IconName::Copy),
-                        move |_, cx| copy(text.to_string(), "Reasoning", cx),
+                        move |_, cx| copy(text.to_string(), cx),
                     )
                 }),
         )
@@ -314,22 +338,38 @@ fn thinking_block(
         })
 }
 
-fn format_duration(ms: u32) -> SharedString {
-    if ms >= 1000 {
-        SharedString::from(format!("{:.1}s", ms as f32 / 1000.))
+fn csv_field(value: &str) -> String {
+    if value.contains([',', '"', '\n']) {
+        format!("\"{}\"", value.replace('"', "\"\""))
     } else {
-        SharedString::from(format!("{ms} ms"))
+        value.to_string()
     }
+}
+
+fn delimited<T: AsRef<str>>(columns: &[T], rows: &[Vec<T>], csv: bool) -> String {
+    let line = |cells: &[T]| {
+        cells
+            .iter()
+            .map(|cell| {
+                if csv {
+                    csv_field(cell.as_ref())
+                } else {
+                    cell.as_ref().to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(if csv { "," } else { "\t" })
+    };
+    std::iter::once(line(columns))
+        .chain(rows.iter().map(|row| line(row)))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 fn output_text(output: &ToolOutput) -> String {
     match output {
         ToolOutput::Text(text) | ToolOutput::Sql(text) => text.to_string(),
-        ToolOutput::Table { columns, rows } => {
-            let mut lines = vec![columns.join("\t")];
-            lines.extend(rows.iter().map(|row| row.join("\t")));
-            lines.join("\n")
-        }
+        ToolOutput::Table { columns, rows } => delimited(columns, rows, false),
     }
 }
 
@@ -518,7 +558,11 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                 .header("Tool call")
                 .entry(
                     if expanded { "Collapse" } else { "Expand" },
-                    Some(IconName::ChevronDown),
+                    Some(if expanded {
+                        IconName::ChevronUp
+                    } else {
+                        IconName::ChevronDown
+                    }),
                     move |_, cx| {
                         panel
                             .update(cx, |this, cx| this.toggle_part(message, ix, cx))
@@ -526,20 +570,21 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                     },
                 )
                 .entry("Copy arguments", Some(IconName::Braces), move |_, cx| {
-                    copy(arguments.to_string(), "Tool arguments", cx)
+                    copy(arguments.to_string(), cx)
                 });
             let menu = match menu_output.clone() {
                 Some(output) => menu.entry("Copy output", Some(IconName::Copy), move |_, cx| {
-                    copy(output.clone(), "Tool output", cx)
+                    copy(output.clone(), cx)
                 }),
                 None => menu.item(ContextMenuItem::new("Copy output").disabled(true)),
             };
             match menu_sql.clone() {
-                Some(sql) => menu.separator().entry(
-                    "Open SQL in editor",
-                    Some(IconName::FileCode),
-                    move |window, cx| open_sql(connection, sql.clone(), false, zoomed, window, cx),
-                ),
+                Some(sql) => {
+                    menu.separator()
+                        .entry(OPEN_IN_EDITOR, Some(OPEN_ICON), move |window, cx| {
+                            open_sql(connection, sql.clone(), false, zoomed, window, cx)
+                        })
+                }
                 None => menu,
             }
         })
@@ -624,28 +669,20 @@ fn mini_grid(table: Rc<TableView>, ix: usize, pcx: &PartCx, cx: &App) -> impl In
                 .text_size(px(11.5))
                 .text_color(colors.text)
                 .context_menu(move |menu, _, _| {
-                    let tsv = {
-                        let mut lines = vec![menu_table.columns.join("\t")];
-                        lines.extend(menu_table.rows.iter().map(|row| row.join("\t")));
-                        lines.join("\n")
-                    };
-                    let csv = {
-                        let mut lines = vec![menu_table.columns.join(",")];
-                        lines.extend(menu_table.rows.iter().map(|row| row.join(",")));
-                        lines.join("\n")
-                    };
+                    let tsv = delimited(&menu_table.columns, &menu_table.rows, false);
+                    let csv = delimited(&menu_table.columns, &menu_table.rows, true);
                     let header = menu_table.columns.join(", ");
                     menu.header(format!("{} rows", menu_table.rows.len()))
                         .entry("Copy as TSV", Some(IconName::Copy), move |_, cx| {
-                            copy(tsv.clone(), "Rows", cx)
+                            copy(tsv.clone(), cx)
                         })
                         .entry("Copy as CSV", Some(IconName::FileText), move |_, cx| {
-                            copy(csv.clone(), "Rows as CSV", cx)
+                            copy(csv.clone(), cx)
                         })
                         .entry(
                             "Copy column names",
                             Some(IconName::Columns),
-                            move |_, cx| copy(header.clone(), "Column names", cx),
+                            move |_, cx| copy(header.clone(), cx),
                         )
                 })
                 .child(v_flex().min_w(width).child(header).children(rows)),

@@ -1,4 +1,4 @@
-use std::sync::Arc;
+use std::{rc::Rc, sync::Arc};
 
 use actions::workspace::{ActivateConnection, OpenSql, OpenTable};
 use domain::{
@@ -9,14 +9,17 @@ use session::{HistoryStore, SavedQueryStore, Session};
 use ui::prelude::*;
 
 use crate::{
-    commands,
-    entry::{EntryKind, Leading, PaletteEntry, Section, Target, find_ci, match_fields},
+    commands::COMMANDS,
+    entry::{EntryKind, Leading, PaletteEntry, Section, find_ci, match_fields},
     mode::Mode,
     recent,
 };
 
 const TABLE_SEARCH_LIMIT: usize = 200;
 const TITLE_CHARS: usize = 90;
+const TABLES_IN_ALL: usize = 8;
+const BROWSE_CAP: usize = 4;
+const SEARCH_CAP: usize = 6;
 
 pub(crate) struct Group {
     pub section: Section,
@@ -60,10 +63,14 @@ pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &A
                 groups.push(group(
                     Section::Tables,
                     tables(query, cx),
-                    Some((8, Mode::Tables)),
+                    Some((TABLES_IN_ALL, Mode::Tables)),
                 ));
             }
-            let cap = if query.is_empty() { 4 } else { 6 };
+            let cap = if query.is_empty() {
+                BROWSE_CAP
+            } else {
+                SEARCH_CAP
+            };
             groups.push(group(
                 Section::Saved,
                 saved(query, cx),
@@ -86,7 +93,6 @@ pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &A
         }
         Mode::Saved => groups.push(group(Section::Saved, saved(query, cx), None)),
         Mode::History => groups.push(group(Section::History, history(query, cx), None)),
-        Mode::Line => groups.push(group(Section::Line, line(query), None)),
     }
     groups.retain(|group| !group.entries.is_empty());
     groups
@@ -95,9 +101,9 @@ pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &A
 fn filter_commands(commands: &[PaletteEntry], query: &str) -> Vec<PaletteEntry> {
     commands
         .iter()
-        .filter_map(|command| {
-            let keywords = commands::keywords(&command.title);
-            match_fields(query, &command.title, &[keywords]).map(|highlight| {
+        .zip(COMMANDS)
+        .filter_map(|(command, spec)| {
+            match_fields(query, &command.title, &[spec.keywords]).map(|highlight| {
                 let mut entry = command.clone();
                 entry.highlight = highlight;
                 entry
@@ -140,12 +146,12 @@ fn connections(query: &str, cx: &App) -> Vec<PaletteEntry> {
                 ))),
                 hint: Some(hint),
                 highlight,
-                target: Target::Action(Box::new(ActivateConnection {
+                action: Rc::new(ActivateConnection {
                     connection: connection.id,
-                })),
+                }),
                 kind: EntryKind::Connection {
                     id: connection.id,
-                    endpoint: connection.endpoint.clone(),
+                    url: Arc::from(session::connection_url(connection)),
                 },
             })
         })
@@ -189,15 +195,14 @@ fn tables(query: &str, cx: &App) -> Vec<PaletteEntry> {
                 detail: Some(SharedString::from(object.path.to_string())),
                 hint: Some(SharedString::new_static(kind_label(object.kind))),
                 highlight: find_ci(&object.name, query),
-                target: Target::Action(Box::new(OpenTable {
+                action: Rc::new(OpenTable {
                     connection: object.connection,
                     name: name.clone(),
                     kind: object.kind,
-                })),
+                }),
                 kind: EntryKind::Table {
                     connection: object.connection,
                     name,
-                    kind: object.kind,
                     path: object.path,
                 },
             }
@@ -294,13 +299,12 @@ fn saved_entry(saved: &SavedQuery, highlight: Option<std::ops::Range<usize>>) ->
         ))),
         hint: Some(SharedString::from(saved.updated.to_string())),
         highlight,
-        target: Target::Action(Box::new(OpenSql {
+        action: Rc::new(OpenSql {
             connection: saved.connection,
             title: SharedString::from(format!("{}.sql", saved.name)),
             sql: SharedString::from(saved.statement.to_string()),
-        })),
+        }),
         kind: EntryKind::Saved {
-            connection: saved.connection,
             sql: saved.statement.clone(),
         },
     }
@@ -343,14 +347,13 @@ fn history_entry(
         detail: Some(SharedString::from(format!("{connection} · {outcome}"))),
         hint: Some(SharedString::from(entry.time.to_string())),
         highlight,
-        target: Target::Action(Box::new(OpenSql {
+        action: Rc::new(OpenSql {
             connection: Some(entry.connection),
             title: SharedString::from(format!("history-{}.sql", entry.id)),
             sql: SharedString::from(entry.statement.to_string()),
-        })),
+        }),
         kind: EntryKind::History {
             id: entry.id,
-            connection: entry.connection,
             sql: entry.statement.clone(),
         },
     }
@@ -369,24 +372,4 @@ fn first_line(statement: &str) -> String {
     } else {
         line.to_string()
     }
-}
-
-fn line(query: &str) -> Vec<PaletteEntry> {
-    let Ok(line) = query.parse::<u32>() else {
-        return Vec::new();
-    };
-    if line == 0 {
-        return Vec::new();
-    }
-    vec![PaletteEntry {
-        key: SharedString::from(format!("line:{line}")),
-        section: Section::Line,
-        leading: Leading::Icon(IconName::ArrowRight, Color::Accent),
-        title: SharedString::from(format!("Go to line {line}")),
-        detail: Some(SharedString::new_static("in the active editor")),
-        hint: None,
-        highlight: None,
-        target: Target::GoToLine(line),
-        kind: EntryKind::Line(line),
-    }]
 }

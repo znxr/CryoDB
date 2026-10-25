@@ -3,6 +3,12 @@ use std::ops::RangeInclusive;
 use gpui::SharedString;
 use settings::Settings;
 
+const PAGE_SIZE: RangeInclusive<u32> = 10..=100_000;
+const MAX_CELL_CHARS: RangeInclusive<u32> = 16..=65_536;
+const CONNECT_TIMEOUT: RangeInclusive<u32> = 1..=300;
+const KEEPALIVE: RangeInclusive<u32> = 0..=3_600;
+const MAX_NULL_DISPLAY_CHARS: usize = 16;
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Field {
     FontFamily,
@@ -62,7 +68,7 @@ impl Field {
         }
     }
 
-    pub(crate) fn apply(self, text: &str, settings: &mut Settings) -> Result<String, String> {
+    pub(crate) fn apply(self, text: &str, settings: &mut Settings) -> Result<(), String> {
         let text = text.trim();
         match self {
             Field::FontFamily => {
@@ -70,32 +76,27 @@ impl Field {
                     return Err("The editor font needs a family name.".into());
                 }
                 settings.editor.font_family = SharedString::from(text.to_string());
-                Ok(text.to_string())
             }
             Field::NullDisplay => {
-                if text.is_empty() || text.chars().count() > 16 {
-                    return Err("NULL display must be between 1 and 16 characters.".into());
+                if text.is_empty() || text.chars().count() > MAX_NULL_DISPLAY_CHARS {
+                    return Err(format!(
+                        "NULL display must be between 1 and {MAX_NULL_DISPLAY_CHARS} characters."
+                    ));
                 }
                 settings.results.null_display = SharedString::from(text.to_string());
-                Ok(text.to_string())
             }
-            Field::PageSize => {
-                settings.results.page_size = number(self, text, 10..=100_000)?;
-                Ok(format!("{} rows", settings.results.page_size))
-            }
+            Field::PageSize => settings.results.page_size = number(self, text, PAGE_SIZE)?,
             Field::MaxCellChars => {
-                settings.results.max_cell_chars = number(self, text, 16..=65_536)?;
-                Ok(format!("{} characters", settings.results.max_cell_chars))
+                settings.results.max_cell_chars = number(self, text, MAX_CELL_CHARS)?
             }
             Field::ConnectTimeout => {
-                settings.connections.connect_timeout_secs = number(self, text, 1..=300)?;
-                Ok(format!("{}s", settings.connections.connect_timeout_secs))
+                settings.connections.connect_timeout_secs = number(self, text, CONNECT_TIMEOUT)?
             }
             Field::Keepalive => {
-                settings.connections.keepalive_secs = number(self, text, 0..=3_600)?;
-                Ok(format!("{}s", settings.connections.keepalive_secs))
+                settings.connections.keepalive_secs = number(self, text, KEEPALIVE)?
             }
         }
+        Ok(())
     }
 }
 

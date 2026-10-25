@@ -2,7 +2,7 @@ use std::ops::Range;
 
 use actions::workspace::OpenSql;
 use domain::{ConsoleLevel, ConsoleLine};
-use gpui::{Action, WeakEntity};
+use gpui::{Action, ClipboardItem, WeakEntity};
 use ui::{Tag, prelude::*};
 
 use crate::{
@@ -16,17 +16,12 @@ const LEVEL_ROW: Pixels = px(20.);
 const BADGE: Pixels = px(50.);
 const SOURCE: Pixels = px(150.);
 const DURATION: Pixels = px(72.);
+const ROW_HEIGHT: Pixels = px(24.);
+const WRAPPED_ROW_HEIGHT: Pixels = px(42.);
+const WRAPPED_MESSAGE_HEIGHT: Pixels = px(34.);
 
-fn copy(text: SharedString, what: &'static str) -> impl Fn(&mut Window, &mut App) + 'static {
-    move |_, cx| {
-        cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()));
-        session::notify(
-            cx,
-            domain::NotificationLevel::Success,
-            format!("{what} copied"),
-            text.chars().take(80).collect::<String>(),
-        );
-    }
+fn copy(text: SharedString) -> impl Fn(&mut Window, &mut App) + 'static {
+    move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))
 }
 
 impl ConsoleItem {
@@ -49,16 +44,8 @@ impl ConsoleItem {
         move |menu, _, _| {
             let menu = menu
                 .header(format!("{} · {}", level.label(), source))
-                .entry(
-                    "Copy line",
-                    Some(IconName::Copy),
-                    copy(full.clone(), "Line"),
-                )
-                .entry(
-                    "Copy message",
-                    Some(IconName::Copy),
-                    copy(message.clone(), "Message"),
-                );
+                .entry("Copy line", Some(IconName::Copy), copy(full.clone()))
+                .entry("Copy message", Some(IconName::Copy), copy(message.clone()));
             let menu = match &open {
                 Some(open) => menu.action(
                     "Open in editor",
@@ -113,15 +100,16 @@ impl ConsoleItem {
         let syntax = theme.syntax;
         let wrap = self.wrap;
         let weak = cx.entity().downgrade();
-        let height = if wrap { px(42.) } else { px(24.) };
+        let height = if wrap { WRAPPED_ROW_HEIGHT } else { ROW_HEIGHT };
         let store = self.store.clone();
         let lines = store.read(cx).lines();
         let mut rows = Vec::with_capacity(range.len());
         for vix in range {
-            let Some(line) = self.visible.get(vix).and_then(|ix| lines.get(*ix)) else {
-                continue;
-            };
-            let Some(store_ix) = self.visible.get(vix).copied() else {
+            let Some((store_ix, line)) = self
+                .visible
+                .get(vix)
+                .and_then(|ix| Some((*ix, lines.get(*ix)?)))
+            else {
                 continue;
             };
             let selected = self.selected == Some(store_ix);
@@ -214,7 +202,7 @@ impl ConsoleItem {
                         .overflow_hidden()
                         .map(|this| {
                             if wrap {
-                                this.line_clamp(2).h(px(34.))
+                                this.line_clamp(2).h(WRAPPED_MESSAGE_HEIGHT)
                             } else {
                                 this.ellipsis()
                             }

@@ -1,9 +1,10 @@
-use gpui::{App, EntityId, Pixels, Subscription, px};
+use gpui::{App, EntityId, Pixels, Subscription};
 
 use crate::{
     DockPosition, PanelHandle,
     layout::{
-        LEFT_DOCK_MAX_WIDTH, LEFT_DOCK_MIN_WIDTH, RIGHT_DOCK_MAX_WIDTH, RIGHT_DOCK_MIN_WIDTH,
+        DEFAULT_DOCK_WIDTH, LEFT_DOCK_MAX_WIDTH, LEFT_DOCK_MIN_WIDTH, RIGHT_DOCK_MAX_WIDTH,
+        RIGHT_DOCK_MIN_WIDTH,
     },
 };
 
@@ -88,7 +89,7 @@ impl Dock {
         let (min, max) = self.position.width_bounds();
         let fallback = self
             .active_panel()
-            .map_or(px(280.), |panel| panel.default_width(cx));
+            .map_or(DEFAULT_DOCK_WIDTH, |panel| panel.default_width(cx));
         self.width.unwrap_or(fallback).clamp(min, max)
     }
 

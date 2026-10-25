@@ -6,7 +6,6 @@ use ui::prelude::*;
 use crate::{
     menu,
     popover::{Group, NotificationPopover, PopRow},
-    state,
 };
 
 impl NotificationPopover {
@@ -93,9 +92,9 @@ impl NotificationPopover {
     ) -> AnyElement {
         let colors = cx.theme().colors;
         let id = notification.id;
-        let unread = state::is_unread(&notification, cx);
+        let unread = !notification.read;
         let muted = notification.muted;
-        let emphasized = state::counts_as_unread(&notification);
+        let emphasized = notification.counts_as_unread();
         let selected = self.selected == Some(ix);
         let (icon, color) = notification_icon(notification.level);
         let tint = color.hsla(cx);

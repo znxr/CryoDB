@@ -29,7 +29,9 @@ const KEYWORDS: &[&str] = &[
     "BETWEEN",
     "BY",
     "CASE",
+    "COUNT",
     "CREATE",
+    "DAY",
     "DELETE",
     "DESC",
     "DISTINCT",
@@ -41,6 +43,7 @@ const KEYWORDS: &[&str] = &[
     "FULL",
     "GROUP",
     "HAVING",
+    "HOUR",
     "ILIKE",
     "IN",
     "INNER",
@@ -53,6 +56,7 @@ const KEYWORDS: &[&str] = &[
     "LIKE",
     "LIMIT",
     "MATCH",
+    "MINUTE",
     "NOT",
     "OFFSET",
     "ON",
@@ -75,10 +79,6 @@ const KEYWORDS: &[&str] = &[
     "WHEN",
     "WHERE",
     "WITH",
-    "COUNT",
-    "HOUR",
-    "MINUTE",
-    "DAY",
 ];
 
 const CONSTANTS: &[&str] = &["NULL", "TRUE", "FALSE"];

@@ -77,16 +77,6 @@ fn find_table<'a>(objects: &'a [SchemaObject], name: &str) -> Option<&'a SchemaO
     })
 }
 
-fn first_table(objects: &[SchemaObject]) -> Option<&SchemaObject> {
-    objects.iter().find_map(|object| {
-        if object.kind.is_queryable() {
-            Some(object)
-        } else {
-            first_table(&object.children)
-        }
-    })
-}
-
 fn collect_columns(table: &SchemaObject, out: &mut Vec<SharedString>) {
     for child in &table.children {
         if out.len() >= MAX_SUGGESTIONS {
@@ -124,16 +114,11 @@ pub(crate) fn completion_for(
         CompletionKind::Table => collect_tables(objects, None, &mut items),
         CompletionKind::Column => {
             let qualifier = qualifier.unwrap_or_default();
-            let table = find_table(objects, qualifier)
-                .or_else(|| {
-                    alias_target(text, qualifier).and_then(|name| find_table(objects, name))
-                })
-                .or_else(|| first_table(objects));
+            let table = find_table(objects, qualifier).or_else(|| {
+                alias_target(text, qualifier).and_then(|name| find_table(objects, name))
+            });
             if let Some(table) = table {
                 collect_columns(table, &mut items);
-            }
-            if items.is_empty() {
-                items.extend(["id", "created_at", "updated_at"].map(SharedString::from));
             }
         }
     }

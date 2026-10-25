@@ -12,7 +12,7 @@ use workspace::PanelEvent;
 
 use crate::{
     menu::{clear_menu, entry_menu, header_menu},
-    ops::{copy_text, open_action},
+    ops::open_action,
     rows::{self, EntryRow, Filters, Row, StatusFilter, duration_text, rows_text},
 };
 
@@ -130,7 +130,6 @@ impl HistoryPanel {
     fn reset_filters(&mut self, cx: &mut Context<Self>) {
         self.filters.status = StatusFilter::All;
         self.filters.connection = None;
-        self.collapsed.clear();
         self.input.update(cx, |input, cx| input.clear(cx));
         self.rebuild(false, cx);
     }
@@ -182,6 +181,7 @@ impl HistoryPanel {
 
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let all_collapsed = self.collapsed.len() == HistoryDay::ALL.len();
+        let count = self.store.read(cx).entries().len();
         SectionHeader::new("HISTORY")
             .action(
                 IconButton::new(
@@ -205,9 +205,20 @@ impl HistoryPanel {
             .action(
                 IconButton::new("history-reset", IconName::RotateCcw)
                     .size(ButtonSize::Compact)
-                    .disabled(!self.filters.is_active() && self.collapsed.is_empty())
+                    .disabled(!self.filters.is_active())
                     .tooltip("Reset filters")
                     .on_click(cx.listener(|this, _, _, cx| this.reset_filters(cx))),
+            )
+            .action(
+                IconButton::new("history-clear", IconName::Trash)
+                    .size(ButtonSize::Compact)
+                    .disabled(count == 0)
+                    .tooltip("Clear history")
+                    .on_click(move |event, window, cx| {
+                        ui::deploy_context_menu(event.position(), window, cx, move |menu, _, _| {
+                            clear_menu(menu, count)
+                        })
+                    }),
             )
     }
 
@@ -258,29 +269,13 @@ impl HistoryPanel {
             .position(|status| *status == self.filters.status)
             .unwrap_or(0);
         let status_weak = weak.clone();
-        let input = self.input.clone();
 
         v_flex()
             .flex_none()
             .px_2()
             .pb_2()
             .gap_2()
-            .child(
-                div()
-                    .id("history-input")
-                    .child(self.input.clone())
-                    .context_menu(move |menu, _, cx| {
-                        let text = SharedString::from(input.read(cx).text().to_string());
-                        let clear = input.clone();
-                        menu.header("Filter")
-                            .entry("Clear filter", Some(IconName::Close), move |_, cx| {
-                                clear.update(cx, |input, cx| input.clear(cx))
-                            })
-                            .entry("Copy filter text", Some(IconName::Copy), move |_, cx| {
-                                copy_text("Filter copied", text.clone(), cx)
-                            })
-                    }),
-            )
+            .child(self.input.clone())
             .child(
                 SegmentedControl::new("history-status")
                     .option(StatusFilter::All.label(), Some(IconName::History))
@@ -359,9 +354,8 @@ impl HistoryPanel {
             .into_any_element()
     }
 
-    fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_footer(&self, cx: &App) -> impl IntoElement + use<> {
         let count = self.store.read(cx).entries().len();
-        let colors = &cx.theme().colors;
         let text = if self.total == count {
             format!("{count} statements")
         } else {
@@ -370,49 +364,17 @@ impl HistoryPanel {
         h_flex()
             .w_full()
             .flex_none()
-            .h(px(30.))
+            .h(workspace::PANEL_FOOTER_HEIGHT)
             .px_3()
-            .gap_1()
             .border_t_1()
-            .border_color(colors.border_variant)
+            .border_color(cx.theme().colors.border_variant)
             .child(
-                div().min_w_0().child(
+                div().flex_1().min_w_0().child(
                     Label::new(text)
                         .size(LabelSize::XSmall)
                         .color(Color::Placeholder)
                         .truncate(),
                 ),
-            )
-            .child(
-                Label::new("\u{b7}")
-                    .size(LabelSize::XSmall)
-                    .color(Color::Placeholder),
-            )
-            .child(
-                div()
-                    .id("history-clear")
-                    .flex_none()
-                    .px_1()
-                    .rounded_sm()
-                    .when(count > 0, |this| {
-                        this.cursor_pointer()
-                            .hover(|style| style.bg(colors.element_hover))
-                            .on_click(move |event, window, cx| {
-                                ui::deploy_context_menu(
-                                    event.position(),
-                                    window,
-                                    cx,
-                                    move |menu, _, _| clear_menu(menu, count),
-                                )
-                            })
-                    })
-                    .child(Label::new("Clear history").size(LabelSize::XSmall).color(
-                        if count > 0 {
-                            Color::Danger
-                        } else {
-                            Color::Disabled
-                        },
-                    )),
             )
     }
 }

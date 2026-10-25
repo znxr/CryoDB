@@ -1,4 +1,4 @@
-use gpui::{KeyBinding, KeybindingKeystroke, SharedString};
+use gpui::{Action, App, KeyBinding, KeybindingKeystroke, SharedString};
 
 const MAC: bool = cfg!(target_os = "macos");
 const CHORD_SEPARATOR: &str = "  ";
@@ -11,6 +11,15 @@ pub fn key_binding_text(binding: &KeyBinding) -> SharedString {
         .collect::<Vec<_>>()
         .join(CHORD_SEPARATOR)
         .into()
+}
+
+pub fn action_key(action: &dyn Action, cx: &App) -> Option<SharedString> {
+    let keymap = cx.key_bindings();
+    let keymap = keymap.borrow();
+    keymap
+        .bindings_for_action(action)
+        .next_back()
+        .map(key_binding_text)
 }
 
 pub(crate) fn platform_keys(keys: SharedString) -> SharedString {

@@ -1,15 +1,15 @@
-use domain::{NotificationLevel, fixtures};
+use domain::fixtures;
 use gpui::{
     BoxShadow, EntityId, FontWeight, MouseButton, WeakEntity, canvas, linear_color_stop,
     linear_gradient, point,
 };
-use ui::{ContextMenu, deploy_context_menu, prelude::*};
+use ui::{ContextMenu, deploy_context_menu, input_actions, prelude::*};
 
 use crate::{
     header::model_select,
     motion::{Motion, lerp},
     panel::{AssistantPanel, COLUMN_WIDTH, Mode, ellipsis},
-    thread::category_icon,
+    thread::{category_icon, tool_info},
 };
 
 const FADE_HEIGHT: Pixels = px(40.);
@@ -20,21 +20,18 @@ const STRIP_HEIGHT: Pixels = px(18.);
 const COMPACT_HEIGHT: f32 = 40.;
 const SEND_SIZE: f32 = 28.;
 const SEND_INSET: f32 = 6.;
-
-fn announce_attachments(cx: &mut App) {
-    session::notify(
-        cx,
-        NotificationLevel::Info,
-        "Attachments are coming soon",
-        "For now, add tables or results with @ Add context.",
-    );
-}
+const SEND_RESERVE: f32 = SEND_INSET + SEND_SIZE + 6.;
 
 fn more_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) -> ContextMenu {
+    let attach = panel.clone();
     let menu = menu
-        .entry("Attach a file", Some(IconName::Paperclip), |_, cx| {
-            announce_attachments(cx)
-        })
+        .entry(
+            "Attach files…",
+            Some(IconName::Paperclip),
+            move |_, cx| {
+                attach.update(cx, |this, cx| this.attach_files(cx)).ok();
+            },
+        )
         .separator();
     let ask = panel
         .upgrade()
@@ -55,7 +52,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
     };
     let enabled = entity.read(cx).enabled_tools.clone();
     let menu = fixtures::assistant_tools().iter().fold(
-        menu.header("Tools Cryo AI may use").min_width(px(300.)),
+        menu.header("Tools").min_width(px(300.)),
         |menu, tool| {
             let panel = panel.clone();
             let name = tool.name;
@@ -113,40 +110,35 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
         )
 }
 
-fn separator(color: Hsla) -> Div {
-    div().flex_none().size(px(3.)).rounded_full().bg(color)
-}
-
 impl AssistantPanel {
     fn composer_menu(
         &self,
         weak: WeakEntity<AssistantPanel>,
     ) -> impl Fn(ContextMenu, &mut Window, &mut Context<ContextMenu>) -> ContextMenu + 'static {
-        move |menu, _, _| {
+        move |menu, _, cx| {
             let clear = weak.clone();
             let paste = weak.clone();
-            menu.entry("Paste", Some(IconName::Copy), move |_, cx| {
-                let text = cx
-                    .read_from_clipboard()
-                    .and_then(|item| item.text())
-                    .unwrap_or_default();
+            let empty = weak
+                .upgrade()
+                .is_none_or(|entity| entity.read(cx).composer.read(cx).is_empty());
+            menu.entry("Paste", None, move |window, cx| {
                 paste
-                    .update(cx, |this, cx| {
-                        this.composer.update(cx, |input, cx| {
-                            let combined = format!("{}{}", input.text(), text);
-                            input.set_text(combined, cx);
-                        });
-                        cx.notify();
-                    })
+                    .update(cx, |this, cx| this.focus_composer(window, cx))
                     .ok();
+                window.dispatch_action(Box::new(input_actions::Paste), cx);
             })
-            .entry("Clear", Some(IconName::Close), move |_, cx| {
-                clear
-                    .update(cx, |this, cx| {
-                        this.composer.update(cx, |input, cx| input.clear(cx));
-                    })
-                    .ok();
-            })
+            .item(
+                ContextMenuItem::new("Clear")
+                    .icon(IconName::Close)
+                    .disabled(empty)
+                    .on_click(move |_, cx| {
+                        clear
+                            .update(cx, |this, cx| {
+                                this.composer.update(cx, |input, cx| input.clear(cx));
+                            })
+                            .ok();
+                    }),
+            )
         }
     }
 
@@ -172,25 +164,29 @@ impl AssistantPanel {
         }
     }
 
+    fn policy(&self) -> (IconName, &'static str) {
+        match self.mode {
+            Mode::Ask => (IconName::MessageSquare, "Ask mode doesn't call tools"),
+            Mode::Agent if self.enabled_tools.is_empty() => (IconName::Wrench, "No tools enabled"),
+            Mode::Agent
+                if self
+                    .enabled_tools
+                    .iter()
+                    .any(|name| tool_info(name).is_some_and(|tool| tool.requires_approval)) =>
+            {
+                (IconName::Shield, "Write tools wait for your approval")
+            }
+            Mode::Agent => (IconName::Shield, "Read-only tools"),
+        }
+    }
+
     fn context_strip(&self, motion: Motion, cx: &App) -> Div {
         let colors = cx.theme().colors;
-        let connection = self
-            .connection_name(cx)
-            .unwrap_or_else(|| SharedString::from("No connection"));
-        let tools = match self.mode {
-            Mode::Ask => SharedString::from("Ask mode · no tools"),
-            Mode::Agent => SharedString::from(format!("{} tools", self.enabled_tools.len())),
-        };
-        let items: Vec<(IconName, SharedString)> = vec![
-            (IconName::Database, connection),
-            (IconName::Shield, SharedString::from("Read-only")),
-            (IconName::Wrench, tools),
-        ];
-        let count = items.len();
+        let (icon, policy) = self.policy();
         let hint = (!motion.resting_at(0.)).then(|| {
             motion.animate(
                 "assistant-composer-hint",
-                div().flex_none().child("Shift+Enter for newline"),
+                div().flex_none().child("Shift Enter for a new line"),
                 |this, progress| this.opacity(progress),
             )
         });
@@ -199,32 +195,16 @@ impl AssistantPanel {
             .min_w_0()
             .h(STRIP_HEIGHT)
             .px_2()
-            .gap_1p5()
+            .gap_1()
             .overflow_hidden()
             .text_size(px(11.))
             .text_color(colors.text_placeholder)
-            .children(
-                items
-                    .into_iter()
-                    .enumerate()
-                    .flat_map(|(ix, (icon, label))| {
-                        let item = h_flex()
-                            .min_w_0()
-                            .when(ix > 0, |this| this.flex_shrink_0())
-                            .gap_1()
-                            .child(
-                                Icon::new(icon)
-                                    .size(IconSize::XSmall)
-                                    .color(Color::Placeholder),
-                            )
-                            .child(ellipsis(label))
-                            .into_any_element();
-                        let dot =
-                            (ix + 1 < count).then(|| separator(colors.border).into_any_element());
-                        std::iter::once(item).chain(dot)
-                    }),
+            .child(
+                Icon::new(icon)
+                    .size(IconSize::XSmall)
+                    .color(Color::Placeholder),
             )
-            .child(div().flex_1())
+            .child(ellipsis(policy).flex_1())
             .children(hint)
     }
 
@@ -269,10 +249,15 @@ impl AssistantPanel {
                 );
             });
 
+        let attach_weak = weak.clone();
         let attach = IconButton::new("assistant-attach", IconName::Paperclip)
             .size(ButtonSize::Compact)
-            .tooltip("Attach a file")
-            .on_click(|_, _, cx| announce_attachments(cx));
+            .tooltip("Attach files")
+            .on_click(move |_, _, cx| {
+                attach_weak
+                    .update(cx, |this, cx| this.attach_files(cx))
+                    .ok();
+            });
 
         let height = self.toolbar_height.clone();
         let probe = canvas(
@@ -295,7 +280,7 @@ impl AssistantPanel {
             .w_full()
             .items_end()
             .pl_2()
-            .pr(px(SEND_INSET + SEND_SIZE + 6.))
+            .pr(px(SEND_RESERVE))
             .pt_1()
             .pb_2()
             .child(
@@ -328,8 +313,8 @@ impl AssistantPanel {
         .size(ButtonSize::Compact)
         .style(ButtonStyle::Ghost)
         .tooltip(match self.mode {
-            Mode::Ask => "Ask mode · click for Agent",
-            Mode::Agent => "Agent mode · click for Ask",
+            Mode::Ask => "Switch to Agent mode",
+            Mode::Agent => "Switch to Ask mode",
         })
         .on_click(move |_, _, cx| {
             mode_weak
@@ -467,7 +452,7 @@ impl AssistantPanel {
         let compact_rest = motion.resting_at(0.);
         let row_height = if zoomed { 64. } else { 56. };
         let toolbar_height = f32::from(self.toolbar_height.get());
-        let reserve = SEND_INSET + SEND_SIZE + 6. + f32::from(self.cluster_width.get()) + 8.;
+        let reserve = SEND_RESERVE + f32::from(self.cluster_width.get()) + 8.;
         let shadow = vec![BoxShadow {
             color: colors.shadow.opacity(0.35),
             offset: point(px(0.), px(6.)),
@@ -521,7 +506,7 @@ impl AssistantPanel {
                     .bottom(px((COMPACT_HEIGHT - 22.) / 2.))
                     .child(self.compact_cluster(&weak, cx)),
                 |this, progress| {
-                    this.right(px(SEND_INSET + SEND_SIZE + 6. - 8. * progress))
+                    this.right(px(SEND_RESERVE - 8. * progress))
                         .opacity(1. - progress)
                 },
             )

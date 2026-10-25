@@ -1,13 +1,15 @@
-use std::{rc::Rc, time::Duration};
+use std::{rc::Rc, time::Instant};
 
 use domain::{
-    ConnectionId, NotificationLevel, ObjectKind, QueryLanguage, TableKind, TableStructure, fixtures,
+    ConnectionId, ConsoleLevel, ObjectKind, QueryLanguage, TableKind, TableStructure, fixtures,
 };
-use gpui::{EventEmitter, FocusHandle, Focusable, Task};
-use session::Session;
+use gpui::{EventEmitter, FocusHandle, Focusable, Task, Timer};
+use session::{ConsoleStore, SIMULATED_LATENCY, Session};
 use syntax::HighlightedLine;
 use ui::prelude::*;
 use workspace::{Item, ItemEvent, ItemStatus, TabContent};
+
+use crate::util::unqualified;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum StructureTab {
@@ -93,10 +95,6 @@ impl Focusable for TableStructureItem {
     }
 }
 
-fn unqualified(name: &str) -> &str {
-    name.rsplit('.').next().unwrap_or(name)
-}
-
 impl TableStructureItem {
     pub fn key(connection: ConnectionId, name: &str) -> SharedString {
         SharedString::from(format!("structure:{}:{}", connection.0, unqualified(name)))
@@ -144,6 +142,23 @@ impl TableStructureItem {
             .unwrap_or(QueryLanguage::Sql)
     }
 
+    pub(crate) fn is_sql(&self, cx: &App) -> bool {
+        self.language(cx) == QueryLanguage::Sql
+    }
+
+    fn log_statement(&self, statement: String, duration_ms: Option<u32>, cx: &mut App) {
+        let source = self.connection_name(cx);
+        ConsoleStore::global(cx).update(cx, |console, cx| {
+            console.push(
+                ConsoleLevel::Query,
+                source.to_string(),
+                statement,
+                duration_ms,
+                cx,
+            )
+        });
+    }
+
     pub(crate) fn object_kind(&self) -> ObjectKind {
         match self.structure.kind {
             TableKind::Table => ObjectKind::Table,
@@ -176,21 +191,12 @@ impl TableStructureItem {
         self.refreshing = true;
         cx.notify();
         self.refresh_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(700))
-                .await;
+            Timer::after(SIMULATED_LATENCY).await;
             this.update(cx, |this, cx| {
                 let structure = fixtures::structure_for(this.connection, &this.table);
                 this.ddl = syntax::highlight(&structure.ddl).into();
                 this.structure = Rc::new(structure);
                 this.refreshing = false;
-                let title = this.qualified_name();
-                session::notify(
-                    cx,
-                    NotificationLevel::Success,
-                    "Structure refreshed",
-                    format!("{title} metadata reloaded from the catalog."),
-                );
                 cx.notify();
             })
             .ok();
@@ -203,10 +209,10 @@ impl TableStructureItem {
         }
         self.maintenance = Some(kind);
         cx.notify();
+        let started = Instant::now();
         self.maintenance_task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(Duration::from_millis(1200))
-                .await;
+            Timer::after(SIMULATED_LATENCY).await;
+            let duration_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
             this.update(cx, |this, cx| {
                 let stamp = format!("{} (manual)", session::clock_time());
                 let structure = Rc::make_mut(&mut this.structure);
@@ -221,13 +227,8 @@ impl TableStructureItem {
                     }
                 }
                 this.maintenance = None;
-                let title = this.qualified_name();
-                session::notify(
-                    cx,
-                    NotificationLevel::Success,
-                    format!("{} finished", kind.label()),
-                    format!("{} {title} completed in 1.2 s.", kind.label()),
-                );
+                let statement = format!("{} {};", kind.label(), this.qualified_name());
+                this.log_statement(statement, Some(duration_ms), cx);
                 cx.notify();
             })
             .ok();
@@ -246,12 +247,8 @@ impl TableStructureItem {
         } else {
             "SET NOT NULL"
         };
-        session::notify(
-            cx,
-            NotificationLevel::Info,
-            "Column change staged",
-            format!("ALTER TABLE {table} ALTER COLUMN {} {clause};", column.name),
-        );
+        let statement = format!("ALTER TABLE {table} ALTER COLUMN {} {clause};", column.name);
+        self.log_statement(statement, None, cx);
         cx.notify();
     }
 
@@ -262,17 +259,9 @@ impl TableStructureItem {
             return;
         };
         trigger.enabled = !trigger.enabled;
-        let (title, verb) = if trigger.enabled {
-            ("Trigger enabled", "ENABLE")
-        } else {
-            ("Trigger disabled", "DISABLE")
-        };
-        session::notify(
-            cx,
-            NotificationLevel::Info,
-            title,
-            format!("ALTER TABLE {table} {verb} TRIGGER {};", trigger.name),
-        );
+        let verb = if trigger.enabled { "ENABLE" } else { "DISABLE" };
+        let statement = format!("ALTER TABLE {table} {verb} TRIGGER {};", trigger.name);
+        self.log_statement(statement, None, cx);
         cx.notify();
     }
 

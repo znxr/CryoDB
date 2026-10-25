@@ -3,11 +3,10 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use domain::NotificationLevel;
-use gpui::{ClipboardItem, point};
+use gpui::point;
 use ui::prelude::*;
 
-use crate::{ResultsView, filter_editor::FilterEditor, predicate};
+use crate::{ResultsView, clipboard::copy_to_clipboard, filter_editor::FilterEditor, predicate};
 
 const INLINE_ROWS: usize = 20_000;
 
@@ -55,11 +54,6 @@ impl FilterOp {
 
     pub const fn takes_value(self) -> bool {
         !matches!(self, Self::IsNull | Self::IsNotNull)
-    }
-
-    pub fn next(self) -> Self {
-        let ix = Self::ALL.iter().position(|op| *op == self).unwrap_or(0);
-        Self::ALL[(ix + 1) % Self::ALL.len()]
     }
 }
 
@@ -178,13 +172,6 @@ impl ResultsView {
         self.refilter(cx);
     }
 
-    pub(crate) fn cycle_filter(&mut self, id: usize, cx: &mut Context<Self>) {
-        if let Some(filter) = self.filters.iter_mut().find(|filter| filter.id == id) {
-            filter.op = filter.op.next();
-        }
-        self.refilter(cx);
-    }
-
     pub(crate) fn clear_filters(&mut self, cx: &mut Context<Self>) {
         self.filters.clear();
         self.refilter(cx);
@@ -218,31 +205,34 @@ impl ResultsView {
             .as_ref()
             .map(|result| predicate::compile(result.as_ref(), &self.filters))
             .unwrap_or_default();
+        let sort = self.layout.as_ref().and_then(|layout| layout.sort);
         let result = match self.result.clone() {
-            Some(result) if !predicates.is_empty() => result,
+            Some(result) if !predicates.is_empty() || sort.is_some() => result,
             _ => {
-                self.filtered = None;
+                self.order = None;
                 self.reset_view(cx);
                 return;
             }
         };
         if result.row_count() <= INLINE_ROWS {
-            self.filtered = predicate::run(result.as_ref(), &predicates, &AtomicBool::new(false));
+            self.order =
+                predicate::run(result.as_ref(), &predicates, sort, &AtomicBool::new(false));
             self.reset_view(cx);
             return;
         }
         let cancel = Arc::new(AtomicBool::new(false));
         self.filter_cancel = cancel.clone();
         self.filtering = true;
-        let job = cx
-            .background_spawn(async move { predicate::run(result.as_ref(), &predicates, &cancel) });
+        let job = cx.background_spawn(async move {
+            predicate::run(result.as_ref(), &predicates, sort, &cancel)
+        });
         self.filter_task = Some(cx.spawn(async move |this, cx| {
             let Some(rows) = job.await else {
                 return;
             };
             this.update(cx, |this, cx| {
                 this.filtering = false;
-                this.filtered = Some(rows);
+                this.order = Some(rows);
                 this.page = 0;
                 this.reset_view(cx);
             })
@@ -287,52 +277,31 @@ impl ResultsView {
                             .upgrade()
                             .map(|view| view.read(cx).where_clause())
                             .unwrap_or_default();
-                        let (edit, cycle, remove, clear) = (
-                            menu_view.clone(),
-                            menu_view.clone(),
-                            menu_view.clone(),
-                            menu_view.clone(),
-                        );
-                        menu.header("Filter")
-                            .entry(
-                                "Edit filter…",
-                                Some(IconName::Pencil),
-                                move |window, cx| {
-                                    edit.update(cx, |this, cx| this.edit_filter(id, window, cx))
-                                        .ok();
-                                },
-                            )
-                            .entry(
-                                "Change operator",
-                                Some(IconName::RefreshCcw),
-                                move |_, cx| {
-                                    cycle.update(cx, |this, cx| this.cycle_filter(id, cx)).ok();
-                                },
-                            )
-                            .entry("Copy WHERE clause", Some(IconName::Copy), move |_, cx| {
-                                cx.write_to_clipboard(ClipboardItem::new_string(
-                                    where_clause.clone(),
-                                ));
-                                session::notify(
-                                    cx,
-                                    NotificationLevel::Success,
-                                    "Copied to clipboard",
-                                    where_clause.clone(),
-                                );
-                            })
-                            .separator()
-                            .entry("Remove filter", Some(IconName::Close), move |_, cx| {
+                        let (edit, remove) = (menu_view.clone(), menu_view.clone());
+                        menu.entry(
+                            "Edit filter…",
+                            Some(IconName::Pencil),
+                            move |window, cx| {
+                                edit.update(cx, |this, cx| this.edit_filter(id, window, cx))
+                                    .ok();
+                            },
+                        )
+                        .entry("Copy WHERE clause", Some(IconName::Copy), move |_, cx| {
+                            copy_to_clipboard(cx, where_clause.clone());
+                        })
+                        .separator()
+                        .entry(
+                            "Remove filter",
+                            Some(IconName::Close),
+                            move |_, cx| {
                                 remove
                                     .update(cx, |this, cx| this.remove_filter(id, cx))
                                     .ok();
-                            })
-                            .entry("Clear all filters", Some(IconName::Trash), move |_, cx| {
-                                clear.update(cx, |this, cx| this.clear_filters(cx)).ok();
-                            })
+                            },
+                        )
                     })
                     .child(
                         Chip::new(("filter-chip", id), label)
-                            .icon(IconName::Filter)
                             .color(Color::Accent)
                             .on_click(move |_, window, cx| {
                                 edit.update(cx, |this, cx| this.edit_filter(id, window, cx))
@@ -388,24 +357,8 @@ impl ResultsView {
             .border_b_1()
             .border_color(colors.border_variant)
             .bg(colors.background)
-            .context_menu({
-                let view = weak.clone();
-                move |menu, _, _| {
-                    let (clear, close) = (view.clone(), view.clone());
-                    menu.entry("Clear all filters", Some(IconName::Trash), move |_, cx| {
-                        clear.update(cx, |this, cx| this.clear_filters(cx)).ok();
-                    })
-                    .entry(
-                        "Hide filter bar",
-                        Some(IconName::EyeOff),
-                        move |_, cx| {
-                            close.update(cx, |this, cx| this.toggle_filter_bar(cx)).ok();
-                        },
-                    )
-                }
-            })
             .child(
-                Icon::new(IconName::ListFilter)
+                Icon::new(IconName::Filter)
                     .size(IconSize::Small)
                     .color(Color::Muted),
             )
@@ -416,13 +369,6 @@ impl ResultsView {
                     .mono(),
             )
             .children(chips)
-            .when(self.filters.is_empty(), |this| {
-                this.child(
-                    Label::new("No filters yet")
-                        .size(LabelSize::Small)
-                        .color(Color::Placeholder),
-                )
-            })
             .child(add)
             .child(div().flex_1())
             .children(status)

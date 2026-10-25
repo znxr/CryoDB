@@ -1,8 +1,10 @@
-use std::{ops::Range, sync::Arc};
+use std::{ops::Range, rc::Rc, sync::Arc};
 
-use domain::{ConnectionId, DriverKind, ObjectKind};
+use domain::{ConnectionId, DriverKind};
 use gpui::Action;
 use ui::prelude::*;
+
+use crate::mode::Mode;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Section {
@@ -12,7 +14,6 @@ pub(crate) enum Section {
     Tables,
     Saved,
     History,
-    Line,
 }
 
 impl Section {
@@ -24,7 +25,16 @@ impl Section {
             Section::Tables => "Tables & views",
             Section::Saved => "Saved queries",
             Section::History => "History",
-            Section::Line => "Go to line",
+        }
+    }
+
+    pub(crate) const fn mode(self) -> Option<Mode> {
+        match self {
+            Section::Recent => None,
+            Section::Commands => Some(Mode::Commands),
+            Section::Connections | Section::Tables => Some(Mode::Tables),
+            Section::Saved => Some(Mode::Saved),
+            Section::History => Some(Mode::History),
         }
     }
 }
@@ -35,43 +45,25 @@ pub(crate) enum Leading {
     Driver(DriverKind),
 }
 
-pub(crate) enum Target {
-    Action(Box<dyn Action>),
-    GoToLine(u32),
-}
-
-impl Clone for Target {
-    fn clone(&self) -> Self {
-        match self {
-            Target::Action(action) => Target::Action(action.boxed_clone()),
-            Target::GoToLine(line) => Target::GoToLine(*line),
-        }
-    }
-}
-
 #[derive(Clone)]
 pub(crate) enum EntryKind {
     Command,
     Connection {
         id: ConnectionId,
-        endpoint: Arc<str>,
+        url: Arc<str>,
     },
     Table {
         connection: ConnectionId,
         name: SharedString,
-        kind: ObjectKind,
         path: Arc<str>,
     },
     Saved {
-        connection: Option<ConnectionId>,
         sql: Arc<str>,
     },
     History {
         id: u32,
-        connection: ConnectionId,
         sql: Arc<str>,
     },
-    Line(u32),
 }
 
 #[derive(Clone)]
@@ -83,7 +75,7 @@ pub(crate) struct PaletteEntry {
     pub detail: Option<SharedString>,
     pub hint: Option<SharedString>,
     pub highlight: Option<Range<usize>>,
-    pub target: Target,
+    pub action: Rc<dyn Action>,
     pub kind: EntryKind,
 }
 

@@ -56,7 +56,7 @@ impl ResizeHandle {
 impl RenderOnce for ResizeHandle {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = &cx.theme().colors;
-        let accent = colors.accent;
+        let accent = colors.resize_handle;
         let group: SharedString = format!("resize-handle-{}", self.id).into();
         let offset = (HIT_AREA - px(1.)) / 2.;
         let line_offset = (HIT_AREA - LINE_THICKNESS) / 2.;

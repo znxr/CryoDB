@@ -1,11 +1,11 @@
-use actions::workspace::{OpenSql, OpenTable};
-use domain::{NotificationLevel, fixtures};
+use actions::workspace::OpenTable;
+use domain::{TableKind, fixtures};
 use gpui::{Action, ClickEvent};
 use ui::{ContextMenuItem, Tag, deploy_context_menu, prelude::*};
 
 use crate::{
     item::TableStructureItem,
-    util::{copier, notice, thousands},
+    util::{copier, draft, thousands},
 };
 
 fn meta(icon: IconName, text: impl Into<SharedString>) -> Div {
@@ -13,6 +13,14 @@ fn meta(icon: IconName, text: impl Into<SharedString>) -> Div {
         .gap_1()
         .child(Icon::new(icon).size(IconSize::XSmall).color(Color::Muted))
         .child(Label::new(text).size(LabelSize::XSmall).color(Color::Muted))
+}
+
+fn drop_keyword(kind: TableKind) -> &'static str {
+    match kind {
+        TableKind::Table => "TABLE",
+        TableKind::View => "VIEW",
+        TableKind::MaterializedView => "MATERIALIZED VIEW",
+    }
 }
 
 impl TableStructureItem {
@@ -24,7 +32,8 @@ impl TableStructureItem {
         let kind = self.object_kind();
         let table = self.table.clone();
         let language = self.language(cx);
-        let ddl = SharedString::from(structure.ddl.to_string());
+        let sql = self.is_sql(cx);
+        let table_kind = structure.kind;
         let comment = structure.comment.clone();
 
         let refresh = if self.refreshing {
@@ -53,64 +62,48 @@ impl TableStructureItem {
                 let qualified = qualified.clone();
                 let select = fixtures::select_all(&qualified, language);
                 let table = table.clone();
-                let ddl = ddl.clone();
                 deploy_context_menu(event.position(), window, cx, move |menu, _, _| {
-                    menu.header(qualified.clone())
+                    let menu = menu
+                        .header(qualified.clone())
                         .action(
                             "Query in new tab",
                             Some(IconName::FilePlus),
-                            OpenSql {
-                                connection: Some(connection),
-                                title: SharedString::from(format!("{table}.sql")),
-                                sql: SharedString::from(select.clone()),
-                            }
-                            .boxed_clone(),
+                            draft(connection, format!("{table}.sql"), select.clone()),
                         )
                         .entry(
                             "Copy qualified name",
                             Some(IconName::Copy),
-                            copier(qualified.clone(), "Name"),
-                        )
-                        .entry("Copy DDL", Some(IconName::Code), copier(ddl.clone(), "DDL"))
-                        .entry(
-                            "Export schema…",
-                            Some(IconName::Download),
-                            notice(
-                                NotificationLevel::Success,
-                                "Schema exported",
-                                format!("{qualified} written to ~/Downloads/{table}.schema.sql"),
-                            ),
-                        )
-                        .entry(
-                            "Generate ER diagram",
-                            Some(IconName::Workflow),
-                            notice(
-                                NotificationLevel::Info,
-                                "ER diagram queued",
-                                format!("Diagram for {qualified} will open when ready."),
-                            ),
-                        )
-                        .separator()
-                        .item(
+                            copier(qualified.clone()),
+                        );
+                    if !sql {
+                        return menu;
+                    }
+                    let menu = menu.separator();
+                    let menu = if table_kind == TableKind::Table {
+                        menu.item(
                             ContextMenuItem::new("Truncate table…")
                                 .icon(IconName::Minus)
                                 .danger()
-                                .on_click(notice(
-                                    NotificationLevel::Warning,
-                                    "Truncate blocked",
-                                    format!("TRUNCATE {qualified} is disabled in this preview."),
+                                .action(draft(
+                                    connection,
+                                    format!("truncate-{table}.sql"),
+                                    format!("TRUNCATE TABLE {qualified};"),
                                 )),
                         )
-                        .item(
-                            ContextMenuItem::new("Drop table…")
-                                .icon(IconName::Trash)
-                                .danger()
-                                .on_click(notice(
-                                    NotificationLevel::Error,
-                                    "Drop blocked",
-                                    format!("DROP TABLE {qualified} requires elevated privileges."),
-                                )),
-                        )
+                    } else {
+                        menu
+                    };
+                    let keyword = drop_keyword(table_kind);
+                    menu.item(
+                        ContextMenuItem::new(format!("Drop {}…", keyword.to_lowercase()))
+                            .icon(IconName::Trash)
+                            .danger()
+                            .action(draft(
+                                connection,
+                                format!("drop-{table}.sql"),
+                                format!("DROP {keyword} {qualified};"),
+                            )),
+                    )
                 })
             }
         };
@@ -165,9 +158,7 @@ impl TableStructureItem {
                                     ),
                             )
                             .child(Tag::new(structure.kind.label()).color(Color::Accent))
-                            .child(
-                                Tag::new(self.connection_name(cx)).color(Color::Muted),
-                            ),
+                            .child(Tag::new(self.connection_name(cx)).color(Color::Muted)),
                     )
                     .child(
                         h_flex()
@@ -183,15 +174,13 @@ impl TableStructureItem {
                                 format!("{} total", structure.stats.total_size),
                             )),
                     )
-                    .child(match comment {
-                        Some(comment) => Label::new(comment.to_string())
-                            .size(LabelSize::Small)
-                            .color(Color::Muted)
-                            .truncate(),
-                        None => Label::new("No comment")
-                            .size(LabelSize::Small)
-                            .color(Color::Placeholder)
-                            .italic(),
+                    .when_some(comment, |this, comment| {
+                        this.child(
+                            Label::new(comment.to_string())
+                                .size(LabelSize::Small)
+                                .color(Color::Muted)
+                                .truncate(),
+                        )
                     }),
             )
             .child(
@@ -219,24 +208,6 @@ impl TableStructureItem {
                             }),
                     )
                     .child(refresh)
-                    .child(
-                        Button::new("structure-edit", "Edit table…")
-                            .icon(IconName::Pencil)
-                            .size(ButtonSize::Compact)
-                            .on_click({
-                                let qualified = qualified.clone();
-                                move |_, _, cx| {
-                                    session::notify(
-                                        cx,
-                                        NotificationLevel::Info,
-                                        "Table editor",
-                                        format!(
-                                            "Visual editing of {qualified} is coming soon; use the DDL tab meanwhile."
-                                        ),
-                                    )
-                                }
-                            }),
-                    )
                     .child(
                         IconButton::new("structure-more", IconName::Ellipsis)
                             .size(ButtonSize::Compact)

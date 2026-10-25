@@ -1,4 +1,3 @@
-use domain::NotificationLevel;
 use gpui::{ClipboardItem, WeakEntity};
 use session::{Notification, NotificationId};
 use ui::prelude::*;
@@ -22,12 +21,6 @@ fn with_popover(
 pub(crate) fn copy_notification(notification: &Notification, cx: &mut App) {
     let text = format!("{}\n{}", notification.title, notification.body);
     cx.write_to_clipboard(ClipboardItem::new_string(text));
-    session::notify(
-        cx,
-        NotificationLevel::Success,
-        "Copied to clipboard",
-        format!("\u{201c}{}\u{201d}", notification.title),
-    );
 }
 
 pub(crate) fn item_menu(
@@ -119,7 +112,6 @@ pub(crate) fn header_menu(
     popover: &WeakEntity<NotificationPopover>,
     cx: &App,
 ) -> ContextMenu {
-    let weak = popover.clone();
     let menu = menu
         .header("Notifications")
         .item(
@@ -135,7 +127,7 @@ pub(crate) fn header_menu(
                 .disabled(total == 0)
                 .on_click(with_popover(popover, |this, cx| this.clear_all(cx))),
         );
-    let menu = if state::muted_count(cx) > 0 {
+    if state::muted_count(cx) > 0 {
         menu.entry(
             "Unmute all sources",
             Some(IconName::Bell),
@@ -143,15 +135,7 @@ pub(crate) fn header_menu(
         )
     } else {
         menu
-    };
-    menu.separator().entry(
-        "Notification settings",
-        Some(IconName::Settings),
-        move |window, cx| {
-            weak.update(cx, |this, cx| this.open_settings(window, cx))
-                .ok();
-        },
-    )
+    }
 }
 
 pub(crate) fn toast_menu(
@@ -171,9 +155,7 @@ pub(crate) fn toast_menu(
             "Open in notification center",
             Some(IconName::ExternalLink),
             move |window, cx| {
-                open_toasts
-                    .update(cx, |this, cx| this.remove(id, cx))
-                    .ok();
+                open_toasts.update(cx, |this, cx| this.remove(id, cx)).ok();
                 state::mark_read(id, cx);
                 popover::open(Some(id), window, cx);
             },
@@ -197,12 +179,6 @@ pub(crate) fn toast_menu(
                 mute_toasts
                     .update(cx, |this, cx| this.remove_source(&source, cx))
                     .ok();
-                session::notify(
-                    cx,
-                    NotificationLevel::Info,
-                    format!("Muted {source}"),
-                    format!("Toasts from {source} are hidden. They still appear in the notification center."),
-                );
             },
         )
 }

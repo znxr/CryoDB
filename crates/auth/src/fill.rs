@@ -4,7 +4,7 @@ use ui::prelude::*;
 use crate::{
     connect_screen::ConnectScreen,
     drivers,
-    model::{AuthMethod, Field, FormState, Method},
+    model::{AuthMethod, DEFAULT_SSH_PORT, Field, FormState, Method, TIMEOUTS},
     state::{ConnectStore, Profile},
     url,
 };
@@ -74,13 +74,6 @@ impl ConnectScreen {
             .collect();
     }
 
-    fn default_params(driver: DriverKind) -> Vec<(String, String)> {
-        drivers::default_params(driver)
-            .iter()
-            .map(|(key, value)| (key.to_string(), value.to_string()))
-            .collect()
-    }
-
     fn fill_defaults(
         &mut self,
         driver: DriverKind,
@@ -110,11 +103,11 @@ impl ConnectScreen {
             self.set_text(Field::User, drivers::default_user(driver), cx);
         }
         self.fill_extras(driver, cx);
-        self.set_text(Field::SshPort, "22", cx);
-        self.set_text(Field::ConnectTimeout, "10", cx);
-        self.set_text(Field::QueryTimeout, "60", cx);
-        self.set_text(Field::Keepalive, "30", cx);
-        self.reset_params(&Self::default_params(driver), window, cx);
+        self.set_text(Field::SshPort, DEFAULT_SSH_PORT, cx);
+        for (field, default, _) in TIMEOUTS {
+            self.set_text(field, default, cx);
+        }
+        self.reset_params(&[], window, cx);
     }
 
     pub(crate) fn reset(
@@ -133,38 +126,8 @@ impl ConnectScreen {
             return;
         }
         self.reset(self.form.driver, window, cx);
-        self.picker_open = true;
         self.card_scroll.scroll_to_item(0);
         self.focus_field(Field::Name, window, cx);
-    }
-
-    pub(crate) fn sync_external_edit(
-        &mut self,
-        id: ConnectionId,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let Some(connection) = self.session.read(cx).connection(id) else {
-            return;
-        };
-        let driver = connection.driver;
-        let environment = connection.environment;
-        let mut values = vec![(Field::Name, connection.name.to_string())];
-        if drivers::is_file(driver) {
-            values.push((Field::File, connection.endpoint.to_string()));
-        } else {
-            let (host, port) = url::split_endpoint(&connection.endpoint);
-            values.push((Field::Host, host));
-            values.push((Field::Port, port));
-            values.push((
-                Field::User,
-                connection.user.as_deref().unwrap_or_default().to_string(),
-            ));
-        }
-        ConnectStore::sync_profile(id, values, driver, environment, cx);
-        if self.selected == Some(id) && self.pending.is_none() {
-            self.load(id, window, cx);
-        }
     }
 
     pub(crate) fn load(&mut self, id: ConnectionId, window: &mut Window, cx: &mut Context<Self>) {
@@ -230,7 +193,7 @@ impl ConnectScreen {
     }
 
     pub(crate) fn profile(&self, cx: &App) -> Profile {
-        let keep_secrets = self.form.save_password && !self.form.ask_every_time;
+        let keep_secrets = self.form.save_password;
         Profile {
             form: self.form.clone(),
             values: Field::ALL
@@ -306,7 +269,7 @@ impl ConnectScreen {
         self.form.trust_server_cert = false;
         self.form.oracle_sid = false;
         self.update_placeholders(driver, cx);
-        self.reset_params(&Self::default_params(driver), window, cx);
+        self.reset_params(&[], window, cx);
         self.errors.clear();
         self.result = None;
         cx.notify();

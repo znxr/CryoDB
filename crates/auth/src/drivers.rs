@@ -2,14 +2,7 @@ use domain::{ConnectionField, DriverKind, Environment, QueryLanguage};
 
 use crate::model::{AuthMethod, Method};
 
-pub(crate) const GROUPS: [&str; 6] = [
-    "Production",
-    "Staging",
-    "Development",
-    "Analytics",
-    "Personal",
-    "Ungrouped",
-];
+pub(crate) const GROUPS: [&str; 3] = ["Ungrouped", "Analytics", "Personal"];
 
 pub(crate) const ROW_LIMITS: [&str; 5] = ["100", "500", "1,000", "5,000", "No limit"];
 
@@ -130,15 +123,6 @@ pub(crate) fn default_user(driver: DriverKind) -> &'static str {
     }
 }
 
-pub(crate) fn default_group(environment: Environment) -> &'static str {
-    match environment {
-        Environment::Production => GROUPS[0],
-        Environment::Staging => GROUPS[1],
-        Environment::Development => GROUPS[2],
-        Environment::Local => GROUPS[4],
-    }
-}
-
 pub(crate) fn socket_placeholder(driver: DriverKind) -> &'static str {
     match driver {
         DriverKind::MySql | DriverKind::MariaDb => "/var/run/mysqld/mysqld.sock",
@@ -181,71 +165,6 @@ pub(crate) fn server_version(driver: DriverKind) -> &'static str {
         DriverKind::MongoDb => "MongoDB 7.0.8",
         DriverKind::Redis => "Redis 7.2.4",
         DriverKind::Cassandra => "Cassandra 4.1.4",
-    }
-}
-
-pub(crate) fn default_params(driver: DriverKind) -> &'static [(&'static str, &'static str)] {
-    match driver {
-        DriverKind::Postgres => &[
-            ("sslnegotiation", "postgres"),
-            ("connect_timeout", "10"),
-            ("options", "-c statement_timeout=30000"),
-        ],
-        DriverKind::CockroachDb => &[
-            ("sslnegotiation", "postgres"),
-            ("options", "--cluster=cryo-prod"),
-            ("default_transaction_priority", "normal"),
-        ],
-        DriverKind::MySql => &[
-            ("allowPublicKeyRetrieval", "false"),
-            ("useCompression", "true"),
-            ("sessionVariables", "sql_mode='STRICT_ALL_TABLES'"),
-        ],
-        DriverKind::MariaDb => &[
-            ("useBulkStmts", "true"),
-            ("useCompression", "true"),
-            ("sessionVariables", "sql_mode='STRICT_ALL_TABLES'"),
-        ],
-        DriverKind::SqlServer => &[
-            ("ApplicationIntent", "ReadWrite"),
-            ("MultiSubnetFailover", "false"),
-            ("PacketSize", "4096"),
-        ],
-        DriverKind::Oracle => &[
-            ("oracle.net.CONNECT_TIMEOUT", "10000"),
-            ("oracle.jdbc.ReadTimeout", "60000"),
-            ("defaultRowPrefetch", "100"),
-        ],
-        DriverKind::ClickHouse => &[
-            ("compress", "1"),
-            ("max_execution_time", "60"),
-            ("session_timezone", "UTC"),
-        ],
-        DriverKind::MongoDb => &[
-            ("retryWrites", "true"),
-            ("w", "majority"),
-            ("appName", "Cryo"),
-        ],
-        DriverKind::Redis => &[
-            ("protocol", "3"),
-            ("client_name", "cryo"),
-            ("socket_keepalive", "true"),
-        ],
-        DriverKind::Cassandra => &[
-            ("consistency", "LOCAL_QUORUM"),
-            ("page_size", "5000"),
-            ("compression", "lz4"),
-        ],
-        DriverKind::Sqlite => &[
-            ("journal_mode", "WAL"),
-            ("foreign_keys", "ON"),
-            ("busy_timeout", "5000"),
-        ],
-        DriverKind::DuckDb => &[
-            ("threads", "4"),
-            ("memory_limit", "2GB"),
-            ("access_mode", "automatic"),
-        ],
     }
 }
 

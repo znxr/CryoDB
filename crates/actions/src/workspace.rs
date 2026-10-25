@@ -61,3 +61,15 @@ pub struct ActivateConnection {
 pub struct EditConnection {
     pub connection: ConnectionId,
 }
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct OpenSavedQuery {
+    pub id: u32,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct RevealSavedQuery {
+    pub id: u32,
+}

@@ -1,36 +1,13 @@
 use std::sync::Arc;
 
-use domain::{NotificationLevel, fixtures};
+use domain::fixtures;
 use gpui::img;
 use ui::prelude::*;
 
 use crate::{ops::copy, panel::AssistantPanel};
 
-const SUGGESTION_ICONS: [IconName; 5] = [
-    IconName::BarChart,
-    IconName::Gauge,
-    IconName::Search,
-    IconName::Code,
-    IconName::Zap,
-];
-
-const CAPABILITIES: [(IconName, &str, &str); 3] = [
-    (
-        IconName::ListTree,
-        "Reads schema",
-        "Cryo AI can read table and column metadata of the active connection.",
-    ),
-    (
-        IconName::Table2,
-        "Runs read-only queries",
-        "Queries run inside a read-only transaction with a 10s timeout.",
-    ),
-    (
-        IconName::Shield,
-        "Asks before writes",
-        "Tools that change data always wait for your approval.",
-    ),
-];
+const SUGGESTION_COUNT: usize = 4;
+const SUGGESTIONS_WIDTH: Pixels = px(640.);
 
 impl AssistantPanel {
     pub(crate) fn render_empty(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -39,16 +16,14 @@ impl AssistantPanel {
         let zoomed = self.snapshot.zoomed;
         let greeting = match self.connection_name(cx) {
             Some(name) => SharedString::from(format!(
-                "Ask about {name}: schema, data, performance or SQL."
+                "Ask about schema, data, performance or SQL on {name}."
             )),
-            None => {
-                SharedString::from("Ask about your databases: schema, data, performance or SQL.")
-            }
+            None => SharedString::from("Connect to a database to ask about its schema and data."),
         };
 
         let cards = fixtures::assistant_suggestions()
             .iter()
-            .take(4)
+            .take(SUGGESTION_COUNT)
             .enumerate()
             .map(|(ix, suggestion)| {
                 let weak = weak.clone();
@@ -69,11 +44,6 @@ impl AssistantPanel {
                     .bg(colors.element)
                     .cursor_pointer()
                     .hover(|style| style.bg(colors.element_hover).border_color(colors.border))
-                    .child(
-                        Icon::new(SUGGESTION_ICONS[ix % SUGGESTION_ICONS.len()])
-                            .size(IconSize::Small)
-                            .color(Color::Accent),
-                    )
                     .child(
                         div()
                             .flex_1()
@@ -119,7 +89,7 @@ impl AssistantPanel {
                         .entry(
                             "Copy prompt",
                             Some(IconName::Copy),
-                            move |_, cx| copy(copy_text.to_string(), "Prompt", cx),
+                            move |_, cx| copy(copy_text.to_string(), cx),
                         )
                     })
             })
@@ -135,21 +105,6 @@ impl AssistantPanel {
             }
             rows.push(div().flex().flex_row().w_full().gap_2().children(row));
         }
-
-        let capabilities = CAPABILITIES
-            .iter()
-            .enumerate()
-            .map(|(ix, (icon, label, detail))| {
-                let detail = *detail;
-                let label = *label;
-                Chip::new(("assistant-capability", ix), label)
-                    .icon(*icon)
-                    .color(Color::Muted)
-                    .on_click(move |_, _, cx| {
-                        session::notify(cx, NotificationLevel::Info, label, detail);
-                    })
-            })
-            .collect::<Vec<_>>();
 
         div()
             .id("assistant-empty")
@@ -197,19 +152,9 @@ impl AssistantPanel {
                         v_flex()
                             .flex_none()
                             .w_full()
-                            .when(zoomed, |this| this.max_w(px(640.)))
+                            .when(zoomed, |this| this.max_w(SUGGESTIONS_WIDTH))
                             .gap_2()
                             .children(rows),
-                    )
-                    .child(
-                        h_flex()
-                            .flex_none()
-                            .w_full()
-                            .when(zoomed, |this| this.max_w(px(640.)))
-                            .flex_wrap()
-                            .justify_center()
-                            .gap_1p5()
-                            .children(capabilities),
                     ),
             )
     }

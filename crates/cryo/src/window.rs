@@ -1,15 +1,17 @@
 use gpui::{
-    App, AppContext, Bounds, Focusable, Pixels, Point, TitlebarOptions, WindowBackgroundAppearance,
-    WindowBounds, WindowDecorations, WindowOptions, point, px, size,
+    App, AppContext, Bounds, Focusable, Pixels, Point, Size, TitlebarOptions,
+    WindowBackgroundAppearance, WindowBounds, WindowDecorations, WindowOptions, point, px, size,
 };
 use workspace::Workspace;
 
 const APP_ID: &str = "dev.cryo.Cryo";
 const TITLE: &str = "Cryo";
 const TRAFFIC_LIGHT_POSITION: Point<Pixels> = point(px(14.), px(12.));
+const DEFAULT_SIZE: Size<Pixels> = size(px(1440.), px(900.));
+const MIN_SIZE: Size<Pixels> = size(px(960.), px(600.));
 
 pub fn open_main_window(cx: &mut App) {
-    let bounds = Bounds::centered(None, size(px(1440.), px(900.)), cx);
+    let bounds = Bounds::centered(None, DEFAULT_SIZE, cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
@@ -17,7 +19,7 @@ pub fn open_main_window(cx: &mut App) {
             appears_transparent: true,
             traffic_light_position: cfg!(target_os = "macos").then_some(TRAFFIC_LIGHT_POSITION),
         }),
-        window_min_size: Some(size(px(960.), px(600.))),
+        window_min_size: Some(MIN_SIZE),
         window_background: WindowBackgroundAppearance::Opaque,
         window_decorations: Some(WindowDecorations::Client),
         app_id: Some(APP_ID.into()),

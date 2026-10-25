@@ -1,3 +1,4 @@
+use domain::QueryLanguage;
 use syntax::{TokenKind, highlight_line};
 
 const INDENT: usize = 4;
@@ -206,4 +207,29 @@ pub(crate) fn from_table(text: &str) -> Option<String> {
         }
     }
     None
+}
+
+const EXTENSIONS: [&str; 4] = ["sql", "cql", "js", "redis"];
+
+pub(crate) const fn extension(language: QueryLanguage) -> &'static str {
+    match language {
+        QueryLanguage::Sql => EXTENSIONS[0],
+        QueryLanguage::Cql => EXTENSIONS[1],
+        QueryLanguage::MongoQuery => EXTENSIONS[2],
+        QueryLanguage::RedisCommands => EXTENSIONS[3],
+    }
+}
+
+pub(crate) fn split_extension(title: &str) -> (&str, Option<&str>) {
+    match title.rsplit_once('.') {
+        Some((stem, extension)) if EXTENSIONS.contains(&extension) => (stem, Some(extension)),
+        _ => (title, None),
+    }
+}
+
+pub(crate) fn file_name(title: &str, language: QueryLanguage) -> String {
+    match split_extension(title) {
+        (_, Some(_)) => title.to_owned(),
+        (stem, None) => format!("{stem}.{}", extension(language)),
+    }
 }

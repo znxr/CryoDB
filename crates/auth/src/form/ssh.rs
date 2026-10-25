@@ -2,21 +2,21 @@ use ui::{Checkbox, Switch, prelude::*};
 
 use crate::{
     connect_screen::ConnectScreen,
-    form::{PORT_WIDTH, control, note, row, toggle_row},
-    model::{Field, SshAuth},
+    form::{PORT_WIDTH, control, fixed, note, row, toggle_row},
+    model::{Field, Section, SshAuth},
 };
 
 impl ConnectScreen {
     pub(crate) fn ssh_summary(&self, cx: &App) -> SharedString {
         if !self.form.ssh {
-            return SharedString::new_static("SSH · off");
+            return SharedString::new_static("Off");
         }
         let host = self.text(Field::SshHost, cx);
         let user = self.text(Field::SshUser, cx);
         match (user.is_empty(), host.is_empty()) {
-            (_, true) => SharedString::new_static("SSH · on"),
-            (true, false) => format!("SSH · {host}").into(),
-            (false, false) => format!("SSH · {user}@{host}").into(),
+            (_, true) => SharedString::new_static("On"),
+            (true, false) => host.into(),
+            (false, false) => format!("{user}@{host}").into(),
         }
     }
 
@@ -35,7 +35,7 @@ impl ConnectScreen {
             .selected(selected)
             .on_select(move |ix, _, cx| {
                 weak.update(cx, |this, cx| {
-                    this.form.ssh_auth = SshAuth::ALL[ix.min(2)];
+                    this.form.ssh_auth = SshAuth::ALL[ix.min(SshAuth::ALL.len() - 1)];
                     this.errors.retain(|(field, _)| *field != Field::SshKey);
                     cx.notify();
                 })
@@ -50,7 +50,7 @@ impl ConnectScreen {
             Switch::new("connect-ssh", ssh).on_click(cx.listener(|this, _, _, cx| {
                 this.form.ssh = !this.form.ssh;
                 this.errors
-                    .retain(|(field, _)| field.section() != crate::model::Section::Ssh);
+                    .retain(|(field, _)| field.section() != Section::Ssh);
                 cx.notify();
             })),
             "Connect via SSH",
@@ -69,7 +69,7 @@ impl ConnectScreen {
                 .child(self.field_with(
                     "Private key",
                     Field::SshKey,
-                    self.browse("connect-browse-ssh-key", Field::SshKey, "~/.ssh/id_ed25519"),
+                    self.browse("connect-browse-ssh-key", Field::SshKey),
                     cx,
                 ))
                 .child(self.field("Passphrase", Field::SshPassphrase, cx))
@@ -87,11 +87,7 @@ impl ConnectScreen {
             .child(
                 row()
                     .child(self.field("SSH host", Field::SshHost, cx))
-                    .child(div().w(PORT_WIDTH).flex_none().child(self.field(
-                        "Port",
-                        Field::SshPort,
-                        cx,
-                    ))),
+                    .child(fixed(PORT_WIDTH, self.field("Port", Field::SshPort, cx))),
             )
             .child(
                 row()

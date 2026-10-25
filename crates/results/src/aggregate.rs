@@ -10,6 +10,21 @@ use crate::{
 
 pub(crate) const SUMMARY_CAP: usize = 100_000;
 
+#[derive(Clone, Debug)]
+pub(crate) struct Summary {
+    pub text: SharedString,
+    pub numeric: bool,
+}
+
+impl Summary {
+    fn counts(text: String) -> Self {
+        Self {
+            text: text.into(),
+            numeric: false,
+        }
+    }
+}
+
 fn plural(count: usize, one: &str, many: &str) -> String {
     format!(
         "{} {}",
@@ -23,7 +38,7 @@ pub(crate) fn summarize(
     layout: &ColumnLayout,
     rows: &RowView,
     selection: &Selection,
-) -> SharedString {
+) -> Summary {
     let visible = layout.visible.len();
     let cells = selection.cell_count(visible);
     let counts = format!(
@@ -32,7 +47,7 @@ pub(crate) fn summarize(
         plural(selection.row_count(), "row", "rows")
     );
     if cells > SUMMARY_CAP {
-        return format!("Selection too large · {counts}").into();
+        return Summary::counts(format!("Selection too large · {counts}"));
     }
 
     let columns = result.columns();
@@ -66,15 +81,18 @@ pub(crate) fn summarize(
     }
 
     if count == 0 {
-        return counts.into();
+        return Summary::counts(counts);
     }
-    format!(
+    let text = format!(
         "Count {} · Sum {} · Avg {} · Min {} · Max {}",
         thousands(count),
         format::number(sum),
         format::number(sum / count as f64),
         format::number(min),
         format::number(max)
-    )
-    .into()
+    );
+    Summary {
+        text: text.into(),
+        numeric: true,
+    }
 }

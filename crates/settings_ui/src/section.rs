@@ -31,7 +31,7 @@ impl Section {
             Section::Editor => "Editor",
             Section::Results => "Results",
             Section::Connections => "Connections",
-            Section::Assistant => "AI Assistant",
+            Section::Assistant => "Cryo AI",
             Section::Keyboard => "Keyboard shortcuts",
             Section::Privacy => "Privacy",
             Section::About => "About",
@@ -66,20 +66,18 @@ impl Section {
 
     pub(crate) fn description(self) -> &'static str {
         match self {
-            Section::Appearance => "Theme, accent color, typography and layout density.",
-            Section::Editor => "How SQL and query documents are edited.",
-            Section::Results => "Paging, formatting and safety rules for result grids.",
-            Section::Connections => "Timeouts, keepalive and reconnect behaviour for every driver.",
-            Section::Assistant => {
-                "Provider, model and what the assistant is allowed to see and do."
-            }
-            Section::Keyboard => "Every action bound in the active keymap.",
-            Section::Privacy => "What Cryo shares and keeps on this machine.",
-            Section::About => "Version, updates and open source licenses.",
+            Section::Appearance => "Theme, accent, font sizes and density.",
+            Section::Editor => "Query editor behaviour.",
+            Section::Results => "Paging and formatting of result grids.",
+            Section::Connections => "Defaults for every driver.",
+            Section::Assistant => "Provider, model and what Cryo AI can see and do.",
+            Section::Keyboard => "Bindings in the active keymap.",
+            Section::Privacy => "Data Cryo keeps on this machine.",
+            Section::About => "Version, build and licenses.",
         }
     }
 
     pub(crate) fn resettable(self) -> bool {
-        !matches!(self, Section::About)
+        !matches!(self, Section::Keyboard | Section::Privacy | Section::About)
     }
 }
