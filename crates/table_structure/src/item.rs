@@ -1,15 +1,19 @@
-use std::{rc::Rc, time::Instant};
+use std::{rc::Rc, sync::Arc};
 
 use domain::{
-    ConnectionId, ConsoleLevel, ObjectKind, QueryLanguage, TableKind, TableStructure, fixtures,
+    ConnectionId, ConsoleLevel, DriverKind, ObjectKind, QueryLanguage, TableKind, TableStats,
+    TableStructure,
 };
-use gpui::{EventEmitter, FocusHandle, Focusable, Task, Timer};
-use session::{ConsoleStore, SIMULATED_LATENCY, Session};
+use gpui::{EventEmitter, FocusHandle, Focusable, Task};
+use session::{
+    ConsoleStore, Session,
+    db::{CancelToken, ExecuteOptions},
+};
 use syntax::HighlightedLine;
-use ui::prelude::*;
+use ui::{EmptyState, prelude::*};
 use workspace::{Item, ItemEvent, ItemStatus, TabContent};
 
-use crate::util::unqualified;
+use crate::util::{qualified_ident, split_qualified, unqualified};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum StructureTab {
@@ -71,16 +75,72 @@ impl Maintenance {
             Self::Analyze => "ANALYZE",
         }
     }
+
+    pub(crate) fn statement(self, driver: DriverKind, schema: &str, table: &str) -> Option<String> {
+        let target = qualified_ident(driver, schema, table);
+        match (self, driver) {
+            (Self::Vacuum, DriverKind::Postgres) => Some(format!("VACUUM {target};")),
+            (Self::Vacuum, DriverKind::Sqlite | DriverKind::DuckDb) => Some("VACUUM;".into()),
+            (Self::Vacuum, DriverKind::MySql | DriverKind::MariaDb) => {
+                Some(format!("OPTIMIZE TABLE {target};"))
+            }
+            (
+                Self::Analyze,
+                DriverKind::Postgres
+                | DriverKind::CockroachDb
+                | DriverKind::Sqlite
+                | DriverKind::DuckDb,
+            ) => Some(format!("ANALYZE {target};")),
+            (Self::Analyze, DriverKind::MySql | DriverKind::MariaDb) => {
+                Some(format!("ANALYZE TABLE {target};"))
+            }
+            _ => None,
+        }
+    }
+}
+
+fn placeholder(connection: ConnectionId, schema: &str, table: &str) -> TableStructure {
+    let empty: Arc<str> = Arc::from("");
+    TableStructure {
+        connection,
+        schema: Arc::from(schema),
+        name: Arc::from(table),
+        kind: TableKind::Table,
+        owner: empty.clone(),
+        comment: None,
+        columns: Vec::new(),
+        indexes: Vec::new(),
+        foreign_keys: Vec::new(),
+        constraints: Vec::new(),
+        triggers: Vec::new(),
+        stats: TableStats {
+            rows_estimate: 0,
+            total_size: empty.clone(),
+            table_size: empty.clone(),
+            index_size: empty.clone(),
+            toast_size: empty.clone(),
+            seq_scans: 0,
+            index_scans: 0,
+            live_tuples: 0,
+            dead_tuples: 0,
+            last_vacuum: empty.clone(),
+            last_analyze: empty.clone(),
+        },
+        ddl: empty,
+    }
 }
 
 pub struct TableStructureItem {
     pub(crate) connection: ConnectionId,
+    pub(crate) schema: SharedString,
     pub(crate) table: SharedString,
     pub(crate) structure: Rc<TableStructure>,
     pub(crate) ddl: Rc<[HighlightedLine]>,
     pub(crate) tab: StructureTab,
     pub(crate) selected_column: Option<usize>,
     pub(crate) refreshing: bool,
+    pub(crate) loaded: bool,
+    pub(crate) error: Option<SharedString>,
     pub(crate) maintenance: Option<Maintenance>,
     focus_handle: FocusHandle,
     refresh_task: Option<Task<()>>,
@@ -101,21 +161,25 @@ impl TableStructureItem {
     }
 
     pub fn new(connection: ConnectionId, name: SharedString, cx: &mut Context<Self>) -> Self {
-        let structure = fixtures::structure_for(connection, &name);
-        let ddl: Rc<[HighlightedLine]> = syntax::highlight(&structure.ddl).into();
-        Self {
+        let (schema, table) = split_qualified(&name);
+        let mut this = Self {
             connection,
-            table: SharedString::from(unqualified(&name).to_string()),
-            structure: Rc::new(structure),
-            ddl,
+            schema: SharedString::from(schema.to_string()),
+            table: SharedString::from(table.to_string()),
+            structure: Rc::new(placeholder(connection, schema, table)),
+            ddl: Rc::from(Vec::new()),
             tab: StructureTab::Columns,
             selected_column: None,
             refreshing: false,
+            loaded: false,
+            error: None,
             maintenance: None,
             focus_handle: cx.focus_handle(),
             refresh_task: None,
             maintenance_task: None,
-        }
+        };
+        this.refresh(cx);
+        this
     }
 
     pub(crate) fn qualified_name(&self) -> String {
@@ -132,6 +196,23 @@ impl TableStructureItem {
             .connection(self.connection)
             .map(|connection| SharedString::from(connection.name.to_string()))
             .unwrap_or_else(|| SharedString::from("Unknown connection"))
+    }
+
+    pub(crate) fn driver(&self, cx: &App) -> Option<DriverKind> {
+        Session::global(cx)
+            .read(cx)
+            .connection(self.connection)
+            .map(|connection| connection.driver)
+    }
+
+    pub(crate) fn quoted_name(&self, cx: &App) -> String {
+        let driver = self.driver(cx).unwrap_or(DriverKind::Postgres);
+        qualified_ident(driver, &self.structure.schema, &self.structure.name)
+    }
+
+    pub(crate) fn maintenance_statement(&self, kind: Maintenance, cx: &App) -> Option<String> {
+        let driver = self.driver(cx)?;
+        kind.statement(driver, &self.structure.schema, &self.structure.name)
     }
 
     pub(crate) fn language(&self, cx: &App) -> QueryLanguage {
@@ -190,12 +271,29 @@ impl TableStructureItem {
         }
         self.refreshing = true;
         cx.notify();
+        let (connection, schema, table) = (
+            self.connection,
+            self.schema.to_string(),
+            self.table.to_string(),
+        );
+        let load = Session::global(cx).update(cx, |session, cx| {
+            session.structure(connection, schema, table, cx)
+        });
         self.refresh_task = Some(cx.spawn(async move |this, cx| {
-            Timer::after(SIMULATED_LATENCY).await;
+            let result = load.await;
             this.update(cx, |this, cx| {
-                let structure = fixtures::structure_for(this.connection, &this.table);
-                this.ddl = syntax::highlight(&structure.ddl).into();
-                this.structure = Rc::new(structure);
+                match result {
+                    Ok(structure) => {
+                        this.ddl = syntax::highlight(&structure.ddl).into();
+                        this.selected_column = this
+                            .selected_column
+                            .filter(|ix| *ix < structure.columns.len());
+                        this.structure = Rc::new(structure);
+                        this.loaded = true;
+                        this.error = None;
+                    }
+                    Err(error) => this.error = Some(SharedString::from(error.to_string())),
+                }
                 this.refreshing = false;
                 cx.notify();
             })
@@ -207,29 +305,37 @@ impl TableStructureItem {
         if self.maintenance.is_some() {
             return;
         }
+        let Some(statement) = self.maintenance_statement(kind, cx) else {
+            return;
+        };
         self.maintenance = Some(kind);
         cx.notify();
-        let started = Instant::now();
+        let connection = self.connection;
+        let run = Session::global(cx).update(cx, |session, cx| {
+            session.execute(
+                connection,
+                statement,
+                ExecuteOptions::default(),
+                CancelToken::new(),
+                cx,
+            )
+        });
         self.maintenance_task = Some(cx.spawn(async move |this, cx| {
-            Timer::after(SIMULATED_LATENCY).await;
-            let duration_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+            let failure = match run.await {
+                Ok(outcomes) => outcomes
+                    .iter()
+                    .find_map(|outcome| outcome.error().map(ToString::to_string)),
+                Err(error) => Some(error.to_string()),
+            };
             this.update(cx, |this, cx| {
-                let stamp = format!("{} (manual)", session::clock_time());
-                let structure = Rc::make_mut(&mut this.structure);
-                match kind {
-                    Maintenance::Vacuum => {
-                        structure.stats.dead_tuples = 0;
-                        structure.stats.last_vacuum = stamp.into();
-                    }
-                    Maintenance::Analyze => {
-                        structure.stats.rows_estimate = structure.stats.live_tuples;
-                        structure.stats.last_analyze = stamp.into();
-                    }
-                }
                 this.maintenance = None;
-                let statement = format!("{} {};", kind.label(), this.qualified_name());
-                this.log_statement(statement, Some(duration_ms), cx);
-                cx.notify();
+                match failure {
+                    Some(message) => {
+                        this.error = Some(SharedString::from(message));
+                        cx.notify();
+                    }
+                    None => this.refresh(cx),
+                }
             })
             .ok();
         }));
@@ -313,7 +419,66 @@ impl TableStructureItem {
             }))
     }
 
+    fn render_error_banner(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let message = self.error.clone()?;
+        let colors = cx.theme().colors;
+        Some(
+            h_flex()
+                .w_full()
+                .flex_none()
+                .px_4()
+                .py_2()
+                .gap_2()
+                .border_b_1()
+                .border_color(colors.border_variant)
+                .child(
+                    Icon::new(IconName::AlertTriangle)
+                        .size(IconSize::Small)
+                        .color(Color::Danger),
+                )
+                .child(
+                    Label::new(message)
+                        .size(LabelSize::Small)
+                        .color(Color::Danger)
+                        .truncate(),
+                )
+                .into_any_element(),
+        )
+    }
+
+    fn render_unloaded(&self, cx: &mut Context<Self>) -> AnyElement {
+        match self.error.clone() {
+            Some(message) if !self.refreshing => EmptyState::new(
+                IconName::AlertTriangle,
+                "Could not load the structure",
+                message,
+            )
+            .action(
+                Button::new("structure-retry", "Retry")
+                    .icon(IconName::Refresh)
+                    .size(ButtonSize::Compact)
+                    .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| this.refresh(cx))),
+            )
+            .into_any_element(),
+            _ => h_flex()
+                .size_full()
+                .items_center()
+                .justify_center()
+                .gap_2()
+                .child(Spinner::new().size(IconSize::Small).id("structure-loading"))
+                .child(
+                    Label::new("Loading structure…")
+                        .size(LabelSize::Small)
+                        .color(Color::Muted),
+                )
+                .into_any_element(),
+        }
+    }
+
     fn render_body(&self, cx: &mut Context<Self>) -> AnyElement {
+        if !self.loaded {
+            return self.render_unloaded(cx);
+        }
         match self.tab {
             StructureTab::Columns => self.render_columns(cx).into_any_element(),
             StructureTab::Indexes => self.render_indexes(cx).into_any_element(),
@@ -362,7 +527,12 @@ impl Render for TableStructureItem {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
         let header = self.render_header(cx);
-        let tabs = self.render_tabs(cx);
+        let tabs = self.loaded.then(|| self.render_tabs(cx));
+        let banner = if self.loaded {
+            self.render_error_banner(cx)
+        } else {
+            None
+        };
         let body = self.render_body(cx);
         v_flex()
             .key_context("TableStructure")
@@ -370,7 +540,8 @@ impl Render for TableStructureItem {
             .size_full()
             .bg(colors.editor)
             .child(header)
-            .child(tabs)
+            .children(banner)
+            .children(tabs)
             .child(v_flex().flex_1().min_h_0().child(body))
     }
 }

@@ -40,7 +40,7 @@ of the new design for real. No design feature is dropped.
 - [ ] Explorer loads the real catalog per connection
 - [ ] Query editor runs real SQL (cancel, explain, limits, read-only)
 - [ ] Results grid on real result sets (filters, pagination, export CSV/XLSX/JSON)
-- [ ] Table structure from the real catalog
+- [x] Table structure from the real catalog (column/trigger toggles still local only)
 - [ ] History, saved queries, console and notifications driven by real events
 - [ ] Settings persisted and applied (font sizes and density included)
 - [ ] Workspace state restored on start

@@ -80,7 +80,7 @@ impl TableStructureItem {
         Button::new(id, label)
             .icon(icon)
             .size(ButtonSize::Compact)
-            .disabled(self.maintenance.is_some())
+            .disabled(self.maintenance.is_some() || self.maintenance_statement(kind, cx).is_none())
             .on_click(
                 cx.listener(move |this, _: &ClickEvent, _, cx| this.run_maintenance(kind, cx)),
             )

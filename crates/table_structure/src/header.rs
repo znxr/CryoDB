@@ -1,5 +1,5 @@
 use actions::workspace::OpenTable;
-use domain::{TableKind, fixtures};
+use domain::{DriverKind, QueryLanguage, TableKind};
 use gpui::{Action, ClickEvent};
 use ui::{ContextMenuItem, Tag, deploy_context_menu, prelude::*};
 
@@ -13,6 +13,27 @@ fn meta(icon: IconName, text: impl Into<SharedString>) -> Div {
         .gap_1()
         .child(Icon::new(icon).size(IconSize::XSmall).color(Color::Muted))
         .child(Label::new(text).size(LabelSize::XSmall).color(Color::Muted))
+}
+
+const PREVIEW_ROWS: usize = 500;
+
+fn select_all(
+    driver: Option<DriverKind>,
+    language: QueryLanguage,
+    quoted: &str,
+    raw: &str,
+) -> String {
+    match (language, driver) {
+        (QueryLanguage::MongoQuery, _) => {
+            format!("db.getCollection({raw:?}).find({{}}).limit({PREVIEW_ROWS})")
+        }
+        (QueryLanguage::RedisCommands, _) => format!("SCAN 0 MATCH {raw} COUNT {PREVIEW_ROWS}"),
+        (_, Some(DriverKind::SqlServer)) => format!("SELECT TOP {PREVIEW_ROWS} *\nFROM {quoted};"),
+        (_, Some(DriverKind::Oracle)) => {
+            format!("SELECT *\nFROM {quoted}\nFETCH FIRST {PREVIEW_ROWS} ROWS ONLY;")
+        }
+        _ => format!("SELECT *\nFROM {quoted}\nLIMIT {PREVIEW_ROWS};"),
+    }
 }
 
 fn drop_keyword(kind: TableKind) -> &'static str {
@@ -31,7 +52,13 @@ impl TableStructureItem {
         let connection = self.connection;
         let kind = self.object_kind();
         let table = self.table.clone();
-        let language = self.language(cx);
+        let select = select_all(
+            self.driver(cx),
+            self.language(cx),
+            &self.quoted_name(cx),
+            &structure.name,
+        );
+        let loaded = self.loaded;
         let sql = self.is_sql(cx);
         let table_kind = structure.kind;
         let comment = structure.comment.clone();
@@ -60,7 +87,7 @@ impl TableStructureItem {
             let table = table.clone();
             move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
                 let qualified = qualified.clone();
-                let select = fixtures::select_all(&qualified, language);
+                let select = select.clone();
                 let table = table.clone();
                 deploy_context_menu(event.position(), window, cx, move |menu, _, _| {
                     let menu = menu
@@ -160,20 +187,22 @@ impl TableStructureItem {
                             .child(Tag::new(structure.kind.label()).color(Color::Accent))
                             .child(Tag::new(self.connection_name(cx)).color(Color::Muted)),
                     )
-                    .child(
-                        h_flex()
-                            .gap_3()
-                            .flex_wrap()
-                            .child(meta(IconName::User, format!("owner {}", structure.owner)))
-                            .child(meta(
-                                IconName::Hash,
-                                format!("~{} rows", thousands(structure.stats.rows_estimate)),
-                            ))
-                            .child(meta(
-                                IconName::HardDrive,
-                                format!("{} total", structure.stats.total_size),
-                            )),
-                    )
+                    .when(loaded, |this| {
+                        this.child(
+                            h_flex()
+                                .gap_3()
+                                .flex_wrap()
+                                .child(meta(IconName::User, format!("owner {}", structure.owner)))
+                                .child(meta(
+                                    IconName::Hash,
+                                    format!("~{} rows", thousands(structure.stats.rows_estimate)),
+                                ))
+                                .child(meta(
+                                    IconName::HardDrive,
+                                    format!("{} total", structure.stats.total_size),
+                                )),
+                        )
+                    })
                     .when_some(comment, |this, comment| {
                         this.child(
                             Label::new(comment.to_string())

@@ -172,7 +172,10 @@ impl QueryItem {
         }
         let (source, _) = self.connection_label(cx);
         let summary = first_line(&self.document.doc.text);
-        self.results.update(cx, |results, cx| results.show_plan(cx));
+        let (connection, sql) = (self.document.doc.connection, self.document.doc.text.clone());
+        self.results.update(cx, |results, cx| {
+            results.explain(connection, sql.to_string(), cx)
+        });
         self.results_open = true;
         ConsoleStore::global(cx).update(cx, |console, cx| {
             console.push(

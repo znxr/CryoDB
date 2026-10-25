@@ -12,6 +12,7 @@ use crate::{
     aggregate::Summary,
     columns::ColumnLayout,
     filters::FilterChip,
+    plan::{PlanRequest, PlanState},
     rows::DEFAULT_PAGE_SIZE,
     selection::{DragMode, Selection},
 };
@@ -43,7 +44,8 @@ pub struct ResultsView {
     pub(crate) filter_cancel: Arc<AtomicBool>,
     pub(crate) exporting: Option<SharedString>,
     pub(crate) export_task: Option<Task<()>>,
-    pub(crate) plan_selected: Option<usize>,
+    pub(crate) plan_request: Option<PlanRequest>,
+    pub(crate) plan: Option<PlanState>,
     pub(crate) plan_running: bool,
     pub(crate) plan_task: Option<Task<()>>,
     pub(crate) tab: ResultsTab,
@@ -72,7 +74,8 @@ impl ResultsView {
             filter_cancel: Arc::new(AtomicBool::new(false)),
             exporting: None,
             export_task: None,
-            plan_selected: None,
+            plan_request: None,
+            plan: None,
             plan_running: false,
             plan_task: None,
             tab: ResultsTab::Data,
@@ -91,7 +94,6 @@ impl ResultsView {
                 .unwrap_or_else(|| ColumnLayout::new(result))
         });
         self.result = result;
-        self.plan_selected = None;
         self.retain_filters();
         self.refilter(cx);
     }
@@ -157,6 +159,7 @@ impl Render for ResultsView {
         let colors = cx.theme().colors;
         let data_tab = self.tab == ResultsTab::Data;
         let body = match (self.result.clone(), self.tab) {
+            (_, ResultsTab::Plan) => self.render_plan(cx),
             (None, _) => EmptyState::new(
                 IconName::Table,
                 "No results yet",
@@ -165,7 +168,6 @@ impl Render for ResultsView {
             .into_any_element(),
             (Some(result), ResultsTab::Data) => self.render_data(&result, cx),
             (Some(result), ResultsTab::Messages) => self.render_messages(result.as_ref(), cx),
-            (Some(_), ResultsTab::Plan) => self.render_plan(cx),
         };
         let has_result = self.result.is_some();
 
