@@ -19,11 +19,16 @@ impl ResultsView {
         let page_label = if range.is_empty() {
             "No rows".to_owned()
         } else {
+            let truncated = self
+                .result
+                .as_ref()
+                .is_some_and(|result| result.is_truncated());
             format!(
-                "Rows {}–{} of {}",
+                "Rows {}–{} of {}{}",
                 thousands(range.start + 1),
                 thousands(range.end),
-                thousands(rows)
+                thousands(rows),
+                if truncated { "+ (row limit)" } else { "" }
             )
         };
         let filtered_label = self

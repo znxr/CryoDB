@@ -30,7 +30,10 @@ impl QueryResult {
         rows.shrink_to_fit();
         let (columns, source_types) = columns
             .into_iter()
-            .map(|info| (Column::new(&info.name, info.ty), info.source_type))
+            .map(|info| {
+                let column = Column::new(&info.name, info.ty).with_source_type(&info.source_type);
+                (column, info.source_type)
+            })
             .unzip();
         Self {
             statement,
@@ -90,6 +93,10 @@ impl ResultSet for QueryResult {
 
     fn statement(&self) -> &str {
         &self.statement
+    }
+
+    fn is_truncated(&self) -> bool {
+        self.truncated
     }
 }
 

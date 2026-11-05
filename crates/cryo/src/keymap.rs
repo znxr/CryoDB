@@ -2,7 +2,7 @@ use actions::{
     assistant::{ToggleAssistant, ToggleAssistantFullscreen},
     grid::{ClearSelection, CopySelection, SelectAll},
     menu::{Cancel, Confirm, SelectFirst, SelectLast, SelectNext, SelectPrevious},
-    query::{ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults},
+    query::{CancelQuery, ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults},
     workspace::{
         ActivateNextItem, ActivatePreviousItem, CloseActiveItem, FocusExplorer, FocusHistory,
         FocusSavedQueries, FocusSearch, NewConnection, NewQuery, OpenConsole, OpenSettings, Quit,
@@ -37,6 +37,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("secondary-shift-n", ToggleNotifications, WORKSPACE),
         KeyBinding::new("secondary-enter", RunQuery, WORKSPACE),
         KeyBinding::new("secondary-shift-enter", ExplainQuery, WORKSPACE),
+        KeyBinding::new("secondary-.", CancelQuery, WORKSPACE),
         KeyBinding::new("secondary-shift-i", FormatQuery, WORKSPACE),
         KeyBinding::new("secondary-s", SaveQuery, WORKSPACE),
         KeyBinding::new("secondary-j", ToggleResults, WORKSPACE),

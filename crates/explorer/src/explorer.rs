@@ -216,9 +216,43 @@ impl Explorer {
             Some((object, kind)) if event.click_count() >= 2 => {
                 self.open_object(connection, object, kind, cx);
             }
-            _ if row.expandable => self.toggle(row.key, cx),
+            _ if row.expandable => {
+                if matches!(row.kind, RowKind::Object(ObjectKind::Database)) && !row.expanded {
+                    self.use_database(connection, row.label.to_string(), cx);
+                }
+                self.toggle(row.key, cx);
+            }
             _ => cx.notify(),
         }
+    }
+
+    fn use_database(&mut self, connection: ConnectionId, database: String, cx: &mut Context<Self>) {
+        let session = self.session.read(cx);
+        let current = session
+            .connection(connection)
+            .and_then(|connection| connection.database.clone());
+        if current.as_deref() == Some(database.as_str())
+            || !session.supports_database_switch(connection)
+        {
+            return;
+        }
+        let task = self.session.update(cx, |session, cx| {
+            session.switch_database(connection, database, cx)
+        });
+        cx.spawn(async move |_, cx| {
+            if let Err(error) = task.await {
+                cx.update(|cx| {
+                    session::notify(
+                        cx,
+                        domain::NotificationLevel::Error,
+                        "Could not switch database",
+                        error.to_string(),
+                    )
+                })
+                .ok();
+            }
+        })
+        .detach();
     }
 
     fn open_object(

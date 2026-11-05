@@ -99,7 +99,7 @@ pub(crate) fn fit_width(result: &dyn ResultSet, column: usize) -> Pixels {
     let Some(meta) = result.columns().get(column) else {
         return MIN_WIDTH;
     };
-    let header = (meta.name.chars().count() + meta.ty.label().len()) as f32 * CHAR_WIDTH + 64.;
+    let header = (meta.name.chars().count() + meta.type_label().len()) as f32 * CHAR_WIDTH + 64.;
     let longest = (0..result.row_count().min(200))
         .map(|row| {
             format::cell(meta, result.value(row, column))

@@ -218,7 +218,7 @@ impl ResultsView {
                         ),
                     )
                     .child(
-                        Label::new(column.ty.label())
+                        Label::new(SharedString::from(column.type_label().to_string()))
                             .size(LabelSize::XSmall)
                             .color(Color::Placeholder)
                             .mono(),

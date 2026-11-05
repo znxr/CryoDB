@@ -137,6 +137,13 @@ fn ordered(objects: &[SchemaObject], sort: SortMode, keep: bool) -> Vec<&SchemaO
     list
 }
 
+fn switches_database(driver: DriverKind) -> bool {
+    matches!(
+        driver,
+        DriverKind::MySql | DriverKind::MariaDb | DriverKind::Postgres | DriverKind::CockroachDb
+    )
+}
+
 struct Walker<'a> {
     expanded: &'a HashSet<NodeKey>,
     options: &'a TreeOptions,
@@ -205,7 +212,9 @@ impl Walker<'_> {
                     .filter(|_| !hide_detail)
                     .map(SharedString::from),
                 kind: RowKind::Object(object.kind),
-                expandable: object.has_children() || self.has_system(object),
+                expandable: object.has_children()
+                    || self.has_system(object)
+                    || (object.kind == ObjectKind::Database && switches_database(self.driver)),
                 expanded,
                 parent: parent.cloned(),
                 system: false,

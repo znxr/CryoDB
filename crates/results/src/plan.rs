@@ -24,7 +24,10 @@ fn timing(text: &str, label: &str) -> Option<String> {
 
 fn is_hot(line: &str) -> bool {
     let line = line.trim_start().trim_start_matches("->").trim_start();
-    line.starts_with("Seq Scan") || line.starts_with("SCAN ") || line.contains("type: ALL")
+    line.starts_with("Seq Scan")
+        || line.starts_with("SCAN ")
+        || line.contains("type: ALL")
+        || line.split('|').any(|cell| cell.trim() == "ALL")
 }
 
 fn stat(label: &'static str, value: String, color: Color) -> impl IntoElement {

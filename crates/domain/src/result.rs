@@ -39,6 +39,7 @@ pub struct Column {
     pub ty: ColumnType,
     pub primary_key: bool,
     pub nullable: bool,
+    pub source_type: Option<Arc<str>>,
 }
 
 impl Column {
@@ -48,7 +49,20 @@ impl Column {
             ty,
             primary_key: false,
             nullable: false,
+            source_type: None,
         }
+    }
+
+    pub fn with_source_type(mut self, source_type: &str) -> Self {
+        let source_type = source_type.trim();
+        if !source_type.is_empty() {
+            self.source_type = Some(source_type.to_ascii_lowercase().into());
+        }
+        self
+    }
+
+    pub fn type_label(&self) -> &str {
+        self.source_type.as_deref().unwrap_or(self.ty.label())
     }
 
     pub fn primary_key(mut self) -> Self {
@@ -77,4 +91,7 @@ pub trait ResultSet: Send + Sync {
     fn value(&self, row: usize, column: usize) -> Value;
     fn elapsed(&self) -> Duration;
     fn statement(&self) -> &str;
+    fn is_truncated(&self) -> bool {
+        false
+    }
 }

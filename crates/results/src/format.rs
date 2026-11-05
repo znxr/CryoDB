@@ -76,7 +76,7 @@ pub(crate) fn column_width(column: &Column) -> Pixels {
         ColumnType::Json => 300,
         ColumnType::Enum => 128,
     };
-    let by_header = (column.name.len() + column.ty.label().len()) * 7 + 76;
+    let by_header = (column.name.len() + column.type_label().len()) * 7 + 76;
     px(base.max(by_header) as f32)
 }
 

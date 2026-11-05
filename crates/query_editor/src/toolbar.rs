@@ -232,7 +232,7 @@ impl QueryItem {
                 IconButton::new("toolbar-stop", IconName::Stop)
                     .disabled(!running)
                     .icon_color(if running { Color::Danger } else { Color::Muted })
-                    .tooltip("Cancel query")
+                    .tooltip_with_action("Cancel query", &CancelQuery, cx)
                     .on_click(dispatch(CancelQuery)),
             )
             .child(div().mx_1().h(px(18.)).child(Divider::vertical().strong()))
