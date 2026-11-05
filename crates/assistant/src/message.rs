@@ -6,8 +6,36 @@ use crate::{
     ops::copy,
     panel::{ASSISTANT_NAME, AssistantPanel, COLUMN_WIDTH},
     parts::{OPEN_ICON, OPEN_IN_EDITOR, PartCx, open_sql, render_part},
-    thread::{Feedback, Message, Part, format_duration},
+    thread::{Feedback, Message, Part, format_duration, format_tokens},
 };
+
+fn usage(message: &Message) -> Option<(SharedString, SharedString)> {
+    let usage = message
+        .usage
+        .filter(|usage| usage.input + usage.output > 0)?;
+    Some((
+        SharedString::from(format!(
+            "{} tokens",
+            format_tokens(usage.input + usage.output)
+        )),
+        SharedString::from(format!(
+            "{} input · {} output",
+            format_tokens(usage.input),
+            format_tokens(usage.output)
+        )),
+    ))
+}
+
+fn working_label(message: &Message) -> SharedString {
+    match message.parts.last() {
+        Some(Part::Thinking(thinking)) if thinking.is_active() => "Thinking…".into(),
+        Some(Part::Tool(tool)) if tool.call.status == domain::ToolStatus::Running => {
+            SharedString::from(format!("Running {}…", tool.call.tool))
+        }
+        Some(Part::Text(_)) | Some(Part::Code(_)) => "Writing…".into(),
+        _ => "Working…".into(),
+    }
+}
 
 fn summary(message: &Message) -> Option<SharedString> {
     let (count, total) = message.tool_summary()?;
@@ -207,7 +235,11 @@ impl AssistantPanel {
         let colors = cx.theme().colors;
         let id = message.id;
         let group = SharedString::from(format!("assistant-message-{id}"));
-        let generating = self.run.as_ref().is_some_and(|run| run.message == id);
+        let run = self.run.as_ref().filter(|run| run.message == id);
+        let generating = run.is_some();
+        let status = run
+            .and_then(|run| run.status.clone())
+            .unwrap_or_else(|| working_label(message));
         let text = message.plain_text();
         let feedback = message.feedback;
 
@@ -220,9 +252,11 @@ impl AssistantPanel {
                         .size(IconSize::XSmall),
                 )
                 .child(
-                    Label::new("Working…")
-                        .size(LabelSize::XSmall)
-                        .color(Color::Muted),
+                    div()
+                        .min_w_0()
+                        .text_size(LabelSize::XSmall.px())
+                        .text_color(colors.text_muted)
+                        .child(status),
                 )
                 .into_any_element()
         } else {
@@ -307,6 +341,18 @@ impl AssistantPanel {
                                     .size(LabelSize::XSmall)
                                     .color(Color::Placeholder),
                             )
+                            .children(usage(message).filter(|_| !generating).map(
+                                |(label, detail)| {
+                                    div()
+                                        .id(("assistant-usage", id as usize))
+                                        .tooltip(Tooltip::text(detail))
+                                        .child(
+                                            Label::new(label)
+                                                .size(LabelSize::XSmall)
+                                                .color(Color::Placeholder),
+                                        )
+                                },
+                            ))
                             .children(summary(message).filter(|_| !generating).map(|summary| {
                                 h_flex()
                                     .gap_1()

@@ -11,6 +11,7 @@ mod error;
 mod event;
 mod folders;
 mod message;
+mod models;
 mod prompt;
 mod providers;
 mod reasoning;
@@ -53,6 +54,7 @@ pub use folders::{
     generate_folder_groups_with, parse_folder_groups,
 };
 pub use message::{ChatMessage, ContentBlock, Role};
+pub use models::{ModelsFormat, ModelsRequest, list_models, models_request, parse_models};
 pub use prompt::{
     ConnectionContext, DEFAULT_SCHEMA_CHARS, FailedQuery, PromptContext, build_system_prompt,
     dialect_notes,

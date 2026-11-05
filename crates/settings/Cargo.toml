@@ -5,7 +5,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
+ai.workspace = true
 gpui.workspace = true
+runtime.workspace = true
 storage.workspace = true
 theme.workspace = true
 

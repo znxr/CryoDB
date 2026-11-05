@@ -1,23 +1,31 @@
-use std::{cell::Cell, collections::HashSet, rc::Rc, time::Duration};
+use std::{
+    cell::Cell,
+    collections::{HashMap, HashSet},
+    rc::Rc,
+    time::Duration,
+};
 
 use actions::{
     assistant::{SendMessage, ToggleAssistant},
     menu::Cancel,
 };
-use domain::{ConnectionId, fixtures};
+use domain::{ConnectionId, ToolOutput};
 use gpui::{
-    Action, Animation, AnimationExt, EventEmitter, FocusHandle, Focusable, ListAlignment,
-    ListOffset, ListState, Subscription, Task, Timer, UniformListScrollHandle, WeakEntity,
-    ease_out_quint,
+    Action, Animation, AnimationExt, AnyWindowHandle, EventEmitter, FocusHandle, Focusable,
+    ListAlignment, ListOffset, ListState, Subscription, Task, Timer, UniformListScrollHandle,
+    WeakEntity, ease_out_quint,
 };
-use session::Session;
+use session::{Session, db::CancelToken, storage::Storage};
+use settings::{AiStore, ModelList, Settings};
 use ui::prelude::*;
 use workspace::{DockPosition, Panel, PanelEvent, Workspace};
 
 use crate::{
     context::ContextState,
     motion::{Glide, MOTION_DURATION, Motion},
-    thread::{self, Thread},
+    store::StoredConversation,
+    thread::Thread,
+    tools,
 };
 
 pub(crate) const ASSISTANT_NAME: &str = "Cryo AI";
@@ -42,7 +50,38 @@ pub(crate) enum Mode {
 pub(crate) struct Run {
     pub thread: u32,
     pub message: u32,
-    pub _task: Task<()>,
+    pub handle: Option<ai::AgentHandle>,
+    pub cancel: CancelToken,
+    pub tool_ids: HashMap<String, u32>,
+    pub outputs: HashMap<String, ToolOutput>,
+    pub config: Option<ai::AiConfig>,
+    pub status: Option<SharedString>,
+    pub stopping: bool,
+    pub _tasks: Vec<Task<()>>,
+}
+
+impl Run {
+    pub fn new(thread: u32, message: u32) -> Self {
+        Self {
+            thread,
+            message,
+            handle: None,
+            cancel: CancelToken::new(),
+            tool_ids: HashMap::new(),
+            outputs: HashMap::new(),
+            config: None,
+            status: None,
+            stopping: false,
+            _tasks: Vec::new(),
+        }
+    }
+
+    pub fn tool_key(&self, id: u32) -> Option<&str> {
+        self.tool_ids
+            .iter()
+            .find(|(_, value)| **value == id)
+            .map(|(key, _)| key.as_str())
+    }
 }
 
 pub(crate) struct Rename {
@@ -65,7 +104,6 @@ pub struct AssistantPanel {
     pub(crate) active: usize,
     pub(crate) enabled_tools: HashSet<&'static str>,
     pub(crate) mode: Mode,
-    pub(crate) model: SharedString,
     pub(crate) composer: Entity<TextInput>,
     pub(crate) search: Entity<TextInput>,
     pub(crate) search_query: String,
@@ -84,6 +122,9 @@ pub struct AssistantPanel {
     pub(crate) pill_motion: Motion,
     pub(crate) unseen: bool,
     pub(crate) glide: Option<Glide>,
+    pub(crate) window: AnyWindowHandle,
+    pub(crate) storage: Storage,
+    pub(crate) title_tasks: HashMap<u32, Task<()>>,
     user_scrolled: Rc<Cell<bool>>,
     settle: Option<Task<()>>,
     next_id: u32,
@@ -100,7 +141,7 @@ impl Focusable for AssistantPanel {
 
 impl AssistantPanel {
     pub fn new(workspace: Entity<Workspace>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let threads = thread::seed_threads();
+        let storage = Session::global(cx).read(cx).storage().clone();
         let composer = cx.new(|cx| {
             TextInput::new(cx)
                 .placeholder("Ask Cryo AI about your data…")
@@ -114,11 +155,15 @@ impl AssistantPanel {
                 .compact()
         });
         let composer_focus = composer.focus_handle(cx);
-        let subscriptions = vec![
-            cx.on_focus(&composer_focus, window, |_, _, cx| cx.notify()),
+        let mut subscriptions = vec![
+            cx.on_focus(&composer_focus, window, |this, _, cx| {
+                this.warm_models(cx);
+                cx.notify();
+            }),
             cx.on_blur(&composer_focus, window, |_, _, cx| cx.notify()),
             cx.observe(&workspace, |this, _, cx| this.sync_workspace(cx)),
             cx.observe(&Session::global(cx), |this, _, cx| this.sync_workspace(cx)),
+            cx.observe_global::<Settings>(|_, cx| cx.notify()),
             cx.subscribe(
                 &composer,
                 |this, _, event: &TextInputEvent, cx| match event {
@@ -133,15 +178,20 @@ impl AssistantPanel {
                 }
             }),
         ];
-        let next_id = threads
-            .iter()
-            .flat_map(|thread| thread.messages.iter().map(|message| message.id))
-            .max()
-            .unwrap_or(0)
-            .max(threads.iter().map(|thread| thread.id).max().unwrap_or(0))
-            + 100;
-        let count = threads.first().map_or(0, |thread| thread.messages.len());
-        let list = ListState::new(count, ListAlignment::Bottom, px(600.));
+        if let Some(store) = AiStore::global(cx) {
+            subscriptions.push(cx.observe(&store, |_, _, cx| cx.notify()));
+        }
+        let loaded = storage.load_conversation_index();
+        if let Some(issue) = loaded.issue {
+            eprintln!("cryo: {issue}");
+        }
+        let mut next_id = 1;
+        let mut threads = vec![Thread::empty(next_id, None)];
+        for meta in loaded.value.conversations() {
+            next_id += 1;
+            threads.push(Thread::from_meta(next_id, meta));
+        }
+        let list = ListState::new(0, ListAlignment::Bottom, px(600.));
         let user_scrolled = Rc::new(Cell::new(false));
         let scrolled = user_scrolled.clone();
         list.set_scroll_handler(move |_, _, _| scrolled.set(true));
@@ -153,17 +203,8 @@ impl AssistantPanel {
             workspace: workspace.downgrade(),
             threads,
             active: 0,
-            enabled_tools: fixtures::assistant_tools()
-                .iter()
-                .filter(|tool| tool.enabled_by_default)
-                .map(|tool| tool.name)
-                .collect(),
+            enabled_tools: tools::default_tools(),
             mode: Mode::default(),
-            model: fixtures::assistant_models()
-                .first()
-                .map_or(SharedString::from("Claude"), |model| {
-                    SharedString::from(*model)
-                }),
             composer,
             search,
             search_query: String::new(),
@@ -182,11 +223,75 @@ impl AssistantPanel {
             pill_motion: Motion::new(0.),
             unseen: false,
             glide: None,
+            window: window.window_handle(),
+            storage,
+            title_tasks: HashMap::new(),
             user_scrolled,
             settle: None,
-            next_id,
+            next_id: next_id + 100,
             _subscriptions: subscriptions,
         }
+    }
+
+    pub(crate) fn is_enabled(&self, cx: &App) -> bool {
+        cx.try_global::<Settings>()
+            .is_none_or(|settings| settings.assistant.enabled)
+    }
+
+    pub(crate) fn is_ready(&self, cx: &App) -> bool {
+        AiStore::global(cx).is_some_and(|store| store.read(cx).is_ready())
+    }
+
+    fn warm_models(&self, cx: &mut Context<Self>) {
+        let Some(store) = AiStore::global(cx) else {
+            return;
+        };
+        let state = store.read(cx);
+        if state.is_ready() && state.models() == ModelList::Idle {
+            store.update(cx, |store, cx| store.refresh_models(cx));
+        }
+    }
+
+    pub(crate) fn ensure_loaded(&mut self, index: usize) {
+        let Some(thread) = self.threads.get(index) else {
+            return;
+        };
+        if thread.loaded {
+            return;
+        }
+        let key = thread.key.clone();
+        let loaded = self.storage.load_conversation::<StoredConversation>(&key);
+        if let Some(issue) = loaded.issue {
+            eprintln!("cryo: {issue}");
+        }
+        let mut next = self.next_id;
+        let messages = loaded.value.into_messages(|| {
+            next += 1;
+            next
+        });
+        self.next_id = next;
+        if let Some(thread) = self.threads.get_mut(index) {
+            thread.messages = messages;
+            thread.loaded = true;
+        }
+    }
+
+    pub(crate) fn persist(&self, thread_id: u32, cx: &mut Context<Self>) {
+        let Some(thread) = self.threads.iter().find(|thread| thread.id == thread_id) else {
+            return;
+        };
+        if !thread.loaded || thread.messages.is_empty() {
+            return;
+        }
+        let meta = thread.meta();
+        let body = StoredConversation::from_messages(&thread.messages);
+        let storage = self.storage.clone();
+        cx.background_spawn(async move {
+            if let Err(error) = storage.save_conversation(&meta, &body) {
+                eprintln!("cryo: failed to save the chat: {error}");
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn next_id(&mut self) -> u32 {
@@ -405,6 +510,9 @@ impl Panel for AssistantPanel {
 
 impl Render for AssistantPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.is_enabled(cx) {
+            return self.render_disabled(cx).into_any_element();
+        }
         let zoomed = self.snapshot.zoomed;
         let colors = cx.theme().colors;
         let epoch = self.layout_epoch;
@@ -467,5 +575,6 @@ impl Render for AssistantPanel {
             }))
             .children(sidebar)
             .child(main)
+            .into_any_element()
     }
 }

@@ -1,363 +1,162 @@
-use std::{sync::Arc, time::Duration};
-
-use domain::{
-    ChatRole, ConnectionId, ObjectKind, QueryLanguage, ToolCall, ToolOutput, ToolStatus, Value,
-    fixtures,
+use std::{
+    collections::{HashSet, hash_map::Entry},
+    fmt::Write,
+    path::Path,
+    sync::Arc,
 };
-use gpui::Timer;
+
+use ai::{
+    AgentConfig, AgentEvent, AgentRun, AiError, ChatMessage, ContentBlock, PromptContext, Role,
+    StopReason, ToolContent, ToolResult,
+};
+use domain::{
+    ChatRole, ConnectionId, Environment, NotificationLevel, TableStructure, ToolCall, ToolCategory,
+    ToolOutput, ToolStatus,
+};
+use futures::StreamExt;
+use query_editor::QueryItem;
 use session::Session;
+use settings::{AiStore, Settings};
 use ui::prelude::*;
 
 use crate::{
-    context::{ContextKind, queryable},
+    context::{ContextKind, connection_context, schema_summary},
+    dbtools::{self, ToolEnv},
+    executor::ChannelExecutor,
     panel::{AssistantPanel, Mode, Run},
-    thread::{Message, Part, ThinkingPart, Thread, ToolPart},
+    thread::{ErrorKind, Message, Part, Thread, ToolPart},
+    tools::{self, ToolPolicy, tool_info, tool_title},
 };
 
-const THINK_DELAY: Duration = Duration::from_millis(300);
-const TOOL_DELAY: Duration = Duration::from_millis(850);
-const APPROVAL_DELAY: Duration = Duration::from_millis(1200);
-const STREAM_DELAY: Duration = Duration::from_millis(220);
-const TABLE_LIMIT: usize = 200;
-const LISTED_TABLES: usize = 12;
-const DESCRIBED_COLUMNS: usize = 10;
-const SAMPLE_ROWS: usize = 3;
-const QUERY_PREVIEW_ROWS: usize = 5;
-const TITLE_CHARS: usize = 48;
+const MAX_STEPS: usize = 16;
+const HISTORY_TOKENS: usize = 48_000;
+const SCHEMA_CHARS: usize = 8_000;
+const MAX_CONTEXT_TABLES: usize = 6;
+const FILE_CHARS: usize = 24_000;
+const TITLE_RETRY_TOKENS: u32 = 1_024;
+const TITLE_PROMPT: &str = "Name this chat. Reply with a title of at most five words that summarizes the user's request, and nothing else.";
 
-pub(crate) enum Event {
-    EndThinking,
-    StartTool(ToolCall),
-    FinishTool { id: u32, output: ToolOutput },
-    Text(Arc<str>),
-    Code(Arc<str>, Arc<str>),
-}
-
-struct Step {
-    tool: &'static str,
-    title: String,
-    arguments: String,
-    output: ToolOutput,
-}
-
-#[derive(Default)]
-struct Plan {
-    thinking: String,
-    steps: Vec<Step>,
-    answer: String,
-    code: Option<(Arc<str>, Arc<str>)>,
-}
-
-struct Target {
-    id: ConnectionId,
-    name: SharedString,
-    language: QueryLanguage,
-    tables: Vec<(SharedString, ObjectKind, Option<Arc<str>>)>,
-}
-
-fn kind_label(kind: ObjectKind) -> &'static str {
-    match kind {
-        ObjectKind::View => "view",
-        ObjectKind::MaterializedView => "materialized view",
-        ObjectKind::Collection => "collection",
-        ObjectKind::Key => "key",
-        _ => "table",
+pub(crate) fn normalize_history(messages: Vec<ChatMessage>) -> Vec<ChatMessage> {
+    let mut out: Vec<ChatMessage> = Vec::with_capacity(messages.len());
+    for message in messages {
+        if message.is_empty() {
+            continue;
+        }
+        if message.is_tool_results() {
+            let Some(open) = out
+                .last()
+                .filter(|last| last.role == Role::Assistant)
+                .map(|last| {
+                    last.tool_uses()
+                        .map(|(id, _, _)| id.to_string())
+                        .collect::<HashSet<_>>()
+                })
+            else {
+                continue;
+            };
+            let content: Vec<ContentBlock> = message
+                .content
+                .into_iter()
+                .filter(|block| match block {
+                    ContentBlock::ToolResult { tool_use_id, .. } => open.contains(tool_use_id),
+                    _ => false,
+                })
+                .collect();
+            if !content.is_empty() {
+                out.push(ChatMessage::tool_results(content));
+            }
+            continue;
+        }
+        close_open_calls(&mut out);
+        if out.is_empty() && message.role != Role::User {
+            continue;
+        }
+        out.push(message);
     }
+    close_open_calls(&mut out);
+    out
 }
 
-fn value_text(value: Value) -> Arc<str> {
-    match value {
-        Value::Null => Arc::from("NULL"),
-        Value::Bool(value) => Arc::from(value.to_string()),
-        Value::Int(value) => Arc::from(value.to_string()),
-        Value::Float(value) => Arc::from(value.to_string()),
-        Value::Text(text) => Arc::from(text.as_ref()),
-    }
-}
-
-fn sample_output(table: &str, limit: usize) -> ToolOutput {
-    let data = fixtures::dataset_for(table);
-    ToolOutput::Table {
-        columns: data
-            .columns()
-            .iter()
-            .map(|column| column.name.clone())
-            .collect(),
-        rows: (0..data.row_count().min(limit))
-            .map(|row| {
-                (0..data.columns().len())
-                    .map(|column| value_text(data.value(row, column)))
-                    .collect()
-            })
-            .collect(),
-    }
-}
-
-fn describe(connection: ConnectionId, table: &str) -> (ToolOutput, String) {
-    let structure = fixtures::structure_for(connection, table);
-    if structure.columns.is_empty() {
-        return (
-            ToolOutput::Text(Arc::from(format!("No structure found for {table}."))),
-            format!("I couldn't find the structure of **{table}**."),
-        );
-    }
-    let output = ToolOutput::Table {
-        columns: ["column", "type", "nullable", "key"]
-            .into_iter()
-            .map(Arc::from)
-            .collect(),
-        rows: structure
-            .columns
-            .iter()
-            .take(DESCRIBED_COLUMNS)
-            .map(|column| {
-                let key = if column.primary_key {
-                    "PK"
-                } else if column.foreign_key.is_some() {
-                    "FK"
-                } else if column.unique {
-                    "UQ"
-                } else {
-                    ""
-                };
-                vec![
-                    column.name.clone(),
-                    column.data_type.clone(),
-                    Arc::from(if column.nullable { "yes" } else { "no" }),
-                    Arc::from(key),
-                ]
-            })
-            .collect(),
+fn close_open_calls(out: &mut Vec<ChatMessage>) {
+    let Some(last) = out.last() else {
+        return;
     };
-    let names = |filter: fn(&domain::ColumnDefinition) -> bool| {
-        structure
-            .columns
+    let pending: Vec<String> = if last.role == Role::Assistant {
+        last.tool_uses().map(|(id, _, _)| id.to_string()).collect()
+    } else if last.is_tool_results() && out.len() >= 2 {
+        let answered: HashSet<&str> = last
+            .content
             .iter()
-            .filter(|column| filter(column))
-            .map(|column| format!("`{}`", column.name))
-            .collect::<Vec<_>>()
+            .filter_map(|block| match block {
+                ContentBlock::ToolResult { tool_use_id, .. } => Some(tool_use_id.as_str()),
+                _ => None,
+            })
+            .collect();
+        out[out.len() - 2]
+            .tool_uses()
+            .map(|(id, _, _)| id)
+            .filter(|id| !answered.contains(id))
+            .map(str::to_string)
+            .collect()
+    } else {
+        Vec::new()
     };
-    let mut lines = vec![format!(
-        "**{table}** has {} columns.",
-        structure.columns.len()
-    )];
-    let keys = names(|column| column.primary_key);
-    if !keys.is_empty() {
-        lines.push(format!("- Primary key: {}", keys.join(", ")));
+    if pending.is_empty() {
+        return;
     }
-    let references: Vec<String> = structure
-        .columns
-        .iter()
-        .filter_map(|column| {
-            let target = column.foreign_key.as_ref()?;
-            Some(format!("`{}` → `{}`", column.name, target.table))
-        })
-        .collect();
-    if !references.is_empty() {
-        lines.push(format!("- References: {}", references.join(", ")));
+    let blocks = pending
+        .into_iter()
+        .map(|id| ContentBlock::tool_result(id, "Not run: the turn was interrupted.", true));
+    match out.last_mut() {
+        Some(last) if last.is_tool_results() => last.content.extend(blocks),
+        _ => out.push(ChatMessage::tool_results(blocks.collect())),
     }
-    let required = names(|column| !column.nullable && !column.primary_key);
-    if !required.is_empty() {
-        lines.push(format!("- Required: {}", required.join(", ")));
-    }
-    (output, lines.join("\n"))
 }
 
-fn disabled_note(skipped: &[&str]) -> Option<String> {
-    (!skipped.is_empty()).then(|| {
-        format!(
-            "`{}` is turned off in Tools, so I skipped it.",
-            skipped.join("`, `")
-        )
-    })
+fn result_output(result: &ToolResult) -> ToolOutput {
+    match &result.content {
+        ToolContent::Text { text } => ToolOutput::Text(Arc::from(text.as_str())),
+        ToolContent::Json { value } => ToolOutput::Text(Arc::from(
+            serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string()),
+        )),
+        ToolContent::Table { columns, rows, .. } => ToolOutput::Table {
+            columns: columns
+                .iter()
+                .map(|column| Arc::from(column.as_str()))
+                .collect(),
+            rows: rows
+                .iter()
+                .map(|row| {
+                    row.iter()
+                        .map(|cell| Arc::from(cell.as_deref().unwrap_or("NULL")))
+                        .collect()
+                })
+                .collect(),
+        },
+    }
+}
+
+fn error_kind(error: &AiError) -> ErrorKind {
+    match error {
+        AiError::NotConfigured(_) => ErrorKind::Settings,
+        error if error.is_auth() => ErrorKind::Settings,
+        AiError::Http { status: 404, .. } => ErrorKind::Settings,
+        _ => ErrorKind::Retry,
+    }
+}
+
+fn read_attachment(path: &Path, budget: usize) -> Option<String> {
+    let bytes = std::fs::read(path).ok()?;
+    let text = String::from_utf8(bytes).ok()?;
+    let mut text = text.trim().to_string();
+    if text.chars().count() > budget {
+        text = text.chars().take(budget).collect();
+        text.push_str("\n[truncated]");
+    }
+    Some(text)
 }
 
 impl AssistantPanel {
-    fn target(&self, cx: &App) -> Option<Target> {
-        let id = self.sql_connection()?;
-        let connection = Session::global(cx).read(cx).connection(id)?;
-        Some(Target {
-            id,
-            name: SharedString::from(connection.name.to_string()),
-            language: connection.driver.info().language,
-            tables: queryable(connection, TABLE_LIMIT)
-                .into_iter()
-                .map(|object| {
-                    (
-                        SharedString::from(object.name.to_string()),
-                        object.kind,
-                        object.detail.clone(),
-                    )
-                })
-                .collect(),
-        })
-    }
-
-    fn pick_table(&self, prompt: &str, target: &Target) -> Option<SharedString> {
-        let lower = prompt.to_lowercase();
-        target
-            .tables
-            .iter()
-            .map(|(name, _, _)| name)
-            .find(|name| lower.contains(&name.to_lowercase()))
-            .cloned()
-            .or_else(|| {
-                self.context
-                    .chips
-                    .iter()
-                    .find(|chip| chip.kind == ContextKind::Table)
-                    .map(|chip| chip.label.clone())
-            })
-            .or_else(|| target.tables.first().map(|(name, _, _)| name.clone()))
-    }
-
-    fn plan(&self, prompt: &str, cx: &App) -> Plan {
-        let Some(target) = self.target(cx) else {
-            return Plan {
-                thinking: String::from("No connection is active, so there is no schema to read."),
-                answer: String::from(
-                    "Connect to a database first. I need its schema to answer questions or write queries.",
-                ),
-                ..Plan::default()
-            };
-        };
-        let Some(table) = self.pick_table(prompt, &target) else {
-            return Plan {
-                thinking: format!("{} has no queryable objects.", target.name),
-                answer: format!(
-                    "**{}** has no tables or collections I can query.",
-                    target.name
-                ),
-                ..Plan::default()
-            };
-        };
-        let lower = prompt.to_lowercase();
-        let schema_question = ["table", "schema", "column", "structure"]
-            .iter()
-            .any(|word| lower.contains(word));
-        let query = fixtures::select_all(&table, target.language);
-        let code = Some((
-            Arc::from(target.language.label().to_lowercase()),
-            Arc::from(query.as_str()),
-        ));
-        let name = &target.name;
-
-        if self.mode == Mode::Ask {
-            let answer = if schema_question {
-                format!(
-                    "Ask mode doesn't call tools, so I can't inspect **{table}** live. The query below is a starting point; switch to Agent mode and I'll describe it."
-                )
-            } else {
-                format!(
-                    "Ask mode doesn't call tools, so I haven't run anything. The query below reads **{table}**; run it from the editor and I can help with the results."
-                )
-            };
-            return Plan {
-                thinking: String::from("Ask mode: answer without calling tools."),
-                answer,
-                code,
-                ..Plan::default()
-            };
-        }
-
-        let enabled = |tool: &str| self.enabled_tools.contains(tool);
-        let mut steps = Vec::new();
-        let mut skipped = Vec::new();
-        let mut answer = Vec::new();
-
-        if schema_question {
-            if enabled("describe_table") {
-                let (output, summary) = describe(target.id, &table);
-                steps.push(Step {
-                    tool: "describe_table",
-                    title: format!("Describe {table}"),
-                    arguments: format!(
-                        "{{\n  \"connection\": \"{name}\",\n  \"table\": \"{table}\"\n}}"
-                    ),
-                    output,
-                });
-                answer.push(summary);
-            } else {
-                skipped.push("describe_table");
-            }
-            if enabled("sample_rows") {
-                steps.push(Step {
-                    tool: "sample_rows",
-                    title: format!("Sample {SAMPLE_ROWS} rows from {table}"),
-                    arguments: format!(
-                        "{{\n  \"table\": \"{table}\",\n  \"limit\": {SAMPLE_ROWS}\n}}"
-                    ),
-                    output: sample_output(&table, SAMPLE_ROWS),
-                });
-            }
-            answer.push(String::from("The query below reads its rows."));
-        } else {
-            if enabled("list_tables") {
-                steps.push(Step {
-                    tool: "list_tables",
-                    title: format!("List tables in {name}"),
-                    arguments: format!("{{\n  \"connection\": \"{name}\"\n}}"),
-                    output: ToolOutput::Table {
-                        columns: ["name", "kind", "rows"]
-                            .into_iter()
-                            .map(Arc::from)
-                            .collect(),
-                        rows: target
-                            .tables
-                            .iter()
-                            .take(LISTED_TABLES)
-                            .map(|(table, kind, detail)| {
-                                vec![
-                                    Arc::from(table.as_ref()),
-                                    Arc::from(kind_label(*kind)),
-                                    detail.clone().unwrap_or_else(|| Arc::from("")),
-                                ]
-                            })
-                            .collect(),
-                    },
-                });
-            }
-            if enabled("run_query") {
-                steps.push(Step {
-                    tool: "run_query",
-                    title: format!("Query {table}"),
-                    arguments: format!(
-                        "{{\n  \"connection\": \"{name}\",\n  \"read_only\": true,\n  \"query\": \"{}\"\n}}",
-                        query.replace('\n', " ")
-                    ),
-                    output: sample_output(&table, QUERY_PREVIEW_ROWS),
-                });
-                answer.push(format!(
-                    "I read the first {QUERY_PREVIEW_ROWS} rows of **{table}** on {name}. Open the query below in the editor for the full result."
-                ));
-            } else {
-                skipped.push("run_query");
-                answer.push(format!(
-                    "I haven't run anything. The query below reads **{table}** on {name}."
-                ));
-            }
-        }
-        answer.extend(disabled_note(&skipped));
-        let thinking = if steps.is_empty() {
-            String::from("No tools available for this, so I'll suggest a query.")
-        } else {
-            format!(
-                "Plan: {}.",
-                steps
-                    .iter()
-                    .map(|step| step.title.to_lowercase())
-                    .collect::<Vec<_>>()
-                    .join(", then ")
-            )
-        };
-        Plan {
-            thinking,
-            steps,
-            answer: answer.join("\n\n"),
-            code,
-        }
-    }
-
     pub(crate) fn is_generating(&self) -> bool {
         self.run.is_some()
     }
@@ -367,13 +166,28 @@ impl AssistantPanel {
         if text.is_empty() || self.is_generating() {
             return;
         }
+        if !self.is_ready(cx) {
+            let message = AiStore::global(cx)
+                .and_then(|store| store.read(cx).chat_config(0.0).err())
+                .unwrap_or_else(|| SharedString::from("Set up a provider in Settings > Cryo AI."));
+            session::notify(
+                cx,
+                NotificationLevel::Warning,
+                "Cryo AI is not set up",
+                message,
+            );
+            return;
+        }
         self.composer.update(cx, |input, cx| input.clear(cx));
         self.submit(Arc::from(text), cx);
     }
 
     pub(crate) fn submit(&mut self, text: Arc<str>, cx: &mut Context<Self>) {
+        if text.trim().is_empty() || !self.is_ready(cx) {
+            return;
+        }
         if self.is_generating() {
-            self.stop(cx);
+            self.abort_run(cx);
         }
         if self.threads.is_empty() {
             let id = self.next_id();
@@ -381,32 +195,26 @@ impl AssistantPanel {
             self.threads.push(Thread::empty(id, connection));
             self.active = 0;
         }
+        self.ensure_loaded(self.active);
         let user_id = self.next_id();
         let assistant_id = self.next_id();
+        let snapshot_connection = self.snapshot.connection.as_ref().map(|(id, _)| *id);
         let Some(thread) = self.threads.get_mut(self.active) else {
             return;
         };
-        if thread.messages.is_empty() {
-            let title: String = text
-                .lines()
-                .next()
-                .unwrap_or("")
-                .chars()
-                .take(TITLE_CHARS)
-                .collect();
-            thread.title = SharedString::from(title);
+        if thread.messages.is_empty() && !thread.title_locked {
+            thread.title = SharedString::from(ai::fallback_title(&text));
         }
-        thread.updated = SharedString::from("now");
-        thread.messages.push(Message::new(
-            user_id,
-            ChatRole::User,
-            vec![Part::text(text.clone())],
-        ));
-        thread.messages.push(Message::new(
-            assistant_id,
-            ChatRole::Assistant,
-            vec![Part::Thinking(ThinkingPart::active(Arc::from("")))],
-        ));
+        if thread.connection.is_none() {
+            thread.connection = snapshot_connection;
+        }
+        thread.updated_at = session::now_unix();
+        let mut user = Message::new(user_id, ChatRole::User, vec![Part::text(text.clone())]);
+        user.history.push(ChatMessage::user(text.to_string()));
+        thread.messages.push(user);
+        thread
+            .messages
+            .push(Message::new(assistant_id, ChatRole::Assistant, Vec::new()));
         let thread_id = thread.id;
         if self.active != 0 {
             let thread = self.threads.remove(self.active);
@@ -415,74 +223,315 @@ impl AssistantPanel {
         }
         self.reset_list();
         self.scroll_to_end();
-        self.start_run(thread_id, assistant_id, &text, cx);
+        self.persist(thread_id, cx);
+        self.start_run(thread_id, assistant_id, cx);
         cx.notify();
     }
 
-    fn start_run(&mut self, thread_id: u32, message_id: u32, prompt: &str, cx: &mut Context<Self>) {
-        let plan = self.plan(prompt, cx);
-        if let Some(Part::Thinking(thinking)) = self
-            .threads
-            .iter_mut()
-            .find(|thread| thread.id == thread_id)
-            .and_then(|thread| thread.message_mut(message_id))
-            .and_then(|message| message.parts.first_mut())
+    fn table_chips(&self) -> Vec<SharedString> {
+        self.context
+            .chips
+            .iter()
+            .filter(|chip| chip.kind == ContextKind::Table)
+            .map(|chip| chip.label.clone())
+            .take(MAX_CONTEXT_TABLES)
+            .collect()
+    }
+
+    fn start_run(&mut self, thread_id: u32, message_id: u32, cx: &mut Context<Self>) {
+        let assistant = Settings::get(cx).assistant.clone();
+        let config = match AiStore::global(cx)
+            .map(|store| store.read(cx).chat_config(assistant.temperature))
         {
-            *thinking = ThinkingPart::active(Arc::from(plan.thinking.as_str()));
+            Some(Ok(config)) => config,
+            Some(Err(message)) => {
+                self.fail_message(thread_id, message_id, message, ErrorKind::Settings, cx);
+                return;
+            }
+            None => {
+                self.fail_message(
+                    thread_id,
+                    message_id,
+                    "Cryo AI could not read its settings.".into(),
+                    ErrorKind::Settings,
+                    cx,
+                );
+                return;
+            }
+        };
+        let connection = self.sql_connection();
+        let tables = self.table_chips();
+        let structures = match connection.filter(|_| !tables.is_empty()) {
+            Some(id) => Session::global(cx).update(cx, |session, cx| {
+                if session.client(id).is_none() {
+                    return Vec::new();
+                }
+                tables
+                    .iter()
+                    .map(|table| session.structure(id, String::new(), table.to_string(), cx))
+                    .collect::<Vec<_>>()
+            }),
+            None => Vec::new(),
+        };
+        let mut run = Run::new(thread_id, message_id);
+        run.config = Some(config.clone());
+        if !structures.is_empty() {
+            run.status = Some(SharedString::from("Reading attached tables…"));
         }
-        let mut events: Vec<(Duration, Event)> = vec![(THINK_DELAY, Event::EndThinking)];
-        for step in plan.steps {
-            let id = self.next_id();
-            events.push((
-                STREAM_DELAY,
-                Event::StartTool(ToolCall {
-                    id,
-                    tool: Arc::from(step.tool),
-                    title: Arc::from(step.title),
-                    arguments: Arc::from(step.arguments),
-                    status: ToolStatus::Running,
-                    duration_ms: None,
-                    output: None,
-                }),
+        let prep = cx.spawn(async move |this, cx| {
+            let mut described = Vec::new();
+            for task in structures {
+                if let Ok(structure) = task.await {
+                    described.push(structure);
+                }
+            }
+            this.update(cx, |this, cx| {
+                this.launch(thread_id, message_id, config, described, cx)
+            })
+            .ok();
+        });
+        run._tasks.push(prep);
+        self.run = Some(run);
+        cx.notify();
+    }
+
+    fn editor_sql(&self, cx: &App) -> Option<String> {
+        let workspace = self.workspace.upgrade()?;
+        let item = workspace.read(cx).active_item_as::<QueryItem>()?;
+        let text = item.read(cx).document().text.clone();
+        (!text.trim().is_empty()).then(|| text.to_string())
+    }
+
+    fn attachments(&self) -> Option<String> {
+        let mut out = String::new();
+        let mut budget = FILE_CHARS;
+        for chip in &self.context.chips {
+            let Some(path) = chip
+                .path
+                .as_deref()
+                .filter(|_| chip.kind == ContextKind::File)
+            else {
+                continue;
+            };
+            if budget < 200 {
+                break;
+            }
+            match read_attachment(path, budget) {
+                Some(text) => {
+                    budget = budget.saturating_sub(text.chars().count());
+                    let _ = write!(out, "\n### {}\n```\n{text}\n```\n", chip.label);
+                }
+                None => {
+                    let _ = write!(
+                        out,
+                        "\n### {}\n(The file could not be read as text.)\n",
+                        chip.label
+                    );
+                }
+            }
+        }
+        (!out.is_empty()).then(|| format!("## Files the user attached{out}"))
+    }
+
+    fn prompt_context(
+        &self,
+        connection: Option<ConnectionId>,
+        described: &[TableStructure],
+        tools_on: bool,
+        writes: bool,
+        cx: &App,
+    ) -> PromptContext {
+        let assistant = &Settings::get(cx).assistant;
+        let session = Session::global(cx).read(cx);
+        let found = connection.and_then(|id| session.connection(id));
+        let chips = self.table_chips();
+        let share_catalog = assistant.share_schema && !self.context.hide_connection;
+        let schema = found
+            .and_then(|connection| schema_summary(connection, &chips, described, share_catalog));
+        let editor_sql = (!self.context.hide_tab)
+            .then(|| self.editor_sql(cx))
+            .flatten();
+        let mut notes = Vec::new();
+        if let Some(rows) = self.snapshot.rows
+            && self
+                .context
+                .chips
+                .iter()
+                .any(|chip| chip.kind == ContextKind::Results)
+        {
+            notes.push(format!(
+                "The user attached the result grid of the active editor tab ({rows} rows). Its SQL is shown above; re-run it with run_query to read the rows."
             ));
-            events.push((
-                TOOL_DELAY,
-                Event::FinishTool {
-                    id,
-                    output: step.output,
-                },
+        }
+        if self
+            .context
+            .chips
+            .iter()
+            .any(|chip| chip.kind == ContextKind::Schema)
+            && !share_catalog
+        {
+            notes.push(String::from(
+                "The user asked you to consider the whole schema; call list_tables to read it.",
             ));
         }
-        if !plan.answer.is_empty() {
-            events.push((STREAM_DELAY, Event::Text(Arc::from(plan.answer))));
+        notes.extend(self.attachments());
+        PromptContext {
+            connection: found.map(connection_context),
+            schema,
+            selected_table: chips.first().map(|table| table.to_string()),
+            editor_sql,
+            last_error: None,
+            tools_enabled: tools_on,
+            writes_enabled: writes,
+            custom_instructions: (!notes.is_empty()).then(|| notes.join("\n\n")),
+            current_date: Some(chrono::Local::now().format("%Y-%m-%d (%A)").to_string()),
+            max_schema_chars: SCHEMA_CHARS,
         }
-        if let Some((language, code)) = plan.code {
-            events.push((STREAM_DELAY, Event::Code(language, code)));
+    }
+
+    fn launch(
+        &mut self,
+        thread_id: u32,
+        message_id: u32,
+        config: ai::AiConfig,
+        described: Vec<TableStructure>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(stopping) = self
+            .run
+            .as_ref()
+            .filter(|run| run.message == message_id)
+            .map(|run| run.stopping)
+        else {
+            return;
+        };
+        if stopping {
+            self.finish_run(thread_id, message_id, Some(StopReason::Cancelled), cx);
+            return;
         }
-        let task = cx.spawn(async move |this, cx| {
-            for (delay, event) in events {
-                Timer::after(delay).await;
+        let Some(thread) = self.threads.iter().find(|thread| thread.id == thread_id) else {
+            self.run = None;
+            return;
+        };
+        let Some(index) = thread.message_index(message_id) else {
+            self.run = None;
+            return;
+        };
+        let history = normalize_history(thread.history_before(index));
+        let connection = thread
+            .connection
+            .filter(|id| Session::global(cx).read(cx).connection(*id).is_some())
+            .or(self.snapshot.connection.as_ref().map(|(id, _)| *id));
+        let assistant = Settings::get(cx).assistant.clone();
+        let (read_only, production) = connection
+            .and_then(|id| Session::global(cx).read(cx).connection(id))
+            .map_or((false, false), |found| {
+                (
+                    found.read_only,
+                    found.environment == Environment::Production,
+                )
+            });
+        let tools_on = self.mode == Mode::Agent && assistant.allow_tools;
+        let policy = ToolPolicy {
+            writes: !read_only,
+            approve_writes: assistant.require_approval_for_writes || production,
+        };
+        let specs = if tools_on {
+            tools::specs(&self.enabled_tools, &policy)
+        } else {
+            Vec::new()
+        };
+        let writes = specs.iter().any(|spec| {
+            tool_info(&spec.name).is_some_and(|tool| tool.category == ToolCategory::Write)
+        });
+        let prompt = self.prompt_context(
+            connection,
+            &described,
+            tools_on && !specs.is_empty(),
+            writes,
+            cx,
+        );
+        let system = ai::build_system_prompt(&prompt);
+        let (executor, mut requests) = ChannelExecutor::new(policy.approve_writes);
+        let agent = AgentConfig {
+            max_steps: MAX_STEPS,
+            history_token_budget: Some(HISTORY_TOKENS),
+            ..AgentConfig::from(config)
+        };
+        let AgentRun { handle, events } = ai::run_agent(agent, system, history, specs, executor);
+        let (driver, mut receiver) = events.into_parts();
+        runtime::spawn(driver);
+        let Some(run) = self.run.as_mut() else {
+            handle.cancel();
+            return;
+        };
+        let env = ToolEnv {
+            connection,
+            cancel: run.cancel.clone(),
+            share_rows: assistant.share_rows,
+            window: self.window,
+            zoomed: self.snapshot.zoomed,
+        };
+        let events = cx.spawn(async move |this, cx| {
+            while let Some(first) = receiver.next().await {
+                let mut batch = vec![first];
+                while let Ok(event) = receiver.try_recv() {
+                    batch.push(event);
+                }
                 let applied = this.update(cx, |this, cx| {
-                    this.apply_event(thread_id, message_id, event, cx)
+                    for event in batch {
+                        this.apply_event(thread_id, message_id, event, cx);
+                    }
                 });
                 if applied.is_err() {
                     return;
                 }
             }
             this.update(cx, |this, cx| {
-                this.run = None;
-                cx.notify();
+                this.finish_run(thread_id, message_id, None, cx)
             })
             .ok();
         });
-        self.run = Some(Run {
-            thread: thread_id,
-            message: message_id,
-            _task: task,
+        let tools = cx.spawn(async move |this, cx| {
+            while let Some(request) = requests.next().await {
+                let call_id = request.call.id.clone();
+                let outcome = dbtools::run_tool(request.call, env.clone(), cx).await;
+                if let Some(output) = outcome.output {
+                    this.update(cx, |this, _| {
+                        if let Some(run) = this.run.as_mut().filter(|run| run.message == message_id)
+                        {
+                            run.outputs.insert(call_id, output);
+                        }
+                    })
+                    .ok();
+                }
+                let _ = request.reply.send(outcome.result);
+            }
         });
+        run.handle = Some(handle);
+        run.status = None;
+        run._tasks.push(events);
+        run._tasks.push(tools);
+        cx.notify();
     }
 
-    fn message_mut(&mut self, thread_id: u32, message_id: u32) -> Option<&mut Message> {
+    fn fail_message(
+        &mut self,
+        thread_id: u32,
+        message_id: u32,
+        message: SharedString,
+        kind: ErrorKind,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(target) = self.message_mut(thread_id, message_id) {
+            target.parts.push(Part::error(message, kind));
+        }
+        self.remeasure(thread_id, message_id, true);
+        self.persist(thread_id, cx);
+        cx.notify();
+    }
+
+    pub(crate) fn message_mut(&mut self, thread_id: u32, message_id: u32) -> Option<&mut Message> {
         self.threads
             .iter_mut()
             .find(|thread| thread.id == thread_id)?
@@ -493,60 +542,328 @@ impl AssistantPanel {
         &mut self,
         thread_id: u32,
         message_id: u32,
-        event: Event,
+        event: AgentEvent,
         cx: &mut Context<Self>,
     ) {
-        let Some(message) = self.message_mut(thread_id, message_id) else {
+        if let AgentEvent::Done { stop_reason } = event {
+            self.finish_run(thread_id, message_id, Some(stop_reason), cx);
+            return;
+        }
+        let next_id = if matches!(
+            event,
+            AgentEvent::ToolCallStarted { .. } | AgentEvent::ToolCallReady { .. }
+        ) {
+            self.next_id()
+        } else {
+            0
+        };
+        let Some(run) = self.run.as_mut().filter(|run| run.message == message_id) else {
+            return;
+        };
+        let Some(message) = self
+            .threads
+            .iter_mut()
+            .find(|thread| thread.id == thread_id)
+            .and_then(|thread| thread.message_mut(message_id))
+        else {
             return;
         };
         match event {
-            Event::EndThinking => {
-                for part in &mut message.parts {
-                    if let Part::Thinking(thinking) = part {
-                        thinking.finish();
+            AgentEvent::StepStarted { .. } => {
+                if !run.stopping {
+                    run.status = None;
+                }
+            }
+            AgentEvent::TextDelta(delta) => message.push_text(&delta),
+            AgentEvent::ReasoningDelta(delta) => message.push_reasoning(&delta),
+            AgentEvent::ToolCallStarted { id, name } => {
+                message.end_text();
+                message.finish_thinking();
+                if let Entry::Vacant(slot) = run.tool_ids.entry(id) {
+                    slot.insert(next_id);
+                    let mut tool = ToolPart::new(ToolCall {
+                        id: next_id,
+                        title: Arc::from(tool_title(&name, &serde_json::Value::Null)),
+                        tool: Arc::from(name),
+                        arguments: Arc::from(""),
+                        status: ToolStatus::Running,
+                        duration_ms: None,
+                        output: None,
+                    });
+                    tool.start();
+                    message.parts.push(Part::Tool(tool));
+                }
+            }
+            AgentEvent::ToolCallArgumentsDelta { id, json } => {
+                if let Some(tool) = run
+                    .tool_ids
+                    .get(&id)
+                    .copied()
+                    .and_then(|ui| message.tool_mut(ui))
+                {
+                    let raw = format!("{}{json}", tool.call.arguments);
+                    tool.set_arguments(Arc::from(raw));
+                }
+            }
+            AgentEvent::ToolCallReady {
+                id,
+                name,
+                arguments,
+            } => {
+                message.end_text();
+                message.finish_thinking();
+                let ui = *run.tool_ids.entry(id).or_insert(next_id);
+                if message.tool_mut(ui).is_none() {
+                    let mut tool = ToolPart::new(ToolCall {
+                        id: ui,
+                        tool: Arc::from(name.as_str()),
+                        title: Arc::from(""),
+                        arguments: Arc::from(""),
+                        status: ToolStatus::Running,
+                        duration_ms: None,
+                        output: None,
+                    });
+                    tool.start();
+                    message.parts.push(Part::Tool(tool));
+                }
+                if let Some(tool) = message.tool_mut(ui) {
+                    tool.call.title = Arc::from(tool_title(&name, &arguments));
+                    tool.set_arguments(Arc::from(arguments.to_string()));
+                }
+            }
+            AgentEvent::ApprovalRequired { id, .. } => {
+                if let Some(tool) = run
+                    .tool_ids
+                    .get(&id)
+                    .copied()
+                    .and_then(|ui| message.tool_mut(ui))
+                {
+                    tool.call.status = ToolStatus::AwaitingApproval;
+                    tool.expanded = true;
+                }
+                run.status = Some(SharedString::from("Waiting for your approval"));
+            }
+            AgentEvent::ToolCallFinished {
+                id,
+                result,
+                duration_ms,
+                ..
+            } => {
+                let output = run
+                    .outputs
+                    .remove(&id)
+                    .filter(|_| !result.is_error)
+                    .unwrap_or_else(|| result_output(&result));
+                if let Some(tool) = run
+                    .tool_ids
+                    .get(&id)
+                    .copied()
+                    .and_then(|ui| message.tool_mut(ui))
+                {
+                    let status = if result.is_error {
+                        ToolStatus::Failed
+                    } else {
+                        ToolStatus::Succeeded
+                    };
+                    tool.finish(
+                        status,
+                        output,
+                        Some(u32::try_from(duration_ms).unwrap_or(u32::MAX)),
+                    );
+                    if status == ToolStatus::Succeeded {
+                        tool.expanded = false;
                     }
                 }
-            }
-            Event::StartTool(call) => {
-                let mut tool = ToolPart::new(call);
-                tool.start();
-                message.parts.push(Part::Tool(tool));
-            }
-            Event::FinishTool { id, output } => {
-                if let Some(tool) = message.tool_mut(id) {
-                    tool.finish(ToolStatus::Succeeded, output);
+                if !run.stopping {
+                    run.status = None;
                 }
             }
-            Event::Text(text) => message.parts.push(Part::text(text)),
-            Event::Code(language, code) => message.parts.push(Part::code(language, code)),
+            AgentEvent::MessageCommitted(committed) => message.history.push(committed),
+            AgentEvent::Usage { input, output } => message.add_usage(input, output),
+            AgentEvent::Retrying {
+                attempt,
+                delay_ms,
+                reason,
+            } => {
+                run.status = Some(SharedString::from(format!(
+                    "Retrying in {:.0} s (attempt {attempt}) · {reason}",
+                    (delay_ms as f64 / 1000.).ceil()
+                )));
+            }
+            AgentEvent::Error(AiError::Cancelled) => {}
+            AgentEvent::Error(error) => {
+                message.end_text();
+                message.finish_thinking();
+                let kind = error_kind(&error);
+                message.parts.push(Part::error(error.to_string(), kind));
+            }
+            AgentEvent::Done { .. } => {}
         }
         self.remeasure(thread_id, message_id, true);
         cx.notify();
     }
 
-    pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
-        let Some(run) = self.run.take() else {
+    pub(crate) fn finish_run(
+        &mut self,
+        thread_id: u32,
+        message_id: u32,
+        stop: Option<StopReason>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(run) = self.run.take_if(|run| run.message == message_id) else {
             return;
         };
-        if let Some(message) = self.message_mut(run.thread, run.message) {
+        run.cancel.cancel();
+        if let Some(handle) = &run.handle {
+            handle.cancel();
+        }
+        let stopped = run.stopping || stop == Some(StopReason::Cancelled);
+        let config = run.config.clone();
+        if let Some(message) = self.message_mut(thread_id, message_id) {
+            message.end_text();
+            message.finish_thinking();
             for part in &mut message.parts {
-                match part {
-                    Part::Thinking(thinking) => thinking.finish(),
-                    Part::Tool(tool) if tool.call.status == ToolStatus::Running => {
-                        tool.finish(ToolStatus::Failed, ToolOutput::Text(Arc::from("Cancelled")));
-                    }
-                    _ => {}
+                if let Part::Tool(tool) = part
+                    && matches!(
+                        tool.call.status,
+                        ToolStatus::Running | ToolStatus::AwaitingApproval
+                    )
+                {
+                    tool.finish(
+                        ToolStatus::Failed,
+                        ToolOutput::Text(Arc::from(if stopped { "Cancelled" } else { "Not run" })),
+                        None,
+                    );
                 }
             }
-            message.parts.push(Part::text(Arc::from("Stopped.")));
+            let note = match stop {
+                _ if stopped => Some("Stopped."),
+                Some(StopReason::MaxTokens) => Some(
+                    "The reply reached the output token limit. Ask me to continue and I'll pick up where I stopped.",
+                ),
+                Some(StopReason::Refusal) => Some("The model declined to answer this request."),
+                _ => None,
+            };
+            if let Some(note) = note {
+                message.parts.push(Part::text(Arc::from(note)));
+            } else if message.parts.is_empty() {
+                message.parts.push(Part::error(
+                    "The model returned an empty answer.",
+                    ErrorKind::Retry,
+                ));
+            }
         }
-        self.remeasure(run.thread, run.message, true);
+        let mut title_request = None;
+        if let Some(thread) = self
+            .threads
+            .iter_mut()
+            .find(|thread| thread.id == thread_id)
+        {
+            thread.updated_at = session::now_unix();
+            let first_exchange = thread
+                .messages
+                .iter()
+                .filter(|message| message.role == ChatRole::Assistant)
+                .count()
+                == 1;
+            let clean = thread
+                .message_mut(message_id)
+                .is_some_and(|message| !message.has_error());
+            if first_exchange && clean && !thread.title_locked && !stopped {
+                title_request = thread.first_user_text();
+            }
+        }
+        if let (Some(first), Some(config)) = (title_request, config) {
+            self.generate_title(thread_id, config, first, cx);
+        }
+        self.remeasure(thread_id, message_id, true);
+        self.persist(thread_id, cx);
         cx.notify();
     }
 
+    fn generate_title(
+        &mut self,
+        thread_id: u32,
+        config: ai::AiConfig,
+        first: String,
+        cx: &mut Context<Self>,
+    ) {
+        let receiver = runtime::spawn_result(async move {
+            match ai::generate_title(&config, &first).await {
+                Err(AiError::EmptyResponse) => {
+                    let roomy = ai::AiConfig {
+                        max_output_tokens: TITLE_RETRY_TOKENS,
+                        max_retries: 0,
+                        ..config
+                    };
+                    let raw =
+                        ai::complete_text(&roomy, TITLE_PROMPT, ai::title_messages(&first)).await?;
+                    Some(ai::clean_title(&raw))
+                        .filter(|title| !title.is_empty())
+                        .ok_or(AiError::EmptyResponse)
+                }
+                other => other,
+            }
+        });
+        let task = cx.spawn(async move |this, cx| {
+            let title = receiver.await.ok().and_then(Result::ok);
+            this.update(cx, |this, cx| {
+                this.title_tasks.remove(&thread_id);
+                let Some(thread) = this
+                    .threads
+                    .iter_mut()
+                    .find(|thread| thread.id == thread_id)
+                else {
+                    return;
+                };
+                if thread.title_locked {
+                    return;
+                }
+                if let Some(title) = title {
+                    thread.title = SharedString::from(title);
+                }
+                thread.title_locked = true;
+                this.persist(thread_id, cx);
+                cx.notify();
+            })
+            .ok();
+        });
+        self.title_tasks.insert(thread_id, task);
+    }
+
+    pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
+        let Some(run) = self.run.as_mut() else {
+            return;
+        };
+        let (thread_id, message_id) = (run.thread, run.message);
+        if run.stopping || run.handle.is_none() {
+            run.stopping = true;
+            self.finish_run(thread_id, message_id, Some(StopReason::Cancelled), cx);
+            return;
+        }
+        run.stopping = true;
+        run.status = Some(SharedString::from("Stopping…"));
+        run.cancel.cancel();
+        if let Some(handle) = &run.handle {
+            handle.cancel();
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn abort_run(&mut self, cx: &mut Context<Self>) {
+        if let Some(run) = self.run.as_mut() {
+            run.stopping = true;
+            let (thread_id, message_id) = (run.thread, run.message);
+            self.finish_run(thread_id, message_id, Some(StopReason::Cancelled), cx);
+        }
+    }
+
     pub(crate) fn retry(&mut self, message_id: u32, cx: &mut Context<Self>) {
+        if !self.is_ready(cx) {
+            return;
+        }
         if self.is_generating() {
-            self.stop(cx);
+            self.abort_run(cx);
         }
         let Some(thread) = self.threads.get_mut(self.active) else {
             return;
@@ -554,21 +871,17 @@ impl AssistantPanel {
         let Some(index) = thread.message_index(message_id) else {
             return;
         };
-        let prompt = thread.messages[..index]
-            .iter()
-            .rev()
-            .find(|message| message.role == ChatRole::User)
-            .map(|message| message.plain_text());
-        let Some(prompt) = prompt else {
+        if thread.messages[index].role != ChatRole::Assistant
+            || !thread.messages[..index]
+                .iter()
+                .any(|message| message.role == ChatRole::User)
+        {
             return;
-        };
-        let thread_id = thread.id;
-        if let Some(message) = thread.messages.get_mut(index) {
-            message.parts = vec![Part::Thinking(ThinkingPart::active(Arc::from("")))];
-            message.feedback = None;
         }
+        let thread_id = thread.id;
+        thread.messages[index].reset();
         self.remeasure(thread_id, message_id, true);
-        self.start_run(thread_id, message_id, &prompt, cx);
+        self.start_run(thread_id, message_id, cx);
         cx.notify();
     }
 
@@ -579,52 +892,90 @@ impl AssistantPanel {
         approved: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(thread_id) = self.active_thread().map(|thread| thread.id) else {
+        let Some(run) = self.run.as_mut().filter(|run| run.message == message_id) else {
             return;
         };
-        let Some(tool) = self
+        let thread_id = run.thread;
+        let (Some(key), Some(handle)) = (
+            run.tool_key(tool_id).map(str::to_string),
+            run.handle.clone(),
+        ) else {
+            return;
+        };
+        let sent = if approved {
+            handle.approve(key)
+        } else {
+            handle.deny(key, None)
+        };
+        if !sent {
+            return;
+        }
+        run.status = None;
+        if let Some(tool) = self
             .message_mut(thread_id, message_id)
             .and_then(|message| message.tool_mut(tool_id))
-        else {
-            return;
-        };
-        if tool.call.status != ToolStatus::AwaitingApproval {
-            return;
-        }
-        if !approved {
-            tool.finish(ToolStatus::Failed, ToolOutput::Text(Arc::from("Rejected")));
-            if let Some(message) = self.message_mut(thread_id, message_id) {
-                message
-                    .parts
-                    .push(Part::text(Arc::from("Skipped. Nothing was changed.")));
+            .filter(|tool| tool.call.status == ToolStatus::AwaitingApproval)
+        {
+            tool.start();
+            if !approved {
+                tool.call.title = Arc::from(format!("{} (rejected)", tool.call.title));
             }
-            self.remeasure(thread_id, message_id, true);
-            cx.notify();
-            return;
         }
-        tool.start();
         self.remeasure(thread_id, message_id, true);
         cx.notify();
-        cx.spawn(async move |this, cx| {
-            Timer::after(APPROVAL_DELAY).await;
-            this.update(cx, |this, cx| {
-                let Some(message) = this.message_mut(thread_id, message_id) else {
-                    return;
-                };
-                if let Some(tool) = message.tool_mut(tool_id) {
-                    tool.finish(
-                        ToolStatus::Succeeded,
-                        ToolOutput::Text(Arc::from("Executed after approval.")),
-                    );
-                }
-                message.parts.push(Part::text(Arc::from(
-                    "Done. Re-run the original query to compare.",
-                )));
-                this.remeasure(thread_id, message_id, true);
-                cx.notify();
-            })
-            .ok();
-        })
-        .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn call(id: &str) -> ChatMessage {
+        ChatMessage::new(
+            Role::Assistant,
+            vec![ContentBlock::ToolUse {
+                id: id.into(),
+                name: "list_tables".into(),
+                arguments: json!({}),
+            }],
+        )
+    }
+
+    #[test]
+    fn interrupted_tool_calls_get_results() {
+        let history = normalize_history(vec![ChatMessage::user("hi"), call("a")]);
+        assert_eq!(history.len(), 3);
+        assert!(history[2].is_tool_results());
+    }
+
+    #[test]
+    fn orphaned_results_and_leading_replies_are_dropped() {
+        let history = normalize_history(vec![
+            ChatMessage::assistant("hello"),
+            ChatMessage::tool_results(vec![ContentBlock::tool_result("x", "ok", false)]),
+            ChatMessage::user("question"),
+            ChatMessage::assistant("  "),
+        ]);
+        assert_eq!(history, vec![ChatMessage::user("question")]);
+    }
+
+    #[test]
+    fn partially_answered_calls_are_completed() {
+        let mut both = call("a");
+        both.content.push(ContentBlock::ToolUse {
+            id: "b".into(),
+            name: "list_tables".into(),
+            arguments: json!({}),
+        });
+        let history = normalize_history(vec![
+            ChatMessage::user("q"),
+            both,
+            ChatMessage::tool_results(vec![ContentBlock::tool_result("a", "ok", false)]),
+            ChatMessage::user("next"),
+        ]);
+        assert_eq!(history.len(), 4);
+        assert_eq!(history[2].content.len(), 2);
+        assert!(history[3].starts_user_turn());
     }
 }

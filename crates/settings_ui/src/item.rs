@@ -6,12 +6,13 @@ use gpui::{
     AnyElement, EventEmitter, FocusHandle, Focusable, ScrollHandle, Subscription,
     UniformListScrollHandle, point, uniform_list,
 };
-use settings::Settings;
+use settings::{AiStore, Settings};
 use ui::{EmptyState, prelude::*};
 use workspace::{Item, ItemEvent, TabContent};
 
 use crate::{
     about,
+    ai::AiField,
     fields::Field,
     nav,
     row::SettingRow,
@@ -25,6 +26,8 @@ pub struct SettingsItem {
     query: String,
     search: Entity<TextInput>,
     inputs: Vec<Entity<TextInput>>,
+    ai_inputs: Vec<Entity<TextInput>>,
+    ai_snapshot: Vec<(String, SharedString)>,
     shortcuts: Rc<[Shortcut]>,
     visible_shortcuts: Rc<[usize]>,
     shortcut_scroll: UniformListScrollHandle,
@@ -88,6 +91,33 @@ impl SettingsItem {
                 input
             })
             .collect();
+        let ai_store = AiStore::global(cx);
+        let ai_snapshot: Vec<(String, SharedString)> = AiField::ALL
+            .into_iter()
+            .map(|field| field.snapshot(ai_store.as_ref().map(|store| store.read(cx))))
+            .collect();
+        let ai_inputs = AiField::ALL
+            .into_iter()
+            .zip(ai_snapshot.iter().cloned())
+            .map(|(field, (text, placeholder))| {
+                let input = cx.new(|cx| field.build(text, placeholder, cx));
+                subscriptions.push(cx.subscribe(&input, move |this, input, event, cx| {
+                    if let TextInputEvent::Submitted = event {
+                        this.apply_ai_field(field, input, cx);
+                    }
+                }));
+                let blurred = input.clone();
+                subscriptions.push(cx.on_blur(
+                    &input.focus_handle(cx),
+                    window,
+                    move |this, _, cx| this.apply_ai_field(field, blurred.clone(), cx),
+                ));
+                input
+            })
+            .collect();
+        if let Some(store) = ai_store.as_ref() {
+            subscriptions.push(cx.observe(store, |this, _, cx| this.sync_ai_inputs(cx)));
+        }
         let shortcuts = shortcuts::collect(cx);
         let visible_shortcuts = (0..shortcuts.len()).collect();
         Self {
@@ -95,6 +125,8 @@ impl SettingsItem {
             query: String::new(),
             search,
             inputs,
+            ai_inputs,
+            ai_snapshot,
             shortcuts,
             visible_shortcuts,
             shortcut_scroll: UniformListScrollHandle::new(),
@@ -107,6 +139,12 @@ impl SettingsItem {
 
     pub(crate) fn select(&mut self, section: Section, window: &mut Window, cx: &mut Context<Self>) {
         self.section = section;
+        if section == Section::Assistant
+            && let Some(store) = AiStore::global(cx)
+            && store.read(cx).models() == settings::ModelList::Idle
+        {
+            store.update(cx, |store, cx| store.refresh_models(cx));
+        }
         self.content_scroll.set_offset(point(px(0.), px(0.)));
         if !self.query.is_empty() {
             self.search.update(cx, |search, cx| search.clear(cx));
@@ -166,6 +204,45 @@ impl SettingsItem {
         }
     }
 
+    fn apply_ai_field(&mut self, field: AiField, input: Entity<TextInput>, cx: &mut Context<Self>) {
+        let Some(store) = AiStore::global(cx) else {
+            return;
+        };
+        let text = input.read(cx).text().to_string();
+        if text.trim() == field.current(store.read(cx)) {
+            return;
+        }
+        field.apply(&text, &store, cx);
+        if field == AiField::ApiKey {
+            input.update(cx, |input, cx| input.clear(cx));
+        }
+    }
+
+    fn sync_ai_inputs(&mut self, cx: &mut Context<Self>) {
+        let Some(store) = AiStore::global(cx) else {
+            return;
+        };
+        for (ix, field) in AiField::ALL.into_iter().enumerate() {
+            let next = field.snapshot(Some(store.read(cx)));
+            if self.ai_snapshot.get(ix) == Some(&next) {
+                continue;
+            }
+            if let Some(input) = self.ai_inputs.get(ix) {
+                let (text, placeholder) = next.clone();
+                input.update(cx, |input, cx| {
+                    if field != AiField::ApiKey {
+                        input.set_text(text, cx);
+                    }
+                    input.set_placeholder(placeholder, cx);
+                });
+            }
+            if let Some(slot) = self.ai_snapshot.get_mut(ix) {
+                *slot = next;
+            }
+        }
+        cx.notify();
+    }
+
     fn sync_inputs(&mut self, cx: &mut Context<Self>) {
         let settings = Settings::get(cx).clone();
         for field in Field::ALL {
@@ -182,7 +259,7 @@ impl SettingsItem {
     }
 
     fn rows(&self, section: Section, settings: &Settings, cx: &App) -> Vec<SettingRow> {
-        sections::rows(section, settings, &self.inputs, cx)
+        sections::rows(section, settings, &self.inputs, &self.ai_inputs, cx)
     }
 
     fn counts(&self, cx: &App) -> Vec<usize> {

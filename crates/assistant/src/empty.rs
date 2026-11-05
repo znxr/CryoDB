@@ -1,33 +1,166 @@
 use std::sync::Arc;
 
-use domain::fixtures;
-use gpui::img;
-use ui::prelude::*;
+use actions::workspace::OpenSettings;
+use gpui::{Action, img};
+use session::Session;
+use settings::{AiStore, Settings};
+use ui::{EmptyState, prelude::*};
 
-use crate::{ops::copy, panel::AssistantPanel};
+use crate::{context::catalog_tables, ops::copy, panel::AssistantPanel};
 
 const SUGGESTION_COUNT: usize = 4;
 const SUGGESTIONS_WIDTH: Pixels = px(640.);
 
+fn open_settings_button(id: &'static str, label: &'static str) -> Button {
+    Button::new(id, label)
+        .icon(IconName::Settings)
+        .style(ButtonStyle::Filled)
+        .size(ButtonSize::Compact)
+        .on_click(|_, window, cx| window.dispatch_action(OpenSettings.boxed_clone(), cx))
+}
+
 impl AssistantPanel {
+    pub(crate) fn render_disabled(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        div()
+            .size_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .bg(cx.theme().colors.surface)
+            .font_ui(cx)
+            .child(
+                EmptyState::new(
+                    IconName::Sparkles,
+                    "Cryo AI is off",
+                    "Turn it on to chat about your schema, data and SQL.",
+                )
+                .action(
+                    Button::new("assistant-enable", "Turn on Cryo AI")
+                        .icon(IconName::Power)
+                        .style(ButtonStyle::Filled)
+                        .size(ButtonSize::Compact)
+                        .on_click(|_, _, cx| {
+                            Settings::update(cx, |settings| settings.assistant.enabled = true)
+                        }),
+                ),
+            )
+    }
+
+    fn suggestions(&self, cx: &App) -> Vec<String> {
+        let session = Session::global(cx).read(cx);
+        let connection = self.sql_connection().and_then(|id| session.connection(id));
+        let mut out = Vec::new();
+        if self.snapshot.tab.is_some() && !self.context.hide_tab {
+            out.push(String::from(
+                "Explain the SQL in my editor and how to make it faster",
+            ));
+        }
+        match connection {
+            Some(connection) => {
+                let largest = catalog_tables(connection)
+                    .into_iter()
+                    .filter(|table| table.object.kind == domain::ObjectKind::Table)
+                    .max_by_key(|table| {
+                        table
+                            .object
+                            .detail
+                            .as_deref()
+                            .and_then(crate::context::parse_compact_count)
+                            .unwrap_or(0)
+                    })
+                    .map(|table| table.object.name.to_string());
+                out.push(format!(
+                    "Summarize the {} schema and how its tables relate",
+                    connection.name
+                ));
+                if let Some(table) = largest {
+                    out.push(format!("Describe {table} and show a few sample rows"));
+                }
+                out.push(String::from(
+                    "Which tables are the largest, and are any missing a primary key?",
+                ));
+                out.push(String::from(
+                    "Find columns that look like foreign keys but have no index",
+                ));
+            }
+            None => out.extend(
+                [
+                    "Write a query that finds duplicate emails in a users table",
+                    "When should I use EXISTS instead of a JOIN?",
+                    "How do I index a JSON column in PostgreSQL?",
+                    "Explain window functions with an example",
+                ]
+                .map(String::from),
+            ),
+        }
+        out.truncate(SUGGESTION_COUNT);
+        out
+    }
+
+    fn render_setup(&self, cx: &App) -> Div {
+        let colors = cx.theme().colors;
+        let message = AiStore::global(cx)
+            .and_then(|store| store.read(cx).chat_config(0.0).err())
+            .unwrap_or_else(|| SharedString::from("Choose a provider and model in Settings."));
+        v_flex()
+            .w_full()
+            .max_w(SUGGESTIONS_WIDTH)
+            .gap_3()
+            .p_4()
+            .rounded_lg()
+            .border_1()
+            .border_color(colors.border_variant)
+            .bg(colors.element)
+            .child(
+                h_flex()
+                    .gap_2()
+                    .child(Icon::new(IconName::Plug).size(IconSize::Small).color(Color::Accent))
+                    .child(Label::new("Connect a model").size(LabelSize::Small).semibold()),
+            )
+            .child(
+                div()
+                    .text_size(px(13.))
+                    .line_height(px(19.))
+                    .text_color(colors.text_muted)
+                    .child(message),
+            )
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .line_height(px(18.))
+                    .text_color(colors.text_placeholder)
+                    .child("Cryo AI works with Anthropic, OpenAI, OpenRouter, Groq, local Ollama or LM Studio, and any OpenAI-compatible endpoint. Keys stay in the system keyring."),
+            )
+            .child(h_flex().child(open_settings_button("assistant-setup", "Open AI settings")))
+    }
+
     pub(crate) fn render_empty(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
         let zoomed = self.snapshot.zoomed;
-        let greeting = match self.connection_name(cx) {
-            Some(name) => SharedString::from(format!(
+        let ready = self.is_ready(cx);
+        let greeting = match (ready, self.connection_name(cx)) {
+            (false, _) => SharedString::from("Connect a model to start chatting."),
+            (true, Some(name)) => SharedString::from(format!(
                 "Ask about schema, data, performance or SQL on {name}."
             )),
-            None => SharedString::from("Connect to a database to ask about its schema and data."),
+            (true, None) => {
+                SharedString::from("Connect to a database to ask about its schema and data.")
+            }
+        };
+        let setup = (!ready).then(|| self.render_setup(cx));
+        let suggestions = if ready {
+            self.suggestions(cx)
+        } else {
+            Vec::new()
         };
 
-        let cards = fixtures::assistant_suggestions()
-            .iter()
-            .take(SUGGESTION_COUNT)
+        let cards = suggestions
+            .into_iter()
             .enumerate()
             .map(|(ix, suggestion)| {
                 let weak = weak.clone();
-                let text: Arc<str> = Arc::from(*suggestion);
+                let text: Arc<str> = Arc::from(suggestion.as_str());
                 let menu_text = text.clone();
                 let menu_weak = weak.clone();
                 h_flex()
@@ -50,7 +183,7 @@ impl AssistantPanel {
                             .min_w_0()
                             .text_size(px(13.))
                             .text_color(colors.text)
-                            .child(SharedString::from(*suggestion)),
+                            .child(SharedString::from(suggestion)),
                     )
                     .child(
                         Icon::new(IconName::ArrowRight)
@@ -148,6 +281,7 @@ impl AssistantPanel {
                                     .child(greeting),
                             ),
                     )
+                    .children(setup)
                     .child(
                         v_flex()
                             .flex_none()

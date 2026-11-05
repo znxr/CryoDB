@@ -1,7 +1,9 @@
 mod agent;
 mod composer;
 mod context;
+mod dbtools;
 mod empty;
+mod executor;
 mod header;
 mod markdown;
 mod message;
@@ -10,7 +12,9 @@ mod ops;
 mod panel;
 mod parts;
 mod sidebar;
+mod store;
 mod thread;
+mod tools;
 
 pub use panel::AssistantPanel;
 

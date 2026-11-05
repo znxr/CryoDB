@@ -83,12 +83,11 @@ impl From<&Settings> for StoredSettings {
                 reconnect_automatically: connections.reconnect_automatically,
             },
             assistant: AssistantSection {
-                provider: assistant.provider.to_string(),
-                model: assistant.model.to_string(),
+                enabled: assistant.enabled,
                 allow_tools: assistant.allow_tools,
                 require_approval_for_writes: assistant.require_approval_for_writes,
                 share_schema: assistant.share_schema,
-                share_results: assistant.share_results,
+                share_rows: assistant.share_rows,
                 temperature: assistant.temperature,
             },
         }
@@ -152,12 +151,11 @@ impl From<StoredSettings> for Settings {
                 reconnect_automatically: connections.reconnect_automatically,
             },
             assistant: AssistantSettings {
-                provider: non_empty_or(assistant.provider, defaults.assistant.provider),
-                model: non_empty_or(assistant.model, defaults.assistant.model),
+                enabled: assistant.enabled,
                 allow_tools: assistant.allow_tools,
                 require_approval_for_writes: assistant.require_approval_for_writes,
                 share_schema: assistant.share_schema,
-                share_results: assistant.share_results,
+                share_rows: assistant.share_rows,
                 temperature: if assistant.temperature.is_finite() {
                     assistant.temperature.clamp(0.0, 2.0)
                 } else {

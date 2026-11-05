@@ -2,6 +2,7 @@ mod ai_config;
 mod clock;
 mod connection;
 mod connection_book;
+mod conversations;
 mod cryodb;
 mod deferred;
 mod document;
@@ -24,6 +25,9 @@ pub use connection::{
     ConnectionOptions, SshConfig, SslConfig, StoredConnection, drivers, environments,
 };
 pub use connection_book::ConnectionBook;
+pub use conversations::{
+    ConversationIndex, ConversationMeta, is_valid_conversation_id, new_conversation_id,
+};
 pub use cryodb::{
     CryoDbSnapshot, CryoDbSource, ImportedAi, ImportedAiProvider, ImportedConnection,
     ImportedHistory, candidate_dirs as cryodb_candidate_dirs,

@@ -3,6 +3,7 @@ use actions::{
     workspace::{NewConnection, NewQuery, ToggleCommandPalette, ToggleLeftDock},
 };
 use gpui::{Action, ClipboardItem, EntityId, MouseButton};
+use settings::Settings;
 use ui::{ContextMenu, Tab, Tooltip, prelude::*};
 
 use crate::{TabContent, Workspace, layout::TAB_BAR_HEIGHT};
@@ -187,8 +188,10 @@ impl Workspace {
 
     fn render_empty_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
+        let ai_enabled = Settings::get(cx).assistant.enabled;
         let rows: Vec<_> = empty_shortcuts()
             .into_iter()
+            .filter(|(_, icon, _)| ai_enabled || *icon != IconName::Sparkles)
             .enumerate()
             .map(|(ix, (label, icon, action))| {
                 let key = ui::action_key(action.as_ref(), cx);

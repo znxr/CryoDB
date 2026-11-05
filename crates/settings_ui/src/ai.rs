@@ -1,0 +1,489 @@
+use ai::{Provider, ReasoningEffort};
+use domain::NotificationLevel;
+use settings::{AiStore, AssistantSettings, KeyStatus, ModelList};
+use ui::prelude::*;
+
+use crate::{
+    controls::{segmented, switch},
+    row::SettingRow,
+};
+
+const INPUT_WIDTH: Pixels = px(260.);
+const TEMPERATURES: &[(&str, f32)] = &[("0.0", 0.0), ("0.2", 0.2), ("0.5", 0.5), ("1.0", 1.0)];
+const EFFORTS: [ReasoningEffort; 4] = [
+    ReasoningEffort::Off,
+    ReasoningEffort::Low,
+    ReasoningEffort::Medium,
+    ReasoningEffort::High,
+];
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum AiField {
+    ApiKey,
+    BaseUrl,
+    Model,
+}
+
+impl AiField {
+    pub(crate) const ALL: [AiField; 3] = [AiField::ApiKey, AiField::BaseUrl, AiField::Model];
+
+    fn index(self) -> usize {
+        self as usize
+    }
+
+    pub(crate) fn build(
+        self,
+        text: String,
+        placeholder: SharedString,
+        cx: &mut Context<TextInput>,
+    ) -> TextInput {
+        let input = TextInput::new(cx)
+            .compact()
+            .mono()
+            .placeholder(placeholder)
+            .with_text(text);
+        match self {
+            AiField::ApiKey => input.masked(),
+            AiField::BaseUrl | AiField::Model => input,
+        }
+    }
+
+    pub(crate) fn snapshot(self, store: Option<&AiStore>) -> (String, SharedString) {
+        store.map_or_else(Default::default, |store| {
+            (self.current(store), self.placeholder(store))
+        })
+    }
+
+    pub(crate) fn current(self, store: &AiStore) -> String {
+        match self {
+            AiField::ApiKey => String::new(),
+            AiField::BaseUrl => store.base_url().to_string(),
+            AiField::Model => store.model().to_string(),
+        }
+    }
+
+    pub(crate) fn placeholder(self, store: &AiStore) -> SharedString {
+        let provider = store.provider();
+        match self {
+            AiField::ApiKey => match store.key_status() {
+                KeyStatus::Saved => "Saved in the system keyring".into(),
+                KeyStatus::SessionOnly(_) => "Kept until Cryo quits".into(),
+                _ if provider.requires_api_key() => "Paste an API key".into(),
+                _ => "Optional".into(),
+            },
+            AiField::BaseUrl => match provider.default_base_url() {
+                "" => "https://host/v1".into(),
+                url => url.into(),
+            },
+            AiField::Model => provider
+                .suggested_models()
+                .first()
+                .map_or("Model id".into(), |model| SharedString::new_static(model)),
+        }
+    }
+
+    pub(crate) fn apply(self, text: &str, store: &Entity<AiStore>, cx: &mut App) {
+        match self {
+            AiField::ApiKey => {
+                if text.trim().is_empty() {
+                    return;
+                }
+                let key = text.trim().to_string();
+                let result = store.update(cx, |store, cx| store.set_api_key(Some(key), cx));
+                if let Err(message) = result {
+                    session::notify(
+                        cx,
+                        NotificationLevel::Warning,
+                        "Could not save the API key",
+                        message,
+                    );
+                }
+            }
+            AiField::BaseUrl => {
+                let url = text.trim().to_string();
+                if !(url.is_empty() || url.starts_with("http://") || url.starts_with("https://")) {
+                    session::notify(
+                        cx,
+                        NotificationLevel::Warning,
+                        "Invalid base URL",
+                        "The base URL must start with http:// or https://.",
+                    );
+                    return;
+                }
+                store.update(cx, |store, cx| store.set_base_url(url, cx));
+            }
+            AiField::Model => {
+                let model = text.trim().to_string();
+                if model.is_empty() {
+                    return;
+                }
+                store.update(cx, |store, cx| store.set_model(model, cx));
+            }
+        }
+    }
+}
+
+fn input(inputs: &[Entity<TextInput>], field: AiField) -> Div {
+    div()
+        .w(INPUT_WIDTH)
+        .children(inputs.get(field.index()).cloned())
+}
+
+fn effort_label(effort: ReasoningEffort) -> &'static str {
+    match effort {
+        ReasoningEffort::Off => "Off",
+        ReasoningEffort::Low => "Low",
+        ReasoningEffort::Medium => "Medium",
+        ReasoningEffort::High => "High",
+    }
+}
+
+pub(crate) fn rows(
+    assistant: &AssistantSettings,
+    inputs: &[Entity<TextInput>],
+    cx: &App,
+) -> Vec<SettingRow> {
+    let mut rows = vec![
+        SettingRow::new(
+            "assistant.enabled",
+            "Cryo AI",
+            "Show the assistant panel and let Cryo AI answer questions about your data.",
+            switch("assistant-enabled", assistant.enabled, |s| {
+                s.assistant.enabled = !s.assistant.enabled
+            }),
+        )
+        .reset(|s| s.assistant.enabled = AssistantSettings::default().enabled),
+    ];
+    if !assistant.enabled {
+        return rows;
+    }
+    let Some(store) = AiStore::global(cx) else {
+        return rows;
+    };
+    let state = store.read(cx);
+    rows.extend([
+        provider_row(&store, state),
+        key_row(&store, state, inputs, cx),
+        SettingRow::new(
+            "assistant.base_url",
+            "Base URL",
+            "Leave empty to use the provider's default endpoint. Point it at a proxy or a self-hosted server.",
+            input(inputs, AiField::BaseUrl),
+        ),
+        model_row(&store, state, cx),
+        SettingRow::new(
+            "assistant.model_id",
+            "Model ID",
+            "Type any model id the provider accepts, including ones the list does not show.",
+            input(inputs, AiField::Model),
+        ),
+        reasoning_row(&store, state),
+        connection_row(&store, state, cx),
+    ]);
+    rows.extend(behaviour_rows(assistant));
+    rows
+}
+
+fn provider_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
+    let current = state.has_provider().then(|| state.provider());
+    let label = current.map_or(SharedString::from("Choose a provider"), |provider| {
+        SharedString::from(provider.label())
+    });
+    let select = Select::new("ai-provider", label)
+        .icon(IconName::Globe)
+        .size(ButtonSize::Compact)
+        .placeholder(current.is_none())
+        .options(Provider::ALL.into_iter().map(|provider| {
+            let store = store.clone();
+            SelectOption::new(provider.label())
+                .detail(match provider.default_base_url() {
+                    "" => "Any OpenAI-compatible endpoint",
+                    url => url,
+                })
+                .selected(current == Some(provider))
+                .on_select(move |_, cx| {
+                    store.update(cx, |store, cx| store.set_provider(provider, cx));
+                })
+        }));
+    SettingRow::new(
+        "assistant.provider",
+        "Provider",
+        "Where Cryo AI requests are sent. Each provider keeps its own key, endpoint and model.",
+        select,
+    )
+}
+
+fn key_row(
+    store: &Entity<AiStore>,
+    state: &AiStore,
+    inputs: &[Entity<TextInput>],
+    cx: &App,
+) -> SettingRow {
+    let colors = cx.theme().colors;
+    let status = state.key_status();
+    let required = state.provider().requires_api_key();
+    let (text, color) = match &status {
+        KeyStatus::Saved => (
+            SharedString::from("Saved in the system keyring"),
+            colors.text_placeholder,
+        ),
+        KeyStatus::SessionOnly(reason) => (
+            SharedString::from(format!(
+                "The keyring is unavailable, so the key is kept until Cryo quits ({reason})"
+            )),
+            colors.warning,
+        ),
+        KeyStatus::Unreadable(reason) => (
+            SharedString::from(format!("Could not read the keyring: {reason}")),
+            colors.danger,
+        ),
+        KeyStatus::Missing if required => (
+            SharedString::from(format!("{} needs a key", state.provider())),
+            colors.warning,
+        ),
+        KeyStatus::Missing => (
+            SharedString::from("Not needed for local servers"),
+            colors.text_placeholder,
+        ),
+    };
+    let remove = status.is_present().then(|| {
+        let store = store.clone();
+        IconButton::new("ai-key-remove", IconName::Trash)
+            .size(ButtonSize::Compact)
+            .tooltip("Remove the saved key")
+            .on_click(move |_, _, cx| {
+                let result = store.update(cx, |store, cx| store.set_api_key(None, cx));
+                if let Err(message) = result {
+                    session::notify(
+                        cx,
+                        NotificationLevel::Warning,
+                        "Could not remove the API key",
+                        message,
+                    );
+                }
+            })
+    });
+    let control = v_flex()
+        .items_end()
+        .gap_1()
+        .child(
+            h_flex()
+                .gap_1()
+                .child(input(inputs, AiField::ApiKey))
+                .children(remove),
+        )
+        .child(
+            div()
+                .max_w(INPUT_WIDTH)
+                .text_size(LabelSize::XSmall.px())
+                .line_height(px(15.))
+                .text_color(color)
+                .child(text),
+        );
+    SettingRow::new(
+        "assistant.api_key",
+        "API key",
+        "Stored in the system keyring, never in Cryo's settings files. Press Enter to save.",
+        control,
+    )
+}
+
+fn model_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
+    let colors = cx.theme().colors;
+    let current = state.model();
+    let models = state.models();
+    let label = if current.is_empty() {
+        SharedString::from("Choose a model")
+    } else {
+        current.clone()
+    };
+    let select = Select::new("ai-model", label)
+        .icon(IconName::Brain)
+        .size(ButtonSize::Compact)
+        .placeholder(current.is_empty())
+        .options(state.model_options().into_iter().map(|model| {
+            let store = store.clone();
+            let selected = model == current;
+            let name = model.clone();
+            SelectOption::new(model)
+                .selected(selected)
+                .on_select(move |_, cx| {
+                    let name = name.to_string();
+                    store.update(cx, |store, cx| store.set_model(name, cx));
+                })
+        }));
+    let refresh_store = store.clone();
+    let refresh = if models == ModelList::Loading {
+        Spinner::new()
+            .id("ai-models-loading")
+            .size(IconSize::Small)
+            .into_any_element()
+    } else {
+        IconButton::new("ai-models-refresh", IconName::RefreshCcw)
+            .size(ButtonSize::Compact)
+            .tooltip("Fetch the provider's model list")
+            .on_click(move |_, _, cx| {
+                refresh_store.update(cx, |store, cx| store.refresh_models(cx));
+            })
+            .into_any_element()
+    };
+    let detail = match &models {
+        ModelList::Loaded(list) => Some((
+            SharedString::from(format!("{} models available", list.len())),
+            colors.text_placeholder,
+        )),
+        ModelList::Failed(_) => Some((
+            SharedString::from("Could not fetch the list, showing suggestions"),
+            colors.warning,
+        )),
+        ModelList::Idle | ModelList::Loading => None,
+    };
+    let control = v_flex()
+        .items_end()
+        .gap_1()
+        .child(h_flex().gap_1().child(select).child(refresh))
+        .children(detail.map(|(text, color)| {
+            div()
+                .text_size(LabelSize::XSmall.px())
+                .text_color(color)
+                .child(text)
+        }));
+    SettingRow::new(
+        "assistant.model",
+        "Model",
+        "Model used for chat, tools and titles.",
+        control,
+    )
+}
+
+fn reasoning_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
+    let current = state.reasoning();
+    let store = store.clone();
+    let control = EFFORTS
+        .into_iter()
+        .fold(
+            SegmentedControl::new("ai-reasoning").size(ButtonSize::Compact),
+            |control, effort| control.option(effort_label(effort), None),
+        )
+        .selected(
+            EFFORTS
+                .iter()
+                .position(|effort| *effort == current)
+                .unwrap_or(0),
+        )
+        .on_select(move |ix, _, cx| {
+            if let Some(effort) = EFFORTS.get(ix).copied() {
+                store.update(cx, |store, cx| store.set_reasoning(effort, cx));
+            }
+        });
+    SettingRow::new(
+        "assistant.reasoning",
+        "Thinking",
+        "Let models that support it reason before answering. Uses more tokens and time.",
+        control,
+    )
+}
+
+fn connection_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
+    let colors = cx.theme().colors;
+    let ready = state.chat_config(0.0);
+    let (text, color) = match (&ready, state.models()) {
+        (Err(message), _) => (message.clone(), colors.warning),
+        (Ok(_), ModelList::Loading) => (SharedString::from("Checking…"), colors.text_muted),
+        (Ok(_), ModelList::Loaded(list)) => (
+            SharedString::from(format!("Connected · {} models", list.len())),
+            colors.success,
+        ),
+        (Ok(_), ModelList::Failed(error)) => (error.clone(), colors.danger),
+        (Ok(_), ModelList::Idle) => (SharedString::from("Ready"), colors.text_muted),
+    };
+    let check = store.clone();
+    let control = v_flex()
+        .items_end()
+        .gap_1()
+        .child(
+            Button::new("ai-test", "Test connection")
+                .icon(IconName::Plug)
+                .size(ButtonSize::Compact)
+                .style(ButtonStyle::Outlined)
+                .disabled(state.models() == ModelList::Loading)
+                .on_click(move |_, _, cx| {
+                    check.update(cx, |store, cx| store.refresh_models(cx));
+                }),
+        )
+        .child(
+            div()
+                .max_w(INPUT_WIDTH)
+                .text_size(LabelSize::XSmall.px())
+                .line_height(px(15.))
+                .text_color(color)
+                .child(text),
+        );
+    SettingRow::new(
+        "assistant.status",
+        "Status",
+        "Checks the endpoint and key by listing the provider's models.",
+        control,
+    )
+}
+
+fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
+    vec![
+        SettingRow::new(
+            "assistant.temperature",
+            "Temperature",
+            "Lower values give more predictable answers. Ignored while thinking is on.",
+            segmented(
+                "temperature",
+                TEMPERATURES,
+                assistant.temperature,
+                |s, value| s.assistant.temperature = value,
+            ),
+        )
+        .reset(|s| s.assistant.temperature = AssistantSettings::default().temperature),
+        SettingRow::new(
+            "assistant.allow_tools",
+            "Allow tools",
+            "Let Cryo AI inspect schemas and run read-only queries on the active connection.",
+            switch("allow-tools", assistant.allow_tools, |s| {
+                s.assistant.allow_tools = !s.assistant.allow_tools
+            }),
+        )
+        .reset(|s| s.assistant.allow_tools = AssistantSettings::default().allow_tools),
+        SettingRow::new(
+            "assistant.require_approval_for_writes",
+            "Require approval for writes",
+            "Statements that change data or schema wait for your confirmation. Always on for production connections.",
+            switch(
+                "approval-writes",
+                assistant.require_approval_for_writes,
+                |s| {
+                    s.assistant.require_approval_for_writes =
+                        !s.assistant.require_approval_for_writes
+                },
+            ),
+        )
+        .reset(|s| {
+            s.assistant.require_approval_for_writes =
+                AssistantSettings::default().require_approval_for_writes
+        }),
+        SettingRow::new(
+            "assistant.share_schema",
+            "Share schema",
+            "Send a compact list of tables and columns with each request.",
+            switch("share-schema", assistant.share_schema, |s| {
+                s.assistant.share_schema = !s.assistant.share_schema
+            }),
+        )
+        .reset(|s| s.assistant.share_schema = AssistantSettings::default().share_schema),
+        SettingRow::new(
+            "assistant.share_rows",
+            "Share result rows",
+            "Send row values returned by tools to the provider. When off, Cryo AI only sees column names and row counts.",
+            switch("share-rows", assistant.share_rows, |s| {
+                s.assistant.share_rows = !s.assistant.share_rows
+            }),
+        )
+        .reset(|s| s.assistant.share_rows = AssistantSettings::default().share_rows),
+    ]
+}

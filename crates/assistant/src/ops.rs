@@ -1,5 +1,6 @@
 use domain::NotificationLevel;
 use gpui::{ClipboardItem, PathPromptOptions};
+use settings::AiStore;
 use ui::prelude::*;
 
 use crate::{
@@ -18,6 +19,8 @@ impl AssistantPanel {
             .active_thread()
             .is_some_and(|thread| thread.messages.is_empty());
         if !reuse {
+            self.threads
+                .retain(|thread| !(thread.loaded && thread.messages.is_empty()));
             let id = self.next_id();
             let connection = self.snapshot.connection.as_ref().map(|(id, _)| *id);
             self.threads.insert(0, Thread::empty(id, connection));
@@ -37,6 +40,7 @@ impl AssistantPanel {
         if index == self.active {
             return;
         }
+        self.ensure_loaded(index);
         self.active = index;
         self.reset_list();
         self.scroll_to_end();
@@ -48,9 +52,18 @@ impl AssistantPanel {
             return;
         };
         if self.run.as_ref().is_some_and(|run| run.thread == id) {
-            self.run = None;
+            self.abort_run(cx);
         }
+        self.title_tasks.remove(&id);
         let removed = self.threads.remove(index);
+        let storage = self.storage.clone();
+        let key = removed.key.clone();
+        cx.background_spawn(async move {
+            if let Err(error) = storage.delete_conversation(&key) {
+                eprintln!("cryo: failed to delete the chat: {error}");
+            }
+        })
+        .detach();
         if self.threads.is_empty() {
             let next = self.next_id();
             self.threads.push(Thread::empty(next, removed.connection));
@@ -58,14 +71,38 @@ impl AssistantPanel {
         if index < self.active || self.active >= self.threads.len() {
             self.active = self.active.saturating_sub(1);
         }
+        self.ensure_loaded(self.active);
         self.reset_list();
-        session::notify(cx, NotificationLevel::Info, "Chat deleted", removed.title);
+        if !removed.messages.is_empty() || !removed.loaded {
+            session::notify(cx, NotificationLevel::Info, "Chat deleted", removed.title);
+        }
         cx.notify();
+    }
+
+    pub(crate) fn persist_meta(&self, id: u32, cx: &mut Context<Self>) {
+        let Some(thread) = self.threads.iter().find(|thread| thread.id == id) else {
+            return;
+        };
+        if thread.loaded {
+            self.persist(id, cx);
+            return;
+        }
+        let meta = thread.meta();
+        let storage = self.storage.clone();
+        cx.background_spawn(async move {
+            let key = meta.id.clone();
+            if let Err(error) = storage.update_conversation_meta(&key, move |stored| *stored = meta)
+            {
+                eprintln!("cryo: failed to save the chat: {error}");
+            }
+        })
+        .detach();
     }
 
     pub(crate) fn toggle_pin(&mut self, id: u32, cx: &mut Context<Self>) {
         if let Some(thread) = self.threads.iter_mut().find(|thread| thread.id == id) {
             thread.pinned = !thread.pinned;
+            self.persist_meta(id, cx);
             cx.notify();
         }
     }
@@ -106,6 +143,9 @@ impl AssistantPanel {
                 .find(|thread| thread.id == rename.thread)
         {
             thread.title = SharedString::from(title);
+            thread.title_locked = true;
+            self.title_tasks.remove(&rename.thread);
+            self.persist_meta(rename.thread, cx);
         }
         cx.notify();
     }
@@ -122,7 +162,7 @@ impl AssistantPanel {
             .as_ref()
             .is_some_and(|run| run.message == message_id)
         {
-            self.run = None;
+            self.abort_run(cx);
         }
         let Some(thread) = self.threads.get_mut(self.active) else {
             return;
@@ -130,8 +170,10 @@ impl AssistantPanel {
         let Some(index) = thread.message_index(message_id) else {
             return;
         };
+        let thread_id = thread.id;
         thread.messages.remove(index);
         self.list.splice(index..index + 1, 0);
+        self.persist(thread_id, cx);
         cx.notify();
     }
 
@@ -150,6 +192,7 @@ impl AssistantPanel {
         };
         message.feedback = (message.feedback != Some(feedback)).then_some(feedback);
         self.remeasure(thread_id, message_id, false);
+        self.persist(thread_id, cx);
         cx.notify();
     }
 
@@ -190,8 +233,11 @@ impl AssistantPanel {
                         || path.display().to_string(),
                         |name| name.to_string_lossy().into_owned(),
                     );
-                    this.context
-                        .add(ContextKind::File, SharedString::from(name));
+                    this.context.add_with_path(
+                        ContextKind::File,
+                        SharedString::from(name),
+                        Some(path),
+                    );
                 }
                 cx.notify();
             })
@@ -208,9 +254,9 @@ impl AssistantPanel {
     }
 
     pub(crate) fn set_model(&mut self, model: SharedString, cx: &mut Context<Self>) {
-        if self.model != model {
-            self.model = model;
-            cx.notify();
+        if let Some(store) = AiStore::global(cx) {
+            store.update(cx, |store, cx| store.set_model(model.to_string(), cx));
         }
+        cx.notify();
     }
 }

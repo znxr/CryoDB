@@ -1,15 +1,16 @@
-use domain::fixtures;
 use gpui::{
     BoxShadow, EntityId, FontWeight, MouseButton, WeakEntity, canvas, linear_color_stop,
     linear_gradient, point,
 };
 use ui::{ContextMenu, deploy_context_menu, input_actions, prelude::*};
 
+use settings::Settings;
+
 use crate::{
     header::model_select,
     motion::{Motion, lerp},
     panel::{AssistantPanel, COLUMN_WIDTH, Mode, ellipsis},
-    thread::{category_icon, tool_info},
+    tools::{catalog, default_tools, tool_icon, tool_info},
 };
 
 const FADE_HEIGHT: Pixels = px(40.);
@@ -51,9 +52,9 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
         return menu;
     };
     let enabled = entity.read(cx).enabled_tools.clone();
-    let menu = fixtures::assistant_tools().iter().fold(
-        menu.header("Tools").min_width(px(300.)),
-        |menu, tool| {
+    let menu = catalog()
+        .iter()
+        .fold(menu.header("Tools").min_width(px(300.)), |menu, tool| {
             let panel = panel.clone();
             let name = tool.name;
             menu.item(
@@ -61,20 +62,19 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
                     .icon(if tool.requires_approval {
                         IconName::Shield
                     } else {
-                        category_icon(tool.category)
+                        tool_icon(tool.name, tool.category)
                     })
                     .detail(if tool.requires_approval {
-                        SharedString::from(format!("{name} · approval"))
+                        SharedString::from(format!("{} · approval", tool.description))
                     } else {
-                        SharedString::from(name)
+                        SharedString::from(tool.description)
                     })
                     .checked(enabled.contains(name))
                     .on_click(move |_, cx| {
                         panel.update(cx, |this, cx| this.toggle_tool(name, cx)).ok();
                     }),
             )
-        },
-    );
+        });
     let all = panel.clone();
     let defaults = panel.clone();
     menu.separator()
@@ -83,10 +83,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
             Some(IconName::CheckCircle),
             move |_, cx| {
                 all.update(cx, |this, cx| {
-                    this.enabled_tools = fixtures::assistant_tools()
-                        .iter()
-                        .map(|tool| tool.name)
-                        .collect();
+                    this.enabled_tools = catalog().iter().map(|tool| tool.name).collect();
                     cx.notify();
                 })
                 .ok();
@@ -98,11 +95,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
             move |_, cx| {
                 defaults
                     .update(cx, |this, cx| {
-                        this.enabled_tools = fixtures::assistant_tools()
-                            .iter()
-                            .filter(|tool| tool.enabled_by_default)
-                            .map(|tool| tool.name)
-                            .collect();
+                        this.enabled_tools = default_tools();
                         cx.notify();
                     })
                     .ok();
@@ -144,6 +137,7 @@ impl AssistantPanel {
 
     fn send_button(&self, weak: WeakEntity<AssistantPanel>, cx: &App) -> IconButton {
         let empty = self.composer.read(cx).is_empty();
+        let ready = self.is_ready(cx);
         if self.is_generating() {
             IconButton::new("assistant-stop", IconName::Stop)
                 .style(ButtonStyle::Subtle)
@@ -156,18 +150,39 @@ impl AssistantPanel {
             IconButton::new("assistant-send", IconName::ArrowUp)
                 .style(ButtonStyle::Filled)
                 .icon_color(Color::OnAccent)
-                .disabled(empty)
-                .tooltip_with_key("Send", "Enter")
+                .disabled(empty || !ready)
+                .tooltip_with_key(
+                    if ready {
+                        "Send"
+                    } else {
+                        "Set up a model in Settings first"
+                    },
+                    "Enter",
+                )
                 .on_click(move |_, _, cx| {
                     weak.update(cx, |this, cx| this.send(cx)).ok();
                 })
         }
     }
 
-    fn policy(&self) -> (IconName, &'static str) {
+    fn policy(&self, cx: &App) -> (IconName, &'static str) {
+        let assistant = &Settings::get(cx).assistant;
+        if !self.is_ready(cx) {
+            return (
+                IconName::Plug,
+                "Choose a provider and model in Settings to start",
+            );
+        }
         match self.mode {
             Mode::Ask => (IconName::MessageSquare, "Ask mode doesn't call tools"),
+            Mode::Agent if !assistant.allow_tools => {
+                (IconName::Wrench, "Tools are turned off in Settings")
+            }
             Mode::Agent if self.enabled_tools.is_empty() => (IconName::Wrench, "No tools enabled"),
+            Mode::Agent if !assistant.require_approval_for_writes => (
+                IconName::AlertTriangle,
+                "Writes run without approval except on production",
+            ),
             Mode::Agent
                 if self
                     .enabled_tools
@@ -182,7 +197,7 @@ impl AssistantPanel {
 
     fn context_strip(&self, motion: Motion, cx: &App) -> Div {
         let colors = cx.theme().colors;
-        let (icon, policy) = self.policy();
+        let (icon, policy) = self.policy(cx);
         let hint = (!motion.resting_at(0.)).then(|| {
             motion.animate(
                 "assistant-composer-hint",
@@ -208,7 +223,13 @@ impl AssistantPanel {
             .children(hint)
     }
 
-    fn toolbar(&self, weak: &WeakEntity<AssistantPanel>, entity: EntityId, measure: bool) -> Div {
+    fn toolbar(
+        &self,
+        weak: &WeakEntity<AssistantPanel>,
+        entity: EntityId,
+        measure: bool,
+        cx: &App,
+    ) -> Div {
         let tool_count = self.enabled_tools.len();
         let mode_weak = weak.clone();
         let mode = SegmentedControl::new("assistant-mode")
@@ -292,11 +313,7 @@ impl AssistantPanel {
                     .child(mode)
                     .child(tools)
                     .child(attach)
-                    .child(model_select(
-                        "assistant-composer-model",
-                        weak.clone(),
-                        &self.model,
-                    )),
+                    .child(model_select("assistant-composer-model", weak.clone(), cx)),
             )
             .child(probe)
     }
@@ -362,11 +379,7 @@ impl AssistantPanel {
         h_flex()
             .relative()
             .gap_0p5()
-            .child(model_select(
-                "assistant-compact-model",
-                weak.clone(),
-                &self.model,
-            ))
+            .child(model_select("assistant-compact-model", weak.clone(), cx))
             .child(mode)
             .child(more)
             .child(probe)
@@ -486,7 +499,7 @@ impl AssistantPanel {
                     .w_full()
                     .justify_end()
                     .overflow_hidden()
-                    .child(self.toolbar(&weak, cx.entity_id(), expanded_rest)),
+                    .child(self.toolbar(&weak, cx.entity_id(), expanded_rest, cx)),
                 move |this, progress| {
                     let this = this.opacity(progress * progress);
                     if progress >= 1. {

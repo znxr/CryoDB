@@ -10,6 +10,10 @@ use crate::ai_config::{AI_FILE, AI_VERSION, AiConfig};
 use crate::clock::now_unix;
 use crate::connection::StoredConnection;
 use crate::connection_book::{CONNECTIONS_FILE, CONNECTIONS_VERSION, ConnectionBook};
+use crate::conversations::{
+    CONVERSATION_INDEX_FILE, CONVERSATION_INDEX_VERSION, CONVERSATION_VERSION, ConversationIndex,
+    ConversationMeta, conversation_file, is_valid_conversation_id,
+};
 use crate::deferred::{DEFAULT_DEBOUNCE, DeferredWriter};
 use crate::document::{self, Decoded, decode_serde};
 use crate::error::{Loaded, StorageError};
@@ -321,6 +325,69 @@ impl Storage {
         self.set_secret(&SecretKey::Ai(provider.to_string()), api_key)
     }
 
+    pub fn load_conversation_index(&self) -> Loaded<ConversationIndex> {
+        self.load_doc(
+            CONVERSATION_INDEX_FILE,
+            CONVERSATION_INDEX_VERSION,
+            ConversationIndex::decode,
+        )
+    }
+
+    pub fn save_conversation<T: Serialize>(
+        &self,
+        meta: &ConversationMeta,
+        body: &T,
+    ) -> Result<(), StorageError> {
+        let file = checked_conversation_file(&meta.id, &self.path(CONVERSATION_INDEX_FILE))?;
+        self.save_doc(&file, CONVERSATION_VERSION, body)?;
+        let meta = meta.clone();
+        self.update_doc(
+            CONVERSATION_INDEX_FILE,
+            CONVERSATION_INDEX_VERSION,
+            ConversationIndex::decode,
+            move |index| index.upsert(meta),
+        )
+    }
+
+    pub fn load_conversation<T: DeserializeOwned + Serialize + Default>(
+        &self,
+        id: &str,
+    ) -> Loaded<T> {
+        if !is_valid_conversation_id(id) {
+            return Loaded::clean(T::default());
+        }
+        self.load_doc(&conversation_file(id), CONVERSATION_VERSION, decode_serde)
+    }
+
+    pub fn update_conversation_meta(
+        &self,
+        id: &str,
+        edit: impl FnOnce(&mut ConversationMeta),
+    ) -> Result<bool, StorageError> {
+        self.update_doc(
+            CONVERSATION_INDEX_FILE,
+            CONVERSATION_INDEX_VERSION,
+            ConversationIndex::decode,
+            |index| index.edit(id, edit),
+        )
+    }
+
+    pub fn delete_conversation(&self, id: &str) -> Result<bool, StorageError> {
+        let file = checked_conversation_file(id, &self.path(CONVERSATION_INDEX_FILE))?;
+        let removed = self.update_doc(
+            CONVERSATION_INDEX_FILE,
+            CONVERSATION_INDEX_VERSION,
+            ConversationIndex::decode,
+            |index| index.remove(id).is_some(),
+        )?;
+        let path = self.path(&file);
+        match std::fs::remove_file(&path) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(removed),
+            Err(error) => Err(StorageError::io(path, error)),
+        }
+    }
+
     pub fn load_workspace(&self) -> Loaded<WorkspaceState> {
         self.load_doc(WORKSPACE_FILE, WORKSPACE_VERSION, decode_serde)
             .map(WorkspaceState::sanitized)
@@ -340,6 +407,17 @@ impl Storage {
             WORKSPACE_VERSION,
             &state.clone().sanitized(),
         )
+    }
+}
+
+fn checked_conversation_file(id: &str, index: &Path) -> Result<String, StorageError> {
+    if is_valid_conversation_id(id) {
+        Ok(conversation_file(id))
+    } else {
+        Err(StorageError::encode(
+            index,
+            format!("`{id}` is not a valid conversation id"),
+        ))
     }
 }
 
@@ -520,6 +598,68 @@ mod tests {
             storage.ai_api_key("Anthropic").unwrap().as_deref(),
             Some("sk-test")
         );
+    }
+
+    #[test]
+    fn conversations_roundtrip_and_delete() {
+        let dir = TempDir::new();
+        let storage = memory_storage(&dir);
+        let mut meta = ConversationMeta::new("Slow orders query", 10);
+        meta.connection_id = Some(4);
+        let body = serde_json::json!({"messages": [{"role": "user", "text": "why"}]});
+        storage.save_conversation(&meta, &body).unwrap();
+        let mut newer = ConversationMeta::new("Second", 20);
+        newer.pinned = true;
+        storage
+            .save_conversation(&newer, &serde_json::json!({}))
+            .unwrap();
+
+        let index = storage.load_conversation_index();
+        assert!(index.issue.is_none());
+        let ids: Vec<&str> = index
+            .value
+            .conversations()
+            .iter()
+            .map(|meta| meta.id.as_str())
+            .collect();
+        assert_eq!(ids, [newer.id.as_str(), meta.id.as_str()]);
+        let loaded: Loaded<Value> = storage.load_conversation(&meta.id);
+        assert_eq!(loaded.value["messages"][0]["text"], "why");
+        let raw = std::fs::read_to_string(
+            dir.path()
+                .join("conversations")
+                .join(format!("{}.json", meta.id)),
+        )
+        .unwrap();
+        assert!(raw.contains("\"version\": 1"));
+
+        assert!(
+            storage
+                .update_conversation_meta(&meta.id, |meta| meta.title = "Renamed".into())
+                .unwrap()
+        );
+        assert_eq!(
+            storage
+                .load_conversation_index()
+                .value
+                .get(&meta.id)
+                .unwrap()
+                .title,
+            "Renamed"
+        );
+        assert!(storage.delete_conversation(&meta.id).unwrap());
+        assert!(
+            storage
+                .load_conversation_index()
+                .value
+                .get(&meta.id)
+                .is_none()
+        );
+        let gone: Loaded<Value> = storage.load_conversation(&meta.id);
+        assert_eq!(gone.value, Value::Null);
+        assert!(storage.delete_conversation("../escape").is_err());
+        let invalid: Loaded<Value> = storage.load_conversation("../escape");
+        assert_eq!(invalid.value, Value::Null);
     }
 
     #[test]

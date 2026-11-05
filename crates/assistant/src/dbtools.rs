@@ -1,0 +1,768 @@
+use std::sync::Arc;
+
+use actions::{assistant::ToggleAssistantFullscreen, workspace::OpenSql};
+use ai::{
+    CreateIndexArgs, DatabaseToolCall, ExplainQueryArgs, ListTablesArgs, RunQueryArgs,
+    SampleRowsArgs, TableArgs, ToolInvocation, ToolResult, WriteQueryArgs, is_read_only_sql,
+};
+use domain::{ConnectionId, DriverKind, ResultSet, ToolOutput, Value};
+use gpui::{Action, AnyWindowHandle, AppContext, AsyncApp, SharedString};
+use serde_json::Value as Json;
+use session::{
+    Session,
+    db::{CancelToken, ExecuteOptions, QueryResult, StatementOutcome},
+    sql_text::{qualified_ident, quote_ident, select_rows},
+};
+
+use crate::{
+    context::{catalog_tables, describe_text, kind_label},
+    tools::{OPEN_IN_EDITOR, one_line},
+};
+
+const UI_ROWS: usize = 200;
+const LIST_LIMIT: usize = 500;
+
+#[derive(Clone)]
+pub(crate) struct ToolEnv {
+    pub connection: Option<ConnectionId>,
+    pub cancel: CancelToken,
+    pub share_rows: bool,
+    pub window: AnyWindowHandle,
+    pub zoomed: bool,
+}
+
+pub(crate) struct ToolRun {
+    pub result: ToolResult,
+    pub output: Option<ToolOutput>,
+}
+
+impl ToolRun {
+    fn error(message: impl Into<String>) -> Self {
+        let message = message.into();
+        Self {
+            output: Some(ToolOutput::Text(Arc::from(message.as_str()))),
+            result: ToolResult::error(message),
+        }
+    }
+
+    fn text(text: impl Into<String>) -> Self {
+        let text = text.into();
+        Self {
+            output: Some(ToolOutput::Text(Arc::from(text.as_str()))),
+            result: ToolResult::text(text),
+        }
+    }
+}
+
+struct Grid {
+    columns: Vec<String>,
+    rows: Vec<Vec<Option<String>>>,
+    truncated: bool,
+}
+
+impl Grid {
+    fn new(columns: &[&str], rows: Vec<Vec<Option<String>>>) -> Self {
+        Self {
+            columns: columns.iter().map(|column| column.to_string()).collect(),
+            rows,
+            truncated: false,
+        }
+    }
+
+    fn from_result(result: &QueryResult) -> Self {
+        let columns = result
+            .columns()
+            .iter()
+            .map(|column| column.name.to_string())
+            .collect();
+        let rows = result
+            .rows()
+            .iter()
+            .map(|row| row.iter().map(value_text).collect())
+            .collect();
+        Self {
+            columns,
+            rows,
+            truncated: result.is_truncated(),
+        }
+    }
+
+    fn into_run(self, share_rows: bool) -> ToolRun {
+        let output = ToolOutput::Table {
+            columns: self
+                .columns
+                .iter()
+                .map(|column| Arc::from(column.as_str()))
+                .collect(),
+            rows: self
+                .rows
+                .iter()
+                .take(UI_ROWS)
+                .map(|row| {
+                    row.iter()
+                        .map(|cell| Arc::from(cell.as_deref().unwrap_or("NULL")))
+                        .collect()
+                })
+                .collect(),
+        };
+        let count = self.rows.len();
+        let more = if self.truncated { "+" } else { "" };
+        let result = if share_rows {
+            let mut result = ToolResult::table(self.columns, self.rows, None);
+            if self.truncated
+                && let ai::ToolContent::Table { total_rows, .. } = &mut result.content
+            {
+                *total_rows = Some(count as u64 + 1);
+            }
+            result
+        } else {
+            ToolResult::text(format!(
+                "{count}{more} rows with columns {}. Row values are hidden by the user's Share result rows setting; do not guess them.",
+                self.columns.join(", ")
+            ))
+        };
+        ToolRun {
+            result,
+            output: Some(output),
+        }
+    }
+}
+
+fn value_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::Bool(value) => Some(value.to_string()),
+        Value::Int(value) => Some(value.to_string()),
+        Value::Float(value) => Some(value.to_string()),
+        Value::Text(text) => Some(text.to_string()),
+    }
+}
+
+fn closed() -> String {
+    String::from("Cryo is closing.")
+}
+
+fn session(cx: &AsyncApp) -> Result<gpui::Entity<Session>, String> {
+    cx.update(|cx| Session::global(cx)).map_err(|_| closed())
+}
+
+fn split_table(schema: Option<&str>, table: &str) -> (Option<String>, String) {
+    let schema = schema.map(str::trim).filter(|schema| !schema.is_empty());
+    match (schema, table.split_once('.')) {
+        (None, Some((schema, table))) if !schema.is_empty() && !table.is_empty() => {
+            (Some(schema.to_string()), table.to_string())
+        }
+        (schema, _) => (schema.map(str::to_string), table.trim().to_string()),
+    }
+}
+
+struct Target {
+    id: ConnectionId,
+    driver: DriverKind,
+    read_only: bool,
+}
+
+fn resolve(argument: Option<&str>, env: &ToolEnv, cx: &AsyncApp) -> Result<Target, String> {
+    let session = session(cx)?;
+    cx.read_entity(&session, |session, _| {
+        let id = match argument {
+            Some(argument) => {
+                let by_id = argument
+                    .trim_start_matches('#')
+                    .parse::<u32>()
+                    .ok()
+                    .map(ConnectionId)
+                    .filter(|id| session.connection(*id).is_some());
+                by_id
+                    .or_else(|| {
+                        session
+                            .connections()
+                            .iter()
+                            .find(|connection| connection.name.eq_ignore_ascii_case(argument))
+                            .map(|connection| connection.id)
+                    })
+                    .ok_or_else(|| {
+                        format!(
+                            "Unknown connection `{argument}`. Call list_connections to see the ids."
+                        )
+                    })?
+            }
+            None => env.connection.or(session.active_id()).ok_or_else(|| {
+                String::from(
+                    "No connection is active. Ask the user to open or connect to a database first.",
+                )
+            })?,
+        };
+        let connection = session
+            .connection(id)
+            .ok_or_else(|| String::from("That connection no longer exists."))?;
+        Ok(Target {
+            id,
+            driver: connection.driver,
+            read_only: connection.read_only,
+        })
+    })
+    .map_err(|_| closed())?
+}
+
+async fn connected(
+    argument: Option<&str>,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<Target, String> {
+    let target = resolve(argument, env, cx)?;
+    let session = session(cx)?;
+    let (ready, name) = cx
+        .read_entity(&session, |session, _| {
+            (
+                session.client(target.id).is_some(),
+                session
+                    .connection(target.id)
+                    .map(|connection| connection.name.to_string())
+                    .unwrap_or_default(),
+            )
+        })
+        .map_err(|_| closed())?;
+    if ready {
+        return Ok(target);
+    }
+    let connect = session
+        .update(cx, |session, cx| session.connect(target.id, None, cx))
+        .map_err(|_| closed())?;
+    connect
+        .await
+        .map_err(|error| format!("Could not connect to {name}: {error}"))?;
+    resolve(argument, env, cx)
+}
+
+async fn execute(
+    target: &Target,
+    sql: String,
+    read_only: bool,
+    limit: usize,
+    track: bool,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<Vec<StatementOutcome>, String> {
+    let session = session(cx)?;
+    let options = ExecuteOptions {
+        read_only,
+        row_limit: Some(limit),
+        ..ExecuteOptions::default()
+    };
+    let cancel = env.cancel.clone();
+    let id = target.id;
+    let task = session
+        .update(cx, |session, cx| {
+            if track {
+                session.execute(id, sql, options, cancel, cx)
+            } else {
+                session.execute_untracked(id, sql, options, cancel, cx)
+            }
+        })
+        .map_err(|_| closed())?;
+    task.await.map_err(|error| error.to_string())
+}
+
+fn outcome_run(outcomes: Vec<StatementOutcome>, share_rows: bool) -> ToolRun {
+    let total = outcomes.len();
+    if let Some((index, outcome)) = outcomes
+        .iter()
+        .enumerate()
+        .find(|(_, outcome)| outcome.error().is_some())
+    {
+        let error = outcome.error().map(ToString::to_string).unwrap_or_default();
+        let prefix = if total > 1 {
+            format!("Statement {} of {total} failed: ", index + 1)
+        } else {
+            String::new()
+        };
+        return ToolRun::error(format!(
+            "{prefix}{error}\nStatement: {}",
+            one_line(&outcome.statement, 400)
+        ));
+    }
+    if let Some(rows) = outcomes.iter().rev().find_map(StatementOutcome::rows) {
+        return Grid::from_result(rows).into_run(share_rows);
+    }
+    let affected: u64 = outcomes
+        .iter()
+        .filter_map(StatementOutcome::rows_affected)
+        .sum();
+    if outcomes
+        .iter()
+        .any(|outcome| outcome.rows_affected().is_some())
+    {
+        let noun = if affected == 1 { "row" } else { "rows" };
+        return ToolRun::text(format!("{affected} {noun} affected."));
+    }
+    ToolRun::text(if total == 0 {
+        "Nothing to run."
+    } else {
+        "Done."
+    })
+}
+
+pub(crate) async fn run_tool(call: ToolInvocation, env: ToolEnv, cx: &mut AsyncApp) -> ToolRun {
+    if call.name == OPEN_IN_EDITOR {
+        return open_in_editor(&call.arguments, &env, cx);
+    }
+    let parsed = match DatabaseToolCall::parse(&call.name, &call.arguments) {
+        Ok(parsed) => parsed,
+        Err(message) => return ToolRun::error(message),
+    };
+    let outcome = match parsed {
+        DatabaseToolCall::ListConnections => list_connections(cx),
+        DatabaseToolCall::ListDatabases(args) => list_databases(args.connection, &env, cx).await,
+        DatabaseToolCall::ListTables(args) => list_tables(args, &env, cx).await,
+        DatabaseToolCall::DescribeTable(args) => describe_table(args, &env, cx).await,
+        DatabaseToolCall::SampleRows(args) => sample_rows(args, &env, cx).await,
+        DatabaseToolCall::RunQuery(args) => run_query(args, &env, cx).await,
+        DatabaseToolCall::ExplainQuery(args) => explain_query(args, &env, cx).await,
+        DatabaseToolCall::WriteQuery(args) => write_query(args, &env, cx).await,
+        DatabaseToolCall::CreateIndex(args) => create_index(args, &env, cx).await,
+        DatabaseToolCall::ExportResults(_) | DatabaseToolCall::SearchDocs(_) => Err(format!(
+            "`{}` is not available in this version of Cryo.",
+            call.name
+        )),
+    };
+    outcome.unwrap_or_else(ToolRun::error)
+}
+
+fn open_in_editor(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> ToolRun {
+    let Some(sql) = arguments
+        .get("sql")
+        .and_then(Json::as_str)
+        .map(str::trim)
+        .filter(|sql| !sql.is_empty())
+    else {
+        return ToolRun::error("The sql argument is empty.");
+    };
+    let title = arguments
+        .get("title")
+        .and_then(Json::as_str)
+        .map(str::trim)
+        .filter(|title| !title.is_empty())
+        .unwrap_or("Cryo AI query")
+        .to_string();
+    let action = OpenSql {
+        connection: env.connection,
+        title: SharedString::from(title),
+        sql: SharedString::from(sql.to_string()),
+    };
+    let zoomed = env.zoomed;
+    let opened = cx.update_window(env.window, |_, window, cx| {
+        if zoomed {
+            window.dispatch_action(ToggleAssistantFullscreen.boxed_clone(), cx);
+        }
+        window.dispatch_action(Box::new(action), cx);
+    });
+    match opened {
+        Ok(()) => ToolRun {
+            result: ToolResult::text(
+                "Opened in a new editor tab. The user can review, edit and run it there.",
+            ),
+            output: Some(ToolOutput::Sql(Arc::from(sql))),
+        },
+        Err(_) => ToolRun::error("The Cryo window is not available."),
+    }
+}
+
+fn list_connections(cx: &AsyncApp) -> Result<ToolRun, String> {
+    let session = session(cx)?;
+    let rows = cx
+        .read_entity(&session, |session, _| {
+            let active = session.active_id();
+            session
+                .connections()
+                .iter()
+                .map(|connection| {
+                    let mut name = connection.name.to_string();
+                    if Some(connection.id) == active {
+                        name.push_str(" (active)");
+                    }
+                    vec![
+                        Some(connection.id.0.to_string()),
+                        Some(name),
+                        Some(connection.driver.name().to_string()),
+                        Some(connection.environment.name().to_string()),
+                        Some(connection.status.label().to_string()),
+                        Some(String::from(if connection.read_only {
+                            "read-only"
+                        } else {
+                            "read-write"
+                        })),
+                        connection.database.as_deref().map(str::to_string),
+                    ]
+                })
+                .collect::<Vec<_>>()
+        })
+        .map_err(|_| closed())?;
+    Ok(Grid::new(
+        &[
+            "id",
+            "name",
+            "driver",
+            "environment",
+            "status",
+            "access",
+            "database",
+        ],
+        rows,
+    )
+    .into_run(true))
+}
+
+async fn list_databases(
+    connection: Option<String>,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(connection.as_deref(), env, cx).await?;
+    let session = session(cx)?;
+    let current = cx
+        .read_entity(&session, |session, _| {
+            session
+                .connection(target.id)
+                .and_then(|connection| connection.database.as_deref().map(str::to_string))
+        })
+        .map_err(|_| closed())?;
+    let task = session
+        .update(cx, |session, cx| session.databases(target.id, cx))
+        .map_err(|_| closed())?;
+    let databases = task.await.map_err(|error| error.to_string())?;
+    let rows = databases
+        .iter()
+        .map(|database| {
+            let current = current.as_deref() == Some(database.as_ref());
+            vec![
+                Some(database.to_string()),
+                Some(String::from(if current { "yes" } else { "" })),
+            ]
+        })
+        .collect();
+    Ok(Grid::new(&["database", "current"], rows).into_run(true))
+}
+
+async fn list_tables(
+    args: ListTablesArgs,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(args.connection.as_deref(), env, cx).await?;
+    let session = session(cx)?;
+    let empty = cx
+        .read_entity(&session, |session, _| {
+            session
+                .connection(target.id)
+                .is_none_or(|connection| connection.objects.is_empty())
+        })
+        .map_err(|_| closed())?;
+    if empty {
+        let refresh = session
+            .update(cx, |session, cx| session.refresh_catalog(target.id, cx))
+            .map_err(|_| closed())?;
+        refresh.await.map_err(|error| error.to_string())?;
+    }
+    let schema = args
+        .schema
+        .as_deref()
+        .map(str::trim)
+        .filter(|schema| !schema.is_empty());
+    let (rows, total, schemas) = cx
+        .read_entity(&session, |session, _| {
+            let Some(connection) = session.connection(target.id) else {
+                return (Vec::new(), 0, Vec::new());
+            };
+            let tables = catalog_tables(connection);
+            let mut schemas: Vec<String> = tables
+                .iter()
+                .filter_map(|table| table.schema.map(str::to_string))
+                .collect();
+            schemas.dedup();
+            let matching: Vec<_> = tables
+                .iter()
+                .filter(|table| {
+                    schema.is_none_or(|schema| {
+                        table
+                            .schema
+                            .is_some_and(|found| found.eq_ignore_ascii_case(schema))
+                    })
+                })
+                .collect();
+            let total = matching.len();
+            let rows = matching
+                .into_iter()
+                .take(LIST_LIMIT)
+                .map(|table| {
+                    vec![
+                        table.schema.map(str::to_string),
+                        Some(table.object.name.to_string()),
+                        Some(kind_label(table.object.kind).to_string()),
+                        table.object.detail.as_deref().map(str::to_string),
+                    ]
+                })
+                .collect::<Vec<_>>();
+            (rows, total, schemas)
+        })
+        .map_err(|_| closed())?;
+    if rows.is_empty() {
+        return Ok(ToolRun::text(match schema {
+            Some(schema) if !schemas.is_empty() => format!(
+                "No tables in schema `{schema}`. Schemas with tables: {}.",
+                schemas.join(", ")
+            ),
+            _ => String::from("The connection has no tables or views."),
+        }));
+    }
+    let mut run = Grid::new(&["schema", "name", "kind", "rows"], rows).into_run(true);
+    if total > LIST_LIMIT
+        && let ai::ToolContent::Table { total_rows, .. } = &mut run.result.content
+    {
+        *total_rows = Some(total as u64);
+    }
+    Ok(run)
+}
+
+async fn describe_table(
+    args: TableArgs,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(args.connection.as_deref(), env, cx).await?;
+    let (schema, table) = split_table(args.schema.as_deref(), &args.table);
+    let session = session(cx)?;
+    let task = session
+        .update(cx, |session, cx| {
+            session.structure(
+                target.id,
+                schema.clone().unwrap_or_default(),
+                table.clone(),
+                cx,
+            )
+        })
+        .map_err(|_| closed())?;
+    let structure = task.await.map_err(|error| {
+        format!(
+            "Could not describe `{table}`: {error}. Call list_tables to check the name and schema."
+        )
+    })?;
+    let rows = structure
+        .columns
+        .iter()
+        .map(|column| {
+            let key = if column.primary_key {
+                "PK"
+            } else if column.foreign_key.is_some() {
+                "FK"
+            } else if column.unique {
+                "UQ"
+            } else {
+                ""
+            };
+            vec![
+                Some(column.name.to_string()),
+                Some(column.data_type.to_string()),
+                Some(String::from(if column.nullable { "yes" } else { "no" })),
+                Some(key.to_string()),
+                column.default.as_deref().map(str::to_string),
+            ]
+        })
+        .collect();
+    let mut run = Grid::new(&["column", "type", "nullable", "key", "default"], rows).into_run(true);
+    run.result = ToolResult::text(describe_text(&structure));
+    Ok(run)
+}
+
+async fn sample_rows(
+    args: SampleRowsArgs,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(args.connection.as_deref(), env, cx).await?;
+    let (schema, table) = split_table(args.schema.as_deref(), &args.table);
+    let limit = args.limit();
+    let sql = select_rows(
+        target.driver,
+        schema.as_deref().unwrap_or_default(),
+        &table,
+        limit as usize,
+    );
+    let outcomes = execute(&target, sql, true, limit as usize, false, env, cx).await?;
+    Ok(outcome_run(outcomes, env.share_rows))
+}
+
+async fn run_query(
+    args: RunQueryArgs,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(args.connection.as_deref(), env, cx).await?;
+    let read_only = args.read_only || target.read_only;
+    let outcomes = execute(
+        &target,
+        args.sql.clone(),
+        read_only,
+        args.limit() as usize,
+        !read_only,
+        env,
+        cx,
+    )
+    .await?;
+    Ok(outcome_run(outcomes, env.share_rows))
+}
+
+fn analyze_sql(driver: DriverKind, sql: &str) -> Option<String> {
+    match driver {
+        DriverKind::Postgres
+        | DriverKind::CockroachDb
+        | DriverKind::MySql
+        | DriverKind::MariaDb => Some(format!(
+            "EXPLAIN ANALYZE {}",
+            sql.trim().trim_end_matches(';')
+        )),
+        _ => None,
+    }
+}
+
+async fn explain_query(
+    args: ExplainQueryArgs,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(args.connection.as_deref(), env, cx).await?;
+    if args.analyze
+        && let Some(sql) = analyze_sql(target.driver, &args.sql)
+    {
+        let read_only = target.read_only || is_read_only_sql(&args.sql);
+        let outcomes = execute(&target, sql, read_only, 2_000, false, env, cx).await?;
+        if let Some(error) = outcomes.iter().find_map(StatementOutcome::error) {
+            return Err(error.to_string());
+        }
+        let text = outcomes
+            .iter()
+            .rev()
+            .find_map(StatementOutcome::rows)
+            .map(|rows| {
+                rows.rows()
+                    .iter()
+                    .map(|row| {
+                        row.iter()
+                            .filter_map(value_text)
+                            .collect::<Vec<_>>()
+                            .join(" | ")
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default();
+        return Ok(ToolRun::text(text));
+    }
+    let session = session(cx)?;
+    let sql = args.sql.clone();
+    let task = session
+        .update(cx, |session, cx| session.explain(target.id, sql, cx))
+        .map_err(|_| closed())?;
+    let plan = task.await.map_err(|error| error.to_string())?;
+    let mut text = plan.text.to_string();
+    if args.analyze {
+        text.insert_str(
+            0,
+            &format!(
+                "(EXPLAIN ANALYZE is not supported for {}, so this is the estimated plan.)\n",
+                target.driver.name()
+            ),
+        );
+    }
+    Ok(ToolRun::text(text))
+}
+
+async fn write_query(
+    args: WriteQueryArgs,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(args.connection.as_deref(), env, cx).await?;
+    if target.read_only {
+        return Err(String::from(
+            "This connection is read-only, so the statement was not run.",
+        ));
+    }
+    let outcomes = execute(&target, args.sql.clone(), false, 100, true, env, cx).await?;
+    Ok(outcome_run(outcomes, env.share_rows))
+}
+
+fn index_sql(driver: DriverKind, args: &CreateIndexArgs) -> String {
+    let (schema, table) = split_table(args.schema.as_deref(), &args.table);
+    let columns = args
+        .columns
+        .iter()
+        .map(|column| column.trim())
+        .filter(|column| !column.is_empty())
+        .map(|column| quote_ident(driver, column))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let unique = if args.unique { "UNIQUE " } else { "" };
+    format!(
+        "CREATE {unique}INDEX {} ON {} ({columns})",
+        quote_ident(driver, &args.index_name()),
+        qualified_ident(driver, schema.as_deref().unwrap_or_default(), &table)
+    )
+}
+
+async fn create_index(
+    args: CreateIndexArgs,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(args.connection.as_deref(), env, cx).await?;
+    if target.read_only {
+        return Err(String::from(
+            "This connection is read-only, so the index was not created.",
+        ));
+    }
+    let sql = index_sql(target.driver, &args);
+    let outcomes = execute(&target, sql.clone(), false, 1, true, env, cx).await?;
+    if let Some(error) = outcomes.iter().find_map(StatementOutcome::error) {
+        return Err(format!("{error}\nStatement: {sql}"));
+    }
+    Ok(ToolRun {
+        result: ToolResult::text(format!("Created index {}.\n{sql}", args.index_name())),
+        output: Some(ToolOutput::Sql(Arc::from(sql))),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn qualified_table_arguments_are_split() {
+        assert_eq!(
+            split_table(None, "public.orders"),
+            (Some(String::from("public")), String::from("orders"))
+        );
+        assert_eq!(
+            split_table(Some("sales"), "orders"),
+            (Some(String::from("sales")), String::from("orders"))
+        );
+        assert_eq!(
+            split_table(Some(" "), "orders"),
+            (None, String::from("orders"))
+        );
+    }
+
+    #[test]
+    fn index_statements_are_built_from_arguments() {
+        let args = CreateIndexArgs {
+            table: String::from("orders"),
+            columns: vec![String::from("user_id"), String::from("created_at")],
+            unique: true,
+            ..CreateIndexArgs::default()
+        };
+        assert_eq!(
+            index_sql(DriverKind::Postgres, &args),
+            "CREATE UNIQUE INDEX \"orders_user_id_created_at_idx\" ON \"orders\" (\"user_id\", \"created_at\")"
+        );
+    }
+}

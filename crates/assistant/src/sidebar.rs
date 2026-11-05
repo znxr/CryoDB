@@ -17,16 +17,17 @@ pub(crate) enum SidebarRow {
 }
 
 impl AssistantPanel {
-    fn group_of(&self, ix: usize) -> usize {
+    fn group_of(&self, ix: usize, now: i64) -> usize {
         match self.threads.get(ix) {
             Some(thread) if thread.pinned => 0,
-            Some(thread) if thread.is_today() => 1,
+            Some(thread) if thread.is_today(now) => 1,
             _ => 2,
         }
     }
 
     pub(crate) fn sidebar_rows(&self) -> Vec<SidebarRow> {
         let query = self.search_query.as_str();
+        let now = session::now_unix();
         let matches: Vec<usize> = self
             .threads
             .iter()
@@ -39,7 +40,7 @@ impl AssistantPanel {
             let members: Vec<usize> = matches
                 .iter()
                 .copied()
-                .filter(|ix| self.group_of(*ix) == group)
+                .filter(|ix| self.group_of(*ix, now) == group)
                 .collect();
             if members.is_empty() {
                 continue;
@@ -59,6 +60,7 @@ impl AssistantPanel {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
         let active = self.active_thread().map(|thread| thread.id);
+        let now = session::now_unix();
         rows.get(range.clone())
             .unwrap_or_default()
             .iter()
@@ -143,7 +145,7 @@ impl AssistantPanel {
                             )
                             .child(
                                 div().flex_none().child(
-                                    Label::new(thread.updated.clone())
+                                    Label::new(thread.updated_label(now))
                                         .size(LabelSize::XSmall)
                                         .color(Color::Placeholder),
                                 ),

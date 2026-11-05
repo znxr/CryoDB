@@ -3,6 +3,8 @@ mod ollama;
 mod openai_chat;
 mod openai_responses;
 
+pub(crate) use anthropic::API_VERSION as ANTHROPIC_API_VERSION;
+
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use serde_json::Value;

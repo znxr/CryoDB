@@ -132,24 +132,22 @@ impl Default for ConnectionsSection {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AssistantSection {
-    pub provider: String,
-    pub model: String,
+    pub enabled: bool,
     pub allow_tools: bool,
     pub require_approval_for_writes: bool,
     pub share_schema: bool,
-    pub share_results: bool,
+    pub share_rows: bool,
     pub temperature: f32,
 }
 
 impl Default for AssistantSection {
     fn default() -> Self {
         Self {
-            provider: "Anthropic".into(),
-            model: "Claude Sonnet 5.5".into(),
+            enabled: true,
             allow_tools: true,
             require_approval_for_writes: true,
             share_schema: true,
-            share_results: false,
+            share_rows: true,
             temperature: 0.2,
         }
     }

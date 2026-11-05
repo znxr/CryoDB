@@ -22,9 +22,7 @@ pub(super) fn body(config: &AiConfig, prompt: &Prompt<'_>) -> Value {
     if !prompt.tools.is_empty() {
         body.insert(String::from("tools"), Value::Array(tools(prompt)));
     }
-    if config.reasoning.is_enabled() {
-        body.insert(String::from("think"), json!(true));
-    }
+    body.insert(String::from("think"), json!(config.reasoning.is_enabled()));
     let mut options = Map::new();
     options.insert(String::from("num_predict"), json!(config.max_output_tokens));
     if let Some(temperature) = config.temperature {

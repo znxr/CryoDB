@@ -1,4 +1,5 @@
 mod about;
+mod ai;
 mod appearance;
 mod controls;
 mod fields;

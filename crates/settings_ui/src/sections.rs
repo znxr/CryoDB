@@ -1,4 +1,3 @@
-use domain::fixtures;
 use settings::{
     AppearanceSettings, AssistantSettings, ConnectionSettings, EditorSettings, ResultsSettings,
     Settings,
@@ -6,7 +5,7 @@ use settings::{
 use ui::prelude::*;
 
 use crate::{
-    appearance,
+    ai, appearance,
     controls::{segmented, select, switch},
     fields::Field,
     row::SettingRow,
@@ -14,7 +13,6 @@ use crate::{
 };
 
 const TAB_SIZES: &[(&str, u8)] = &[("2", 2), ("4", 4), ("8", 8)];
-const TEMPERATURES: &[(&str, f32)] = &[("0.0", 0.0), ("0.2", 0.2), ("0.5", 0.5), ("1.0", 1.0)];
 const DATE_FORMATS: &[&str] = &[
     "YYYY-MM-DD HH:mm:ss",
     "YYYY-MM-DDTHH:mm:ssZ",
@@ -22,12 +20,12 @@ const DATE_FORMATS: &[&str] = &[
     "MM/DD/YYYY h:mm A",
     "Relative (3 minutes ago)",
 ];
-const PROVIDERS: &[&str] = &["Anthropic", "Amazon Bedrock", "Google Vertex AI"];
 
 pub(crate) fn rows(
     section: Section,
     settings: &Settings,
     inputs: &[Entity<TextInput>],
+    ai_inputs: &[Entity<TextInput>],
     cx: &App,
 ) -> Vec<SettingRow> {
     match section {
@@ -35,7 +33,7 @@ pub(crate) fn rows(
         Section::Editor => editor(&settings.editor, inputs),
         Section::Results => results(&settings.results, inputs),
         Section::Connections => connections(&settings.connections, inputs),
-        Section::Assistant => assistant(&settings.assistant),
+        Section::Assistant => ai::rows(&settings.assistant, ai_inputs, cx),
         Section::Privacy => privacy(cx),
         Section::Keyboard | Section::About => Vec::new(),
     }
@@ -255,93 +253,6 @@ fn connections(connections: &ConnectionSettings, inputs: &[Entity<TextInput>]) -
             s.connections.reconnect_automatically =
                 ConnectionSettings::default().reconnect_automatically
         }),
-    ]
-}
-
-fn assistant(assistant: &AssistantSettings) -> Vec<SettingRow> {
-    vec![
-        SettingRow::new(
-            "assistant.provider",
-            "Provider",
-            "Where Cryo AI requests are sent.",
-            select(
-                "provider",
-                IconName::Globe,
-                assistant.provider.clone(),
-                PROVIDERS,
-                |s, provider| s.assistant.provider = provider,
-            ),
-        )
-        .reset(|s| s.assistant.provider = AssistantSettings::default().provider),
-        SettingRow::new(
-            "assistant.model",
-            "Model",
-            "Model used for chat and query generation.",
-            select(
-                "model",
-                IconName::Brain,
-                assistant.model.clone(),
-                fixtures::assistant_models(),
-                |s, model| s.assistant.model = model,
-            ),
-        )
-        .reset(|s| s.assistant.model = AssistantSettings::default().model),
-        SettingRow::new(
-            "assistant.temperature",
-            "Temperature",
-            "Lower values give more predictable answers.",
-            segmented(
-                "temperature",
-                TEMPERATURES,
-                assistant.temperature,
-                |s, value| s.assistant.temperature = value,
-            ),
-        )
-        .reset(|s| s.assistant.temperature = AssistantSettings::default().temperature),
-        SettingRow::new(
-            "assistant.allow_tools",
-            "Allow tools",
-            "Let Cryo AI inspect schemas and run read-only queries.",
-            switch("allow-tools", assistant.allow_tools, |s| {
-                s.assistant.allow_tools = !s.assistant.allow_tools
-            }),
-        )
-        .reset(|s| s.assistant.allow_tools = AssistantSettings::default().allow_tools),
-        SettingRow::new(
-            "assistant.require_approval_for_writes",
-            "Require approval for writes",
-            "Statements that change data wait for your confirmation.",
-            switch(
-                "approval-writes",
-                assistant.require_approval_for_writes,
-                |s| {
-                    s.assistant.require_approval_for_writes =
-                        !s.assistant.require_approval_for_writes
-                },
-            ),
-        )
-        .reset(|s| {
-            s.assistant.require_approval_for_writes =
-                AssistantSettings::default().require_approval_for_writes
-        }),
-        SettingRow::new(
-            "assistant.share_schema",
-            "Share schema",
-            "Send table and column names with each request.",
-            switch("share-schema", assistant.share_schema, |s| {
-                s.assistant.share_schema = !s.assistant.share_schema
-            }),
-        )
-        .reset(|s| s.assistant.share_schema = AssistantSettings::default().share_schema),
-        SettingRow::new(
-            "assistant.share_results",
-            "Share results",
-            "Send sample rows from the active result grid.",
-            switch("share-results", assistant.share_results, |s| {
-                s.assistant.share_results = !s.assistant.share_results
-            }),
-        )
-        .reset(|s| s.assistant.share_results = AssistantSettings::default().share_results),
     ]
 }
 

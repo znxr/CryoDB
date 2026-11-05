@@ -1,0 +1,405 @@
+use std::{collections::HashMap, sync::Arc};
+
+use ai::{Provider, ReasoningEffort};
+use gpui::{App, AppContext, Context, Entity, Global, SharedString, Task};
+use storage::{SecretLocation, Storage};
+
+const REASONING_KEY: &str = "reasoning";
+
+pub const fn provider_slug(provider: Provider) -> &'static str {
+    match provider {
+        Provider::Anthropic => storage::providers::ANTHROPIC,
+        Provider::OpenAi => storage::providers::OPENAI,
+        Provider::OpenRouter => storage::providers::OPENROUTER,
+        Provider::Groq => storage::providers::GROQ,
+        Provider::LmStudio => storage::providers::LMSTUDIO,
+        Provider::Vllm => storage::providers::VLLM,
+        Provider::Ollama => storage::providers::OLLAMA,
+        Provider::Custom => storage::providers::CUSTOM,
+    }
+}
+
+pub fn provider_from_slug(slug: &str) -> Option<Provider> {
+    let slug = slug.trim();
+    Provider::ALL
+        .into_iter()
+        .find(|provider| provider_slug(*provider).eq_ignore_ascii_case(slug))
+}
+
+pub fn reasoning_from_slug(slug: &str) -> ReasoningEffort {
+    match slug.trim().to_ascii_lowercase().as_str() {
+        "low" => ReasoningEffort::Low,
+        "medium" => ReasoningEffort::Medium,
+        "high" => ReasoningEffort::High,
+        _ => ReasoningEffort::Off,
+    }
+}
+
+#[derive(Clone, PartialEq, Debug)]
+pub enum ModelList {
+    Idle,
+    Loading,
+    Loaded(Arc<[SharedString]>),
+    Failed(SharedString),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum KeyStatus {
+    Missing,
+    Saved,
+    SessionOnly(SharedString),
+    Unreadable(SharedString),
+}
+
+impl KeyStatus {
+    pub fn is_present(&self) -> bool {
+        matches!(self, Self::Saved | Self::SessionOnly(_))
+    }
+}
+
+struct CachedKey {
+    secret: Option<String>,
+    status: KeyStatus,
+}
+
+pub struct AiStore {
+    storage: Storage,
+    config: storage::AiConfig,
+    keys: HashMap<&'static str, CachedKey>,
+    models: HashMap<&'static str, ModelList>,
+    refresh: Option<Task<()>>,
+}
+
+struct GlobalAiStore(Entity<AiStore>);
+
+impl Global for GlobalAiStore {}
+
+impl AiStore {
+    pub(crate) fn init(storage: Storage, cx: &mut App) {
+        let loaded = storage.load_ai_config();
+        if let Some(issue) = loaded.issue {
+            eprintln!("cryo: {issue}");
+        }
+        let store = cx.new(|_| {
+            let mut store = Self {
+                storage,
+                config: loaded.value,
+                keys: HashMap::new(),
+                models: HashMap::new(),
+                refresh: None,
+            };
+            store.load_key(store.provider());
+            store
+        });
+        cx.set_global(GlobalAiStore(store));
+    }
+
+    pub fn global(cx: &App) -> Option<Entity<AiStore>> {
+        cx.try_global::<GlobalAiStore>()
+            .map(|global| global.0.clone())
+    }
+
+    pub fn has_provider(&self) -> bool {
+        self.config
+            .active()
+            .is_some_and(|(slug, _)| provider_from_slug(slug).is_some())
+    }
+
+    pub fn provider(&self) -> Provider {
+        self.config
+            .active()
+            .and_then(|(slug, _)| provider_from_slug(slug))
+            .unwrap_or_default()
+    }
+
+    fn provider_config(&self) -> Option<&storage::AiProviderConfig> {
+        self.config.provider(provider_slug(self.provider()))
+    }
+
+    pub fn model(&self) -> SharedString {
+        self.provider_config()
+            .and_then(|config| config.model.as_deref())
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .map(|model| SharedString::from(model.to_string()))
+            .unwrap_or_default()
+    }
+
+    pub fn base_url(&self) -> SharedString {
+        self.provider_config()
+            .and_then(|config| config.base_url.as_deref())
+            .map(|url| SharedString::from(url.trim().to_string()))
+            .unwrap_or_default()
+    }
+
+    pub fn reasoning(&self) -> ReasoningEffort {
+        self.provider_config()
+            .and_then(|config| config.extra.get(REASONING_KEY))
+            .map_or(ReasoningEffort::Off, |slug| reasoning_from_slug(slug))
+    }
+
+    pub fn key_status(&self) -> KeyStatus {
+        self.keys
+            .get(provider_slug(self.provider()))
+            .map_or(KeyStatus::Missing, |key| key.status.clone())
+    }
+
+    pub fn models(&self) -> ModelList {
+        self.models
+            .get(provider_slug(self.provider()))
+            .cloned()
+            .unwrap_or(ModelList::Idle)
+    }
+
+    pub fn model_options(&self) -> Vec<SharedString> {
+        let mut options: Vec<SharedString> = match self.models() {
+            ModelList::Loaded(models) if !models.is_empty() => models.to_vec(),
+            _ => self
+                .provider()
+                .suggested_models()
+                .iter()
+                .map(|model| SharedString::new_static(model))
+                .collect(),
+        };
+        let current = self.model();
+        if !current.is_empty() && !options.contains(&current) {
+            options.insert(0, current);
+        }
+        options
+    }
+
+    fn load_key(&mut self, provider: Provider) {
+        let slug = provider_slug(provider);
+        if self.keys.contains_key(slug) {
+            return;
+        }
+        let key = match self.storage.ai_api_key(slug) {
+            Ok(Some(secret)) => CachedKey {
+                secret: Some(secret),
+                status: KeyStatus::Saved,
+            },
+            Ok(None) => CachedKey {
+                secret: None,
+                status: KeyStatus::Missing,
+            },
+            Err(error) => CachedKey {
+                secret: None,
+                status: KeyStatus::Unreadable(error.to_string().into()),
+            },
+        };
+        self.keys.insert(slug, key);
+    }
+
+    fn config_for(&self, provider: Provider) -> ai::AiConfig {
+        let slug = provider_slug(provider);
+        let stored = self.config.provider(slug);
+        let mut config = ai::AiConfig::new(
+            provider,
+            stored
+                .and_then(|config| config.model.clone())
+                .unwrap_or_default(),
+        );
+        config.base_url = stored
+            .and_then(|config| config.base_url.clone())
+            .unwrap_or_default();
+        config.api_key = self
+            .keys
+            .get(slug)
+            .and_then(|key| key.secret.clone())
+            .unwrap_or_default();
+        config.reasoning = self.reasoning();
+        config
+    }
+
+    pub fn chat_config(&self, temperature: f32) -> Result<ai::AiConfig, SharedString> {
+        if !self.has_provider() {
+            return Err(SharedString::from(
+                "Choose an AI provider in Settings > Cryo AI.",
+            ));
+        }
+        let mut config = self.config_for(self.provider());
+        if !config.reasoning.is_enabled() {
+            config.temperature = Some(temperature);
+        }
+        config
+            .validate()
+            .map_err(|error| SharedString::from(error.to_string()))?;
+        Ok(config)
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.chat_config(0.0).is_ok()
+    }
+
+    fn save(&mut self) {
+        if let Err(error) = self.storage.save_ai_config(&self.config) {
+            eprintln!("cryo: failed to save the AI configuration: {error}");
+        }
+    }
+
+    pub fn set_provider(&mut self, provider: Provider, cx: &mut Context<Self>) {
+        if self.has_provider() && self.provider() == provider {
+            return;
+        }
+        let slug = provider_slug(provider);
+        self.config.set_active(slug);
+        let entry = self.config.provider_mut(slug);
+        if entry
+            .model
+            .as_deref()
+            .is_none_or(|model| model.trim().is_empty())
+        {
+            entry.model = provider
+                .suggested_models()
+                .first()
+                .map(|model| model.to_string());
+        }
+        self.save();
+        self.load_key(provider);
+        cx.notify();
+        if !matches!(self.models(), ModelList::Loaded(_)) {
+            self.refresh_models(cx);
+        }
+    }
+
+    pub fn set_model(&mut self, model: impl Into<String>, cx: &mut Context<Self>) {
+        let model = model.into().trim().to_string();
+        if model == self.model().as_ref() {
+            return;
+        }
+        let slug = provider_slug(self.provider());
+        self.config.set_active(slug);
+        self.config.provider_mut(slug).model = (!model.is_empty()).then_some(model);
+        self.save();
+        cx.notify();
+    }
+
+    pub fn set_base_url(&mut self, url: impl Into<String>, cx: &mut Context<Self>) {
+        let url = url.into().trim().trim_end_matches('/').to_string();
+        if url == self.base_url().as_ref() {
+            return;
+        }
+        let slug = provider_slug(self.provider());
+        self.config.set_active(slug);
+        self.config.provider_mut(slug).base_url = (!url.is_empty()).then_some(url);
+        self.save();
+        self.models.remove(slug);
+        cx.notify();
+        self.refresh_models(cx);
+    }
+
+    pub fn set_reasoning(&mut self, effort: ReasoningEffort, cx: &mut Context<Self>) {
+        let slug = provider_slug(self.provider());
+        self.config.set_active(slug);
+        let extra = &mut self.config.provider_mut(slug).extra;
+        if effort.is_enabled() {
+            extra.insert(REASONING_KEY.into(), effort.as_str().into());
+        } else {
+            extra.remove(REASONING_KEY);
+        }
+        self.save();
+        cx.notify();
+    }
+
+    pub fn set_api_key(
+        &mut self,
+        key: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Result<(), SharedString> {
+        let provider = self.provider();
+        let slug = provider_slug(provider);
+        let key = key
+            .map(|key| key.trim().to_string())
+            .filter(|key| !key.is_empty());
+        let current = self.keys.get(slug).and_then(|cached| cached.secret.clone());
+        if key == current {
+            return Ok(());
+        }
+        let location = self
+            .storage
+            .set_ai_api_key(slug, key.as_deref())
+            .map_err(|error| SharedString::from(error.to_string()))?;
+        let status = match location {
+            None => KeyStatus::Missing,
+            Some(SecretLocation::Keyring) => KeyStatus::Saved,
+            Some(SecretLocation::Session { reason }) => KeyStatus::SessionOnly(reason.into()),
+        };
+        self.keys.insert(
+            slug,
+            CachedKey {
+                secret: key,
+                status,
+            },
+        );
+        if !self.has_provider() {
+            self.config.set_active(slug);
+            self.save();
+        }
+        self.models.remove(slug);
+        cx.notify();
+        self.refresh_models(cx);
+        Ok(())
+    }
+
+    pub fn refresh_models(&mut self, cx: &mut Context<Self>) {
+        let provider = self.provider();
+        let slug = provider_slug(provider);
+        let config = self.config_for(provider);
+        if provider.requires_api_key() && config.api_key.trim().is_empty() {
+            self.models.insert(slug, ModelList::Idle);
+            self.refresh = None;
+            cx.notify();
+            return;
+        }
+        self.models.insert(slug, ModelList::Loading);
+        cx.notify();
+        let receiver = runtime::spawn_result(async move { ai::list_models(&config).await });
+        self.refresh = Some(cx.spawn(async move |this, cx| {
+            let state = match receiver.await {
+                Ok(Ok(models)) => ModelList::Loaded(
+                    models
+                        .into_iter()
+                        .map(SharedString::from)
+                        .collect::<Vec<_>>()
+                        .into(),
+                ),
+                Ok(Err(error)) => ModelList::Failed(error.to_string().into()),
+                Err(_) => ModelList::Idle,
+            };
+            this.update(cx, |this, cx| {
+                this.models.insert(slug, state);
+                this.refresh = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn provider_slugs_roundtrip() {
+        for provider in Provider::ALL {
+            assert_eq!(provider_from_slug(provider_slug(provider)), Some(provider));
+        }
+        assert_eq!(provider_from_slug(" OpenAI "), Some(Provider::OpenAi));
+        assert_eq!(provider_from_slug("local-cli"), None);
+    }
+
+    #[test]
+    fn reasoning_slugs_parse() {
+        assert_eq!(reasoning_from_slug("High"), ReasoningEffort::High);
+        assert_eq!(reasoning_from_slug("nope"), ReasoningEffort::Off);
+        for effort in [
+            ReasoningEffort::Off,
+            ReasoningEffort::Low,
+            ReasoningEffort::Medium,
+            ReasoningEffort::High,
+        ] {
+            assert_eq!(reasoning_from_slug(effort.as_str()), effort);
+        }
+    }
+}

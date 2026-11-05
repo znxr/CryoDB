@@ -1,10 +1,10 @@
 use actions::{
     assistant::{ToggleAssistant, ToggleAssistantFullscreen},
-    workspace::{FocusExplorer, OpenStructure},
+    workspace::{FocusExplorer, OpenSettings, OpenStructure},
 };
-use domain::fixtures;
 use gpui::{Action, WeakEntity};
 use session::Session;
+use settings::{AiStore, ModelList};
 use ui::{ContextMenu, deploy_context_menu, prelude::*};
 
 use crate::{
@@ -46,29 +46,62 @@ fn chat_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) -> 
 pub(crate) fn model_select(
     id: &'static str,
     panel: WeakEntity<AssistantPanel>,
-    current: &SharedString,
+    cx: &App,
 ) -> Select {
-    let short = current
-        .strip_prefix("Claude ")
-        .unwrap_or(current)
-        .to_string();
-    Select::new(id, short)
+    let store = AiStore::global(cx);
+    let (current, options, loading) = store.as_ref().map_or_else(
+        || (SharedString::default(), Vec::new(), false),
+        |store| {
+            let state = store.read(cx);
+            (
+                state.model(),
+                state.model_options(),
+                state.models() == ModelList::Loading,
+            )
+        },
+    );
+    let label = if current.is_empty() {
+        SharedString::from("Choose model")
+    } else {
+        current.clone()
+    };
+    let refresh = store.clone();
+    Select::new(id, label)
         .icon(IconName::Cpu)
         .size(ButtonSize::Compact)
         .style(ButtonStyle::Ghost)
+        .placeholder(current.is_empty())
         .tooltip("Model")
-        .options(fixtures::assistant_models().iter().map(|model| {
+        .options(options.into_iter().map(|model| {
             let panel = panel.clone();
-            let name = SharedString::from(*model);
-            SelectOption::new(name.clone())
+            let selected = model == current;
+            SelectOption::new(model.clone())
                 .icon(IconName::Sparkles)
-                .selected(name == *current)
+                .selected(selected)
                 .on_select(move |_, cx| {
                     panel
-                        .update(cx, |this, cx| this.set_model(name.clone(), cx))
+                        .update(cx, |this, cx| this.set_model(model.clone(), cx))
                         .ok();
                 })
         }))
+        .option(
+            SelectOption::new(if loading {
+                "Loading models…"
+            } else {
+                "Refresh model list"
+            })
+            .icon(IconName::RefreshCcw)
+            .on_select(move |_, cx| {
+                if let Some(store) = refresh.as_ref() {
+                    store.update(cx, |store, cx| store.refresh_models(cx));
+                }
+            }),
+        )
+        .option(
+            SelectOption::new("AI settings…")
+                .icon(IconName::Settings)
+                .on_select(|window, cx| window.dispatch_action(OpenSettings.boxed_clone(), cx)),
+        )
 }
 
 impl AssistantPanel {
@@ -83,6 +116,7 @@ impl AssistantPanel {
                 thread.title.clone()
             });
 
+        let now = session::now_unix();
         let thread_select = Select::new("assistant-thread", title.clone())
             .icon(IconName::MessageSquare)
             .size(ButtonSize::Compact)
@@ -92,7 +126,7 @@ impl AssistantPanel {
                 let weak = weak.clone();
                 let id = thread.id;
                 SelectOption::new(thread.title.clone())
-                    .detail(thread.updated.clone())
+                    .detail(thread.updated_label(now))
                     .selected(Some(id) == active)
                     .on_select(move |_, cx| {
                         weak.update(cx, |this, cx| this.select_thread(id, cx)).ok();

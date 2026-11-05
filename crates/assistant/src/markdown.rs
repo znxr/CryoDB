@@ -15,6 +15,7 @@ pub(crate) struct Inline {
 }
 
 pub(crate) enum Block {
+    Heading(Inline),
     Paragraph(Inline),
     Bullet(Inline),
     Numbered(SharedString, Inline),
@@ -26,7 +27,12 @@ pub(crate) fn parse(source: &str) -> Vec<Block> {
         let mut paragraph: Vec<&str> = Vec::new();
         for line in chunk.lines() {
             let trimmed = line.trim();
-            if let Some(rest) = trimmed
+            if let Some(rest) = heading(trimmed) {
+                flush(&mut paragraph, &mut blocks);
+                blocks.push(Block::Heading(inline(rest)));
+            } else if let Some(rest) = trimmed.strip_prefix("> ").filter(|_| paragraph.is_empty()) {
+                paragraph.push(rest);
+            } else if let Some(rest) = trimmed
                 .strip_prefix("- ")
                 .or_else(|| trimmed.strip_prefix("* "))
             {
@@ -42,6 +48,16 @@ pub(crate) fn parse(source: &str) -> Vec<Block> {
         flush(&mut paragraph, &mut blocks);
     }
     blocks
+}
+
+fn heading(line: &str) -> Option<&str> {
+    let hashes = line.chars().take_while(|ch| *ch == '#').count();
+    (1..=6)
+        .contains(&hashes)
+        .then(|| line[hashes..].strip_prefix(' '))
+        .flatten()
+        .map(str::trim)
+        .filter(|rest| !rest.is_empty())
 }
 
 fn numbered(line: &str) -> Option<(String, &str)> {
@@ -126,6 +142,13 @@ pub(crate) fn render_blocks(blocks: &[Block], cx: &App) -> Div {
         .text_color(colors.text)
         .children(blocks.iter().map(|block| {
             match block {
+                Block::Heading(inline) => div()
+                    .w_full()
+                    .pt_1()
+                    .line_height(px(20.))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(styled(inline, cx))
+                    .into_any_element(),
                 Block::Paragraph(inline) => div()
                     .w_full()
                     .line_height(px(20.))

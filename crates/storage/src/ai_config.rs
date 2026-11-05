@@ -8,6 +8,10 @@ pub(crate) const AI_VERSION: u32 = 1;
 pub mod providers {
     pub const ANTHROPIC: &str = "anthropic";
     pub const OPENAI: &str = "openai";
+    pub const OPENROUTER: &str = "openrouter";
+    pub const GROQ: &str = "groq";
+    pub const LMSTUDIO: &str = "lmstudio";
+    pub const VLLM: &str = "vllm";
     pub const OLLAMA: &str = "ollama";
     pub const LOCAL_CLI: &str = "local-cli";
     pub const CUSTOM: &str = "custom";

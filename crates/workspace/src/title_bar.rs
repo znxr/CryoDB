@@ -3,6 +3,7 @@ use actions::{
     workspace::{OpenSettings, ToggleCommandPalette, ToggleLeftDock},
 };
 use gpui::{Action, Decorations, MouseButton, WindowControlArea, img};
+use settings::Settings;
 use ui::prelude::*;
 
 use crate::{
@@ -83,15 +84,17 @@ impl Workspace {
                         window.dispatch_action(ToggleLeftDock.boxed_clone(), cx)
                     }),
             )
-            .child(
-                IconButton::new("toggle-assistant", IconName::Sparkles)
-                    .selected(assistant_open)
-                    .icon_color(Color::Default)
-                    .tooltip_with_action("Cryo AI", &ToggleAssistant, cx)
-                    .on_click(|_, window, cx| {
-                        window.dispatch_action(ToggleAssistant.boxed_clone(), cx)
-                    }),
-            )
+            .when(Settings::get(cx).assistant.enabled, |this| {
+                this.child(
+                    IconButton::new("toggle-assistant", IconName::Sparkles)
+                        .selected(assistant_open)
+                        .icon_color(Color::Default)
+                        .tooltip_with_action("Cryo AI", &ToggleAssistant, cx)
+                        .on_click(|_, window, cx| {
+                            window.dispatch_action(ToggleAssistant.boxed_clone(), cx)
+                        }),
+                )
+            })
             .when(gated, |this| {
                 this.child(
                     IconButton::new("title-open-settings", IconName::Settings)

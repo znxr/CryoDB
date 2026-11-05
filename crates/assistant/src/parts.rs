@@ -1,6 +1,10 @@
 use std::rc::Rc;
 
-use actions::{assistant::ToggleAssistantFullscreen, query::RunQuery, workspace::OpenSql};
+use actions::{
+    assistant::ToggleAssistantFullscreen,
+    query::RunQuery,
+    workspace::{OpenSettings, OpenSql},
+};
 use domain::{ConnectionId, QueryLanguage, ToolOutput, ToolStatus};
 use gpui::{Action, Stateful, WeakEntity};
 use syntax::styled_line;
@@ -11,9 +15,10 @@ use crate::{
     ops::copy,
     panel::{AssistantPanel, ellipsis},
     thread::{
-        CodePart, Lines, OutputView, Part, TableView, ThinkingPart, ToolPart, category_icon,
+        CodePart, ErrorKind, ErrorPart, Lines, OutputView, Part, TableView, ThinkingPart, ToolPart,
         format_duration,
     },
+    tools::tool_icon,
 };
 
 const CODE_LINE_HEIGHT: Pixels = px(18.);
@@ -22,6 +27,21 @@ pub(crate) const OPEN_IN_EDITOR: &str = "Open in editor";
 pub(crate) const OPEN_ICON: IconName = IconName::FilePlus;
 
 pub(crate) fn is_query_language(language: &str) -> bool {
+    const SQL_DIALECTS: [&str; 7] = [
+        "postgresql",
+        "postgres",
+        "pgsql",
+        "mysql",
+        "sqlite",
+        "tsql",
+        "plsql",
+    ];
+    if SQL_DIALECTS
+        .iter()
+        .any(|dialect| dialect.eq_ignore_ascii_case(language))
+    {
+        return true;
+    }
     [
         QueryLanguage::Sql,
         QueryLanguage::MongoQuery,
@@ -142,7 +162,65 @@ pub(crate) fn render_part(part: &Part, ix: usize, pcx: &PartCx, cx: &App) -> Any
         Part::Code(code) => code_card(code, ix, pcx, cx).into_any_element(),
         Part::Thinking(thinking) => thinking_block(thinking, ix, pcx, cx).into_any_element(),
         Part::Tool(tool) => tool_card(tool, ix, pcx, cx).into_any_element(),
+        Part::Error(error) => error_card(error, ix, pcx, cx).into_any_element(),
     }
+}
+
+fn error_card(error: &ErrorPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoElement + use<> {
+    let colors = cx.theme().colors;
+    let message = pcx.message;
+    let retry = pcx.panel.clone();
+    let copy_text = error.message.clone();
+    let action = match error.kind {
+        ErrorKind::Settings => Button::new(part_id("error-settings", pcx, ix), "Open settings")
+            .icon(IconName::Settings)
+            .style(ButtonStyle::Outlined)
+            .size(ButtonSize::Compact)
+            .on_click(|_, window, cx| window.dispatch_action(OpenSettings.boxed_clone(), cx))
+            .into_any_element(),
+        ErrorKind::Retry => Button::new(part_id("error-retry", pcx, ix), "Retry")
+            .icon(IconName::RotateCcw)
+            .style(ButtonStyle::Outlined)
+            .size(ButtonSize::Compact)
+            .on_click(move |_, _, cx| {
+                retry.update(cx, |this, cx| this.retry(message, cx)).ok();
+            })
+            .into_any_element(),
+    };
+    h_flex()
+        .id(part_id("error-card", pcx, ix))
+        .w_full()
+        .items_start()
+        .gap_2()
+        .px_2p5()
+        .py_2()
+        .rounded_md()
+        .border_1()
+        .border_color(colors.danger.opacity(0.4))
+        .bg(colors.danger.opacity(0.08))
+        .context_menu(move |menu, _, _| {
+            let text = copy_text.clone();
+            menu.entry("Copy error", Some(IconName::Copy), move |_, cx| {
+                copy(text.to_string(), cx)
+            })
+        })
+        .child(
+            div().mt(px(2.)).child(
+                Icon::new(IconName::AlertCircle)
+                    .size(IconSize::Small)
+                    .color(Color::Danger),
+            ),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(12.5))
+                .line_height(px(18.))
+                .text_color(colors.text)
+                .child(error.message.clone()),
+        )
+        .child(div().flex_none().child(action))
 }
 
 fn part_id(prefix: &'static str, pcx: &PartCx, ix: usize) -> ElementId {
@@ -437,7 +515,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                 .rounded(px(5.))
                 .bg(colors.element)
                 .child(
-                    Icon::new(category_icon(tool.category))
+                    Icon::new(tool_icon(&tool.call.tool, tool.category))
                         .size(IconSize::XSmall)
                         .color(Color::Muted),
                 ),
@@ -493,7 +571,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                     .text_size(px(11.))
                     .line_height(px(15.))
                     .text_color(colors.text_muted)
-                    .child("Changes the database. Approve to run it."),
+                    .child(approval_text(&tool.call.tool)),
             )
             .child(
                 Button::new(part_id("tool-reject", pcx, ix), "Reject")
@@ -591,6 +669,14 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
         .child(header)
         .children(body)
         .children(approval)
+}
+
+fn approval_text(tool: &str) -> &'static str {
+    match tool {
+        "create_index" => "Creates an index on the table. Approve to run it.",
+        "explain_query" => "EXPLAIN ANALYZE executes the statement. Approve to run it.",
+        _ => "Changes the database. Review the SQL, then approve to run it.",
+    }
 }
 
 fn section_label(text: &'static str) -> impl IntoElement {

@@ -1,3 +1,4 @@
+mod ai;
 mod appearance;
 mod assistant;
 mod connections;
@@ -6,6 +7,9 @@ mod persist;
 mod results;
 mod store;
 
+pub use ai::{
+    AiStore, KeyStatus, ModelList, provider_from_slug, provider_slug, reasoning_from_slug,
+};
 pub use appearance::{AppearanceSettings, Density};
 pub use assistant::AssistantSettings;
 pub use connections::ConnectionSettings;
@@ -25,7 +29,8 @@ pub fn init(cx: &mut App) {
 pub fn init_with_storage(storage: Storage, cx: &mut App) -> Option<LoadIssue> {
     let (settings, issue) = persist::load(&storage);
     cx.set_global(settings);
-    cx.set_global(persist::SettingsStorage(storage));
+    cx.set_global(persist::SettingsStorage(storage.clone()));
+    AiStore::init(storage, cx);
     Settings::apply_appearance(cx);
     issue
 }

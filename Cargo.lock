@@ -418,10 +418,18 @@ name = "assistant"
 version = "0.1.0"
 dependencies = [
  "actions",
+ "ai",
+ "chrono",
  "domain",
  "domain_ui",
+ "futures",
  "gpui",
+ "query_editor",
+ "runtime",
+ "serde",
+ "serde_json",
  "session",
+ "settings",
  "syntax",
  "ui",
  "workspace",
@@ -6662,7 +6670,9 @@ dependencies = [
 name = "settings"
 version = "0.1.0"
 dependencies = [
+ "ai",
  "gpui",
+ "runtime",
  "serde_json",
  "storage",
  "theme",
@@ -6673,6 +6683,7 @@ name = "settings_ui"
 version = "0.1.0"
 dependencies = [
  "actions",
+ "ai",
  "domain",
  "gpui",
  "session",
