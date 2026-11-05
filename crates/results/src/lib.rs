@@ -20,4 +20,4 @@ mod toolbar;
 
 pub use clipboard::copy_to_clipboard;
 pub use export::save_text_as;
-pub use results_view::ResultsView;
+pub use results_view::{MessageLevel, ResultMessage, ResultsView};

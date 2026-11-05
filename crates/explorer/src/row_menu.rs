@@ -1,9 +1,7 @@
 use actions::workspace::{EditConnection, OpenSql, OpenStructure, OpenTable};
-use domain::{
-    ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage, fixtures,
-};
+use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
-use session::{ENVIRONMENTS, environment_name};
+use session::{ENVIRONMENTS, Session, environment_name};
 use ui::{ContextMenu, ContextMenuItem, prelude::*};
 
 use crate::{Explorer, ops};
@@ -49,6 +47,7 @@ pub(crate) fn row_menu(
     menu: ContextMenu,
     target: &RowTarget,
     explorer: WeakEntity<Explorer>,
+    cx: &App,
 ) -> ContextMenu {
     let menu = menu.header(target.name.clone());
     match target.kind {
@@ -56,7 +55,7 @@ pub(crate) fn row_menu(
         Some(ObjectKind::Database | ObjectKind::Schema | ObjectKind::Group) => {
             container_menu(menu, target, explorer)
         }
-        Some(kind) if kind.is_queryable() => table_menu(menu, target, kind),
+        Some(kind) if kind.is_queryable() => table_menu(menu, target, kind, cx),
         Some(ObjectKind::Column | ObjectKind::PrimaryKey | ObjectKind::Index) => {
             column_menu(menu, target)
         }
@@ -212,10 +211,12 @@ fn destructive(
     ))
 }
 
-fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind) -> ContextMenu {
+fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App) -> ContextMenu {
     let connection = target.connection;
     let name = target.name.clone();
-    let select = fixtures::select_all(&name, target.language());
+    let select = Session::global(cx)
+        .read(cx)
+        .select_rows_sql(connection, &name);
     let truncatable = matches!(kind, ObjectKind::Table | ObjectKind::Collection);
     let drop_label = if target.language() == QueryLanguage::RedisCommands {
         "Delete…"

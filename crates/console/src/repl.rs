@@ -1,19 +1,57 @@
-use std::{sync::Arc, time::Instant};
+use std::sync::Arc;
 
-use domain::{ConnectionStatus, ConsoleLevel, ExecutionStatus};
-use gpui::Timer;
-use session::{HistoryRecord, HistoryStore, SIMULATED_LATENCY, Session};
+use domain::{ConsoleLevel, ResultSet, Value};
+use session::{
+    Session, SessionError,
+    db::{CancelToken, ExecuteOptions, StatementOutcome},
+};
 use ui::prelude::*;
 
 use crate::item::ConsoleItem;
 
-fn unreachable_error(source: &str, status: ConnectionStatus) -> Option<Arc<str>> {
-    let reason = match status {
-        ConnectionStatus::Failed => "connection failed",
-        ConnectionStatus::Disconnected => "not connected",
-        ConnectionStatus::Connected | ConnectionStatus::Connecting => return None,
+const PREVIEW_ROWS: usize = 20;
+
+fn cell_text(value: Value) -> String {
+    match value {
+        Value::Null => String::from("NULL"),
+        Value::Bool(value) => value.to_string(),
+        Value::Int(value) => value.to_string(),
+        Value::Float(value) => value.to_string(),
+        Value::Text(text) => text.split_whitespace().collect::<Vec<_>>().join(" "),
+    }
+}
+
+fn preview(outcomes: &[StatementOutcome]) -> Vec<String> {
+    let Some(rows) = outcomes.iter().rev().find_map(StatementOutcome::rows) else {
+        return Vec::new();
     };
-    Some(Arc::from(format!("could not reach {source}: {reason}")))
+    let result: &dyn ResultSet = rows.as_ref();
+    let columns = result.columns();
+    if columns.is_empty() {
+        return Vec::new();
+    }
+    let mut lines = vec![
+        columns
+            .iter()
+            .map(|column| column.name.as_ref())
+            .collect::<Vec<_>>()
+            .join(" | "),
+    ];
+    let shown = result.row_count().min(PREVIEW_ROWS);
+    lines.extend((0..shown).map(|row| {
+        (0..columns.len())
+            .map(|column| cell_text(result.value(row, column)))
+            .collect::<Vec<_>>()
+            .join(" | ")
+    }));
+    let hidden = result.row_count() - shown;
+    if hidden > 0 {
+        lines.push(format!(
+            "… {hidden} more {} (open the query in an editor tab to see all)",
+            if hidden == 1 { "row" } else { "rows" }
+        ));
+    }
+    lines
 }
 
 impl ConsoleItem {
@@ -25,53 +63,39 @@ impl ConsoleItem {
         if text.is_empty() {
             return;
         }
-        let session = Session::global(cx).read(cx);
+        let session = Session::global(cx);
         let Some(connection) = self
             .repl_connection
-            .and_then(|id| session.connection(id))
-            .or_else(|| session.connections().first())
+            .and_then(|id| session.read(cx).connection(id))
+            .or_else(|| session.read(cx).connections().first())
         else {
             return;
         };
-        let connection_id = connection.id;
-        let source = connection.name.clone();
-        let error = unreachable_error(&source, connection.status);
+        let id = connection.id;
+        let source: Arc<str> = connection.name.clone();
         self.prompt.update(cx, |input, cx| input.clear(cx));
         self.set_paused(false, cx);
-        let statement: Arc<str> = Arc::from(text);
+        let execute = session.update(cx, |session, cx| {
+            session.execute(id, text, ExecuteOptions::default(), CancelToken::new(), cx)
+        });
         let store = self.store.clone();
-        let started = Instant::now();
         self.running = Some(cx.spawn(async move |this, cx| {
-            Timer::after(SIMULATED_LATENCY).await;
-            let duration_ms = u32::try_from(started.elapsed().as_millis()).unwrap_or(u32::MAX);
+            let result = execute.await;
             this.update(cx, |this, cx| {
                 this.running = None;
-                store.update(cx, |store, cx| match &error {
-                    Some(error) => store.push(ConsoleLevel::Error, source, error.clone(), None, cx),
-                    None => store.push(
-                        ConsoleLevel::Query,
-                        source,
-                        statement.clone(),
-                        Some(duration_ms),
-                        cx,
-                    ),
-                });
-                HistoryStore::global(cx).update(cx, |history, cx| {
-                    history.record(
-                        HistoryRecord {
-                            connection: connection_id,
-                            statement,
-                            duration_ms,
-                            rows: None,
-                            status: if error.is_some() {
-                                ExecutionStatus::Failed
-                            } else {
-                                ExecutionStatus::Success
-                            },
-                            error,
-                        },
-                        cx,
-                    );
+                store.update(cx, |store, cx| match result {
+                    Ok(outcomes) => {
+                        for line in preview(&outcomes) {
+                            store.push(ConsoleLevel::Info, source.clone(), line, None, cx);
+                        }
+                    }
+                    Err(
+                        error @ (SessionError::NotConnected(_)
+                        | SessionError::UnknownConnection(_)
+                        | SessionError::Unsupported(_)
+                        | SessionError::Storage(_)),
+                    ) => store.push(ConsoleLevel::Error, source, error.to_string(), None, cx),
+                    Err(_) => {}
                 });
                 cx.notify();
             })

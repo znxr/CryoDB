@@ -8,12 +8,13 @@ use gpui::{EventEmitter, FocusHandle, Focusable, Task};
 use session::{
     ConsoleStore, Session,
     db::{CancelToken, ExecuteOptions},
+    sql_text::qualified_ident,
 };
 use syntax::HighlightedLine;
 use ui::{EmptyState, prelude::*};
 use workspace::{Item, ItemEvent, ItemStatus, TabContent};
 
-use crate::util::{qualified_ident, split_qualified, unqualified};
+use crate::util::{split_qualified, unqualified};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum StructureTab {
@@ -203,11 +204,6 @@ impl TableStructureItem {
             .read(cx)
             .connection(self.connection)
             .map(|connection| connection.driver)
-    }
-
-    pub(crate) fn quoted_name(&self, cx: &App) -> String {
-        let driver = self.driver(cx).unwrap_or(DriverKind::Postgres);
-        qualified_ident(driver, &self.structure.schema, &self.structure.name)
     }
 
     pub(crate) fn maintenance_statement(&self, kind: Maintenance, cx: &App) -> Option<String> {

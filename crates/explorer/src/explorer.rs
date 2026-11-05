@@ -275,7 +275,7 @@ impl Explorer {
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 this.click_row(ix, event, window, cx)
             }))
-            .context_menu(move |menu, _, _| row_menu(menu, &target, explorer.clone()));
+            .context_menu(move |menu, _, cx| row_menu(menu, &target, explorer.clone(), cx));
 
         match row.kind {
             RowKind::Connection {

@@ -85,6 +85,29 @@ impl OpenDocument {
         self.cursor.column = char_len(self.active_line());
     }
 
+    pub fn move_to_offset(&mut self, offset: usize) {
+        let text = self.doc.text.as_ref();
+        let mut offset = offset.min(text.len());
+        while !text.is_char_boundary(offset) {
+            offset -= 1;
+        }
+        let before = &text[..offset];
+        let line_start = before.rfind('\n').map_or(0, |index| index + 1);
+        self.cursor.line = before.matches('\n').count();
+        self.cursor.column = char_len(&before[line_start..]);
+        self.clamp_cursor();
+    }
+
+    pub fn cursor_offset(&self) -> usize {
+        let preceding: usize = self
+            .lines
+            .iter()
+            .take(self.cursor.line)
+            .map(|line| line.text.len() + 1)
+            .sum();
+        preceding + byte_index(self.active_line(), self.cursor.column)
+    }
+
     pub fn move_lines(&mut self, delta: isize) {
         let target = self.cursor.line.saturating_add_signed(delta);
         let column = self.cursor.column;

@@ -2,14 +2,18 @@ use actions::{
     query::{CancelQuery, ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults},
     workspace::{NewQuery, OpenSql, OpenTable},
 };
+use std::time::Duration;
+
 use domain::{ConnectionId, DocumentKind, NotificationLevel, QueryLanguage};
-use gpui::App;
+use gpui::{App, Task};
+use session::OpenTab;
 use ui::prelude::*;
 use workspace::Workspace;
 
 use crate::{QueryItem, sql::extension};
 
 const FALLBACK_CONNECTION: ConnectionId = ConnectionId(1);
+const TAB_SAVE_DELAY: Duration = Duration::from_millis(500);
 
 pub fn init(cx: &mut App) {
     cx.observe_new(|workspace: &mut Workspace, _, _| {
@@ -131,22 +135,75 @@ pub fn open_default_documents(
         .unwrap_or(FALLBACK_CONNECTION);
     if tabs.is_empty() {
         new_query(workspace, window, cx);
-        return;
+    } else {
+        for tab in tabs {
+            let connection = tab.connection.unwrap_or(fallback);
+            let item = cx.new(|cx| {
+                let mut item = QueryItem::new(
+                    DocumentKind::Query,
+                    tab.title.clone(),
+                    connection,
+                    tab.sql.clone(),
+                    None,
+                    false,
+                    cx,
+                );
+                item.restore(&tab);
+                item
+            });
+            workspace.add_item(item, window, cx);
+        }
+        workspace.activate_item(active.unwrap_or(0), window, cx);
     }
-    for tab in tabs {
-        let connection = tab.connection.unwrap_or(fallback);
-        let item = cx.new(|cx| {
-            QueryItem::new(
-                DocumentKind::Query,
-                tab.title.clone(),
-                connection,
-                tab.sql.clone(),
-                None,
-                false,
-                cx,
-            )
-        });
-        workspace.add_item(item, window, cx);
+    persist_tabs(cx);
+}
+
+fn open_tabs(workspace: &Workspace, cx: &App) -> TabSnapshot {
+    let active = workspace.active_item().map(|item| item.item_id());
+    let mut tabs = Vec::new();
+    let mut active_tab = None;
+    for item in workspace.items_of_type::<QueryItem>() {
+        if Some(item.entity_id()) == active {
+            active_tab = Some(tabs.len());
+        }
+        tabs.push(item.read(cx).open_tab(cx));
     }
-    workspace.activate_item(active.unwrap_or(0), window, cx);
+    (tabs, active_tab)
+}
+
+type TabSnapshot = (Vec<OpenTab>, Option<usize>);
+
+#[derive(Default)]
+struct TabSaver {
+    scheduled: Option<TabSnapshot>,
+    _pending: Option<Task<()>>,
+}
+
+impl TabSaver {
+    fn schedule(&mut self, snapshot: TabSnapshot, cx: &mut Context<Workspace>) {
+        if self.scheduled.as_ref() == Some(&snapshot) {
+            return;
+        }
+        self.scheduled = Some(snapshot);
+        self._pending = Some(cx.spawn(async move |workspace, cx| {
+            cx.background_executor().timer(TAB_SAVE_DELAY).await;
+            workspace
+                .update(cx, |workspace, cx| {
+                    let (tabs, active) = open_tabs(workspace, cx);
+                    workspace
+                        .session()
+                        .update(cx, |session, _| session.save_tabs(&tabs, active));
+                })
+                .ok();
+        }));
+    }
+}
+
+fn persist_tabs(cx: &mut Context<Workspace>) {
+    let mut saver = TabSaver::default();
+    cx.observe_self(move |workspace, cx| {
+        let snapshot = open_tabs(workspace, cx);
+        saver.schedule(snapshot, cx);
+    })
+    .detach();
 }

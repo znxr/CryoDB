@@ -1,8 +1,4 @@
-use std::time::Duration;
-
 use domain::{Connection, Environment};
-
-pub const SIMULATED_LATENCY: Duration = Duration::from_millis(800);
 
 pub const ENVIRONMENTS: [Environment; 4] = Environment::ALL;
 

@@ -2,18 +2,18 @@ use std::sync::Arc;
 
 use domain::{
     ConnectionId, DocumentKind, NotificationLevel, ObjectKind, QueryDocument, QueryLanguage,
-    ResultSet, SavedQuery, fixtures,
+    ResultSet, SavedQuery,
 };
-use gpui::{EventEmitter, FocusHandle, Focusable, ScrollHandle};
+use gpui::{EventEmitter, FocusHandle, Focusable, ScrollHandle, Subscription, Task};
 use results::ResultsView;
-use session::{SavedQueryStore, Session};
+use session::{OpenTab, SavedQueryStore, Session};
 use ui::prelude::*;
 use workspace::{Item, ItemEvent, ItemState, ItemStatus, TabContent};
 
 use crate::{
     completion::Completion,
     document::{OpenDocument, next_document_id},
-    execution::Running,
+    execution::{Running, duration_label},
 };
 
 pub struct QueryItem {
@@ -25,10 +25,13 @@ pub struct QueryItem {
     pub(crate) auto_commit: bool,
     pub(crate) scroll: ScrollHandle,
     pub(crate) running: Option<Running>,
-    pub(crate) database: Option<SharedString>,
+    pub(crate) pending_run: bool,
+    pub(crate) databases: Option<Vec<Arc<str>>>,
+    pub(crate) databases_task: Option<Task<()>>,
     pub(crate) completion: Option<Completion>,
     saved_id: Option<u32>,
     pub(crate) focus_handle: FocusHandle,
+    _session_events: Subscription,
 }
 
 impl EventEmitter<ItemEvent> for QueryItem {}
@@ -50,8 +53,12 @@ impl QueryItem {
         cx: &mut Context<Self>,
     ) -> Self {
         let results = cx.new(|cx| ResultsView::new(result.clone(), cx));
-        Self {
-            session: Session::global(cx),
+        let session = Session::global(cx);
+        let session_events = cx.subscribe(&session, |item, _, event, cx| {
+            item.session_event(event, cx);
+        });
+        let mut this = Self {
+            session,
             document: OpenDocument::new(QueryDocument {
                 id: next_document_id(),
                 kind,
@@ -67,11 +74,16 @@ impl QueryItem {
             auto_commit: true,
             scroll: ScrollHandle::new(),
             running: None,
-            database: None,
+            pending_run: false,
+            databases: None,
+            databases_task: None,
             completion: None,
             saved_id: None,
             focus_handle: cx.focus_handle(),
-        }
+            _session_events: session_events,
+        };
+        this.refresh_databases(cx);
+        this
     }
 
     pub fn table(
@@ -80,24 +92,25 @@ impl QueryItem {
         kind: ObjectKind,
         cx: &mut Context<Self>,
     ) -> Self {
-        let language = Session::global(cx)
+        let sql = Session::global(cx)
             .read(cx)
-            .connection(connection)
-            .map_or(QueryLanguage::Sql, |connection| {
-                connection.driver.info().language
-            });
+            .select_rows_sql(connection, &name);
         let document_kind = match kind {
             ObjectKind::Table | ObjectKind::View | ObjectKind::MaterializedView => {
                 DocumentKind::Table
             }
             _ => DocumentKind::Query,
         };
+        cx.spawn(async move |this, cx| {
+            this.update(cx, |item, cx| item.run(cx)).ok();
+        })
+        .detach();
         Self::new(
             document_kind,
             name.as_ref(),
             connection,
-            fixtures::select_all(&name, language),
-            Some(fixtures::dataset_for(&name)),
+            sql,
+            None,
             false,
             cx,
         )
@@ -111,10 +124,36 @@ impl QueryItem {
         &self.document.doc
     }
 
+    pub(crate) fn open_tab(&self, cx: &App) -> OpenTab {
+        let doc = &self.document.doc;
+        OpenTab {
+            title: doc.title.clone(),
+            connection: Some(doc.connection),
+            sql: doc.text.clone(),
+            database: self
+                .session
+                .read(cx)
+                .connection(doc.connection)
+                .and_then(|connection| connection.database.clone()),
+            saved_query: self.saved_id,
+            pinned: false,
+            cursor: Some(self.document.cursor_offset()),
+        }
+    }
+
+    pub(crate) fn restore(&mut self, tab: &OpenTab) {
+        self.saved_id = tab.saved_query;
+        if let Some(offset) = tab.cursor {
+            self.document.move_to_offset(offset);
+        }
+    }
+
     pub(crate) fn set_connection(&mut self, connection: ConnectionId, cx: &mut Context<Self>) {
         if self.document.doc.connection != connection {
             self.document.doc.connection = connection;
-            self.database = None;
+            self.pending_run = false;
+            self.databases = None;
+            self.refresh_databases(cx);
             self.refresh_completion(cx);
             cx.emit(ItemEvent::UpdateTab);
             cx.notify();
@@ -215,8 +254,16 @@ impl Item for QueryItem {
             language: self
                 .language_of(cx)
                 .map(|language| SharedString::from(language.label())),
-            state: if self.running.is_some() {
-                Some(ItemState::busy("Running…").detail("The statement is still executing."))
+            state: if let Some(running) = self.running.as_ref() {
+                let label = if running.is_cancelling() {
+                    "Cancelling…"
+                } else {
+                    "Running…"
+                };
+                Some(ItemState::busy(label).detail(format!(
+                    "Running for {}.",
+                    duration_label(running.elapsed())
+                )))
             } else if self.document.doc.dirty {
                 Some(ItemState::unsaved("Unsaved changes").detail("Press Ctrl S to save."))
             } else {

@@ -179,13 +179,6 @@ impl QueryItem {
         cx.notify();
     }
 
-    pub(crate) fn set_database(&mut self, database: SharedString, cx: &mut Context<Self>) {
-        if self.database.as_ref() != Some(&database) {
-            self.database = Some(database);
-            cx.notify();
-        }
-    }
-
     pub(crate) fn duplicate(&self, window: &mut Window, cx: &mut App) {
         let doc = &self.document.doc;
         let title = match split_extension(&doc.title) {

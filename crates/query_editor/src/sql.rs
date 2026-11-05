@@ -182,33 +182,6 @@ pub(crate) fn toggle_comment(line: &str) -> String {
     }
 }
 
-pub(crate) fn first_line(text: &str) -> String {
-    let line = text
-        .lines()
-        .map(str::trim)
-        .find(|line| !line.is_empty() && !line.starts_with("--"))
-        .unwrap_or_default();
-    if line.chars().count() > 80 {
-        let cut: String = line.chars().take(79).collect();
-        format!("{cut}…")
-    } else {
-        line.to_string()
-    }
-}
-
-pub(crate) fn from_table(text: &str) -> Option<String> {
-    let mut words = text.split_whitespace();
-    while let Some(word) = words.next() {
-        if word.eq_ignore_ascii_case("FROM") {
-            let name = words.next()?;
-            let name = name.trim_matches(|c: char| !c.is_alphanumeric() && c != '_' && c != '.');
-            let table = name.rsplit('.').next().unwrap_or(name);
-            return (!table.is_empty()).then(|| table.to_string());
-        }
-    }
-    None
-}
-
 const EXTENSIONS: [&str; 4] = ["sql", "cql", "js", "redis"];
 
 pub(crate) const fn extension(language: QueryLanguage) -> &'static str {

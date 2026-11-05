@@ -5,6 +5,7 @@ mod mapping;
 mod notification_center;
 mod ops;
 mod session;
+pub mod sql_text;
 mod stores;
 mod time;
 mod workspace_state;
@@ -12,7 +13,7 @@ mod workspace_state;
 pub use db;
 pub use storage;
 
-pub use connection::{ENVIRONMENTS, SIMULATED_LATENCY, connection_url, environment_name};
+pub use connection::{ENVIRONMENTS, connection_url, environment_name};
 pub use demo::{DEMO_ID_BASE, is_demo_id};
 pub use error::SessionError;
 pub use mapping::{

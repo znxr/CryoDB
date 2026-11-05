@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use actions::workspace::{OpenSql, OpenStructure};
-use domain::{ConnectionId, QueryLanguage, fixtures};
+use domain::ConnectionId;
 use gpui::{Action, ClipboardItem, WeakEntity};
 use session::{HistoryStore, Session};
 use ui::prelude::*;
@@ -40,13 +40,10 @@ fn open_sql(connection: Option<ConnectionId>, title: String, sql: String) -> Rc<
     })
 }
 
-fn language(connection: ConnectionId, cx: &App) -> QueryLanguage {
+fn select_rows(connection: ConnectionId, name: &str, cx: &App) -> String {
     Session::global(cx)
         .read(cx)
-        .connection(connection)
-        .map_or(QueryLanguage::Sql, |connection| {
-            connection.driver.info().language
-        })
+        .select_rows_sql(connection, name)
 }
 
 pub(crate) fn entry_menu(
@@ -104,7 +101,7 @@ pub(crate) fn entry_menu(
                     open_sql(
                         Some(*connection),
                         format!("{name}.sql"),
-                        fixtures::select_all(name, language(*connection, cx)),
+                        select_rows(*connection, name, cx),
                     ),
                 ),
             )

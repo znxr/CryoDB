@@ -8,7 +8,7 @@ use ui::{
 };
 use workspace::ItemEvent;
 
-use crate::QueryItem;
+use crate::{QueryItem, execution::duration_label};
 
 const CONTROL_HEIGHT: Pixels = px(28.);
 
@@ -127,38 +127,40 @@ impl QueryItem {
     }
 
     fn render_database(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let id = self.document.doc.connection;
         let session = self.session.read(cx);
-        let connection = session.connection(self.document.doc.connection)?;
-        let current = self.database.clone().unwrap_or_else(|| {
-            connection.objects.first().map_or_else(
-                || SharedString::from(connection.driver.info().default_database),
-                |object| SharedString::from(&object.name),
-            )
-        });
+        if !session.supports_database_switch(id) || session.client(id).is_none() {
+            return None;
+        }
+        let current = session.connection(id)?.database.clone();
         let weak = cx.entity().downgrade();
-        let options = connection
-            .objects
+        let options = self
+            .databases
             .iter()
-            .map(|object| {
-                let name = SharedString::from(&object.name);
+            .flatten()
+            .map(|database| {
+                let name = SharedString::from(database);
                 let weak = weak.clone();
-                let option = SelectOption::new(name.clone())
-                    .icon(domain_ui::object_icon(object.kind).0)
-                    .selected(name == current);
-                let option = match &object.detail {
-                    Some(detail) => option.detail(SharedString::from(detail)),
-                    None => option,
-                };
-                option.on_select(move |_, cx| {
-                    let name = name.clone();
-                    weak.update(cx, |item, cx| item.set_database(name, cx)).ok();
-                })
+                SelectOption::new(name.clone())
+                    .icon(IconName::Database)
+                    .selected(current.as_ref() == Some(database))
+                    .on_select(move |_, cx| {
+                        let name = name.clone();
+                        weak.update(cx, |item, cx| item.switch_database(name, cx))
+                            .ok();
+                    })
             })
             .collect::<Vec<_>>();
+        let label = current.as_ref().map_or_else(
+            || SharedString::new_static("Choose database"),
+            SharedString::from,
+        );
         Some(
-            Select::new("toolbar-database", current)
+            Select::new("toolbar-database", label)
                 .icon(IconName::Database)
-                .tooltip("Default database for this tab")
+                .placeholder(current.is_none())
+                .disabled(options.is_empty())
+                .tooltip("Database used by this connection")
                 .options(options)
                 .into_any_element(),
         )
@@ -166,7 +168,12 @@ impl QueryItem {
 
     fn render_run(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        if self.is_running() {
+        if let Some(running) = self.running.as_ref() {
+            let label = if running.is_cancelling() {
+                String::from("Cancelling…")
+            } else {
+                format!("Running… {}", duration_label(running.elapsed()))
+            };
             return h_flex()
                 .id("toolbar-running")
                 .h(CONTROL_HEIGHT)
@@ -183,7 +190,7 @@ impl QueryItem {
                         .color(Color::Accent),
                 )
                 .child(
-                    Label::new("Running…")
+                    Label::new(label)
                         .size(LabelSize::Small)
                         .color(Color::Accent),
                 )

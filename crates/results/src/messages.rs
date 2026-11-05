@@ -5,33 +5,29 @@ use crate::{
     ResultsView,
     clipboard::copy_to_clipboard,
     format::{MONO_TEXT_SIZE, thousands},
+    results_view::{MessageLevel, ResultMessage},
 };
-
-struct Message {
-    level: Color,
-    text: SharedString,
-}
 
 impl ResultsView {
     pub(crate) fn render_messages(&self, result: &dyn ResultSet, cx: &App) -> AnyElement {
-        let colors = cx.theme().colors;
         let rows = result.row_count();
         let messages = [
-            Message {
-                level: Color::Muted,
-                text: SharedString::from(result.statement().to_owned()),
-            },
-            Message {
-                level: Color::Success,
-                text: format!(
+            ResultMessage::new(MessageLevel::Statement, result.statement().to_owned()),
+            ResultMessage::new(
+                MessageLevel::Success,
+                format!(
                     "{} {} returned in {} ms",
                     thousands(rows),
                     if rows == 1 { "row" } else { "rows" },
                     result.elapsed().as_millis()
-                )
-                .into(),
-            },
+                ),
+            ),
         ];
+        self.render_message_list(&messages, cx)
+    }
+
+    pub(crate) fn render_message_list(&self, messages: &[ResultMessage], cx: &App) -> AnyElement {
+        let colors = cx.theme().colors;
         let all: String = messages
             .iter()
             .map(|message| message.text.to_string())
@@ -46,7 +42,7 @@ impl ResultsView {
             .gap_1()
             .font_mono(cx)
             .text_size(MONO_TEXT_SIZE)
-            .children(messages.into_iter().enumerate().map(|(ix, message)| {
+            .children(messages.iter().enumerate().map(|(ix, message)| {
                 let line = message.text.clone();
                 let all = all.clone();
                 h_flex()
@@ -76,14 +72,14 @@ impl ResultsView {
                             .h(px(14.))
                             .flex_none()
                             .rounded_full()
-                            .bg(message.level.hsla(cx)),
+                            .bg(message.level.color().hsla(cx)),
                     )
                     .child(
                         div()
                             .flex_1()
                             .min_w_0()
                             .text_color(colors.text)
-                            .child(message.text),
+                            .child(message.text.clone()),
                     )
             }))
             .into_any_element()

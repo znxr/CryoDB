@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use actions::workspace::OpenSql;
-use domain::{ConnectionId, DriverKind};
+use domain::ConnectionId;
 use gpui::{Action, ClipboardItem};
 use ui::prelude::*;
 
@@ -29,25 +29,6 @@ pub(crate) fn unqualified(name: &str) -> &str {
 
 pub(crate) fn split_qualified(name: &str) -> (&str, &str) {
     name.rsplit_once('.').unwrap_or(("", name))
-}
-
-pub(crate) fn quote_ident(driver: DriverKind, name: &str) -> String {
-    match driver {
-        DriverKind::MySql | DriverKind::MariaDb => format!("`{}`", name.replace('`', "``")),
-        _ => format!("\"{}\"", name.replace('"', "\"\"")),
-    }
-}
-
-pub(crate) fn qualified_ident(driver: DriverKind, schema: &str, table: &str) -> String {
-    if schema.is_empty() {
-        quote_ident(driver, table)
-    } else {
-        format!(
-            "{}.{}",
-            quote_ident(driver, schema),
-            quote_ident(driver, table)
-        )
-    }
 }
 
 pub(crate) fn join(items: &[Arc<str>], separator: &str) -> String {

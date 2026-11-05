@@ -1,5 +1,6 @@
 use std::{
     collections::HashMap,
+    rc::Rc,
     sync::{Arc, atomic::AtomicBool},
 };
 
@@ -24,8 +25,61 @@ pub(crate) enum ResultsTab {
     Plan,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum MessageLevel {
+    Statement,
+    Info,
+    Success,
+    Warning,
+    Error,
+}
+
+impl MessageLevel {
+    pub(crate) fn color(self) -> Color {
+        match self {
+            Self::Statement => Color::Muted,
+            Self::Info => Color::Info,
+            Self::Success => Color::Success,
+            Self::Warning => Color::Warning,
+            Self::Error => Color::Danger,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub struct ResultMessage {
+    pub level: MessageLevel,
+    pub text: SharedString,
+}
+
+impl ResultMessage {
+    pub fn new(level: MessageLevel, text: impl Into<SharedString>) -> Self {
+        Self {
+            level,
+            text: text.into(),
+        }
+    }
+}
+
+type NoticeHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+struct NoticeAction {
+    label: SharedString,
+    icon: IconName,
+    handler: NoticeHandler,
+}
+
+pub(crate) struct ResultsNotice {
+    icon: IconName,
+    title: SharedString,
+    detail: SharedString,
+    action: Option<NoticeAction>,
+}
+
 pub struct ResultsView {
     pub(crate) result: Option<Arc<dyn ResultSet>>,
+    pub(crate) notice: Option<ResultsNotice>,
+    pub(crate) messages: Vec<ResultMessage>,
     pub(crate) layout: Option<ColumnLayout>,
     pub(crate) layouts: HashMap<SharedString, ColumnLayout>,
     pub(crate) selection: Option<Selection>,
@@ -56,6 +110,8 @@ impl ResultsView {
         let layout = result.as_deref().map(ColumnLayout::new);
         Self {
             result,
+            notice: None,
+            messages: Vec::new(),
             layout,
             layouts: HashMap::new(),
             selection: None,
@@ -94,8 +150,49 @@ impl ResultsView {
                 .unwrap_or_else(|| ColumnLayout::new(result))
         });
         self.result = result;
+        self.notice = None;
+        self.messages.clear();
         self.retain_filters();
         self.refilter(cx);
+    }
+
+    pub fn show_notice(
+        &mut self,
+        icon: IconName,
+        title: impl Into<SharedString>,
+        detail: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        self.set_result(None, cx);
+        self.notice = Some(ResultsNotice {
+            icon,
+            title: title.into(),
+            detail: detail.into(),
+            action: None,
+        });
+        self.set_tab(ResultsTab::Data, cx);
+    }
+
+    pub fn set_notice_action(
+        &mut self,
+        label: impl Into<SharedString>,
+        icon: IconName,
+        handler: impl Fn(&mut Window, &mut App) + 'static,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(notice) = self.notice.as_mut() {
+            notice.action = Some(NoticeAction {
+                label: label.into(),
+                icon,
+                handler: Rc::new(handler),
+            });
+            cx.notify();
+        }
+    }
+
+    pub fn set_messages(&mut self, messages: Vec<ResultMessage>, cx: &mut Context<Self>) {
+        self.messages = messages;
+        cx.notify();
     }
 
     pub fn show_data(&mut self, cx: &mut Context<Self>) {
@@ -119,6 +216,32 @@ impl ResultsView {
     pub(crate) fn set_tab(&mut self, tab: ResultsTab, cx: &mut Context<Self>) {
         self.tab = tab;
         cx.notify();
+    }
+
+    fn render_notice(&self) -> AnyElement {
+        let Some(notice) = self.notice.as_ref() else {
+            return EmptyState::new(
+                IconName::Table,
+                "No results yet",
+                "Run a query to see rows here.",
+            )
+            .into_any_element();
+        };
+        let state = EmptyState::new(notice.icon, notice.title.clone(), notice.detail.clone());
+        match notice.action.as_ref() {
+            Some(action) => {
+                let handler = action.handler.clone();
+                state
+                    .action(
+                        Button::new("results-notice-action", action.label.clone())
+                            .icon(action.icon)
+                            .style(ButtonStyle::Filled)
+                            .on_click(move |_, window, cx| handler(window, cx)),
+                    )
+                    .into_any_element()
+            }
+            None => state.into_any_element(),
+        }
     }
 
     fn render_data(&self, result: &Arc<dyn ResultSet>, cx: &mut Context<Self>) -> AnyElement {
@@ -160,12 +283,10 @@ impl Render for ResultsView {
         let data_tab = self.tab == ResultsTab::Data;
         let body = match (self.result.clone(), self.tab) {
             (_, ResultsTab::Plan) => self.render_plan(cx),
-            (None, _) => EmptyState::new(
-                IconName::Table,
-                "No results yet",
-                "Run a query to see rows here.",
-            )
-            .into_any_element(),
+            (_, ResultsTab::Messages) if !self.messages.is_empty() => {
+                self.render_message_list(&self.messages, cx)
+            }
+            (None, _) => self.render_notice(),
             (Some(result), ResultsTab::Data) => self.render_data(&result, cx),
             (Some(result), ResultsTab::Messages) => self.render_messages(result.as_ref(), cx),
         };
