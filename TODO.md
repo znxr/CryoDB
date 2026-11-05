@@ -36,21 +36,21 @@ of the new design for real. No design feature is dropped.
   connections and stores, keyring secrets, connect/test/cancel/disconnect,
   catalog refresh, structure, explain, completions, database switch, execute
   with history and console logging, CryoDB import, real SQLite demo database
-- [ ] Connect screen and connection dialog save/test/connect for real
-- [ ] Explorer loads the real catalog per connection
-- [ ] Query editor runs real SQL (cancel, explain, limits, read-only)
-- [ ] Results grid on real result sets (filters, pagination, export CSV/XLSX/JSON)
+- [x] Connect screen and connection dialog save/test/connect for real
+- [x] Explorer loads the real catalog per connection (no keyboard navigation yet)
+- [x] Query editor runs real SQL (cancel, explain, limits, read-only); run selection and statement under cursor pending; Auto-commit switch is a placeholder
+- [x] Results grid on real result sets (filters, pagination, export CSV/JSON/SQL/Markdown); XLSX pending
 - [x] Table structure from the real catalog (column/trigger toggles still local only)
-- [ ] History, saved queries, console and notifications driven by real events
-- [ ] Settings persisted and applied (font sizes and density included)
-- [ ] Workspace state restored on start
+- [x] History, saved queries, console and notifications driven by real events
+- [ ] Settings persisted (done) and applied (font sizes and density still pending)
+- [x] Workspace state restored on start (tabs, active tab, active connection)
 
 ## Phase 4 — Cryo AI agent (10/10)
 
-- [ ] Real providers with streaming
-- [ ] Tools executed against the active connection, approvals for writes
-- [ ] Context chips from the active tab, selection and schema
-- [ ] Conversation persistence and titles
+- [x] Real providers with streaming (verified live with Ollama)
+- [x] Tools executed against the active connection, approvals for writes
+- [x] Context chips from the active tab and schema (results rows and editor selection pending)
+- [x] Conversation persistence and titles
 
 ## Phase 5 — Drivers beyond CryoDB
 
