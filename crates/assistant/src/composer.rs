@@ -168,10 +168,7 @@ impl AssistantPanel {
     fn policy(&self, cx: &App) -> (IconName, &'static str) {
         let assistant = &Settings::get(cx).assistant;
         if !self.is_ready(cx) {
-            return (
-                IconName::Plug,
-                "Choose a provider and model in Settings to start",
-            );
+            return (IconName::Plug, "Set up a model in Settings");
         }
         match self.mode {
             Mode::Ask => (IconName::MessageSquare, "Ask mode doesn't call tools"),

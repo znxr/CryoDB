@@ -229,18 +229,22 @@ pub(crate) fn export(
 }
 
 pub(crate) fn table_name(statement: &str) -> String {
-    let lower = statement.to_ascii_lowercase();
-    lower
-        .find(" from ")
-        .and_then(|ix| statement[ix + 6..].split_whitespace().next())
-        .map(|token| token.trim_matches(|ch: char| matches!(ch, ',' | ';' | ')' | '(')))
+    let mut words = statement.split_whitespace();
+    words
+        .by_ref()
+        .find(|word| word.eq_ignore_ascii_case("from"))
+        .and_then(|_| words.next())
+        .map(|token| {
+            token
+                .trim_matches(|ch: char| matches!(ch, ',' | ';' | ')' | '('))
+                .replace(['`', '"', '[', ']'], "")
+        })
         .filter(|token| {
             !token.is_empty()
                 && token
                     .chars()
                     .all(|ch| ch.is_alphanumeric() || ch == '_' || ch == '.')
         })
-        .map(str::to_owned)
         .unwrap_or_else(|| "results".into())
 }
 
