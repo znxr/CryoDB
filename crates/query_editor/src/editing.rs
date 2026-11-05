@@ -150,11 +150,21 @@ impl QueryItem {
     pub(crate) fn handle_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
         let keystroke = &event.keystroke;
         let modifiers = &keystroke.modifiers;
-        if modifiers.control || modifiers.platform || modifiers.alt || modifiers.function {
+        let extend = modifiers.shift;
+        if (modifiers.control || modifiers.platform) && !modifiers.alt && !modifiers.function {
+            match keystroke.key.as_str() {
+                "home" => self.move_and_refresh(extend, |doc| doc.move_document_start(), cx),
+                "end" => self.move_and_refresh(extend, |doc| doc.move_document_end(), cx),
+                "left" => self.move_and_refresh(extend, |doc| doc.move_words(false), cx),
+                "right" => self.move_and_refresh(extend, |doc| doc.move_words(true), cx),
+                _ => {}
+            }
+            return;
+        }
+        if modifiers.alt || modifiers.function {
             return;
         }
         let completing = self.completion.is_some();
-        let extend = modifiers.shift;
         match keystroke.key.as_str() {
             "up" if completing => {
                 if let Some(completion) = self.completion.as_mut() {

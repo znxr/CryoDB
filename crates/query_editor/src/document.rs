@@ -299,6 +299,46 @@ impl OpenDocument {
         self.cursor.column = char_len(self.active_line());
     }
 
+    pub fn move_document_start(&mut self) {
+        self.cursor.line = 0;
+        self.cursor.column = 0;
+    }
+
+    pub fn move_document_end(&mut self) {
+        self.cursor.line = self.lines.len().saturating_sub(1);
+        self.cursor.column = char_len(self.active_line());
+    }
+
+    pub fn move_words(&mut self, forward: bool) {
+        let chars: Vec<char> = self.active_line().chars().collect();
+        let mut column = self.cursor.column.min(chars.len());
+        let is_word = |ch: char| ch.is_alphanumeric() || ch == '_';
+        if forward {
+            if column == chars.len() {
+                self.move_columns(1);
+                return;
+            }
+            while column < chars.len() && !is_word(chars[column]) {
+                column += 1;
+            }
+            while column < chars.len() && is_word(chars[column]) {
+                column += 1;
+            }
+        } else {
+            if column == 0 {
+                self.move_columns(-1);
+                return;
+            }
+            while column > 0 && !is_word(chars[column - 1]) {
+                column -= 1;
+            }
+            while column > 0 && is_word(chars[column - 1]) {
+                column -= 1;
+            }
+        }
+        self.cursor.column = column;
+    }
+
     pub fn move_columns(&mut self, delta: isize) {
         let length = char_len(self.active_line());
         let target = self.cursor.column.checked_add_signed(delta);
