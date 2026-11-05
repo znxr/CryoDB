@@ -4,7 +4,7 @@ use ui::prelude::*;
 use crate::{
     ResultsView,
     clipboard::copy_to_clipboard,
-    format::{MONO_TEXT_SIZE, thousands},
+    format::thousands,
     results_view::{MessageLevel, ResultMessage},
 };
 
@@ -41,7 +41,7 @@ impl ResultsView {
             .p_3()
             .gap_1()
             .font_mono(cx)
-            .text_size(MONO_TEXT_SIZE)
+            .text_size(ui::grid_text_size(cx))
             .children(messages.iter().enumerate().map(|(ix, message)| {
                 let line = message.text.clone();
                 let all = all.clone();
@@ -69,7 +69,7 @@ impl ResultsView {
                     .child(
                         div()
                             .w(px(3.))
-                            .h(px(14.))
+                            .h(rems_from_px(14.))
                             .flex_none()
                             .rounded_full()
                             .bg(message.level.color().hsla(cx)),

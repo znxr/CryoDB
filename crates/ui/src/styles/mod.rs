@@ -10,6 +10,6 @@ pub use styled_ext::StyledExt;
 pub(crate) use metrics::menu_row_px;
 pub use metrics::{
     apply_ui_scale, density, density_rems, density_spacing, grid_header_height, grid_row_height,
-    grid_text_size, list_row_height, menu_row_height, mono_line_height, mono_text_size,
-    panel_footer_height, rems_from_px, status_bar_height, toolbar_height, ui_scale,
+    grid_text_size, list_row_height, menu_row_height, mono_line_height, mono_scaled,
+    mono_text_size, panel_footer_height, rems_from_px, status_bar_height, toolbar_height, ui_scale,
 };

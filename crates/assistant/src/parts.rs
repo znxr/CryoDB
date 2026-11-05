@@ -21,8 +21,8 @@ use crate::{
     tools::tool_icon,
 };
 
-const CODE_LINE_HEIGHT: Pixels = px(18.);
-const SCROLL_LINE_HEIGHT: Pixels = px(19.);
+const CODE_LINE_HEIGHT: f32 = 18.;
+const SCROLL_LINE_HEIGHT: f32 = 19.;
 pub(crate) const OPEN_IN_EDITOR: &str = "Open in editor";
 pub(crate) const OPEN_ICON: IconName = IconName::FilePlus;
 
@@ -60,6 +60,7 @@ fn axis_locked(mut element: Stateful<Div>) -> Stateful<Div> {
 fn wrapped_code(id: ElementId, lines: Lines, max_height: Pixels, cx: &App) -> Stateful<Div> {
     let colors = cx.theme().colors;
     let syntax = cx.theme().syntax;
+    let line_height = ui::mono_scaled(CODE_LINE_HEIGHT, cx);
     div()
         .id(id)
         .w_full()
@@ -72,12 +73,12 @@ fn wrapped_code(id: ElementId, lines: Lines, max_height: Pixels, cx: &App) -> St
         .border_color(colors.border_variant)
         .bg(colors.code_block)
         .font_mono(cx)
-        .text_size(px(12.))
-        .line_height(CODE_LINE_HEIGHT)
+        .text_size(ui::mono_scaled(12., cx))
+        .line_height(line_height)
         .child(v_flex().w_full().children(lines.iter().map(|line| {
             div()
                 .w_full()
-                .min_h(CODE_LINE_HEIGHT)
+                .min_h(line_height)
                 .text_color(syntax.identifier)
                 .child(styled_line(line, &syntax))
         })))
@@ -91,14 +92,15 @@ fn scrolling_code(
     cx: &App,
 ) -> Stateful<Div> {
     let syntax = cx.theme().syntax;
+    let line_height = ui::mono_scaled(SCROLL_LINE_HEIGHT, cx);
     div()
         .id(id)
         .w_full()
         .max_h(max_height)
         .overflow_y_scroll()
         .font_mono(cx)
-        .text_size(px(12.5))
-        .line_height(SCROLL_LINE_HEIGHT)
+        .text_size(ui::mono_scaled(12.5, cx))
+        .line_height(line_height)
         .child(
             axis_locked(
                 h_flex()
@@ -113,7 +115,7 @@ fn scrolling_code(
                     .pr_3()
                     .children(lines.iter().map(|line| {
                         div()
-                            .h(SCROLL_LINE_HEIGHT)
+                            .h(line_height)
                             .whitespace_nowrap()
                             .text_color(syntax.identifier)
                             .child(styled_line(line, &syntax))
@@ -215,8 +217,8 @@ fn error_card(error: &ErrorPart, ix: usize, pcx: &PartCx, cx: &App) -> impl Into
             div()
                 .flex_1()
                 .min_w_0()
-                .text_size(px(12.5))
-                .line_height(px(18.))
+                .text_size(rems_from_px(12.5))
+                .line_height(rems_from_px(18.))
                 .text_color(colors.text)
                 .child(error.message.clone()),
         )
@@ -267,7 +269,7 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
         })
         .child(
             h_flex()
-                .h(px(30.))
+                .h(rems_from_px(30.))
                 .px_2()
                 .gap_1()
                 .border_b_1()
@@ -407,8 +409,8 @@ fn thinking_block(
                     .pl_3()
                     .border_l_2()
                     .border_color(colors.border)
-                    .text_size(px(12.))
-                    .line_height(px(18.))
+                    .text_size(rems_from_px(12.))
+                    .line_height(rems_from_px(18.))
                     .italic()
                     .text_color(colors.text_muted)
                     .child(thinking.text.clone()),
@@ -491,7 +493,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
 
     let header = h_flex()
         .id(part_id("tool-header", pcx, ix))
-        .h(px(34.))
+        .h(rems_from_px(34.))
         .px_2()
         .gap_2()
         .cursor_pointer()
@@ -511,7 +513,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .size(px(20.))
+                .size(rems_from_px(20.))
                 .rounded(px(5.))
                 .bg(colors.element)
                 .child(
@@ -568,8 +570,8 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                 div()
                     .flex_1()
                     .min_w_0()
-                    .text_size(px(11.))
-                    .line_height(px(15.))
+                    .text_size(rems_from_px(11.))
+                    .line_height(rems_from_px(15.))
                     .text_color(colors.text_muted)
                     .child(approval_text(&tool.call.tool)),
             )
@@ -695,8 +697,8 @@ fn render_output(output: &OutputView, ix: usize, pcx: &PartCx, cx: &App) -> AnyE
             .rounded_md()
             .bg(cx.theme().colors.code_block)
             .font_mono(cx)
-            .text_size(px(12.))
-            .line_height(px(18.))
+            .text_size(rems_from_px(12.))
+            .line_height(rems_from_px(18.))
             .text_color(cx.theme().colors.text_muted)
             .child(text.clone())
             .into_any_element(),
@@ -719,7 +721,7 @@ fn mini_grid(table: Rc<TableView>, ix: usize, pcx: &PartCx, cx: &App) -> impl In
 
     let header = h_flex()
         .w_full()
-        .h(px(24.))
+        .h(rems_from_px(24.))
         .bg(colors.grid_header)
         .border_b_1()
         .border_color(colors.grid_border)
@@ -735,7 +737,7 @@ fn mini_grid(table: Rc<TableView>, ix: usize, pcx: &PartCx, cx: &App) -> impl In
         .map(|(row_ix, row)| {
             h_flex()
                 .w_full()
-                .h(px(22.))
+                .h(rems_from_px(22.))
                 .when(row_ix % 2 == 1, |this| this.bg(colors.grid_row_alt))
                 .hover(|style| style.bg(colors.grid_row_hover))
                 .children(row.iter().map(|value| cell(value.clone())))
@@ -752,7 +754,7 @@ fn mini_grid(table: Rc<TableView>, ix: usize, pcx: &PartCx, cx: &App) -> impl In
                 .border_1()
                 .border_color(colors.grid_border)
                 .font_mono(cx)
-                .text_size(px(11.5))
+                .text_size(rems_from_px(11.5))
                 .text_color(colors.text)
                 .context_menu(move |menu, _, _| {
                     let tsv = delimited(&menu_table.columns, &menu_table.rows, false);

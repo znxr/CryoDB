@@ -26,7 +26,7 @@ impl ConnectScreen {
                     ))
                     .child(
                         div()
-                            .text_size(px(13.))
+                            .text_size(rems_from_px(13.))
                             .font_weight(FontWeight::MEDIUM)
                             .text_color(if has_error {
                                 colors.danger
@@ -69,7 +69,7 @@ impl ConnectScreen {
                 h_flex()
                     .id(section.key())
                     .w_full()
-                    .h(px(48.))
+                    .h(rems_from_px(48.))
                     .gap_3()
                     .cursor_pointer()
                     .child(Icon::new(section.icon()).color(if has_error {

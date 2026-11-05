@@ -289,13 +289,13 @@ impl ConsoleItem {
         h_flex()
             .w_full()
             .flex_none()
-            .h(px(24.))
+            .h(rems_from_px(24.))
             .px_3()
             .gap_2()
             .border_t_1()
             .border_color(colors.border_variant)
             .bg(colors.surface)
-            .child(div().size(px(7.)).rounded_full().bg(if paused {
+            .child(div().size(rems_from_px(7.)).rounded_full().bg(if paused {
                 colors.warning
             } else {
                 colors.success

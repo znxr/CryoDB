@@ -47,7 +47,9 @@ impl RenderOnce for Tag {
             .text_size(rems_from_px(9.5))
             .font_weight(FontWeight::BOLD)
             .whitespace_nowrap()
-            .when_some(self.width, |this, width| this.w(width).justify_center())
+            .when_some(self.width, |this, width| {
+                this.w(rems_from_px(f32::from(width))).justify_center()
+            })
             .child(self.label)
     }
 }

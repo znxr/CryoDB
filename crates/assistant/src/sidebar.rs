@@ -8,7 +8,9 @@ use crate::{
     panel::{AssistantPanel, SIDEBAR_WIDTH, ellipsis},
 };
 
-const ROW_HEIGHT: Pixels = px(30.);
+fn row_height(cx: &App) -> Rems {
+    ui::density_rems(30., 26., cx)
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum SidebarRow {
@@ -70,7 +72,7 @@ impl AssistantPanel {
                 match *row {
                     SidebarRow::Header(label) => h_flex()
                         .w_full()
-                        .h(ROW_HEIGHT)
+                        .h(row_height(cx))
                         .px_3()
                         .items_end()
                         .pb_1()
@@ -83,7 +85,7 @@ impl AssistantPanel {
                         .into_any_element(),
                     SidebarRow::Thread(ix) => {
                         let Some(thread) = self.threads.get(ix) else {
-                            return div().w_full().h(ROW_HEIGHT).into_any_element();
+                            return div().w_full().h(row_height(cx)).into_any_element();
                         };
                         let id = thread.id;
                         if let Some(rename) =
@@ -91,7 +93,7 @@ impl AssistantPanel {
                         {
                             return h_flex()
                                 .w_full()
-                                .h(ROW_HEIGHT)
+                                .h(row_height(cx))
                                 .px_2()
                                 .child(div().flex_1().min_w_0().child(rename.input.clone()))
                                 .into_any_element();
@@ -104,7 +106,7 @@ impl AssistantPanel {
                         let title = thread.title.clone();
                         let row = h_flex()
                             .id(("assistant-sidebar-row", row_ix))
-                            .h(ROW_HEIGHT)
+                            .h(row_height(cx))
                             .w_full()
                             .px_2()
                             .gap_2()
@@ -192,7 +194,7 @@ impl AssistantPanel {
                             });
                         div()
                             .w_full()
-                            .h(ROW_HEIGHT)
+                            .h(row_height(cx))
                             .px_1p5()
                             .child(row)
                             .into_any_element()
@@ -232,7 +234,7 @@ impl AssistantPanel {
                     .flex_1()
                     .p_4()
                     .text_center()
-                    .text_size(px(12.))
+                    .text_size(rems_from_px(12.))
                     .text_color(colors.text_placeholder)
                     .child("No chats match your search.")
                     .into_any_element()

@@ -11,7 +11,7 @@ pub(crate) const SIDEBAR_MAX_WIDTH: Pixels = px(480.);
 pub(crate) const SIDEBAR_RESIZE_ID: &str = "connect-sidebar";
 const SIDEBAR_PADDING: Pixels = px(12.);
 const META_WIDTH: Pixels = px(80.);
-const ROW_HEIGHT: Pixels = px(44.);
+const ROW_HEIGHT: Rems = rems_from_px(44.);
 const ROW_GROUP: &str = "connect-row";
 
 pub(crate) struct Entry {

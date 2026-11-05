@@ -15,7 +15,7 @@ use crate::{
     ops,
 };
 
-const SECTION_HEIGHT: Pixels = px(28.);
+const SECTION_HEIGHT: Rems = rems_from_px(28.);
 const MAX_TAGS: usize = 3;
 
 struct Rename {
@@ -474,7 +474,7 @@ impl SavedQueriesPanel {
         h_flex()
             .w_full()
             .flex_none()
-            .h(workspace::PANEL_FOOTER_HEIGHT)
+            .h(ui::panel_footer_height(cx))
             .px_3()
             .border_t_1()
             .border_color(cx.theme().colors.border_variant)

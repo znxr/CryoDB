@@ -35,7 +35,7 @@ impl ConnectScreen {
             .child(
                 svg()
                     .path(domain_ui::driver_icon(driver).path())
-                    .size(px(22.))
+                    .size(rems_from_px(22.))
                     .flex_none()
                     .text_color(brand),
             )

@@ -7,13 +7,10 @@ use ui::prelude::*;
 use crate::{
     ResultsView,
     columns::{ColumnLayout, GUTTER, SortDirection},
-    format::{self, CellTone, MONO_TEXT_SIZE},
+    format::{self, CellTone},
     menus,
     selection::CellPos,
 };
-
-pub(crate) const ROW_HEIGHT: Pixels = px(26.);
-const HEADER_HEIGHT: Pixels = px(34.);
 
 fn restrict_axis<E: Styled>(mut element: E) -> E {
     element.style().restrict_scroll_to_axis = Some(true);
@@ -27,6 +24,7 @@ impl ResultsView {
         layout: &ColumnLayout,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let scale = cx.theme().fonts.mono_scale();
         let header = self.render_column_headers(result, layout, cx);
         let count = self.page_range().len();
         let rows = if count == 0 && self.is_filtered() {
@@ -65,7 +63,7 @@ impl ResultsView {
             .child(
                 v_flex()
                     .h_full()
-                    .w(layout.total_width())
+                    .w(layout.total_width(scale))
                     .min_w_full()
                     .child(header)
                     .child(rows),
@@ -80,6 +78,7 @@ impl ResultsView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let colors = cx.theme().colors;
+        let scale = cx.theme().fonts.mono_scale();
         let weak = cx.entity().downgrade();
         let columns = result.columns();
         let last_row = self.page_range().len().saturating_sub(1);
@@ -91,7 +90,7 @@ impl ResultsView {
 
         let corner = div()
             .id("grid-corner")
-            .w(GUTTER)
+            .w(GUTTER * scale)
             .h_full()
             .flex_none()
             .flex()
@@ -126,7 +125,7 @@ impl ResultsView {
             .enumerate()
             .filter_map(|(display, data)| {
                 let column = columns.get(*data)?;
-                let width = layout.width(*data);
+                let width = layout.scaled_width(*data, scale);
                 let data = *data;
                 let sorted = layout
                     .sort
@@ -243,7 +242,7 @@ impl ResultsView {
         h_flex()
             .id("grid-header")
             .flex_none()
-            .h(HEADER_HEIGHT)
+            .h(ui::grid_header_height(cx))
             .w_full()
             .bg(colors.grid_header)
             .border_b_1()
@@ -274,6 +273,9 @@ impl ResultsView {
         let theme = cx.theme();
         let colors = theme.colors;
         let syntax = theme.syntax;
+        let scale = theme.fonts.mono_scale();
+        let row_height = ui::grid_row_height(cx);
+        let text_size = ui::grid_text_size(cx);
         let weak = cx.entity().downgrade();
         let columns = result.columns();
         let rows = self.rows();
@@ -348,7 +350,7 @@ impl ResultsView {
                         Some(
                             h_flex()
                                 .relative()
-                                .w(layout.width(*data))
+                                .w(layout.scaled_width(*data, scale))
                                 .h_full()
                                 .flex_none()
                                 .px_2p5()
@@ -395,10 +397,10 @@ impl ResultsView {
                 h_flex()
                     .id(("grid-row", row))
                     .w_full()
-                    .h(ROW_HEIGHT)
+                    .h(row_height)
                     .flex_none()
                     .font_mono(cx)
-                    .text_size(MONO_TEXT_SIZE)
+                    .text_size(text_size)
                     .border_b_1()
                     .border_color(colors.grid_border)
                     .when(row % 2 == 1, |this| this.bg(colors.grid_row_alt))
@@ -406,7 +408,7 @@ impl ResultsView {
                     .child(
                         div()
                             .id(("grid-gutter", row))
-                            .w(GUTTER)
+                            .w(GUTTER * scale)
                             .h_full()
                             .flex_none()
                             .flex()
@@ -421,7 +423,7 @@ impl ResultsView {
                             } else {
                                 colors.grid_header
                             })
-                            .text_size(px(11.))
+                            .text_size(text_size * (11. / 12.5))
                             .text_color(if row_selected {
                                 colors.text_accent
                             } else {

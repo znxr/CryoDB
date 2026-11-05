@@ -119,15 +119,15 @@ impl AssistantPanel {
             )
             .child(
                 div()
-                    .text_size(px(13.))
-                    .line_height(px(19.))
+                    .text_size(rems_from_px(13.))
+                    .line_height(rems_from_px(19.))
                     .text_color(colors.text_muted)
                     .child(message),
             )
             .child(
                 div()
-                    .text_size(px(12.))
-                    .line_height(px(18.))
+                    .text_size(rems_from_px(12.))
+                    .line_height(rems_from_px(18.))
                     .text_color(colors.text_placeholder)
                     .child("Cryo AI works with Anthropic, OpenAI, OpenRouter, Groq, local Ollama or LM Studio, and any OpenAI-compatible endpoint. Keys stay in the system keyring."),
             )
@@ -181,7 +181,7 @@ impl AssistantPanel {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .text_size(px(13.))
+                            .text_size(rems_from_px(13.))
                             .text_color(colors.text)
                             .child(SharedString::from(suggestion)),
                     )
@@ -253,13 +253,9 @@ impl AssistantPanel {
                     .pt_8()
                     .pb(self.composer_height.get() + px(16.))
                     .gap_4()
-                    .child(
-                        div()
-                            .p_2()
-                            .rounded_xl()
-                            .bg(colors.accent_muted)
-                            .child(img("images/logo.png").size(px(if zoomed { 56. } else { 44. }))),
-                    )
+                    .child(div().p_2().rounded_xl().bg(colors.accent_muted).child(
+                        img("images/logo.png").size(rems_from_px(if zoomed { 56. } else { 44. })),
+                    ))
                     .child(
                         v_flex()
                             .items_center()
@@ -276,7 +272,7 @@ impl AssistantPanel {
                             .child(
                                 div()
                                     .text_center()
-                                    .text_size(px(13.))
+                                    .text_size(rems_from_px(13.))
                                     .text_color(colors.text_muted)
                                     .child(greeting),
                             ),

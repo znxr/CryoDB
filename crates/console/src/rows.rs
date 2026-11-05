@@ -12,13 +12,16 @@ use crate::{
 
 const TIME: Pixels = px(96.);
 const LEVEL: Pixels = px(58.);
-const LEVEL_ROW: Pixels = px(20.);
+const LEVEL_ROW: Rems = rems_from_px(20.);
 const BADGE: Pixels = px(50.);
 const SOURCE: Pixels = px(150.);
 const DURATION: Pixels = px(72.);
-const ROW_HEIGHT: Pixels = px(24.);
-const WRAPPED_ROW_HEIGHT: Pixels = px(42.);
-const WRAPPED_MESSAGE_HEIGHT: Pixels = px(34.);
+const WRAPPED_ROW_HEIGHT: Rems = rems_from_px(42.);
+const WRAPPED_MESSAGE_HEIGHT: Rems = rems_from_px(34.);
+
+fn row_height(cx: &App) -> Rems {
+    ui::density_rems(24., 20., cx)
+}
 
 fn copy(text: SharedString) -> impl Fn(&mut Window, &mut App) + 'static {
     move |_, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.to_string()))
@@ -100,7 +103,11 @@ impl ConsoleItem {
         let syntax = theme.syntax;
         let wrap = self.wrap;
         let weak = cx.entity().downgrade();
-        let height = if wrap { WRAPPED_ROW_HEIGHT } else { ROW_HEIGHT };
+        let height = if wrap {
+            WRAPPED_ROW_HEIGHT
+        } else {
+            row_height(cx)
+        };
         let store = self.store.clone();
         let lines = store.read(cx).lines();
         let mut rows = Vec::with_capacity(range.len());
@@ -150,7 +157,7 @@ impl ConsoleItem {
                 .gap_3()
                 .items_start()
                 .pt(px(4.))
-                .text_size(px(12.))
+                .text_size(rems_from_px(12.))
                 .border_l_2()
                 .border_color(if selected {
                     colors.border_focused

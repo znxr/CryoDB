@@ -14,7 +14,6 @@ use crate::{
     document::Cursor,
 };
 
-const LINE_HEIGHT: Pixels = px(20.);
 const GUTTER_WIDTH: Pixels = px(56.);
 const TEXT_INSET: Pixels = px(8.);
 const TOP_PADDING: Pixels = px(8.);
@@ -94,6 +93,7 @@ fn mouse_layer(
     focus: FocusHandle,
     scroll: ScrollHandle,
     char_width: Pixels,
+    line_height: Pixels,
 ) -> impl IntoElement {
     canvas(
         |bounds, window, _| (bounds, window.insert_hitbox(bounds, HitboxBehavior::Normal)),
@@ -101,7 +101,7 @@ fn mouse_layer(
             let geometry = Geometry {
                 bounds,
                 char_width,
-                line_height: LINE_HEIGHT,
+                line_height,
             };
             window.on_mouse_event({
                 let item = item.clone();
@@ -271,6 +271,7 @@ impl RenderOnce for CodeView {
         let colors = theme.colors;
         let syntax = theme.syntax;
         let mono_size = theme.fonts.mono_size;
+        let line_height = theme.fonts.mono_line_height();
         let font_id = window
             .text_system()
             .resolve_font(&font(theme.fonts.mono.clone()));
@@ -306,14 +307,14 @@ impl RenderOnce for CodeView {
                             .top_0()
                             .left(char_width * from as f32)
                             .w(char_width * (to - from) as f32 + extra)
-                            .h(LINE_HEIGHT)
+                            .h(line_height)
                             .bg(colors.selection)
                     },
                 );
 
                 h_flex()
                     .id(("code-line", ix))
-                    .h(LINE_HEIGHT)
+                    .h(line_height)
                     .w_full()
                     .flex_none()
                     .cursor_text()
@@ -336,7 +337,7 @@ impl RenderOnce for CodeView {
                         div().pl(TEXT_INSET).child(
                             div()
                                 .relative()
-                                .h(LINE_HEIGHT)
+                                .h(line_height)
                                 .whitespace_nowrap()
                                 .text_color(syntax.identifier)
                                 .children(highlight)
@@ -348,7 +349,7 @@ impl RenderOnce for CodeView {
                                             .top(px(2.))
                                             .left(column_offset)
                                             .w(px(2.))
-                                            .h(px(16.))
+                                            .h(line_height * 0.8)
                                             .bg(cursor_color),
                                     )
                                 }),
@@ -358,7 +359,7 @@ impl RenderOnce for CodeView {
             .collect::<Vec<_>>();
 
         let popover = self.completion.filter(|_| focused).map(|completion| {
-            let top = TOP_PADDING + LINE_HEIGHT * (cursor.line + 1) as f32;
+            let top = TOP_PADDING + line_height * (cursor.line + 1) as f32;
             let left = GUTTER_WIDTH + TEXT_INSET + column_offset;
             render_completion(completion, self.item.clone(), top, left, cx)
         });
@@ -392,12 +393,13 @@ impl RenderOnce for CodeView {
             .bg(colors.editor)
             .font_mono(cx)
             .text_size(mono_size)
-            .line_height(LINE_HEIGHT)
+            .line_height(line_height)
             .child(mouse_layer(
                 self.item.clone(),
                 self.focus.clone(),
                 self.scroll.clone(),
                 char_width,
+                line_height,
             ))
             .child(
                 div()

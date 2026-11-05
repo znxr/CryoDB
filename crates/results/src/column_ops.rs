@@ -147,12 +147,13 @@ impl ResultsView {
         let Some(layout) = self.layout.as_mut() else {
             return;
         };
-        let left = layout.left_of(display);
+        let scale = cx.theme().fonts.mono_scale();
+        let left = layout.left_of(display, scale);
         let Some(column) = layout.data_column(display) else {
             return;
         };
         if let Some(width) = layout.widths.get_mut(column) {
-            *width = (offset - left).max(MIN_WIDTH);
+            *width = ((offset - left) / scale).max(MIN_WIDTH);
             cx.notify();
         }
     }

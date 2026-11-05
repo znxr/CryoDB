@@ -47,7 +47,7 @@ pub(crate) fn render(cx: &mut Context<SettingsItem>) -> Div {
 
     let identity = h_flex()
         .gap_4()
-        .child(img("images/logo.png").size(px(64.)).flex_none())
+        .child(img("images/logo.png").size(rems_from_px(64.)).flex_none())
         .child(
             v_flex()
                 .flex_1()

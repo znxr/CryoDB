@@ -64,7 +64,7 @@ impl ResultsView {
         h_flex()
             .w_full()
             .flex_none()
-            .h(px(38.))
+            .h(ui::density_rems(38., 32., cx))
             .px_2()
             .gap_1()
             .border_b_1()
@@ -100,41 +100,43 @@ impl ResultsView {
                 )
             })
             .when(data_tab && self.result.is_some(), |this| {
-                this.child(div().h(px(16.)).child(Divider::vertical().strong()))
-                    .when(hidden > 0, |this| {
-                        this.child(
-                            Button::new("results-hidden", format!("{hidden} hidden"))
-                                .icon(IconName::EyeOff)
-                                .size(ButtonSize::Compact)
-                                .style(ButtonStyle::Ghost)
-                                .tooltip("Show all columns")
-                                .on_click(cx.listener(|this, _, _, cx| this.show_all_columns(cx))),
-                        )
-                    })
-                    .child(
-                        h_flex()
-                            .gap_0p5()
-                            .child(
-                                IconButton::new("results-filter", IconName::Filter)
-                                    .size(ButtonSize::Compact)
-                                    .selected(self.filter_bar)
-                                    .tooltip("Filter rows")
-                                    .on_click(
-                                        cx.listener(|this, _, _, cx| this.toggle_filter_bar(cx)),
-                                    ),
-                            )
-                            .when(!self.filters.is_empty(), |this| {
-                                this.child(CountBadge::new(self.filters.len()))
-                            }),
-                    )
-                    .child(
-                        IconButton::new("results-copy", IconName::Copy)
+                this.child(
+                    div()
+                        .h(rems_from_px(16.))
+                        .child(Divider::vertical().strong()),
+                )
+                .when(hidden > 0, |this| {
+                    this.child(
+                        Button::new("results-hidden", format!("{hidden} hidden"))
+                            .icon(IconName::EyeOff)
                             .size(ButtonSize::Compact)
-                            .disabled(self.selection.is_none())
-                            .tooltip_with_key("Copy selection", "Ctrl C")
-                            .on_click(cx.listener(|this, _, _, cx| this.copy_selection(cx))),
+                            .style(ButtonStyle::Ghost)
+                            .tooltip("Show all columns")
+                            .on_click(cx.listener(|this, _, _, cx| this.show_all_columns(cx))),
                     )
-                    .child(export)
+                })
+                .child(
+                    h_flex()
+                        .gap_0p5()
+                        .child(
+                            IconButton::new("results-filter", IconName::Filter)
+                                .size(ButtonSize::Compact)
+                                .selected(self.filter_bar)
+                                .tooltip("Filter rows")
+                                .on_click(cx.listener(|this, _, _, cx| this.toggle_filter_bar(cx))),
+                        )
+                        .when(!self.filters.is_empty(), |this| {
+                            this.child(CountBadge::new(self.filters.len()))
+                        }),
+                )
+                .child(
+                    IconButton::new("results-copy", IconName::Copy)
+                        .size(ButtonSize::Compact)
+                        .disabled(self.selection.is_none())
+                        .tooltip_with_key("Copy selection", "Ctrl C")
+                        .on_click(cx.listener(|this, _, _, cx| this.copy_selection(cx))),
+                )
+                .child(export)
             })
             .into_any_element()
     }

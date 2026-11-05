@@ -276,7 +276,7 @@ fn key_row(
             div()
                 .max_w(INPUT_WIDTH)
                 .text_size(LabelSize::XSmall.px())
-                .line_height(px(15.))
+                .line_height(rems_from_px(15.))
                 .text_color(color)
                 .child(text),
         );
@@ -415,7 +415,7 @@ fn connection_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
             div()
                 .max_w(INPUT_WIDTH)
                 .text_size(LabelSize::XSmall.px())
-                .line_height(px(15.))
+                .line_height(rems_from_px(15.))
                 .text_color(color)
                 .child(text),
         );

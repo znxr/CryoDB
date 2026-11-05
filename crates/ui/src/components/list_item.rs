@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, ElementId, InteractiveElement, IntoElement,
-    ParentElement, Pixels, Rems, RenderOnce, StatefulInteractiveElement, Styled, Window, div,
+    ParentElement, Rems, RenderOnce, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder,
 };
 use smallvec::SmallVec;
@@ -71,8 +71,8 @@ impl ListItem {
         self
     }
 
-    pub fn height(mut self, height: Pixels) -> Self {
-        self.height = Some(rems_from_px(f32::from(height)));
+    pub fn height(mut self, height: Rems) -> Self {
+        self.height = Some(height);
         self
     }
 

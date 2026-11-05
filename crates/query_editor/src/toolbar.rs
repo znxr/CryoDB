@@ -13,8 +13,6 @@ use workspace::ItemEvent;
 
 use crate::{QueryItem, execution::duration_label};
 
-const CONTROL_HEIGHT: Pixels = px(28.);
-
 fn dispatch(action: impl Action) -> impl Fn(&ClickEvent, &mut Window, &mut App) + 'static {
     move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx)
 }
@@ -98,7 +96,7 @@ impl QueryItem {
         Some(
             h_flex()
                 .id("toolbar-target")
-                .h(CONTROL_HEIGHT)
+                .h(ButtonSize::Default.height())
                 .pl_1p5()
                 .pr_2()
                 .gap_2()
@@ -179,7 +177,7 @@ impl QueryItem {
             };
             return h_flex()
                 .id("toolbar-running")
-                .h(CONTROL_HEIGHT)
+                .h(ButtonSize::Default.height())
                 .px_2p5()
                 .gap_1p5()
                 .rounded_md()
@@ -256,7 +254,7 @@ impl QueryItem {
                 .child(
                     h_flex()
                         .id("toolbar-transaction")
-                        .h(CONTROL_HEIGHT)
+                        .h(ButtonSize::Default.height())
                         .px_2()
                         .gap_1p5()
                         .rounded_md()

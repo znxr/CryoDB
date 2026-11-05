@@ -18,9 +18,12 @@ use crate::{
     results::{self, Filters, GroupKey, Row, Scope, open_action, open_saved, short_path},
 };
 
-const ROW_HEIGHT: Pixels = px(28.);
 const NAME_MAX_WIDTH: Pixels = px(200.);
 const MAX_RECENT: usize = 8;
+
+fn row_height(cx: &App) -> Rems {
+    ui::density_rems(28., 24., cx)
+}
 
 struct Tip {
     icon: IconName,
@@ -252,7 +255,7 @@ impl SearchPanel {
         div()
             .max_w(NAME_MAX_WIDTH)
             .ellipsis()
-            .text_size(px(13.))
+            .text_size(rems_from_px(13.))
             .text_color(colors.text)
             .child(StyledText::new(text).with_highlights(matched.map(|range| (range, style))))
     }
@@ -275,7 +278,7 @@ impl SearchPanel {
                 let target = hit.clone();
                 let driver = *driver;
                 ListItem::new(("search-hit", ix))
-                    .height(ROW_HEIGHT)
+                    .height(row_height(cx))
                     .depth(1)
                     .selected(self.selected == Some(ix))
                     .start_slot(Icon::new(icon).size(IconSize::Small).color(color))
@@ -301,7 +304,7 @@ impl SearchPanel {
             Row::Saved { hit, matched } => {
                 let target = hit.clone();
                 ListItem::new(("search-saved", ix))
-                    .height(ROW_HEIGHT)
+                    .height(row_height(cx))
                     .depth(1)
                     .selected(self.selected == Some(ix))
                     .start_slot(
@@ -337,7 +340,7 @@ impl SearchPanel {
         let weak = cx.entity().downgrade();
         let menu_label = label.clone();
         ListItem::new(("search-group", ix))
-            .height(ROW_HEIGHT)
+            .height(row_height(cx))
             .toggle(Some(!collapsed))
             .start_slot(match driver {
                 Some(driver) => {
@@ -632,7 +635,7 @@ impl SearchPanel {
             h_flex()
                 .w_full()
                 .flex_none()
-                .h(workspace::PANEL_FOOTER_HEIGHT)
+                .h(ui::panel_footer_height(cx))
                 .px_3()
                 .border_t_1()
                 .border_color(cx.theme().colors.border_variant)

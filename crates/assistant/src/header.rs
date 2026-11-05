@@ -138,7 +138,7 @@ impl AssistantPanel {
 
         h_flex()
             .id("assistant-header")
-            .h(px(40.))
+            .h(rems_from_px(40.))
             .flex_none()
             .px_2()
             .gap_1()

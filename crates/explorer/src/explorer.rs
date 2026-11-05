@@ -6,7 +6,6 @@ use gpui::{
     EventEmitter, FocusHandle, Focusable, Subscription, UniformListScrollHandle, uniform_list,
 };
 use session::Session;
-use settings::{Density, Settings};
 use ui::{DriverMarkSize, EmptyState, ListItem, StatusDot, prelude::*};
 use workspace::PanelEvent;
 
@@ -16,17 +15,8 @@ use crate::{
     tree::{self, NodeKey, Row, RowKind, SortMode, TreeOptions},
 };
 
-const ROW_HEIGHT: Pixels = px(28.);
-const COMPACT_ROW_HEIGHT: Pixels = px(24.);
-
-fn row_height(cx: &App) -> Pixels {
-    match cx
-        .try_global::<Settings>()
-        .map(|settings| settings.appearance.density)
-    {
-        Some(Density::Compact) => COMPACT_ROW_HEIGHT,
-        _ => ROW_HEIGHT,
-    }
+fn row_height(cx: &App) -> Rems {
+    ui::density_rems(28., 24., cx)
 }
 
 pub struct Explorer {
@@ -431,7 +421,7 @@ impl Explorer {
             h_flex()
                 .w_full()
                 .flex_none()
-                .h(workspace::PANEL_FOOTER_HEIGHT)
+                .h(ui::panel_footer_height(cx))
                 .px_3()
                 .border_t_1()
                 .border_color(cx.theme().colors.border_variant)

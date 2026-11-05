@@ -23,7 +23,7 @@ impl ConnectScreen {
         Some(
             div()
                 .id(id)
-                .text_size(px(12.))
+                .text_size(rems_from_px(12.))
                 .text_color(colors.text_placeholder)
                 .cursor_pointer()
                 .hover(|style| style.text_color(colors.text_accent))
@@ -143,7 +143,7 @@ impl ConnectScreen {
             .justify_between()
             .child(control("Environment", self.render_environments(cx), cx))
             .child(
-                h_flex().flex_none().h(px(28.)).child(
+                h_flex().flex_none().h(rems_from_px(28.)).child(
                     Switch::new("connect-read-only", self.form.read_only)
                         .label("Read-only")
                         .on_click(cx.listener(|this, _, _, cx| {

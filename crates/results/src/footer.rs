@@ -191,7 +191,7 @@ impl ResultsView {
         h_flex()
             .w_full()
             .flex_none()
-            .h(px(30.))
+            .h(ui::panel_footer_height(cx))
             .px_2()
             .gap_2()
             .border_t_1()

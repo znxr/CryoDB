@@ -15,9 +15,8 @@ use crate::{
     state,
 };
 
-const WIDTH: Pixels = px(380.);
-const HEIGHT: Pixels = px(480.);
-const STATUS_BAR_HEIGHT: Pixels = px(26.);
+const WIDTH: Rems = rems_from_px(380.);
+const HEIGHT: Rems = rems_from_px(480.);
 const EDGE_GAP: Pixels = px(6.);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -87,7 +86,7 @@ pub(crate) fn open(focus: Option<NotificationId>, window: &mut Window, cx: &mut 
 fn anchor(window: &Window, cx: &App) -> Point<Pixels> {
     let size = window.viewport_size();
     let status = if Settings::get(cx).appearance.show_status_bar {
-        STATUS_BAR_HEIGHT
+        ui::status_bar_height(cx).to_pixels(window.rem_size())
     } else {
         px(0.)
     };

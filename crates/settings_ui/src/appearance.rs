@@ -4,11 +4,10 @@ use theme::{Accent, Appearance, ThemeMeta, ThemePreview};
 use ui::prelude::*;
 
 use crate::{
-    controls::{segmented, switch},
+    controls::{font_size_select, segmented, switch},
     row::SettingRow,
 };
 
-const FONT_SIZES: &[(&str, f32)] = &[("12", 12.0), ("13", 13.0), ("14", 14.0), ("15", 15.0)];
 const DENSITIES: &[(&str, Density)] = &[
     ("Compact", Density::Compact),
     ("Comfortable", Density::Comfortable),
@@ -37,24 +36,18 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
             "appearance.ui_font_size",
             "UI font size",
             "Text size for panels, menus and tabs.",
-            segmented(
-                "ui-font-size",
-                FONT_SIZES,
-                appearance.ui_font_size,
-                |s, size| s.appearance.ui_font_size = size,
-            ),
+            font_size_select("ui-font-size", appearance.ui_font_size, |s, size| {
+                s.appearance.ui_font_size = size
+            }),
         )
         .reset(|s| s.appearance.ui_font_size = AppearanceSettings::default().ui_font_size),
         SettingRow::new(
             "appearance.mono_font_size",
             "Editor font size",
             "Text size for the SQL editor, result grids and code blocks.",
-            segmented(
-                "mono-font-size",
-                FONT_SIZES,
-                appearance.mono_font_size,
-                |s, size| s.appearance.mono_font_size = size,
-            ),
+            font_size_select("mono-font-size", appearance.mono_font_size, |s, size| {
+                s.appearance.mono_font_size = size
+            }),
         )
         .reset(|s| s.appearance.mono_font_size = AppearanceSettings::default().mono_font_size),
         SettingRow::new(
@@ -153,7 +146,7 @@ fn preview(p: ThemePreview) -> Div {
         .bg(p.background)
         .border_1()
         .border_color(p.border)
-        .child(div().h(px(3.)).w_full().bg(p.accent))
+        .child(div().h(rems_from_px(3.)).w_full().bg(p.accent))
         .child(
             h_flex()
                 .flex_1()

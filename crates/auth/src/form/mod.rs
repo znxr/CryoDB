@@ -25,7 +25,7 @@ pub(crate) const PORT_WIDTH: Pixels = px(110.);
 
 pub(crate) fn label(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
-        .text_size(px(12.))
+        .text_size(rems_from_px(12.))
         .font_weight(FontWeight::MEDIUM)
         .text_color(cx.theme().colors.text_muted)
         .child(text.into())
@@ -52,7 +52,7 @@ pub(crate) fn hint(text: impl Into<SharedString>, cx: &App) -> Div {
     div()
         .min_w_0()
         .text_size(LabelSize::XSmall.px())
-        .line_height(px(15.))
+        .line_height(rems_from_px(15.))
         .text_color(Color::Placeholder.hsla(cx))
         .child(text.into())
 }
@@ -82,7 +82,7 @@ pub(crate) fn toggle_row(
                 .child(
                     div()
                         .text_size(LabelSize::Small.px())
-                        .line_height(px(16.))
+                        .line_height(rems_from_px(16.))
                         .text_color(colors.text_muted)
                         .child(description),
                 ),

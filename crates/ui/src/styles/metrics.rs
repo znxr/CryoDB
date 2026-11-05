@@ -54,6 +54,10 @@ pub fn panel_footer_height(cx: &App) -> Rems {
     density_rems(30., 26., cx)
 }
 
+pub fn mono_scaled(design: f32, cx: &App) -> Pixels {
+    scaled_px(design, cx.theme().fonts.mono_size)
+}
+
 pub fn mono_text_size(cx: &App) -> Pixels {
     cx.theme().fonts.mono_size
 }

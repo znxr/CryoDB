@@ -1,12 +1,12 @@
 use std::rc::Rc;
 
-use gpui::{App, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window};
+use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window};
 use ui::prelude::*;
 
 use crate::{HighlightedLine, styled_line};
 
-const LINE_HEIGHT: Pixels = px(19.);
-const TEXT_SIZE: Pixels = px(12.5);
+const LINE_HEIGHT: f32 = 19.;
+const TEXT_SIZE: f32 = 12.5;
 
 #[derive(IntoElement)]
 pub struct CodeBlock {
@@ -36,11 +36,13 @@ impl RenderOnce for CodeBlock {
         let colors = theme.colors;
         let syntax = theme.syntax;
         let digits = self.lines.len().to_string().len();
-        let gutter = px(10. + digits as f32 * 8.);
+        let gutter = ui::mono_scaled(10. + digits as f32 * 8., cx);
+        let line_height = ui::mono_scaled(LINE_HEIGHT, cx);
+        let text_size = ui::mono_scaled(TEXT_SIZE, cx);
 
         let rows = self.lines.iter().enumerate().map(|(ix, line)| {
             h_flex()
-                .h(LINE_HEIGHT)
+                .h(line_height)
                 .flex_none()
                 .when(self.line_numbers, |this| {
                     this.child(
@@ -66,8 +68,8 @@ impl RenderOnce for CodeBlock {
             .w_full()
             .overflow_y_scroll()
             .font_mono(cx)
-            .text_size(TEXT_SIZE)
-            .line_height(LINE_HEIGHT)
+            .text_size(text_size)
+            .line_height(line_height)
             .bg(colors.code_block)
             .border_1()
             .border_color(colors.border_variant)

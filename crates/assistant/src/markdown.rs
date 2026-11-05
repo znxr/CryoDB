@@ -145,13 +145,13 @@ pub(crate) fn render_blocks(blocks: &[Block], cx: &App) -> Div {
                 Block::Heading(inline) => div()
                     .w_full()
                     .pt_1()
-                    .line_height(px(20.))
+                    .line_height(rems_from_px(20.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(styled(inline, cx))
                     .into_any_element(),
                 Block::Paragraph(inline) => div()
                     .w_full()
-                    .line_height(px(20.))
+                    .line_height(rems_from_px(20.))
                     .child(styled(inline, cx))
                     .into_any_element(),
                 Block::Bullet(inline) => h_flex()
@@ -162,7 +162,7 @@ pub(crate) fn render_blocks(blocks: &[Block], cx: &App) -> Div {
                     .child(
                         div()
                             .mt(px(8.))
-                            .size(px(4.))
+                            .size(rems_from_px(4.))
                             .flex_none()
                             .rounded_full()
                             .bg(colors.text_muted),
@@ -171,7 +171,7 @@ pub(crate) fn render_blocks(blocks: &[Block], cx: &App) -> Div {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .line_height(px(20.))
+                            .line_height(rems_from_px(20.))
                             .child(styled(inline, cx)),
                     )
                     .into_any_element(),
@@ -183,7 +183,7 @@ pub(crate) fn render_blocks(blocks: &[Block], cx: &App) -> Div {
                         div()
                             .flex_none()
                             .min_w(px(16.))
-                            .line_height(px(20.))
+                            .line_height(rems_from_px(20.))
                             .text_color(colors.text_muted)
                             .child(number.clone()),
                     )
@@ -191,7 +191,7 @@ pub(crate) fn render_blocks(blocks: &[Block], cx: &App) -> Div {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .line_height(px(20.))
+                            .line_height(rems_from_px(20.))
                             .child(styled(inline, cx)),
                     )
                     .into_any_element(),

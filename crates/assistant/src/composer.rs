@@ -15,9 +15,9 @@ use crate::{
 
 const FADE_HEIGHT: Pixels = px(40.);
 const FADE_TAIL: Pixels = px(14.);
-const PILL_HEIGHT: Pixels = px(28.);
+const PILL_HEIGHT: Rems = rems_from_px(28.);
 const PILL_TOP: f32 = 2.;
-const STRIP_HEIGHT: Pixels = px(18.);
+const STRIP_HEIGHT: Rems = rems_from_px(18.);
 const COMPACT_HEIGHT: f32 = 40.;
 const SEND_SIZE: f32 = 28.;
 const SEND_INSET: f32 = 6.;
@@ -209,7 +209,7 @@ impl AssistantPanel {
             .px_2()
             .gap_1()
             .overflow_hidden()
-            .text_size(px(11.))
+            .text_size(rems_from_px(11.))
             .text_color(colors.text_placeholder)
             .child(
                 Icon::new(icon)
@@ -298,7 +298,7 @@ impl AssistantPanel {
             .w_full()
             .items_end()
             .pl_2()
-            .pr(px(SEND_RESERVE))
+            .pr(rems_from_px(SEND_RESERVE))
             .pt_1()
             .pb_2()
             .child(
@@ -414,7 +414,7 @@ impl AssistantPanel {
                     spread_radius: px(3.),
                 },
             ])
-            .text_size(px(12.))
+            .text_size(rems_from_px(12.))
             .font_weight(FontWeight::MEDIUM)
             .text_color(colors.text)
             .child(
@@ -462,7 +462,8 @@ impl AssistantPanel {
         let compact_rest = motion.resting_at(0.);
         let row_height = if zoomed { 64. } else { 56. };
         let toolbar_height = f32::from(self.toolbar_height.get());
-        let reserve = SEND_RESERVE + f32::from(self.cluster_width.get()) + 8.;
+        let scale = cx.theme().fonts.ui_scale();
+        let reserve = (SEND_RESERVE + 8.) * scale + f32::from(self.cluster_width.get());
         let shadow = vec![BoxShadow {
             color: colors.shadow.opacity(0.35),
             offset: point(px(0.), px(6.)),
@@ -475,10 +476,10 @@ impl AssistantPanel {
             .id("assistant-composer-input")
             .w_full()
             .pl_3()
-            .pr(px(lerp(reserve, 12., progress)))
+            .pr(px(lerp(reserve, 12. * scale, progress)))
             .pt(px(lerp(4., 8., progress)))
             .pb(px(lerp(4., 0., progress)))
-            .min_h(px(lerp(COMPACT_HEIGHT, row_height, progress)))
+            .min_h(rems_from_px(lerp(COMPACT_HEIGHT, row_height, progress)))
             .cursor_text()
             .on_mouse_down(
                 MouseButton::Left,
@@ -513,10 +514,10 @@ impl AssistantPanel {
                 "assistant-composer-cluster",
                 div()
                     .absolute()
-                    .bottom(px((COMPACT_HEIGHT - 22.) / 2.))
+                    .bottom(rems_from_px((COMPACT_HEIGHT - 22.) / 2.))
                     .child(self.compact_cluster(&weak, cx)),
-                |this, progress| {
-                    this.right(px(SEND_RESERVE - 8. * progress))
+                move |this, progress| {
+                    this.right(px((SEND_RESERVE - 8. * progress) * scale))
                         .opacity(1. - progress)
                 },
             )
@@ -525,9 +526,9 @@ impl AssistantPanel {
         let send = motion.animate(
             "assistant-composer-send",
             div().absolute().child(self.send_button(weak.clone(), cx)),
-            |this, progress| {
-                this.right(px(lerp(SEND_INSET, 8., progress)))
-                    .bottom(px(lerp(SEND_INSET, 8., progress)))
+            move |this, progress| {
+                this.right(px(lerp(SEND_INSET, 8., progress) * scale))
+                    .bottom(px(lerp(SEND_INSET, 8., progress) * scale))
             },
         );
 

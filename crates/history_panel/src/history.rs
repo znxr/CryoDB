@@ -16,7 +16,7 @@ use crate::{
     rows::{self, EntryRow, Filters, Row, StatusFilter, duration_text, rows_text},
 };
 
-const HEADER_HEIGHT: Pixels = px(28.);
+const HEADER_HEIGHT: Rems = rems_from_px(28.);
 
 pub struct HistoryPanel {
     store: Entity<HistoryStore>,
@@ -364,7 +364,7 @@ impl HistoryPanel {
         h_flex()
             .w_full()
             .flex_none()
-            .h(workspace::PANEL_FOOTER_HEIGHT)
+            .h(ui::panel_footer_height(cx))
             .px_3()
             .border_t_1()
             .border_color(cx.theme().colors.border_variant)
@@ -482,7 +482,7 @@ fn render_entry(
                         .min_w_0()
                         .ellipsis()
                         .font_family(theme.fonts.mono.clone())
-                        .text_size(px(12.))
+                        .text_size(rems_from_px(12.))
                         .text_color(colors.text)
                         .child(syntax::styled_line(&row.preview, &theme.syntax)),
                 )

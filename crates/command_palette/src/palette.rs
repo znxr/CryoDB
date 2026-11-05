@@ -246,7 +246,7 @@ impl Render for CommandPalette {
             .key_context("Picker")
             .w(px(640.))
             .max_w_full()
-            .max_h(px(480.))
+            .max_h(rems_from_px(480.))
             .overflow_hidden()
             .elevation_3(cx)
             .on_action(cx.listener(Self::select_next))

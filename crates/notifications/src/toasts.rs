@@ -189,7 +189,7 @@ impl ToastStack {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(26.))
+                            .size(rems_from_px(26.))
                             .rounded_md()
                             .bg(tint.opacity(0.14))
                             .child(Icon::new(icon).size(IconSize::Small).color(color)),

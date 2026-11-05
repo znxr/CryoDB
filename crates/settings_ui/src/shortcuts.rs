@@ -3,7 +3,7 @@ use std::rc::Rc;
 use gpui::{AnyElement, ClipboardItem, Stateful};
 use ui::{Kbd, key_binding_text, prelude::*};
 
-const ROW_HEIGHT: Pixels = px(44.);
+const ROW_HEIGHT: Rems = rems_from_px(44.);
 const CONTEXT_WIDTH: Pixels = px(170.);
 const KEYS_WIDTH: Pixels = px(150.);
 const NAMESPACES: [&str; 5] = ["workspace", "query", "assistant", "grid", "menu"];
@@ -87,7 +87,7 @@ pub(crate) fn header(cx: &App) -> Div {
     h_flex()
         .w_full()
         .flex_none()
-        .h(px(30.))
+        .h(rems_from_px(30.))
         .px_3()
         .gap_3()
         .bg(colors.grid_header)

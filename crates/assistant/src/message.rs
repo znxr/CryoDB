@@ -357,7 +357,7 @@ impl AssistantPanel {
                                 h_flex()
                                     .gap_1()
                                     .px_1p5()
-                                    .h(px(18.))
+                                    .h(rems_from_px(18.))
                                     .rounded(px(4.))
                                     .bg(colors.element)
                                     .child(

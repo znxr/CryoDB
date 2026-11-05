@@ -141,7 +141,7 @@ impl ConsoleItem {
         h_flex()
             .w_full()
             .flex_none()
-            .h(px(38.))
+            .h(rems_from_px(38.))
             .px_3()
             .gap_2()
             .border_t_1()

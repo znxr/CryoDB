@@ -20,7 +20,7 @@ fn busy(id: &'static str, label: &'static str, filled: bool, cx: &App) -> Statef
         .px_2p5()
         .gap_1p5()
         .rounded_md()
-        .text_size(px(13.))
+        .text_size(rems_from_px(13.))
         .font_weight(FontWeight::MEDIUM)
         .map(|this| {
             if filled {
@@ -85,7 +85,7 @@ impl ConnectScreen {
             .child(
                 h_flex()
                     .id("connect-url-preview")
-                    .h(px(34.))
+                    .h(rems_from_px(34.))
                     .pl_3()
                     .pr_1()
                     .gap_2()
@@ -100,7 +100,7 @@ impl ConnectScreen {
                             .min_w_0()
                             .ellipsis()
                             .font_mono(cx)
-                            .text_size(px(12.))
+                            .text_size(rems_from_px(12.))
                             .text_color(cx.theme().syntax.string)
                             .child(url),
                     )

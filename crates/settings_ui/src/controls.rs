@@ -57,3 +57,32 @@ pub(crate) fn select(
                 })
         })))
 }
+
+pub(crate) fn font_size_select(
+    id: &'static str,
+    current: f32,
+    apply: fn(&mut Settings, f32),
+) -> Select {
+    let min = f32::from(theme::MIN_FONT_SIZE).round() as u16;
+    let max = f32::from(theme::MAX_FONT_SIZE).round() as u16;
+    let default = f32::from(theme::DEFAULT_FONT_SIZE);
+    Select::new(id, font_size_label(current))
+        .icon(IconName::Type)
+        .size(ButtonSize::Compact)
+        .options((min..=max).map(|size| {
+            let size = f32::from(size);
+            let option = SelectOption::new(font_size_label(size));
+            let option = if size == default {
+                option.detail("Default")
+            } else {
+                option
+            };
+            option
+                .selected(size == current.round())
+                .on_select(move |_, cx| Settings::update(cx, |settings| apply(settings, size)))
+        }))
+}
+
+fn font_size_label(size: f32) -> SharedString {
+    SharedString::from(format!("{} px", size.round()))
+}

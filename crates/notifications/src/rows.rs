@@ -48,7 +48,7 @@ impl NotificationPopover {
                 group.title()
             )))
             .w_full()
-            .h(px(30.))
+            .h(rems_from_px(30.))
             .pl_3()
             .pr_1p5()
             .pt_1()
@@ -195,7 +195,7 @@ impl NotificationPopover {
                             .flex_none()
                             .items_center()
                             .justify_center()
-                            .size(px(26.))
+                            .size(rems_from_px(26.))
                             .rounded_md()
                             .bg(tint.opacity(0.14))
                             .child(Icon::new(icon).size(IconSize::Small).color(color)),
@@ -231,7 +231,7 @@ impl NotificationPopover {
                                         this.child(
                                             div()
                                                 .flex_none()
-                                                .size(px(7.))
+                                                .size(rems_from_px(7.))
                                                 .rounded_full()
                                                 .bg(colors.accent)
                                                 .group_hover(group.clone(), |style| {

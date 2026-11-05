@@ -33,13 +33,13 @@ impl ConnectScreen {
                 let color = domain_ui::environment_color(environment).hsla(cx);
                 h_flex()
                     .id(environment.label())
-                    .h(px(28.))
+                    .h(rems_from_px(28.))
                     .px_2p5()
                     .gap_1p5()
                     .rounded_md()
                     .border_1()
                     .cursor_pointer()
-                    .text_size(px(12.))
+                    .text_size(rems_from_px(12.))
                     .font_weight(FontWeight::MEDIUM)
                     .map(|this| {
                         if selected {
@@ -53,7 +53,7 @@ impl ConnectScreen {
                                 .hover(|style| style.text_color(colors.text))
                         }
                     })
-                    .child(div().size(px(6.)).rounded_full().bg(color))
+                    .child(div().size(rems_from_px(6.)).rounded_full().bg(color))
                     .child(environment_name(environment))
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.set_environment(environment, cx)),
@@ -74,7 +74,7 @@ impl ConnectScreen {
                 let fill = tag.color().map(|color| color.hsla(cx));
                 div()
                     .id(("connect-color", ix))
-                    .size(px(22.))
+                    .size(rems_from_px(22.))
                     .flex()
                     .items_center()
                     .justify_center()
@@ -88,12 +88,12 @@ impl ConnectScreen {
                     })
                     .child(match fill {
                         Some(fill) => div()
-                            .size(px(14.))
+                            .size(rems_from_px(14.))
                             .rounded_full()
                             .bg(fill)
                             .into_any_element(),
                         None => div()
-                            .size(px(14.))
+                            .size(rems_from_px(14.))
                             .rounded_full()
                             .border_1()
                             .border_color(colors.border)
@@ -115,7 +115,7 @@ impl ConnectScreen {
                     .into_any_element()
             })
             .collect();
-        h_flex().h(px(28.)).gap_0p5().children(swatches)
+        h_flex().h(rems_from_px(28.)).gap_0p5().children(swatches)
     }
 
     fn render_group_select(&self, cx: &mut Context<Self>) -> Select {

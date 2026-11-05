@@ -349,7 +349,7 @@ impl ResultsView {
             .id("filter-bar")
             .w_full()
             .flex_none()
-            .min_h(px(36.))
+            .min_h(ui::density_rems(36., 30., cx))
             .px_2()
             .py_1()
             .gap_1p5()

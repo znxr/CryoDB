@@ -62,7 +62,9 @@ impl RenderOnce for Popover {
             .font_ui(cx)
             .elevation_1(cx)
             .overflow_hidden()
-            .when_some(self.width, |this, width| this.w(width))
+            .when_some(self.width, |this, width| {
+                this.w(rems_from_px(f32::from(width)))
+            })
             .when(has_header, |this| {
                 this.child(
                     h_flex()

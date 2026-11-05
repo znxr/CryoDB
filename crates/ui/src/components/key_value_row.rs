@@ -52,7 +52,7 @@ impl RenderOnce for KeyValueRow {
             .text_size(rems_from_px(12.))
             .child(
                 div()
-                    .w(self.key_width)
+                    .w(rems_from_px(f32::from(self.key_width)))
                     .flex_none()
                     .ellipsis()
                     .text_color(colors.text_muted)

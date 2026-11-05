@@ -11,9 +11,12 @@ use crate::{
     recent,
 };
 
-const ROW_HEIGHT: Pixels = px(32.);
 const MAX_VISIBLE_ROWS: usize = 11;
-const LIST_PADDING: Pixels = px(4.);
+const LIST_PADDING: Rems = rems_from_px(4.);
+
+fn row_height(cx: &App) -> Rems {
+    ui::density_rems(32., 28., cx)
+}
 
 impl CommandPalette {
     pub(crate) fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -23,7 +26,7 @@ impl CommandPalette {
             h_flex()
                 .id("palette-mode-chip")
                 .flex_none()
-                .h(px(22.))
+                .h(rems_from_px(22.))
                 .pl_2()
                 .pr_1()
                 .gap_1()
@@ -53,7 +56,7 @@ impl CommandPalette {
 
         h_flex()
             .flex_none()
-            .h(px(48.))
+            .h(rems_from_px(48.))
             .pl_2()
             .pr_3()
             .gap_2()
@@ -76,7 +79,7 @@ impl CommandPalette {
         )
         .track_scroll(self.scroll.clone())
         .w_full()
-        .h(ROW_HEIGHT * visible as f32 + LIST_PADDING * 2.)
+        .h(row_height(cx) * visible as f32 + LIST_PADDING * 2.)
         .px_1p5()
         .py(LIST_PADDING)
         .into_any_element()
@@ -135,7 +138,7 @@ impl CommandPalette {
                 "palette-section-{}",
                 section.title()
             )))
-            .h(ROW_HEIGHT)
+            .h(row_height(cx))
             .w_full()
             .px_2()
             .pt_1()
@@ -161,7 +164,7 @@ impl CommandPalette {
 
     fn render_entry(&self, ix: usize, cx: &mut Context<Self>) -> AnyElement {
         let Some(entry) = self.entries.get(ix) else {
-            return div().h(ROW_HEIGHT).into_any_element();
+            return div().h(row_height(cx)).into_any_element();
         };
         let colors = cx.theme().colors;
         let selected = ix == self.selected;
@@ -193,7 +196,7 @@ impl CommandPalette {
 
         h_flex()
             .id(("palette-entry", ix))
-            .h(ROW_HEIGHT)
+            .h(row_height(cx))
             .w_full()
             .px_2()
             .gap_2()
@@ -275,7 +278,7 @@ impl CommandPalette {
         };
         div()
             .w_full()
-            .h(px(220.))
+            .h(rems_from_px(220.))
             .child(EmptyState::new(IconName::Search, title, "").action(action))
             .into_any_element()
     }
@@ -291,7 +294,7 @@ impl CommandPalette {
                 )))
                 .gap_1()
                 .px_1()
-                .h(px(20.))
+                .h(rems_from_px(20.))
                 .rounded(px(4.))
                 .cursor_pointer()
                 .when(active, |this| this.bg(colors.accent_muted))
@@ -311,7 +314,7 @@ impl CommandPalette {
         h_flex()
             .w_full()
             .flex_none()
-            .h(px(34.))
+            .h(rems_from_px(34.))
             .px_3()
             .gap_3()
             .justify_between()

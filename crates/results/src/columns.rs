@@ -59,17 +59,23 @@ impl ColumnLayout {
         self.widths.get(column).copied().unwrap_or(MIN_WIDTH)
     }
 
-    pub fn total_width(&self) -> Pixels {
+    pub fn scaled_width(&self, column: usize, scale: f32) -> Pixels {
+        self.width(column) * scale
+    }
+
+    pub fn total_width(&self, scale: f32) -> Pixels {
         self.visible
             .iter()
             .fold(GUTTER, |sum, ix| sum + self.width(*ix))
+            * scale
     }
 
-    pub fn left_of(&self, display: usize) -> Pixels {
+    pub fn left_of(&self, display: usize, scale: f32) -> Pixels {
         self.visible
             .iter()
             .take(display)
             .fold(GUTTER, |sum, ix| sum + self.width(*ix))
+            * scale
     }
 
     pub fn data_column(&self, display: usize) -> Option<usize> {
