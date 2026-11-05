@@ -30,16 +30,16 @@ fn row_height(cx: &App) -> Pixels {
 }
 
 pub struct Explorer {
-    session: Entity<Session>,
+    pub(crate) session: Entity<Session>,
     pub(crate) expanded: HashSet<NodeKey>,
-    selected: Option<NodeKey>,
-    rows: Rc<[Row]>,
+    pub(crate) selected: Option<NodeKey>,
+    pub(crate) rows: Rc<[Row]>,
     pub(crate) options: TreeOptions,
     matches: usize,
     pub(crate) refreshing: bool,
     pub(crate) filter: Entity<TextInput>,
-    scroll: UniformListScrollHandle,
-    focus_handle: FocusHandle,
+    pub(crate) scroll: UniformListScrollHandle,
+    pub(crate) focus_handle: FocusHandle,
     _subscriptions: [Subscription; 2],
 }
 
@@ -100,9 +100,14 @@ impl Explorer {
         cx.notify();
     }
 
-    fn toggle(&mut self, key: NodeKey, cx: &mut Context<Self>) {
-        if !self.expanded.remove(&key) {
-            self.expanded.insert(key);
+    pub(crate) fn set_expanded(&mut self, row: &Row, expand: bool, cx: &mut Context<Self>) {
+        if expand {
+            if matches!(row.kind, RowKind::Object(ObjectKind::Database)) {
+                self.use_database(row.key.connection(), row.label.to_string(), cx);
+            }
+            self.expanded.insert(row.key);
+        } else {
+            self.expanded.remove(&row.key);
         }
         self.rebuild(cx);
     }
@@ -193,13 +198,14 @@ impl Explorer {
         &mut self,
         ix: usize,
         event: &ClickEvent,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let Some(row) = self.rows.get(ix).cloned() else {
             return;
         };
         self.selected = Some(row.key);
+        window.focus(&self.focus_handle);
 
         let connection = row.key.connection();
         self.session
@@ -216,12 +222,7 @@ impl Explorer {
             Some((object, kind)) if event.click_count() >= 2 => {
                 self.open_object(connection, object, kind, cx);
             }
-            _ if row.expandable => {
-                if matches!(row.kind, RowKind::Object(ObjectKind::Database)) && !row.expanded {
-                    self.use_database(connection, row.label.to_string(), cx);
-                }
-                self.toggle(row.key, cx);
-            }
+            _ if row.expandable => self.set_expanded(&row, !row.expanded, cx),
             _ => cx.notify(),
         }
     }
@@ -255,7 +256,7 @@ impl Explorer {
         .detach();
     }
 
-    fn open_object(
+    pub(crate) fn open_object(
         &mut self,
         connection: ConnectionId,
         object: ObjectId,
@@ -449,6 +450,8 @@ impl Render for Explorer {
             .key_context("Explorer")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::cancel))
+            .capture_action(cx.listener(Self::filter_down))
+            .on_key_down(cx.listener(Self::key_down))
             .size_full()
             .child(self.render_header(cx))
             .child(self.render_filter(cx))

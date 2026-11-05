@@ -1,4 +1,5 @@
 mod explorer;
+mod keyboard;
 mod ops;
 mod panel;
 mod row_menu;

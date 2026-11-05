@@ -204,14 +204,14 @@ fn markdown(result: &dyn ResultSet, cols: &[usize], rows: &RowView) -> String {
     lines.join("\n")
 }
 
-pub(crate) fn export(
+pub(crate) fn export_text(
     result: &dyn ResultSet,
     cols: &[usize],
     rows: &RowView,
     format: ExportFormat,
-) -> String {
+) -> Option<String> {
     let data_rows = (0..rows.len).map(|row| rows.data_row(row));
-    match format {
+    Some(match format {
         ExportFormat::Csv => std::iter::once(csv_header(result, cols))
             .chain(data_rows.map(|row| csv_values(result, cols, row)))
             .collect::<Vec<_>>()
@@ -225,7 +225,8 @@ pub(crate) fn export(
             .collect::<Vec<_>>()
             .join("\n"),
         ExportFormat::Markdown => markdown(result, cols, rows),
-    }
+        ExportFormat::Xlsx => return None,
+    })
 }
 
 pub(crate) fn table_name(statement: &str) -> String {
