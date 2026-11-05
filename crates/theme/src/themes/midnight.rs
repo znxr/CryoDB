@@ -1,5 +1,5 @@
 use crate::{
-    Accent, Appearance, DEFAULT_THEME, SyntaxColors, Theme, ThemeColors, ThemeFonts,
+    Accent, Appearance, DEFAULT_THEME, Density, SyntaxColors, Theme, ThemeColors, ThemeFonts,
     accent_tokens::AccentTokens, hex, hexa,
 };
 
@@ -81,5 +81,6 @@ pub(crate) fn midnight() -> Theme {
             constant: hex(0xff8f9e),
         },
         fonts: ThemeFonts::default(),
+        density: Density::default(),
     }
 }

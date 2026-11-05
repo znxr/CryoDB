@@ -1,6 +1,6 @@
 use gpui::{App, Pixels, SharedString, px};
 
-use crate::{Accent, ActiveTheme, Theme, ThemeMeta, ThemeRegistry};
+use crate::{Accent, ActiveTheme, Density, Theme, ThemeMeta, ThemeRegistry};
 
 pub const MIN_FONT_SIZE: Pixels = px(10.);
 pub const MAX_FONT_SIZE: Pixels = px(22.);
@@ -23,6 +23,7 @@ pub fn set_theme(name: &str, cx: &mut App) {
     };
     let mut next = base.clone();
     next.fonts = current.fonts.clone();
+    next.density = current.density;
     next.apply_accent(current.accent);
     cx.set_global(next);
     cx.refresh_windows();
@@ -59,5 +60,13 @@ pub fn set_mono_font_family(family: SharedString, cx: &mut App) {
         return;
     }
     cx.global_mut::<Theme>().fonts.mono = family;
+    cx.refresh_windows();
+}
+
+pub fn set_density(density: Density, cx: &mut App) {
+    if cx.theme().density == density {
+        return;
+    }
+    cx.global_mut::<Theme>().density = density;
     cx.refresh_windows();
 }

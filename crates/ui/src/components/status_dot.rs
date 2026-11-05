@@ -1,6 +1,6 @@
-use gpui::{App, IntoElement, RenderOnce, Styled, Window, div, px};
+use gpui::{App, IntoElement, RenderOnce, Styled, Window, div};
 
-use crate::Color;
+use crate::{Color, rems_from_px};
 
 #[derive(IntoElement)]
 pub struct StatusDot {
@@ -20,7 +20,7 @@ impl RenderOnce for StatusDot {
         let color = self.color.hsla(cx);
         div()
             .flex_none()
-            .size(px(8.))
+            .size(rems_from_px(8.))
             .rounded_full()
             .bg(color)
             .border_2()

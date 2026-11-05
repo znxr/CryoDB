@@ -1,10 +1,10 @@
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use theme::ActiveTheme;
 
-use crate::{Color, Icon, IconName, IconSize, Label, LabelSize, v_flex};
+use crate::{Color, Icon, IconName, IconSize, Label, LabelSize, rems_from_px, v_flex};
 
 #[derive(IntoElement)]
 pub struct EmptyState {
@@ -48,7 +48,7 @@ impl RenderOnce for EmptyState {
                     .flex()
                     .items_center()
                     .justify_center()
-                    .size(px(44.))
+                    .size(rems_from_px(44.))
                     .rounded_lg()
                     .bg(colors.element)
                     .border_1()
@@ -66,7 +66,7 @@ impl RenderOnce for EmptyState {
                     .child(Label::new(self.title).medium())
                     .child(
                         div()
-                            .max_w(px(260.))
+                            .max_w(rems_from_px(260.))
                             .text_center()
                             .text_size(LabelSize::Small.px())
                             .text_color(colors.text_muted)

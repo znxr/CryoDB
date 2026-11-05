@@ -28,6 +28,7 @@ pub fn open_main_window(cx: &mut App) {
 
     let opened = cx.open_window(options, |window, cx| {
         window.set_window_title(TITLE);
+        ui::apply_ui_scale(window, cx);
         let workspace = cx.new(|cx| Workspace::new(window, cx));
         window.focus(&workspace.focus_handle(cx));
         workspace

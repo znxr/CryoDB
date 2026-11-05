@@ -9,7 +9,7 @@ use ui::prelude::*;
 use crate::{
     DockPosition, Workspace,
     caption_buttons::CaptionButtons,
-    layout::{CAPTION_RESIZE_INSET, TITLE_BAR_HEIGHT, TITLE_BAR_PADDING, TRAFFIC_LIGHT_PADDING},
+    layout::{CAPTION_RESIZE_INSET, TITLE_BAR_PADDING, TRAFFIC_LIGHT_PADDING, title_bar_height},
 };
 
 impl Workspace {
@@ -18,7 +18,7 @@ impl Workspace {
             .gap_2()
             .child(
                 img("images/logo.png")
-                    .size(px(22.))
+                    .size(rems_from_px(22.))
                     .flex_none()
                     .rounded_md(),
             )
@@ -31,10 +31,10 @@ impl Workspace {
         h_flex()
             .id("title-search")
             .occlude()
-            .w(px(420.))
-            .min_w(px(160.))
+            .w(rems_from_px(420.))
+            .min_w(rems_from_px(160.))
             .flex_shrink()
-            .h(px(28.))
+            .h(ButtonSize::Default.height())
             .px_2p5()
             .gap_2()
             .rounded_md()
@@ -183,7 +183,7 @@ impl Workspace {
             .id("title-bar")
             .relative()
             .flex_none()
-            .h(TITLE_BAR_HEIGHT)
+            .h(title_bar_height(cx))
             .w_full()
             .pl(leading)
             .pr(trailing)

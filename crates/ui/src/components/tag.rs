@@ -3,7 +3,7 @@ use gpui::{
     div, prelude::FluentBuilder, px,
 };
 
-use crate::Color;
+use crate::{Color, rems_from_px};
 
 #[derive(IntoElement)]
 pub struct Tag {
@@ -37,14 +37,14 @@ impl RenderOnce for Tag {
         let color = self.color.hsla(cx);
         div()
             .flex_none()
-            .px(px(5.))
-            .h(px(16.))
+            .px(rems_from_px(5.))
+            .h(rems_from_px(16.))
             .flex()
             .items_center()
             .rounded(px(4.))
             .bg(color.opacity(0.14))
             .text_color(color)
-            .text_size(px(9.5))
+            .text_size(rems_from_px(9.5))
             .font_weight(FontWeight::BOLD)
             .whitespace_nowrap()
             .when_some(self.width, |this, width| this.w(width).justify_center())

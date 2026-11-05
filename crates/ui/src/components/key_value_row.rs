@@ -4,7 +4,7 @@ use gpui::{
 };
 use theme::ActiveTheme;
 
-use crate::{StyledExt, h_flex};
+use crate::{StyledExt, h_flex, rems_from_px};
 
 #[derive(IntoElement)]
 pub struct KeyValueRow {
@@ -47,9 +47,9 @@ impl RenderOnce for KeyValueRow {
         let colors = &cx.theme().colors;
         h_flex()
             .w_full()
-            .min_h(px(26.))
+            .min_h(rems_from_px(26.))
             .gap_3()
-            .text_size(px(12.))
+            .text_size(rems_from_px(12.))
             .child(
                 div()
                     .w(self.key_width)

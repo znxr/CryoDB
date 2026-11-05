@@ -324,7 +324,7 @@ impl ConnectScreen {
         let search_width = self.sidebar_width()
             - SIDEBAR_PADDING * 2.
             - if filtering {
-                ButtonSize::Compact.height() + px(4.)
+                ButtonSize::Compact.height_px() + px(4.)
             } else {
                 px(0.)
             };

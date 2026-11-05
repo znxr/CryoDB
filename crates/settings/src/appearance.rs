@@ -1,12 +1,7 @@
 use gpui::SharedString;
 use theme::{Accent, DEFAULT_FONT_SIZE, DEFAULT_THEME, MAX_FONT_SIZE, MIN_FONT_SIZE};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
-pub enum Density {
-    Compact,
-    #[default]
-    Comfortable,
-}
+pub use theme::Density;
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct AppearanceSettings {

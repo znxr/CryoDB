@@ -1,9 +1,9 @@
 use gpui::{
-    App, Div, FontWeight, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled,
-    Window, div, prelude::FluentBuilder, px,
+    App, Div, FontWeight, IntoElement, ParentElement, Rems, RenderOnce, SharedString, Styled,
+    Window, div, prelude::FluentBuilder,
 };
 
-use crate::{Color, StyledExt};
+use crate::{Color, StyledExt, rems_from_px};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub enum LabelSize {
@@ -16,14 +16,14 @@ pub enum LabelSize {
 }
 
 impl LabelSize {
-    pub fn px(self) -> Pixels {
-        match self {
-            Self::XSmall => px(11.),
-            Self::Small => px(12.),
-            Self::Default => px(13.),
-            Self::Large => px(15.),
-            Self::Title => px(17.),
-        }
+    pub fn px(self) -> Rems {
+        rems_from_px(match self {
+            Self::XSmall => 11.,
+            Self::Small => 12.,
+            Self::Default => 13.,
+            Self::Large => 15.,
+            Self::Title => 17.,
+        })
     }
 }
 
@@ -109,7 +109,7 @@ pub(crate) fn wrapping_label(text: SharedString, cx: &App) -> Div {
         .flex_1()
         .min_w_0()
         .text_size(LabelSize::Small.px())
-        .line_height(px(16.))
+        .line_height(rems_from_px(16.))
         .text_color(Color::Default.hsla(cx))
         .child(text)
 }

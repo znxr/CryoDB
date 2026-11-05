@@ -12,7 +12,7 @@ use gpui::{
 };
 use theme::ActiveTheme;
 
-use crate::{Color, Icon, IconName, IconSize, StyledExt, h_flex};
+use crate::{Color, Icon, IconName, IconSize, StyledExt, h_flex, rems_from_px};
 
 use editing::Selection;
 use element::{LINE_HEIGHT, TextElement, TextLayout};
@@ -817,11 +817,11 @@ impl Render for TextInput {
             .min_w_0()
             .when(self.multiline, |this| this.items_start().py_1p5())
             .when(!self.multiline, |this| {
-                this.h(if self.compact { px(28.) } else { px(32.) })
+                this.h(rems_from_px(if self.compact { 28. } else { 32. }))
             })
             .gap_2()
             .cursor_text()
-            .text_size(px(13.))
+            .text_size(rems_from_px(13.))
             .when(self.mono, |this| this.font_mono(cx))
             .when(!self.borderless, |this| {
                 this.px_2p5()

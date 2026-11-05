@@ -1,11 +1,11 @@
 use gpui::{
     AnyElement, App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled,
-    Window, div, px,
+    Window, div,
 };
 use smallvec::SmallVec;
 use theme::ActiveTheme;
 
-use crate::h_flex;
+use crate::{h_flex, rems_from_px};
 
 #[derive(IntoElement)]
 pub struct SectionHeader {
@@ -33,7 +33,7 @@ impl RenderOnce for SectionHeader {
         h_flex()
             .flex_none()
             .w_full()
-            .h(px(36.))
+            .h(rems_from_px(36.))
             .pl_3()
             .pr_1p5()
             .gap_3()
@@ -43,7 +43,7 @@ impl RenderOnce for SectionHeader {
                     .flex_1()
                     .min_w_0()
                     .whitespace_nowrap()
-                    .text_size(px(11.))
+                    .text_size(rems_from_px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(colors.text_muted)
                     .child(self.title),

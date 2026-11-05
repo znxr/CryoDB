@@ -64,7 +64,7 @@ impl SettingRow {
             .child(
                 div()
                     .text_size(LabelSize::Small.px())
-                    .line_height(px(16.))
+                    .line_height(rems_from_px(16.))
                     .text_color(colors.text_muted)
                     .child(self.description),
             );
@@ -79,7 +79,7 @@ impl SettingRow {
                 h_flex()
                     .flex_none()
                     .justify_end()
-                    .min_w(px(40.))
+                    .min_w(rems_from_px(40.))
                     .child(self.control),
             )
         };

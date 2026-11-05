@@ -1,6 +1,6 @@
-use gpui::{App, IntoElement, Pixels, RenderOnce, Styled, Window, px, svg};
+use gpui::{App, IntoElement, Rems, RenderOnce, Styled, Window, svg};
 
-use crate::Color;
+use crate::{Color, rems_from_px};
 
 macro_rules! icons {
     ($($variant:ident => $file:literal),* $(,)?) => {
@@ -166,13 +166,13 @@ pub enum IconSize {
 }
 
 impl IconSize {
-    pub fn px(self) -> Pixels {
-        match self {
-            Self::XSmall => px(12.),
-            Self::Small => px(14.),
-            Self::Medium => px(16.),
-            Self::Large => px(20.),
-        }
+    pub fn px(self) -> Rems {
+        rems_from_px(match self {
+            Self::XSmall => 12.,
+            Self::Small => 14.,
+            Self::Medium => 16.,
+            Self::Large => 20.,
+        })
     }
 }
 

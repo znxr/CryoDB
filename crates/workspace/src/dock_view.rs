@@ -1,6 +1,6 @@
 use ui::{EmptyState, ResizeHandle, prelude::*};
 
-use crate::{DockPosition, Workspace};
+use crate::{DockPosition, Workspace, layout::dock_header_height};
 
 impl Workspace {
     pub(crate) fn render_dock(
@@ -76,7 +76,7 @@ impl Workspace {
 
         h_flex()
             .flex_none()
-            .h(px(32.))
+            .h(dock_header_height(cx))
             .px_1p5()
             .gap_0p5()
             .border_b_1()

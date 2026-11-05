@@ -6,7 +6,7 @@ use theme::ActiveTheme;
 
 use super::label::wrapping_label;
 use super::{ClickHandler, DISABLED_OPACITY};
-use crate::{Color, Icon, IconName, IconSize, h_flex};
+use crate::{Color, Icon, IconName, IconSize, h_flex, rems_from_px};
 
 #[derive(IntoElement)]
 pub struct Checkbox {
@@ -73,7 +73,7 @@ impl RenderOnce for Checkbox {
                     .flex_none()
                     .items_center()
                     .justify_center()
-                    .size(px(14.))
+                    .size(rems_from_px(14.))
                     .when(labeled, |this| this.mt(px(1.)))
                     .rounded(px(3.))
                     .border_1()

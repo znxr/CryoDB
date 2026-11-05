@@ -11,3 +11,4 @@ pub use overlay::{
     ManagedView, dismiss_overlay, is_overlay_view_open, overlay_layer, show_overlay,
 };
 pub use styles::*;
+pub use theme::Density;

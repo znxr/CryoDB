@@ -1,6 +1,6 @@
 use crate::{
-    Accent, Appearance, SyntaxColors, Theme, ThemeColors, ThemeFonts, accent_tokens::AccentTokens,
-    hex, hexa,
+    Accent, Appearance, Density, SyntaxColors, Theme, ThemeColors, ThemeFonts,
+    accent_tokens::AccentTokens, hex, hexa,
 };
 
 pub(crate) fn obsidian() -> Theme {
@@ -81,5 +81,6 @@ pub(crate) fn obsidian() -> Theme {
             constant: hex(0xff95a3),
         },
         fonts: ThemeFonts::default(),
+        density: Density::default(),
     }
 }

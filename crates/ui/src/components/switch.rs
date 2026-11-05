@@ -1,12 +1,12 @@
 use gpui::{
     App, ClickEvent, ElementId, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder,
 };
 use theme::ActiveTheme;
 
 use super::ClickHandler;
 use super::label::wrapping_label;
-use crate::h_flex;
+use crate::{h_flex, rems_from_px};
 
 #[derive(IntoElement)]
 pub struct Switch {
@@ -70,9 +70,9 @@ impl RenderOnce for Switch {
             .child(
                 h_flex()
                     .flex_none()
-                    .w(px(28.))
-                    .h(px(16.))
-                    .px(px(2.))
+                    .w(rems_from_px(28.))
+                    .h(rems_from_px(16.))
+                    .px(rems_from_px(2.))
                     .rounded_full()
                     .bg(track)
                     .border_1()
@@ -82,7 +82,7 @@ impl RenderOnce for Switch {
                         colors.border
                     })
                     .when(self.on, |this| this.justify_end())
-                    .child(div().size(px(10.)).rounded_full().bg(thumb)),
+                    .child(div().size(rems_from_px(10.)).rounded_full().bg(thumb)),
             )
             .when_some(self.label, |this, label| {
                 this.child(wrapping_label(label, cx))

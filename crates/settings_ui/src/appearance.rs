@@ -138,10 +138,16 @@ fn theme_card(ix: usize, meta: ThemeMeta, selected: bool, cx: &App) -> Stateful<
 }
 
 fn preview(p: ThemePreview) -> Div {
-    let line = |color: Hsla, width: f32| div().h(px(4.)).w(px(width)).rounded_full().bg(color);
+    let line = |color: Hsla, width: f32| {
+        div()
+            .h(rems_from_px(4.))
+            .w(rems_from_px(width))
+            .rounded_full()
+            .bg(color)
+    };
     v_flex()
-        .w(px(188.))
-        .h(px(112.))
+        .w(rems_from_px(188.))
+        .h(rems_from_px(112.))
         .rounded_md()
         .overflow_hidden()
         .bg(p.background)
@@ -154,7 +160,7 @@ fn preview(p: ThemePreview) -> Div {
                 .items_start()
                 .child(
                     v_flex()
-                        .w(px(52.))
+                        .w(rems_from_px(52.))
                         .h_full()
                         .p_1p5()
                         .gap_1p5()
@@ -194,9 +200,13 @@ fn preview(p: ThemePreview) -> Div {
                         .child(h_flex().gap_1().child(line(p.text, 36.)))
                         .child(div().flex_1())
                         .child(
-                            h_flex()
-                                .justify_end()
-                                .child(div().h(px(10.)).w(px(34.)).rounded_sm().bg(p.accent)),
+                            h_flex().justify_end().child(
+                                div()
+                                    .h(rems_from_px(10.))
+                                    .w(rems_from_px(34.))
+                                    .rounded_sm()
+                                    .bg(p.accent),
+                            ),
                         ),
                 ),
         )
@@ -228,7 +238,7 @@ fn swatch(
         .cursor_pointer()
         .child(
             h_flex()
-                .size(px(30.))
+                .size(rems_from_px(30.))
                 .justify_center()
                 .rounded_full()
                 .bg(color)

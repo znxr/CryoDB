@@ -4,7 +4,7 @@ use ui::{DraggedResize, prelude::*};
 
 use crate::{
     DockPosition, Workspace,
-    layout::{ACTIVITY_BAR_WIDTH, FLOATING_MARGIN, STATUS_BAR_HEIGHT},
+    layout::{ACTIVITY_BAR_WIDTH, FLOATING_MARGIN},
     window_frame::window_frame,
 };
 
@@ -12,15 +12,16 @@ impl Workspace {
     fn resize_dock(
         &mut self,
         event: &DragMoveEvent<DraggedResize>,
-        _window: &mut Window,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let activity_bar_width = ACTIVITY_BAR_WIDTH.to_pixels(window.rem_size());
         let position = event.event.position;
         let bounds = event.bounds;
         match event.drag(cx).id.as_ref() {
             id if id == DockPosition::Left.resize_id() => self
                 .left_dock
-                .set_width(position.x - bounds.left() - ACTIVITY_BAR_WIDTH),
+                .set_width(position.x - bounds.left() - activity_bar_width),
             id if id == DockPosition::Right.resize_id() => {
                 self.right_dock.set_width(bounds.right() - position.x)
             }
@@ -83,7 +84,7 @@ impl Workspace {
         }
     }
 
-    fn render_floating_views(&self) -> Option<AnyElement> {
+    fn render_floating_views(&self, cx: &App) -> Option<AnyElement> {
         if self.floating_views.is_empty() {
             return None;
         }
@@ -91,7 +92,7 @@ impl Workspace {
             v_flex()
                 .absolute()
                 .right(FLOATING_MARGIN)
-                .bottom(STATUS_BAR_HEIGHT + FLOATING_MARGIN)
+                .bottom(ui::status_bar_height(cx) + FLOATING_MARGIN)
                 .gap_2()
                 .items_end()
                 .children(self.floating_views.iter().cloned())
@@ -102,6 +103,7 @@ impl Workspace {
 
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        ui::apply_ui_scale(window, cx);
         let colors = cx.theme().colors;
         let show_status_bar = Settings::get(cx).appearance.show_status_bar;
         let focus_handle = self.focus_handle(cx);
@@ -113,7 +115,7 @@ impl Render for Workspace {
         let gated = self.is_gated();
         let body = self.render_body(window, cx);
         let status_bar = (show_status_bar && !gated).then(|| self.render_status_bar(cx));
-        let floating = self.render_floating_views();
+        let floating = self.render_floating_views(cx);
         let modal = self.render_modal_layer(cx);
 
         let shell = root

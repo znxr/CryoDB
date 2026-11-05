@@ -6,7 +6,7 @@ use gpui::{Action, ClipboardItem, EntityId, MouseButton};
 use settings::Settings;
 use ui::{ContextMenu, Tab, Tooltip, prelude::*};
 
-use crate::{TabContent, Workspace, layout::TAB_BAR_HEIGHT};
+use crate::{TabContent, Workspace};
 
 fn empty_shortcuts() -> [(&'static str, IconName, Box<dyn Action>); 5] {
     [
@@ -156,7 +156,7 @@ impl Workspace {
 
         h_flex()
             .flex_none()
-            .h(TAB_BAR_HEIGHT)
+            .h(ui::toolbar_height(cx))
             .w_full()
             .bg(colors.tab_bar)
             .border_b_1()
@@ -197,8 +197,8 @@ impl Workspace {
                 let key = ui::action_key(action.as_ref(), cx);
                 h_flex()
                     .id(("empty-pane-shortcut", ix))
-                    .w(px(320.))
-                    .h(px(32.))
+                    .w(rems_from_px(320.))
+                    .h(rems_from_px(32.))
                     .px_2()
                     .gap_2p5()
                     .rounded_md()
@@ -265,7 +265,7 @@ impl Workspace {
 
 fn img_logo() -> impl IntoElement {
     gpui::img("images/logo.png")
-        .size(px(56.))
+        .size(rems_from_px(56.))
         .mb_2()
         .rounded_lg()
         .opacity(0.9)

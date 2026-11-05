@@ -1,10 +1,10 @@
 use gpui::{
     App, FontWeight, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder,
 };
 use theme::ActiveTheme;
 
-use crate::Color;
+use crate::{Color, rems_from_px};
 
 const MAX_VISIBLE_COUNT: usize = 99;
 
@@ -49,13 +49,13 @@ impl RenderOnce for CountBadge {
             .flex_none()
             .items_center()
             .justify_center()
-            .h(px(16.))
-            .min_w(px(16.))
-            .px(px(4.))
+            .h(rems_from_px(16.))
+            .min_w(rems_from_px(16.))
+            .px(rems_from_px(4.))
             .rounded_full()
             .bg(background)
             .text_color(cx.theme().colors.text_on_accent)
-            .text_size(px(10.))
+            .text_size(rems_from_px(10.))
             .font_weight(FontWeight::BOLD)
             .child(text)
             .when(self.count == 0, |this| this.hidden())

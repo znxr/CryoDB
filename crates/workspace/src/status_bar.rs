@@ -3,7 +3,7 @@ use domain::{Connection, ConnectionStatus};
 use gpui::Action;
 use ui::{CountBadge, StatusDot, Tooltip, prelude::*};
 
-use crate::{ItemState, ItemStatus, StateIndicator, Workspace, layout::STATUS_BAR_HEIGHT};
+use crate::{ItemState, ItemStatus, StateIndicator, Workspace};
 
 fn item(id: impl Into<ElementId>) -> Stateful<Div> {
     h_flex().id(id).h_full().px_2().gap_1p5()
@@ -29,7 +29,7 @@ fn render_state(state: ItemState, cx: &App) -> Stateful<Div> {
                     .into_any_element(),
                 StateIndicator::Dot(color) => div()
                     .flex_none()
-                    .size(px(6.))
+                    .size(rems_from_px(6.))
                     .rounded_full()
                     .bg(color.hsla(cx))
                     .into_any_element(),
@@ -131,7 +131,7 @@ impl Workspace {
 
         h_flex()
             .flex_none()
-            .h(STATUS_BAR_HEIGHT)
+            .h(ui::status_bar_height(cx))
             .w_full()
             .px_1()
             .justify_between()

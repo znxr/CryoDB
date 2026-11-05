@@ -1,7 +1,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    App, ClickEvent, Context, ElementId, InteractiveElement, IntoElement, ParentElement, Pixels,
+    App, ClickEvent, Context, ElementId, InteractiveElement, IntoElement, ParentElement, Rems,
     RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder, px,
 };
@@ -10,9 +10,9 @@ use theme::ActiveTheme;
 use crate::{ContextMenu, ContextMenuBuilder, ContextMenuExt};
 
 use super::ClickHandler;
-use crate::{Color, Icon, IconName, IconSize, StyledExt, h_flex};
+use crate::{Color, Icon, IconName, IconSize, StyledExt, h_flex, rems_from_px};
 
-const TAB_LABEL_MAX_WIDTH: Pixels = px(240.);
+const TAB_LABEL_MAX_WIDTH: Rems = rems_from_px(240.);
 
 #[derive(IntoElement)]
 pub struct Tab {
@@ -93,7 +93,7 @@ impl RenderOnce for Tab {
             .flex_none()
             .items_center()
             .justify_center()
-            .size(px(16.))
+            .size(rems_from_px(16.))
             .rounded(px(4.))
             .cursor_pointer()
             .hover(|style| style.bg(colors.element_active))
@@ -109,7 +109,7 @@ impl RenderOnce for Tab {
                 this.child(
                     div()
                         .absolute()
-                        .size(px(6.))
+                        .size(rems_from_px(6.))
                         .rounded_full()
                         .bg(colors.text_muted)
                         .group_hover(group.clone(), |style| style.invisible()),
@@ -134,7 +134,7 @@ impl RenderOnce for Tab {
             .border_r_1()
             .border_color(colors.border_variant)
             .cursor_pointer()
-            .text_size(px(12.5))
+            .text_size(rems_from_px(12.5))
             .map(|this| {
                 if self.active {
                     this.bg(colors.tab_active).text_color(colors.text)

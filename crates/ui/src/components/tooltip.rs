@@ -1,9 +1,9 @@
 use gpui::{
     AnyView, App, AppContext, Context, IntoElement, ParentElement, Render, SharedString, Styled,
-    Window, prelude::FluentBuilder, px,
+    Window, prelude::FluentBuilder,
 };
 
-use crate::{Color, Kbd, Label, LabelSize, StyledExt, h_flex};
+use crate::{Color, Kbd, Label, LabelSize, StyledExt, h_flex, rems_from_px};
 
 pub struct Tooltip {
     title: SharedString,
@@ -37,7 +37,7 @@ impl Render for Tooltip {
             .elevation_1(cx)
             .gap_2()
             .px_2()
-            .py(px(5.))
+            .py(rems_from_px(5.))
             .mt_2()
             .child(
                 Label::new(self.title.clone())

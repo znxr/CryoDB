@@ -1,9 +1,9 @@
 use gpui::{
-    App, FontWeight, Hsla, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled,
-    Window, div, px, svg,
+    App, FontWeight, Hsla, IntoElement, ParentElement, Pixels, Rems, RenderOnce, SharedString,
+    Styled, Window, div, px, svg,
 };
 
-use crate::{IconName, StyledExt};
+use crate::{IconName, StyledExt, rems_from_px};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub enum DriverMarkSize {
@@ -15,10 +15,10 @@ pub enum DriverMarkSize {
 }
 
 struct Metrics {
-    side: Pixels,
-    text: Pixels,
+    side: Rems,
+    text: Rems,
     radius: Pixels,
-    glyph: Pixels,
+    glyph: Rems,
 }
 
 impl DriverMarkSize {
@@ -30,10 +30,10 @@ impl DriverMarkSize {
             Self::XLarge => (44., 15., 10., 40.),
         };
         Metrics {
-            side: px(side),
-            text: px(text),
+            side: rems_from_px(side),
+            text: rems_from_px(text),
             radius: px(radius),
-            glyph: px(glyph),
+            glyph: rems_from_px(glyph),
         }
     }
 }

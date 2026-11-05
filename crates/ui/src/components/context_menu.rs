@@ -5,24 +5,27 @@ use actions::menu::{Cancel, Confirm, SelectFirst, SelectLast, SelectNext, Select
 use gpui::{
     Action, AnyElement, App, AppContext, Bounds, Context, Corner, DismissEvent, Entity,
     EventEmitter, FocusHandle, Focusable, FontWeight, InteractiveElement, IntoElement, MouseButton,
-    MouseDownEvent, ParentElement, Pixels, Point, Render, SharedString, StatefulInteractiveElement,
-    Styled, WeakEntity, Window, canvas, div, prelude::FluentBuilder, px,
+    MouseDownEvent, ParentElement, Pixels, Point, Rems, Render, SharedString,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, canvas, div, prelude::FluentBuilder,
+    px,
 };
 use theme::ActiveTheme;
 
 use super::{DISABLED_OPACITY, key_binding_text::platform_keys};
 use crate::overlay::{dismiss_overlay_view, show_overlay};
-use crate::{Color, Icon, IconName, IconSize, StyledExt, h_flex, key_binding_text, v_flex};
+use crate::{
+    Color, Icon, IconName, IconSize, StyledExt, h_flex, key_binding_text, menu_row_height,
+    rems_from_px, styles::menu_row_px, v_flex,
+};
 
 gpui::actions!(context_menu, [OpenSubmenu, CloseSubmenu]);
 
 const MENU_MIN_WIDTH: Pixels = px(220.);
-const MENU_MAX_WIDTH: Pixels = px(480.);
-const MENU_MAX_HEIGHT: Pixels = px(440.);
-const ROW_HEIGHT: Pixels = px(28.);
-const HEADER_HEIGHT: Pixels = px(28.);
-const SEPARATOR_HEIGHT: Pixels = px(9.);
-const MENU_CHROME: Pixels = px(10.);
+const MENU_MAX_WIDTH: Rems = rems_from_px(480.);
+const MENU_MAX_HEIGHT: Rems = rems_from_px(440.);
+const HEADER_HEIGHT: f32 = 28.;
+const SEPARATOR_HEIGHT: f32 = 9.;
+const MENU_CHROME: f32 = 10.;
 const SUBMENU_GAP: Pixels = px(2.);
 const SUBMENU_INSET: Pixels = px(5.);
 const WINDOW_MARGIN: Pixels = px(8.);
@@ -127,11 +130,11 @@ impl ContextMenuEntry {
         matches!(self, Self::Item(item) if item.selectable())
     }
 
-    fn height(&self) -> Pixels {
+    fn design_height(&self, row_height: f32) -> f32 {
         match self {
             Self::Header(_) => HEADER_HEIGHT,
             Self::Separator => SEPARATOR_HEIGHT,
-            Self::Item(_) => ROW_HEIGHT,
+            Self::Item(_) => row_height,
         }
     }
 }
@@ -456,12 +459,13 @@ impl ContextMenu {
         let own = self.bounds.get();
         let child = submenu.menu.read(cx);
         let measured = child.bounds.get().size;
+        let rem_size = window.rem_size();
         let width = if measured.width > px(0.) {
             measured.width
         } else {
-            child.min_width
+            rems_from_px(f32::from(child.min_width)).to_pixels(rem_size)
         };
-        let height = child.estimated_height();
+        let height = child.estimated_height(rem_size, cx);
         let viewport = window.viewport_size();
         let max_top = (viewport.height - WINDOW_MARGIN - height).max(WINDOW_MARGIN);
         let top = (row.top() - SUBMENU_INSET).min(max_top).max(WINDOW_MARGIN) - own.top();
@@ -485,13 +489,16 @@ impl ContextMenu {
         )
     }
 
-    fn estimated_height(&self) -> Pixels {
-        let content = self
+    fn estimated_height(&self, rem_size: Pixels, cx: &App) -> Pixels {
+        let row_height = menu_row_px(cx);
+        let content: f32 = self
             .entries
             .iter()
-            .map(ContextMenuEntry::height)
-            .fold(px(0.), |total, height| total + height);
-        (content + MENU_CHROME).min(MENU_MAX_HEIGHT)
+            .map(|entry| entry.design_height(row_height))
+            .sum();
+        rems_from_px(content + MENU_CHROME)
+            .to_pixels(rem_size)
+            .min(MENU_MAX_HEIGHT.to_pixels(rem_size))
     }
 
     fn render_entry(&self, ix: usize, entry: &ContextMenuEntry, cx: &Context<Self>) -> AnyElement {
@@ -501,7 +508,7 @@ impl ContextMenu {
                 .px_2()
                 .pt_1p5()
                 .pb_1()
-                .text_size(px(11.))
+                .text_size(rems_from_px(11.))
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colors.text_muted)
                 .child(title.clone())
@@ -532,12 +539,12 @@ impl ContextMenu {
 
         h_flex()
             .id(("context-menu-item", ix))
-            .h(ROW_HEIGHT)
+            .h(menu_row_height(cx))
             .flex_none()
             .px_2()
             .gap_2()
             .rounded_md()
-            .text_size(px(13.))
+            .text_size(rems_from_px(13.))
             .text_color(label_color.hsla(cx))
             .when(selected, |this| this.bg(colors.element_hover))
             .when(item.disabled, |this| this.opacity(DISABLED_OPACITY))
@@ -577,7 +584,7 @@ impl ContextMenu {
                             div()
                                 .min_w_0()
                                 .ellipsis()
-                                .text_size(px(12.))
+                                .text_size(rems_from_px(12.))
                                 .text_color(colors.text_placeholder)
                                 .child(detail),
                         )
@@ -596,7 +603,7 @@ impl ContextMenu {
                         .flex_none()
                         .pl_2()
                         .font_mono(cx)
-                        .text_size(px(11.))
+                        .text_size(rems_from_px(11.))
                         .text_color(colors.text_placeholder)
                         .whitespace_nowrap()
                         .child(key),
@@ -664,7 +671,7 @@ impl Render for ContextMenu {
                 v_flex()
                     .id("context-menu-entries")
                     .occlude()
-                    .min_w(self.min_width)
+                    .min_w(rems_from_px(f32::from(self.min_width)))
                     .max_w(MENU_MAX_WIDTH)
                     .max_h(MENU_MAX_HEIGHT)
                     .overflow_y_scroll()

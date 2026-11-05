@@ -5,7 +5,7 @@ use gpui::{
 };
 
 use super::ClickHandler;
-use crate::{Color, Icon, IconName, IconSize, h_flex};
+use crate::{Color, Icon, IconName, IconSize, h_flex, rems_from_px};
 
 #[derive(IntoElement)]
 pub struct Chip {
@@ -65,16 +65,16 @@ impl RenderOnce for Chip {
         h_flex()
             .id(self.id)
             .flex_none()
-            .h(px(22.))
+            .h(rems_from_px(22.))
             .pl_2()
-            .pr(if removable { px(3.) } else { px(8.) })
+            .pr(rems_from_px(if removable { 3. } else { 8. }))
             .gap_1()
             .rounded_md()
             .bg(color.opacity(0.12))
             .border_1()
             .border_color(color.opacity(0.24))
             .text_color(color)
-            .text_size(px(12.))
+            .text_size(rems_from_px(12.))
             .font_weight(FontWeight::MEDIUM)
             .when_some(self.icon, |this, icon| {
                 this.child(Icon::new(icon).size(IconSize::XSmall).color(self.color))
@@ -92,7 +92,7 @@ impl RenderOnce for Chip {
                         .flex()
                         .items_center()
                         .justify_center()
-                        .size(px(16.))
+                        .size(rems_from_px(16.))
                         .rounded(px(4.))
                         .cursor_pointer()
                         .hover(|style| style.bg(color.opacity(0.2)))

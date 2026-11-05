@@ -1,7 +1,7 @@
 use gpui::{App, IntoElement, ParentElement, RenderOnce, SharedString, Styled, Window, div, px};
 use theme::ActiveTheme;
 
-use crate::StyledExt;
+use crate::{StyledExt, rems_from_px};
 
 use super::key_binding_text::platform_keys;
 
@@ -41,9 +41,9 @@ impl RenderOnce for Kbd {
         div()
             .flex_none()
             .font_mono(cx)
-            .text_size(px(10.5))
-            .px(px(5.))
-            .py(px(1.))
+            .text_size(rems_from_px(10.5))
+            .px(rems_from_px(5.))
+            .py(rems_from_px(1.))
             .rounded(px(4.))
             .bg(bg)
             .border_1()

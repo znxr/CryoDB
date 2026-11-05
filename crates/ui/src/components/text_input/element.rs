@@ -3,16 +3,17 @@ use std::ops::Range;
 use gpui::{
     App, AvailableSpace, Bounds, ContentMask, DispatchPhase, Element, ElementId,
     ElementInputHandler, Entity, Font, GlobalElementId, Hsla, InspectorElementId, IntoElement,
-    LayoutId, MouseButton, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine,
-    SharedString, Style, TextRun, UnderlineStyle, Window, fill, point, px, size,
+    LayoutId, MouseButton, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, Rems,
+    ShapedLine, SharedString, Style, TextRun, UnderlineStyle, Window, fill, point, px, size,
 };
 use theme::ActiveTheme;
 
 use super::{TextInput, editing};
+use crate::rems_from_px;
 
-pub(super) const LINE_HEIGHT: Pixels = px(20.);
+pub(super) const LINE_HEIGHT: Rems = rems_from_px(20.);
 const CARET_WIDTH: Pixels = px(1.5);
-const CARET_HEIGHT: Pixels = px(15.);
+const CARET_HEIGHT: Rems = rems_from_px(15.);
 const NEWLINE_WIDTH: Pixels = px(5.);
 
 #[derive(Clone)]
@@ -28,6 +29,7 @@ pub(super) struct TextLayout {
     bounds: Bounds<Pixels>,
     scroll_x: Pixels,
     scroll_row: usize,
+    line_height: Pixels,
 }
 
 impl TextLayout {
@@ -58,7 +60,7 @@ impl TextLayout {
 
     pub fn offset_for_position(&self, position: Point<Pixels>) -> usize {
         let local = position - self.bounds.origin;
-        let row = (local.y / LINE_HEIGHT).floor() as isize + self.scroll_row as isize;
+        let row = (local.y / self.line_height).floor() as isize + self.scroll_row as isize;
         let row = row.clamp(0, self.rows.len() as isize - 1) as usize;
         self.offset_in_row(row, local.x + self.scroll_x)
     }
@@ -68,7 +70,7 @@ impl TextLayout {
         let row = &self.rows[row_ix];
         let end = range.end.min(row.range.end).max(range.start);
         let left = self.bounds.left() - self.scroll_x;
-        let top = self.bounds.top() + LINE_HEIGHT * (row_ix as f32 - self.scroll_row as f32);
+        let top = self.bounds.top() + self.line_height * (row_ix as f32 - self.scroll_row as f32);
         Bounds::from_corners(
             point(
                 left + row.line.x_for_index(range.start - row.range.start),
@@ -76,7 +78,7 @@ impl TextLayout {
             ),
             point(
                 left + row.line.x_for_index(end - row.range.start),
-                top + LINE_HEIGHT,
+                top + self.line_height,
             ),
         )
     }
@@ -178,6 +180,7 @@ pub(super) struct Prepaint {
     scroll_x: Pixels,
     scroll_row: usize,
     visible_rows: usize,
+    line_height: Pixels,
 }
 
 impl IntoElement for TextElement {
@@ -215,6 +218,7 @@ impl Element for TextElement {
         let text_style = window.text_style();
         let font = text_style.font();
         let font_size = text_style.font_size.to_pixels(window.rem_size());
+        let line_height = LINE_HEIGHT.to_pixels(window.rem_size());
         let layout_id =
             window.request_measured_layout(Style::default(), move |known, available, window, _| {
                 let measure = |line: &str| {
@@ -243,7 +247,7 @@ impl Element for TextElement {
                 } else {
                     1
                 };
-                size(width, LINE_HEIGHT * rows.clamp(1, max_lines) as f32)
+                size(width, line_height * rows.clamp(1, max_lines) as f32)
             });
         (layout_id, ())
     }
@@ -275,6 +279,8 @@ impl Element for TextElement {
         let text_style = window.text_style();
         let font = text_style.font();
         let font_size = text_style.font_size.to_pixels(window.rem_size());
+        let line_height = LINE_HEIGHT.to_pixels(window.rem_size());
+        let caret_height = CARET_HEIGHT.to_pixels(window.rem_size());
         let wrap = multiline.then(|| (bounds.size.width - CARET_WIDTH).max(px(1.)));
         let rows: Vec<Row> = wrap_ranges(&text, &font, font_size, wrap, window)
             .into_iter()
@@ -304,6 +310,7 @@ impl Element for TextElement {
             bounds,
             scroll_x,
             scroll_row,
+            line_height,
         };
         let cursor_row = layout.row_for(cursor);
         let caret_x = layout.x_for(cursor);
@@ -338,7 +345,7 @@ impl Element for TextElement {
         layout.scroll_row = scroll_row;
 
         let origin_x = bounds.left() - scroll_x;
-        let row_top = |ix: usize| bounds.top() + LINE_HEIGHT * (ix - scroll_row) as f32;
+        let row_top = |ix: usize| bounds.top() + line_height * (ix - scroll_row) as f32;
         let last_row = layout.rows.len() - 1;
         let selections = if selection.is_empty() {
             Vec::new()
@@ -366,7 +373,7 @@ impl Element for TextElement {
                     Some(fill(
                         Bounds::from_corners(
                             point(origin_x + x0, top),
-                            point(origin_x + x1, top + LINE_HEIGHT),
+                            point(origin_x + x1, top + line_height),
                         ),
                         colors.selection,
                     ))
@@ -380,9 +387,9 @@ impl Element for TextElement {
                 Bounds::new(
                     point(
                         origin_x + caret_x,
-                        row_top(cursor_row) + (LINE_HEIGHT - CARET_HEIGHT) / 2.,
+                        row_top(cursor_row) + (line_height - caret_height) / 2.,
                     ),
-                    size(CARET_WIDTH, CARET_HEIGHT),
+                    size(CARET_WIDTH, caret_height),
                 ),
                 colors.editor_cursor,
             )
@@ -402,6 +409,7 @@ impl Element for TextElement {
             scroll_x,
             scroll_row,
             visible_rows,
+            line_height,
         }
     }
 
@@ -443,6 +451,7 @@ impl Element for TextElement {
         let scroll_x = prepaint.scroll_x;
         let scroll_row = prepaint.scroll_row;
         let visible_rows = prepaint.visible_rows;
+        let line_height = prepaint.line_height;
         let selections = std::mem::take(&mut prepaint.selections);
         let caret = prepaint.caret.take();
         let rows = std::mem::take(&mut prepaint.rows);
@@ -453,9 +462,9 @@ impl Element for TextElement {
             for (ix, row) in rows.iter().enumerate().skip(scroll_row).take(visible_rows) {
                 let origin = point(
                     bounds.left() - scroll_x,
-                    bounds.top() + LINE_HEIGHT * (ix - scroll_row) as f32,
+                    bounds.top() + line_height * (ix - scroll_row) as f32,
                 );
-                row.line.paint(origin, LINE_HEIGHT, window, cx).ok();
+                row.line.paint(origin, line_height, window, cx).ok();
             }
             if let Some(caret) = caret {
                 window.paint_quad(caret);

@@ -37,12 +37,14 @@ impl Settings {
         let ui_font_size = px(settings.appearance.ui_font_size);
         let mono_font_size = px(settings.appearance.mono_font_size);
         let mono_font_family = settings.editor.font_family.clone();
+        let density = settings.appearance.density;
 
         theme::set_theme(&theme_name, cx);
         theme::set_accent(accent, cx);
         theme::set_ui_font_size(ui_font_size, cx);
         theme::set_mono_font_size(mono_font_size, cx);
         theme::set_mono_font_family(mono_font_family, cx);
+        theme::set_density(density, cx);
 
         let active_theme = cx.theme().name.clone();
         if active_theme != theme_name {

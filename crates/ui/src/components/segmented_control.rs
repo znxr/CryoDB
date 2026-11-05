@@ -7,7 +7,7 @@ use gpui::{
 use smallvec::SmallVec;
 use theme::ActiveTheme;
 
-use crate::{ButtonSize, Color, Icon, IconName, IconSize, h_flex};
+use crate::{ButtonSize, Color, Icon, IconName, IconSize, h_flex, rems_from_px};
 
 type SegmentHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
@@ -62,10 +62,10 @@ impl SegmentedControl {
 impl RenderOnce for SegmentedControl {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let colors = &cx.theme().colors;
-        let segment_height = self.size.height() - px(4.);
+        let segment_height = self.size.height() - rems_from_px(4.);
         let text_size = match self.size {
-            ButtonSize::Compact => px(11.5),
-            ButtonSize::Default | ButtonSize::Large => px(12.5),
+            ButtonSize::Compact => rems_from_px(11.5),
+            ButtonSize::Default | ButtonSize::Large => rems_from_px(12.5),
         };
         let selected = self.selected;
         let full_width = self.full_width;
@@ -120,8 +120,8 @@ impl RenderOnce for SegmentedControl {
             .id(self.id)
             .flex_none()
             .h(self.size.height())
-            .p(px(2.))
-            .gap(px(2.))
+            .p(rems_from_px(2.))
+            .gap(rems_from_px(2.))
             .rounded_md()
             .bg(colors.element)
             .border_1()

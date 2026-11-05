@@ -4,7 +4,7 @@ use gpui::{
 };
 use theme::ActiveTheme;
 
-use crate::{Color, Icon, IconName, IconSize};
+use crate::{Color, Icon, IconName, IconSize, rems_from_px};
 
 enum AvatarContent {
     Initials(SharedString),
@@ -49,12 +49,13 @@ impl Avatar {
 impl RenderOnce for Avatar {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
         let color = self.color.unwrap_or(cx.theme().colors.accent);
+        let side = f32::from(self.size);
         let base = div()
             .flex()
             .flex_none()
             .items_center()
             .justify_center()
-            .size(self.size)
+            .size(rems_from_px(side))
             .rounded_full()
             .bg(color.opacity(0.18))
             .border_1()
@@ -63,7 +64,7 @@ impl RenderOnce for Avatar {
 
         match self.content {
             AvatarContent::Initials(initials) => base
-                .text_size(self.size * 0.42)
+                .text_size(rems_from_px(side * 0.42))
                 .font_weight(FontWeight::SEMIBOLD)
                 .child(initials),
             AvatarContent::Icon(icon) => base.child(

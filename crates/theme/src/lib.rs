@@ -2,6 +2,7 @@ mod accent;
 mod accent_tokens;
 mod colors;
 mod contrast;
+mod density;
 mod fonts;
 mod registry;
 mod setters;
@@ -10,10 +11,14 @@ mod themes;
 
 pub use accent::Accent;
 pub use colors::ThemeColors;
-pub use fonts::{DEFAULT_FONT_SIZE, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, ThemeFonts};
+pub use density::Density;
+pub use fonts::{
+    BASE_REM_SIZE, DEFAULT_FONT_SIZE, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, ThemeFonts, font_scale,
+    rem_size_for, scaled_px,
+};
 pub use registry::{ThemeMeta, ThemePreview, ThemeRegistry};
 pub use setters::{
-    MAX_FONT_SIZE, MIN_FONT_SIZE, active_accent, set_accent, set_mono_font_family,
+    MAX_FONT_SIZE, MIN_FONT_SIZE, active_accent, set_accent, set_density, set_mono_font_family,
     set_mono_font_size, set_theme, set_ui_font_size, themes,
 };
 pub use syntax::SyntaxColors;
@@ -36,6 +41,7 @@ pub struct Theme {
     pub colors: ThemeColors,
     pub syntax: SyntaxColors,
     pub fonts: ThemeFonts,
+    pub density: Density,
 }
 
 impl Global for Theme {}

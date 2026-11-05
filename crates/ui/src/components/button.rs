@@ -1,12 +1,12 @@
 use gpui::{
     App, ClickEvent, ElementId, FontWeight, Hsla, InteractiveElement, IntoElement, ParentElement,
-    Pixels, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
+    Pixels, Rems, RenderOnce, SharedString, StatefulInteractiveElement, Styled, Window, div,
     prelude::FluentBuilder, px, transparent_black,
 };
 use theme::ActiveTheme;
 
 use super::{ClickHandler, DISABLED_OPACITY};
-use crate::{Color, Icon, IconName, IconSize, Kbd, StyledExt, Tooltip, h_flex};
+use crate::{Color, Icon, IconName, IconSize, Kbd, StyledExt, Tooltip, h_flex, rems_from_px};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub enum ButtonStyle {
@@ -26,27 +26,35 @@ pub enum ButtonSize {
 }
 
 impl ButtonSize {
-    pub fn height(self) -> Pixels {
+    pub fn height(self) -> Rems {
+        rems_from_px(self.design_height())
+    }
+
+    pub fn height_px(self) -> Pixels {
+        px(self.design_height())
+    }
+
+    const fn design_height(self) -> f32 {
         match self {
-            Self::Compact => px(22.),
-            Self::Default => px(28.),
-            Self::Large => px(34.),
+            Self::Compact => 22.,
+            Self::Default => 28.,
+            Self::Large => 34.,
         }
     }
 
-    fn padding(self) -> Pixels {
-        match self {
-            Self::Compact => px(6.),
-            Self::Default => px(10.),
-            Self::Large => px(14.),
-        }
+    fn padding(self) -> Rems {
+        rems_from_px(match self {
+            Self::Compact => 6.,
+            Self::Default => 10.,
+            Self::Large => 14.,
+        })
     }
 
-    fn text(self) -> Pixels {
-        match self {
-            Self::Compact => px(12.),
-            Self::Default | Self::Large => px(13.),
-        }
+    fn text(self) -> Rems {
+        rems_from_px(match self {
+            Self::Compact => 12.,
+            Self::Default | Self::Large => 13.,
+        })
     }
 }
 

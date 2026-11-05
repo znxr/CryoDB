@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use gpui::{
     AnyElement, App, ClickEvent, Context, ElementId, InteractiveElement, IntoElement,
-    ParentElement, Pixels, RenderOnce, StatefulInteractiveElement, Styled, Window, div,
-    prelude::FluentBuilder, px,
+    ParentElement, Pixels, Rems, RenderOnce, StatefulInteractiveElement, Styled, Window, div,
+    prelude::FluentBuilder,
 };
 use smallvec::SmallVec;
 use theme::ActiveTheme;
@@ -11,9 +11,10 @@ use theme::ActiveTheme;
 use crate::{ContextMenu, ContextMenuBuilder, ContextMenuExt};
 
 use super::ClickHandler;
-use crate::{Color, Icon, IconName, IconSize, h_flex};
+use crate::{Color, Icon, IconName, IconSize, h_flex, list_row_height, rems_from_px};
 
-const INDENT: Pixels = px(14.);
+const INDENT: Rems = rems_from_px(14.);
+const INSET: Rems = rems_from_px(6.);
 
 #[derive(IntoElement)]
 pub struct ListItem {
@@ -24,7 +25,7 @@ pub struct ListItem {
     end: Option<AnyElement>,
     children: SmallVec<[AnyElement; 2]>,
     selected: bool,
-    height: Pixels,
+    height: Option<Rems>,
     on_click: Option<ClickHandler>,
     context_menu: Option<ContextMenuBuilder>,
 }
@@ -39,7 +40,7 @@ impl ListItem {
             end: None,
             children: SmallVec::new(),
             selected: false,
-            height: px(26.),
+            height: None,
             on_click: None,
             context_menu: None,
         }
@@ -71,7 +72,7 @@ impl ListItem {
     }
 
     pub fn height(mut self, height: Pixels) -> Self {
-        self.height = height;
+        self.height = Some(rems_from_px(f32::from(height)));
         self
     }
 
@@ -100,6 +101,7 @@ impl ParentElement for ListItem {
 
 impl RenderOnce for ListItem {
     fn render(self, _window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let height = self.height.unwrap_or_else(|| list_row_height(cx));
         let colors = &cx.theme().colors;
         let disclosure = match self.toggle {
             Some(expanded) => Icon::new(if expanded {
@@ -120,9 +122,9 @@ impl RenderOnce for ListItem {
             .id(self.id)
             .w_full()
             .min_w_0()
-            .h(self.height)
+            .h(height)
             .flex_none()
-            .pl(INDENT * self.depth as f32 + px(6.))
+            .pl(INDENT * self.depth as f32 + INSET)
             .pr_2()
             .gap_1p5()
             .rounded_md()

@@ -1,11 +1,11 @@
 use gpui::{
     AnyElement, App, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled, Window,
-    div, prelude::FluentBuilder, px,
+    div, prelude::FluentBuilder,
 };
 use smallvec::SmallVec;
 use theme::ActiveTheme;
 
-use crate::{Label, LabelSize, StyledExt, h_flex, v_flex};
+use crate::{Label, LabelSize, StyledExt, h_flex, rems_from_px, v_flex};
 
 #[derive(IntoElement)]
 pub struct Popover {
@@ -67,7 +67,7 @@ impl RenderOnce for Popover {
                 this.child(
                     h_flex()
                         .flex_none()
-                        .h(px(36.))
+                        .h(rems_from_px(36.))
                         .pl_3()
                         .pr_1p5()
                         .gap_2()
