@@ -37,12 +37,12 @@ of the new design for real. No design feature is dropped.
   catalog refresh, structure, explain, completions, database switch, execute
   with history and console logging, CryoDB import, real SQLite demo database
 - [x] Connect screen and connection dialog save/test/connect for real
-- [x] Explorer loads the real catalog per connection (no keyboard navigation yet)
-- [x] Query editor runs real SQL (cancel, explain, limits, read-only); run selection and statement under cursor pending; Auto-commit switch is a placeholder
-- [x] Results grid on real result sets (filters, pagination, export CSV/JSON/SQL/Markdown); XLSX pending
+- [x] Explorer loads the real catalog per connection, with keyboard navigation
+- [x] Query editor runs real SQL: selection, run selection / statement under cursor / all, cancel, explain, limits, read-only, manual transactions
+- [x] Results grid on real result sets (filters, pagination, export CSV/XLSX/JSON/SQL/Markdown)
 - [x] Table structure from the real catalog (column/trigger toggles still local only)
 - [x] History, saved queries, console and notifications driven by real events
-- [ ] Settings persisted (done) and applied (font sizes and density still pending)
+- [x] Settings persisted and applied (UI font, editor font and density live)
 - [x] Workspace state restored on start (tabs, active tab, active connection)
 
 ## Phase 4 — Cryo AI agent (10/10)
@@ -65,14 +65,14 @@ of the new design for real. No design feature is dropped.
 ## Phase 6 — CryoDB GUI parity (inventory)
 
 - [ ] Read-only connect from the connection list ("Connect read-only")
-- [ ] Cancel an in-flight connection attempt (button and Escape)
-- [ ] Run the statement under the cursor; run the selection; multi-statement scripts
+- [ ] Cancel an in-flight connection attempt (button and Escape) (session API done, UI pending)
+- [x] Run the statement under the cursor; run the selection; multi-statement scripts
 - [ ] Inline cell editing, insert and delete rows, pending-changes commit (CryoDB `db/edits`)
 - [ ] Alter column type, nullability and default from the table menu
 - [ ] Table filters: any/all matching, raw SQL condition, filter badge in the bottom bar
 - [ ] Cell menu: filter by value, exclude value, start a filter on the column
 - [ ] Keyboard paging (Ctrl+Arrow, Ctrl+Alt+Home/End)
-- [ ] Export result as CSV, TSV, JSON, XLSX, Markdown
+- [x] Export result as CSV, JSON, XLSX, SQL INSERT, Markdown (TSV pending)
 - [ ] Compare a table with the same table on another connection
 - [ ] Data transfer between connections (CryoDB `transfer`)
 - [ ] Vector columns display and inspector, "Find similar rows"
