@@ -1,5 +1,5 @@
 use std::{
-    mem,
+    ops::Range,
     time::{Duration, Instant},
 };
 
@@ -15,9 +15,14 @@ use session::{
 };
 use ui::prelude::*;
 
-use crate::QueryItem;
+use crate::{
+    QueryItem,
+    target::{RunScope, RunTarget, TargetKind, run_target, statement_count},
+    transaction::{EndReason, Executed},
+};
 
 const TICK: Duration = Duration::from_millis(100);
+const FLASH: Duration = Duration::from_millis(450);
 
 pub(crate) struct Running {
     _task: Task<()>,
@@ -135,10 +140,48 @@ impl QueryItem {
         !self.document.doc.text.trim().is_empty()
     }
 
+    pub(crate) fn run_target(&self, scope: RunScope, cx: &App) -> Option<RunTarget> {
+        let scope = if self.pristine { RunScope::All } else { scope };
+        let doc = &self.document;
+        run_target(
+            self.language(cx),
+            &doc.doc.text,
+            doc.selected_range(),
+            doc.cursor_offset(),
+            scope,
+        )
+    }
+
+    pub(crate) fn run_label(&self, cx: &App) -> &'static str {
+        match self
+            .run_target(RunScope::Current, cx)
+            .map(|target| target.kind)
+        {
+            Some(TargetKind::Selection) => "Run selection",
+            Some(TargetKind::Statement)
+                if statement_count(self.language(cx), &self.document.doc.text) > 1 =>
+            {
+                "Run statement"
+            }
+            _ => "Run",
+        }
+    }
+
     pub fn run(&mut self, cx: &mut Context<Self>) {
-        if self.running.is_some() || !self.has_statement() {
+        self.run_scope(RunScope::Current, cx);
+    }
+
+    pub fn run_all(&mut self, cx: &mut Context<Self>) {
+        self.run_scope(RunScope::All, cx);
+    }
+
+    fn run_scope(&mut self, scope: RunScope, cx: &mut Context<Self>) {
+        if self.running.is_some() || self.transaction_busy.is_some() {
             return;
         }
+        let Some(target) = self.run_target(scope, cx) else {
+            return;
+        };
         self.results_open = true;
         let id = self.document.doc.connection;
         let session = self.session.read(cx);
@@ -147,19 +190,29 @@ impl QueryItem {
             return;
         };
         if session.client(id).is_none() {
-            self.pending_run = session.is_connecting(id);
+            self.pending_run = session.is_connecting(id).then_some(scope);
             self.show_not_connected(None, cx);
             return;
         }
         let options = ExecuteOptions::default().with_row_limit(Some(row_limit(connection)));
-        let sql = self.document.doc.text.to_string();
+        let sql = self.document.doc.text[target.range.clone()].to_string();
+        let base = target.range.start;
         let cancel = CancelToken::new();
-        let execute = self.session.update(cx, |session, cx| {
-            session.execute(id, sql, options, cancel.clone(), cx)
-        });
+        let execute = if self.manual_transactions(cx) {
+            self.execute_in_transaction(id, sql, options, cancel.clone(), cx)
+        } else {
+            let execute = self.session.update(cx, |session, cx| {
+                session.execute(id, sql, options, cancel.clone(), cx)
+            });
+            cx.spawn(async move |_, _| Executed {
+                result: execute.await,
+                detached: false,
+            })
+        };
         let task = cx.spawn(async move |this, cx| {
-            let result = execute.await;
-            this.update(cx, |item, cx| item.finish_run(result, cx)).ok();
+            let executed = execute.await;
+            this.update(cx, |item, cx| item.finish_run(executed, base, cx))
+                .ok();
         });
         let ticker = cx.spawn(async move |this, cx| {
             loop {
@@ -175,21 +228,39 @@ impl QueryItem {
             cancel,
             started: Instant::now(),
         });
+        self.flash_range(target.range, cx);
         cx.notify();
     }
 
-    fn finish_run(
-        &mut self,
-        result: Result<Vec<StatementOutcome>, SessionError>,
-        cx: &mut Context<Self>,
-    ) {
+    fn flash_range(&mut self, range: Range<usize>, cx: &mut Context<Self>) {
+        let start = self.document.cursor_at(range.start).line;
+        let end = self.document.cursor_at(range.end).line;
+        self.flash = Some(start..end + 1);
+        self.flash_task = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FLASH).await;
+            this.update(cx, |item, cx| {
+                item.flash = None;
+                item.flash_task = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn finish_run(&mut self, executed: Executed, base: usize, cx: &mut Context<Self>) {
         let Some(running) = self.running.take() else {
             return;
         };
         let wall = running.elapsed();
-        match result {
-            Ok(outcomes) => self.show_outcomes(&outcomes, wall, cx),
-            Err(error) => self.show_error(&error, wall, cx),
+        if let Ok(outcomes) = &executed.result {
+            self.track_transaction(outcomes);
+        }
+        match executed.result {
+            Ok(outcomes) => self.show_outcomes(&outcomes, wall, base, cx),
+            Err(error) => self.show_error(&error, wall, base, cx),
+        }
+        if executed.detached {
+            self.end_transaction(EndReason::Reset, cx);
         }
         self.results_open = true;
         cx.notify();
@@ -224,6 +295,7 @@ impl QueryItem {
         &mut self,
         outcomes: &[StatementOutcome],
         wall: Duration,
+        base: usize,
         cx: &mut Context<Self>,
     ) {
         let messages = outcome_messages(outcomes);
@@ -232,7 +304,7 @@ impl QueryItem {
                 Some(error) if error.is_cancelled() => self.show_cancelled(wall, cx),
                 Some(error) => {
                     let offset = error.position().unwrap_or(failed.span.start);
-                    self.show_failure(error.to_string(), Some(offset), cx);
+                    self.show_failure(error.to_string(), Some(base + offset), cx);
                 }
                 None => {}
             }
@@ -275,7 +347,13 @@ impl QueryItem {
         });
     }
 
-    fn show_error(&mut self, error: &SessionError, wall: Duration, cx: &mut Context<Self>) {
+    fn show_error(
+        &mut self,
+        error: &SessionError,
+        wall: Duration,
+        base: usize,
+        cx: &mut Context<Self>,
+    ) {
         if error.is_cancelled() {
             self.show_cancelled(wall, cx);
             return;
@@ -286,7 +364,8 @@ impl QueryItem {
             self.show_not_connected(Some(error.to_string()), cx);
             return;
         }
-        self.show_failure(error.to_string(), error.position(), cx);
+        let offset = error.position().map(|position| base + position);
+        self.show_failure(error.to_string(), offset, cx);
         let message = ResultMessage::new(MessageLevel::Error, error.to_string());
         self.results
             .update(cx, |results, cx| results.set_messages(vec![message], cx));
@@ -373,7 +452,7 @@ impl QueryItem {
         let connect = self
             .session
             .update(cx, |session, cx| session.connect(id, None, cx));
-        self.pending_run = true;
+        self.pending_run.get_or_insert(RunScope::Current);
         self.show_not_connected(None, cx);
         cx.spawn(async move |this, cx| {
             let result = connect.await;
@@ -385,12 +464,12 @@ impl QueryItem {
                     Ok(()) => {
                         item.session
                             .update(cx, |session, cx| session.activate(id, cx));
-                        if mem::take(&mut item.pending_run) {
-                            item.run(cx);
+                        if let Some(scope) = item.pending_run.take() {
+                            item.run_scope(scope, cx);
                         }
                     }
                     Err(error) => {
-                        if mem::take(&mut item.pending_run) {
+                        if item.pending_run.take().is_some() {
                             let reason = (!error.is_cancelled()).then(|| error.to_string());
                             item.show_not_connected(reason, cx);
                         }
@@ -411,16 +490,19 @@ impl QueryItem {
                     .read(cx)
                     .connection(id)
                     .map(|connection| connection.status);
+                if status != Some(ConnectionStatus::Connected) {
+                    self.end_transaction(EndReason::Disconnected, cx);
+                }
                 match status {
                     Some(ConnectionStatus::Connected) => {
-                        if mem::take(&mut self.pending_run) {
-                            self.run(cx);
+                        if let Some(scope) = self.pending_run.take() {
+                            self.run_scope(scope, cx);
                         }
                     }
                     Some(ConnectionStatus::Failed | ConnectionStatus::Disconnected)
-                        if self.pending_run =>
+                        if self.pending_run.is_some() =>
                     {
-                        self.pending_run = false;
+                        self.pending_run = None;
                         self.show_not_connected(None, cx);
                     }
                     _ => {}
@@ -433,6 +515,7 @@ impl QueryItem {
                 self.refresh_databases(cx);
             }
             SessionEvent::ConnectionRemoved(changed) if changed == id => {
+                self.end_transaction(EndReason::Disconnected, cx);
                 self.databases = None;
                 cx.notify();
             }
@@ -489,13 +572,13 @@ impl QueryItem {
     }
 
     pub fn explain(&mut self, cx: &mut Context<Self>) {
-        if !self.has_statement() {
+        let Some(target) = self.run_target(RunScope::Current, cx) else {
             return;
-        }
-        let (connection, sql) = (self.document.doc.connection, self.document.doc.text.clone());
-        self.results.update(cx, |results, cx| {
-            results.explain(connection, sql.to_string(), cx)
-        });
+        };
+        let connection = self.document.doc.connection;
+        let sql = self.document.doc.text[target.range].to_string();
+        self.results
+            .update(cx, |results, cx| results.explain(connection, sql, cx));
         self.results_open = true;
         cx.notify();
     }

@@ -14,6 +14,8 @@ use crate::{
     completion::Completion,
     document::{OpenDocument, next_document_id},
     execution::{Running, duration_label},
+    target::RunScope,
+    transaction::EndReason,
 };
 
 pub struct QueryItem {
@@ -25,7 +27,14 @@ pub struct QueryItem {
     pub(crate) auto_commit: bool,
     pub(crate) scroll: ScrollHandle,
     pub(crate) running: Option<Running>,
-    pub(crate) pending_run: bool,
+    pub(crate) pending_run: Option<RunScope>,
+    pub(crate) pristine: bool,
+    pub(crate) dragging: bool,
+    pub(crate) flash: Option<std::ops::Range<usize>>,
+    pub(crate) flash_task: Option<Task<()>>,
+    pub(crate) manual_session: Option<session::db::Session>,
+    pub(crate) transaction_open: bool,
+    pub(crate) transaction_busy: Option<Task<()>>,
     pub(crate) databases: Option<Vec<Arc<str>>>,
     pub(crate) databases_task: Option<Task<()>>,
     pub(crate) completion: Option<Completion>,
@@ -57,6 +66,8 @@ impl QueryItem {
         let session_events = cx.subscribe(&session, |item, _, event, cx| {
             item.session_event(event, cx);
         });
+        cx.on_release(|item, cx| item.release_transaction(cx))
+            .detach();
         let mut this = Self {
             session,
             document: OpenDocument::new(QueryDocument {
@@ -74,7 +85,14 @@ impl QueryItem {
             auto_commit: true,
             scroll: ScrollHandle::new(),
             running: None,
-            pending_run: false,
+            pending_run: None,
+            pristine: false,
+            dragging: false,
+            flash: None,
+            flash_task: None,
+            manual_session: None,
+            transaction_open: false,
+            transaction_busy: None,
             databases: None,
             databases_task: None,
             completion: None,
@@ -102,7 +120,7 @@ impl QueryItem {
             _ => DocumentKind::Query,
         };
         cx.spawn(async move |this, cx| {
-            this.update(cx, |item, cx| item.run(cx)).ok();
+            this.update(cx, |item, cx| item.run_all(cx)).ok();
         })
         .detach();
         Self::new(
@@ -150,8 +168,9 @@ impl QueryItem {
 
     pub(crate) fn set_connection(&mut self, connection: ConnectionId, cx: &mut Context<Self>) {
         if self.document.doc.connection != connection {
+            self.end_transaction(EndReason::TargetChanged, cx);
             self.document.doc.connection = connection;
-            self.pending_run = false;
+            self.pending_run = None;
             self.databases = None;
             self.refresh_databases(cx);
             self.refresh_completion(cx);

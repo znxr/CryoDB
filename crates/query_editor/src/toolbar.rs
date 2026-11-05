@@ -1,10 +1,13 @@
-use actions::query::{CancelQuery, ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults};
+use actions::query::{
+    CancelQuery, CommitTransaction, ExplainQuery, FormatQuery, RollbackTransaction, RunAll,
+    RunQuery, SaveQuery, ToggleResults,
+};
 use domain::ConnectionId;
 use gpui::{Action, ClickEvent, MouseButton, WeakEntity};
 use session::Session;
 use ui::{
-    ContextMenu, ContextMenuItem, DriverMarkSize, SelectOption, Switch, deploy_context_menu,
-    prelude::*,
+    ContextMenu, ContextMenuItem, DriverMarkSize, SelectOption, Switch, Tooltip,
+    deploy_context_menu, prelude::*,
 };
 use workspace::ItemEvent;
 
@@ -196,18 +199,109 @@ impl QueryItem {
                 )
                 .into_any_element();
         }
-        Button::new("toolbar-run", "Run")
+        let label = self.run_label(cx);
+        let tooltip = match label {
+            "Run selection" => "Run the selected text",
+            "Run statement" => "Run the statement under the cursor",
+            _ => "Run the query",
+        };
+        Button::new("toolbar-run", label)
             .icon(IconName::Play)
             .style(ButtonStyle::Filled)
             .key_hint("Ctrl Enter")
+            .tooltip(tooltip)
             .disabled(!self.has_statement())
             .on_click(dispatch(RunQuery))
             .into_any_element()
     }
 
+    fn render_auto_commit(&self, cx: &mut Context<Self>) -> AnyElement {
+        let blocker = self.auto_commit_blocker(cx);
+        let on = self.effective_auto_commit(cx);
+        let tooltip = blocker.clone().unwrap_or_else(|| {
+            String::from(if on {
+                "Each statement commits on its own. Turn off to run this tab in a transaction."
+            } else {
+                "Statements run in a transaction until you commit or roll back."
+            })
+        });
+        let disabled = blocker.is_some();
+        div()
+            .id("toolbar-autocommit")
+            .px_2()
+            .when(disabled, |this| this.opacity(0.5).cursor_not_allowed())
+            .tooltip(Tooltip::text(tooltip))
+            .child(
+                Switch::new("toolbar-autocommit-switch", on)
+                    .label("Auto-commit")
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !disabled {
+                            this.toggle_auto_commit(cx);
+                        }
+                    })),
+            )
+            .into_any_element()
+    }
+
+    fn render_transaction(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.transaction_open {
+            return None;
+        }
+        let colors = cx.theme().colors;
+        let enabled = self.can_finish_transaction();
+        let busy = self.transaction_busy.is_some();
+        Some(
+            h_flex()
+                .gap_1()
+                .child(
+                    h_flex()
+                        .id("toolbar-transaction")
+                        .h(CONTROL_HEIGHT)
+                        .px_2()
+                        .gap_1p5()
+                        .rounded_md()
+                        .border_1()
+                        .border_color(colors.warning)
+                        .bg(colors.warning.opacity(0.12))
+                        .tooltip(Tooltip::text(
+                            "This tab holds uncommitted changes. Closing it or disconnecting rolls them back.",
+                        ))
+                        .child(
+                            Icon::new(if busy { IconName::Loader } else { IconName::GitBranch })
+                                .size(IconSize::XSmall)
+                                .color(Color::Warning),
+                        )
+                        .child(
+                            Label::new("Transaction open")
+                                .size(LabelSize::Small)
+                                .color(Color::Warning),
+                        ),
+                )
+                .child(
+                    Button::new("toolbar-commit", "Commit")
+                        .icon(IconName::Check)
+                        .style(ButtonStyle::Ghost)
+                        .disabled(!enabled)
+                        .tooltip("Commit the open transaction")
+                        .on_click(dispatch(CommitTransaction)),
+                )
+                .child(
+                    Button::new("toolbar-rollback", "Rollback")
+                        .icon(IconName::RotateCcw)
+                        .style(ButtonStyle::Ghost)
+                        .disabled(!enabled)
+                        .tooltip("Discard the changes made in this transaction")
+                        .on_click(dispatch(RollbackTransaction)),
+                )
+                .into_any_element(),
+        )
+    }
+
     pub(crate) fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
         let run = self.render_run(cx);
+        let auto_commit = self.render_auto_commit(cx);
+        let transaction = self.render_transaction(cx);
         let target = self.render_target(cx);
         let database = self.render_database(cx);
         let running = self.is_running();
@@ -228,6 +322,12 @@ impl QueryItem {
             .border_b_1()
             .border_color(colors.border_variant)
             .child(run)
+            .child(
+                IconButton::new("toolbar-run-all", IconName::PlayCircle)
+                    .disabled(running || !has_statement)
+                    .tooltip_with_action("Run all", &RunAll, cx)
+                    .on_click(dispatch(RunAll)),
+            )
             .child(
                 IconButton::new("toolbar-stop", IconName::Stop)
                     .disabled(!running)
@@ -256,15 +356,10 @@ impl QueryItem {
                     .on_click(dispatch(FormatQuery)),
             )
             .child(div().flex_1())
+            .children(transaction)
             .children(target)
             .children(database)
-            .child(
-                div().px_2().child(
-                    Switch::new("toolbar-autocommit", self.auto_commit)
-                        .label("Auto-commit")
-                        .on_click(cx.listener(|this, _, _, cx| this.toggle_auto_commit(cx))),
-                ),
-            )
+            .child(auto_commit)
             .child(
                 IconButton::new("toolbar-results", IconName::PanelBottom)
                     .selected(results_open)

@@ -2,10 +2,13 @@ gpui::actions!(
     query,
     [
         RunQuery,
+        RunAll,
         CancelQuery,
         ExplainQuery,
         FormatQuery,
         SaveQuery,
         ToggleResults,
+        CommitTransaction,
+        RollbackTransaction,
     ]
 );

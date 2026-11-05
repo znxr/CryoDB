@@ -171,14 +171,28 @@ pub(crate) fn format_sql(text: &str) -> String {
     out.join("\n")
 }
 
-pub(crate) fn toggle_comment(line: &str) -> String {
+pub(crate) fn is_commented(line: &str) -> bool {
+    line.trim_start().starts_with("--")
+}
+
+pub(crate) fn uncomment(line: &str) -> String {
     let (indent, rest) = split_indent(line);
-    if let Some(uncommented) = rest.strip_prefix("-- ") {
-        format!("{indent}{uncommented}")
-    } else if let Some(uncommented) = rest.strip_prefix("--") {
-        format!("{indent}{uncommented}")
+    match rest.strip_prefix("-- ").or_else(|| rest.strip_prefix("--")) {
+        Some(uncommented) => format!("{indent}{uncommented}"),
+        None => line.to_string(),
+    }
+}
+
+pub(crate) fn comment(line: &str) -> String {
+    let (indent, rest) = split_indent(line);
+    format!("{indent}-- {rest}")
+}
+
+pub(crate) fn toggle_comment(line: &str) -> String {
+    if is_commented(line) {
+        uncomment(line)
     } else {
-        format!("{indent}-- {rest}")
+        comment(line)
     }
 }
 

@@ -11,6 +11,8 @@ mod duck;
 mod kv;
 #[cfg(feature = "mongodb")]
 mod mongo;
+#[cfg(feature = "mongodb")]
+pub(crate) use mongo::split_script as mongo_script_ranges;
 #[cfg(feature = "sqlserver")]
 mod mssql;
 #[cfg(feature = "oracle")]

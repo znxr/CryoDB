@@ -6,7 +6,9 @@ mod execution;
 mod query_item;
 mod split;
 mod sql;
+mod target;
 mod toolbar;
+mod transaction;
 mod workspace_actions;
 
 pub use query_item::QueryItem;

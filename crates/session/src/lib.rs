@@ -8,6 +8,7 @@ mod session;
 pub mod sql_text;
 mod stores;
 mod time;
+mod transaction;
 mod workspace_state;
 
 pub use db;
@@ -29,6 +30,7 @@ pub use stores::{
     console_log,
 };
 pub use time::{clock_label, clock_time, history_day, history_time_label, now_unix, relative_time};
+pub use transaction::TransactionStep;
 pub use workspace_state::OpenTab;
 
 use domain::NotificationLevel;

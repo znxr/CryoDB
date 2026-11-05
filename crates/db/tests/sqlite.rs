@@ -621,3 +621,84 @@ fn client_futures_can_run_on_the_shared_runtime() {
     let outcome = futures::executor::block_on(receiver).expect("task finished");
     assert_eq!(outcome, (Ok(1), Ok(1), Ok(true), true));
 }
+
+async fn count_users(client: &Client) -> Value {
+    let outcomes = client
+        .execute(
+            "SELECT count(*) FROM users",
+            ExecuteOptions::default(),
+            CancelToken::new(),
+        )
+        .await
+        .expect("count");
+    rows(&outcomes[0]).value(0, 0)
+}
+
+#[test]
+fn session_transactions_commit_and_roll_back() {
+    let fixture = fixture();
+    run(async {
+        let client = seeded(&fixture).await;
+        assert!(db::supports_transactions(DriverKind::Sqlite));
+        assert_eq!(db::begin_statement(DriverKind::Sqlite), Some("BEGIN"));
+        let session = client.session().await.expect("session");
+        let insert = |email: &'static str| {
+            let session = session.clone();
+            async move {
+                let outcomes = session
+                    .execute(
+                        &format!("INSERT INTO users (email) VALUES ('{email}')"),
+                        ExecuteOptions::default(),
+                        CancelToken::new(),
+                    )
+                    .await
+                    .expect("insert");
+                assert!(
+                    outcomes.iter().all(StatementOutcome::is_ok),
+                    "{outcomes:#?}"
+                );
+            }
+        };
+
+        session.begin().await.expect("begin");
+        insert("rolled@example.com").await;
+        session.rollback().await.expect("rollback");
+        assert_eq!(count_users(&client).await, Value::Int(3));
+
+        session.begin().await.expect("begin again");
+        insert("kept@example.com").await;
+        session.commit().await.expect("commit");
+        assert_eq!(count_users(&client).await, Value::Int(4));
+        assert!(session.is_attached().await);
+
+        session.begin().await.expect("third begin");
+        insert("released@example.com").await;
+        session.release().await;
+        assert!(!session.is_attached().await);
+        assert_eq!(count_users(&client).await, Value::Int(4));
+    });
+}
+
+#[test]
+fn committing_a_detached_session_fails_and_rollback_is_a_no_op() {
+    let fixture = fixture();
+    run(async {
+        let client = seeded(&fixture).await;
+        let session = client.session().await.expect("session");
+        session.reset().await;
+        assert!(matches!(session.commit().await, Err(DbError::Closed)));
+        assert_eq!(session.rollback().await, Ok(()));
+    });
+}
+
+#[test]
+fn begin_failures_are_reported() {
+    let fixture = fixture();
+    run(async {
+        let client = seeded(&fixture).await;
+        let session = client.session().await.expect("session");
+        session.begin().await.expect("begin");
+        assert!(session.begin().await.is_err());
+        session.rollback().await.expect("rollback");
+    });
+}

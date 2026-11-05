@@ -13,9 +13,11 @@ mod outcome;
 mod params;
 mod pool;
 mod result;
+mod script;
 mod session;
 pub mod sql;
 mod structure;
+mod transaction;
 mod types;
 mod url;
 mod version;
@@ -34,5 +36,7 @@ pub use params::{
     ConnectParams, DEFAULT_APPLICATION_NAME, DEFAULT_CONNECT_TIMEOUT, SslMode, is_supported,
 };
 pub use result::{ColumnInfo, QueryResult};
+pub use script::script_ranges;
 pub use session::Session;
+pub use transaction::{begin_statement, supports_transactions};
 pub use version::ServerVersion;

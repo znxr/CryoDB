@@ -1,5 +1,8 @@
 use actions::{
-    query::{CancelQuery, ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults},
+    query::{
+        CancelQuery, CommitTransaction, ExplainQuery, FormatQuery, RollbackTransaction, RunAll,
+        RunQuery, SaveQuery, ToggleResults,
+    },
     workspace::{NewQuery, OpenSql, OpenTable},
 };
 use std::time::Duration;
@@ -27,6 +30,15 @@ pub fn init(cx: &mut App) {
             })
             .register_action(|workspace, _: &RunQuery, _, cx| {
                 with_active(workspace, cx, |item, cx| item.run(cx))
+            })
+            .register_action(|workspace, _: &RunAll, _, cx| {
+                with_active(workspace, cx, |item, cx| item.run_all(cx))
+            })
+            .register_action(|workspace, _: &CommitTransaction, _, cx| {
+                with_active(workspace, cx, |item, cx| item.commit(cx))
+            })
+            .register_action(|workspace, _: &RollbackTransaction, _, cx| {
+                with_active(workspace, cx, |item, cx| item.rollback(cx))
             })
             .register_action(|workspace, _: &ToggleResults, _, cx| {
                 with_active(workspace, cx, |item, cx| item.toggle_results(cx))
@@ -117,8 +129,11 @@ fn open_sql(
         .unwrap_or(FALLBACK_CONNECTION);
     let title = action.title.to_string();
     let sql = action.sql.to_string();
-    let item =
-        cx.new(|cx| QueryItem::new(DocumentKind::Query, title, connection, sql, None, true, cx));
+    let item = cx.new(|cx| {
+        let mut item = QueryItem::new(DocumentKind::Query, title, connection, sql, None, true, cx);
+        item.pristine = true;
+        item
+    });
     workspace.add_item(item, window, cx);
 }
 

@@ -1,6 +1,6 @@
 use actions::{
     assistant::FocusComposer,
-    query::{ExplainQuery, FormatQuery, RunQuery, SaveQuery},
+    query::{ExplainQuery, FormatQuery, RunAll, RunQuery, SaveQuery},
 };
 use gpui::{Action, DragMoveEvent, WeakEntity};
 use ui::{ContextMenu, ContextMenuItem, DraggedResize, ResizeHandle, prelude::*};
@@ -24,17 +24,40 @@ fn with_item(
     }
 }
 
-fn editor_menu(menu: ContextMenu, item: &WeakEntity<QueryItem>) -> ContextMenu {
+fn editor_menu(
+    menu: ContextMenu,
+    item: &WeakEntity<QueryItem>,
+    has_selection: bool,
+) -> ContextMenu {
     let menu = menu
+        .item(
+            ContextMenuItem::new(if has_selection { "Cut" } else { "Cut line" })
+                .icon(IconName::Copy)
+                .key("Ctrl X")
+                .on_click(with_item(item, |item, cx| item.cut(cx))),
+        )
+        .item(
+            ContextMenuItem::new(if has_selection { "Copy" } else { "Copy line" })
+                .icon(IconName::Copy)
+                .key("Ctrl C")
+                .on_click(with_item(item, |item, cx| item.copy(cx))),
+        )
+        .item(
+            ContextMenuItem::new("Paste")
+                .icon(IconName::FileText)
+                .key("Ctrl V")
+                .on_click(with_item(item, |item, cx| item.paste(cx))),
+        )
+        .item(
+            ContextMenuItem::new("Select all")
+                .key("Ctrl A")
+                .on_click(with_item(item, |item, cx| item.select_all(cx))),
+        )
+        .separator()
         .entry(
             "Toggle comment",
             Some(IconName::Hash),
             with_item(item, |item, cx| item.toggle_comment(cx)),
-        )
-        .entry(
-            "Copy line",
-            Some(IconName::Copy),
-            with_item(item, |item, cx| item.copy_line(cx)),
         )
         .entry(
             "Copy all",
@@ -84,6 +107,8 @@ impl QueryItem {
         let can_format = self.can_format(cx);
         let weak = cx.entity().downgrade();
         let line = self.document.cursor.line + 1;
+        let run_label = self.run_label(cx);
+        let has_selection = self.document.has_selection();
         let code = CodeView::new(
             weak.clone(),
             self.focus_handle.clone(),
@@ -91,6 +116,8 @@ impl QueryItem {
             self.document.cursor,
             self.scroll.clone(),
         )
+        .selection(self.document.selection())
+        .flash(self.flash.clone())
         .completion(self.completion.as_ref().map(CompletionView::new));
         div()
             .id("query-code")
@@ -102,10 +129,18 @@ impl QueryItem {
                 let menu = menu
                     .header(format!("Line {line}"))
                     .item(
-                        ContextMenuItem::new("Run")
+                        ContextMenuItem::new(run_label)
                             .icon(IconName::Play)
+                            .key("Ctrl Enter")
                             .disabled(!has_statement)
                             .action(RunQuery.boxed_clone()),
+                    )
+                    .item(
+                        ContextMenuItem::new("Run all")
+                            .icon(IconName::PlayCircle)
+                            .key("Ctrl Alt Enter")
+                            .disabled(!has_statement)
+                            .action(RunAll.boxed_clone()),
                     )
                     .item(
                         ContextMenuItem::new("Explain")
@@ -120,7 +155,7 @@ impl QueryItem {
                             .action(FormatQuery.boxed_clone()),
                     )
                     .separator();
-                editor_menu(menu, &weak)
+                editor_menu(menu, &weak, has_selection)
             })
     }
 

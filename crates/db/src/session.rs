@@ -102,6 +102,13 @@ impl Session {
         }
     }
 
+    pub async fn is_attached(&self) -> bool {
+        match &*self.0.conn.lock().await {
+            Slot::Sql(stored) => stored.is_some(),
+            Slot::Native(stored) => stored.is_some(),
+        }
+    }
+
     pub async fn reset(&self) {
         match &mut *self.0.conn.lock().await {
             Slot::Sql(stored) => {

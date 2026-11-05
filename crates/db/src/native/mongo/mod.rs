@@ -2,6 +2,8 @@ mod json;
 mod shell;
 mod table;
 
+pub(crate) use shell::split as split_script;
+
 use std::{
     sync::atomic::{AtomicBool, Ordering},
     time::Duration,

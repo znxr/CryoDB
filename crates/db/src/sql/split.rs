@@ -163,6 +163,24 @@ fn push_range(input: &str, start: usize, end: usize, ranges: &mut Vec<Range<usiz
     ranges.push(start + leading..end - trailing);
 }
 
+const DELIMITER_KEYWORD: &str = "delimiter";
+
+fn delimiter_directive(input: &str, index: usize) -> Option<(usize, &str)> {
+    if !keyword_at(input, index, DELIMITER_KEYWORD) {
+        return None;
+    }
+    let after = index + DELIMITER_KEYWORD.len();
+    let line_end = input[after..]
+        .find('\n')
+        .map_or(input.len(), |offset| after + offset);
+    let line = &input[after..line_end];
+    if !line.starts_with([' ', '\t']) {
+        return None;
+    }
+    let token = line.split_whitespace().next()?;
+    Some((line_end, token))
+}
+
 pub fn statement_ranges(input: &str) -> Vec<Range<usize>> {
     let mut scanner = Scanner {
         input,
@@ -172,22 +190,42 @@ pub fn statement_ranges(input: &str) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut start = 0;
     let mut depth = 0usize;
+    let mut delimiter: Option<&str> = None;
 
     while scanner.index < scanner.bytes.len() {
         let index = scanner.index;
+        if let Some(custom) = delimiter
+            && scanner.bytes[index..].starts_with(custom.as_bytes())
+        {
+            push_range(input, start, index, &mut ranges);
+            scanner.index = index + custom.len();
+            start = scanner.index;
+            continue;
+        }
+        if matches!(scanner.bytes[index], b'd' | b'D')
+            && strip_leading_comments(&input[start..index]).is_empty()
+            && let Some((line_end, token)) = delimiter_directive(input, index)
+        {
+            delimiter = (token != ";").then_some(token);
+            depth = 0;
+            scanner.index = line_end;
+            start = line_end;
+            continue;
+        }
+        let custom = delimiter.is_some();
         match scanner.bytes[index] {
             b'-' if scanner.bytes.get(index + 1) == Some(&b'-') => scanner.skip_line_comment(),
             b'/' if scanner.bytes.get(index + 1) == Some(&b'*') => scanner.skip_block_comment(),
             b'\'' => scanner.skip_string(),
             quote @ (b'"' | b'`') => scanner.skip_quoted(quote),
             b'$' => scanner.skip_dollar_quote(),
-            b'b' | b'B' if keyword_at(scanner.input, index, "begin") => {
+            b'b' | b'B' if !custom && keyword_at(scanner.input, index, "begin") => {
                 if !TRANSACTION_WORDS.contains(&next_word(&scanner.input[index + 5..]).as_str()) {
                     depth += 1;
                 }
                 scanner.index += 5;
             }
-            b'e' | b'E' if keyword_at(scanner.input, index, "end") => {
+            b'e' | b'E' if !custom && keyword_at(scanner.input, index, "end") => {
                 if depth > 0
                     && !NON_BLOCK_ENDS.contains(&next_word(&scanner.input[index + 3..]).as_str())
                 {
@@ -195,7 +233,7 @@ pub fn statement_ranges(input: &str) -> Vec<Range<usize>> {
                 }
                 scanner.index += 3;
             }
-            b';' if depth == 0 => {
+            b';' if !custom && depth == 0 => {
                 push_range(input, start, index + 1, &mut ranges);
                 start = index + 1;
                 scanner.index += 1;
@@ -334,6 +372,37 @@ mod tests {
             "SELECT * FROM users;"
         );
         assert_eq!(strip_leading_comments("/* open"), "");
+    }
+
+    #[test]
+    fn mysql_delimiter_directives_change_the_terminator() {
+        let sql = "DELIMITER //\nCREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END //\nDELIMITER ;\nSELECT 3;\nSELECT 4";
+        assert_eq!(
+            texts(sql),
+            [
+                "CREATE PROCEDURE p() BEGIN SELECT 1; SELECT 2; END",
+                "SELECT 3;",
+                "SELECT 4"
+            ]
+        );
+    }
+
+    #[test]
+    fn custom_delimiters_win_over_dollar_quotes_and_respect_strings() {
+        let sql = "delimiter $$\nSELECT '$$;' $$\nSELECT 2;\nSELECT 3 $$";
+        assert_eq!(texts(sql), ["SELECT '$$;'", "SELECT 2;\nSELECT 3"]);
+    }
+
+    #[test]
+    fn delimiter_is_only_a_directive_at_statement_start() {
+        assert_eq!(
+            texts("SELECT delimiter FROM t; SELECT 1"),
+            ["SELECT delimiter FROM t;", "SELECT 1"]
+        );
+        assert_eq!(
+            texts("-- note\nDELIMITER ;;\nSELECT 1;; SELECT 2"),
+            ["SELECT 1", "SELECT 2"]
+        );
     }
 
     #[test]

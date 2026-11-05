@@ -1,6 +1,10 @@
-use std::rc::Rc;
+use std::{ops::Range, rc::Rc};
 
-use gpui::{FocusHandle, MouseButton, ScrollHandle, WeakEntity, font};
+use actions::editor::{Copy, Cut, Paste, SelectAll};
+use gpui::{
+    Bounds, DispatchPhase, FocusHandle, Hitbox, HitboxBehavior, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, Point, ScrollHandle, WeakEntity, canvas, font,
+};
 use syntax::{HighlightedLine, styled_line};
 use ui::prelude::*;
 
@@ -39,7 +43,113 @@ pub(crate) struct CodeView {
     lines: Rc<[HighlightedLine]>,
     cursor: Cursor,
     scroll: ScrollHandle,
+    selection: Option<(Cursor, Cursor)>,
+    flash: Option<Range<usize>>,
     completion: Option<CompletionView>,
+}
+
+#[derive(Clone, Copy)]
+struct Geometry {
+    bounds: Bounds<Pixels>,
+    char_width: Pixels,
+    line_height: Pixels,
+}
+
+impl Geometry {
+    fn locate(&self, point: Point<Pixels>, scroll: &ScrollHandle) -> Cursor {
+        let offset = scroll.offset();
+        let y = point.y - self.bounds.origin.y - offset.y - TOP_PADDING;
+        let x = point.x - self.bounds.origin.x - offset.x - GUTTER_WIDTH - TEXT_INSET;
+        let line = if y <= px(0.) {
+            0
+        } else {
+            (y / self.line_height).floor() as usize
+        };
+        let column = if x <= px(0.) {
+            0
+        } else {
+            (x / self.char_width).round() as usize
+        };
+        Cursor { line, column }
+    }
+}
+
+fn selected_columns(
+    selection: Option<(Cursor, Cursor)>,
+    line: usize,
+    length: usize,
+) -> Option<(usize, usize, bool)> {
+    let (start, end) = selection?;
+    if line < start.line || line > end.line {
+        return None;
+    }
+    let from = if line == start.line { start.column } else { 0 };
+    let to = if line == end.line { end.column } else { length };
+    let continues = line < end.line;
+    (to > from || continues).then_some((from, to, continues))
+}
+
+fn mouse_layer(
+    item: WeakEntity<QueryItem>,
+    focus: FocusHandle,
+    scroll: ScrollHandle,
+    char_width: Pixels,
+) -> impl IntoElement {
+    canvas(
+        |bounds, window, _| (bounds, window.insert_hitbox(bounds, HitboxBehavior::Normal)),
+        move |_, (bounds, hitbox): (Bounds<Pixels>, Hitbox), window, _| {
+            let geometry = Geometry {
+                bounds,
+                char_width,
+                line_height: LINE_HEIGHT,
+            };
+            window.on_mouse_event({
+                let item = item.clone();
+                let scroll = scroll.clone();
+                move |event: &MouseDownEvent, phase, window, cx| {
+                    if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
+                        return;
+                    }
+                    let at = geometry.locate(event.position, &scroll);
+                    match event.button {
+                        MouseButton::Left => {
+                            window.focus(&focus);
+                            item.update(cx, |item, cx| {
+                                item.mouse_down(at, event.click_count, event.modifiers.shift, cx)
+                            })
+                            .ok();
+                        }
+                        MouseButton::Right => {
+                            item.update(cx, |item, cx| item.secondary_click(at, cx))
+                                .ok();
+                        }
+                        _ => {}
+                    }
+                }
+            });
+            window.on_mouse_event({
+                let item = item.clone();
+                move |event: &MouseMoveEvent, phase, _, cx| {
+                    if phase != DispatchPhase::Bubble
+                        || event.pressed_button != Some(MouseButton::Left)
+                    {
+                        return;
+                    }
+                    let at = geometry.locate(event.position, &scroll);
+                    item.update(cx, |item, cx| item.drag_to(at, cx)).ok();
+                }
+            });
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+                if phase == DispatchPhase::Bubble && event.button == MouseButton::Left {
+                    item.update(cx, |item, _| item.end_drag()).ok();
+                }
+            });
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 impl CodeView {
@@ -56,8 +166,20 @@ impl CodeView {
             lines,
             cursor,
             scroll,
+            selection: None,
+            flash: None,
             completion: None,
         }
+    }
+
+    pub fn selection(mut self, selection: Option<(Cursor, Cursor)>) -> Self {
+        self.selection = selection;
+        self
+    }
+
+    pub fn flash(mut self, flash: Option<Range<usize>>) -> Self {
+        self.flash = flash;
+        self
     }
 
     pub fn completion(mut self, completion: Option<CompletionView>) -> Self {
@@ -164,6 +286,9 @@ impl RenderOnce for CodeView {
             colors.editor_cursor.opacity(0.35)
         };
         let column_offset = char_width * cursor.column as f32;
+        let selection = self.selection;
+        let flash = self.flash.clone();
+        let flash_color = colors.accent.opacity(0.14);
 
         let rows = self
             .lines
@@ -171,9 +296,20 @@ impl RenderOnce for CodeView {
             .enumerate()
             .map(|(ix, line)| {
                 let active = ix == cursor.line;
+                let flashing = flash.as_ref().is_some_and(|range| range.contains(&ix));
                 let text = styled_line(line, &syntax);
-                let item = self.item.clone();
-                let focus = self.focus.clone();
+                let highlight = selected_columns(selection, ix, line.text.chars().count()).map(
+                    |(from, to, continues)| {
+                        let extra = if continues { char_width } else { px(0.) };
+                        div()
+                            .absolute()
+                            .top_0()
+                            .left(char_width * from as f32)
+                            .w(char_width * (to - from) as f32 + extra)
+                            .h(LINE_HEIGHT)
+                            .bg(colors.selection)
+                    },
+                );
 
                 h_flex()
                     .id(("code-line", ix))
@@ -182,21 +318,7 @@ impl RenderOnce for CodeView {
                     .flex_none()
                     .cursor_text()
                     .when(active, |this| this.bg(colors.editor_active_line))
-                    .on_mouse_down(MouseButton::Left, move |_, window, cx| {
-                        window.focus(&focus);
-                        item.update(cx, |item, cx| item.click_line(ix, cx)).ok();
-                    })
-                    .on_mouse_down(MouseButton::Right, {
-                        let item = self.item.clone();
-                        move |_, _, cx| {
-                            item.update(cx, |item, cx| {
-                                if item.document.cursor.line != ix {
-                                    item.click_line(ix, cx);
-                                }
-                            })
-                            .ok();
-                        }
-                    })
+                    .when(flashing, |this| this.bg(flash_color))
                     .child(
                         div()
                             .w(GUTTER_WIDTH)
@@ -214,8 +336,10 @@ impl RenderOnce for CodeView {
                         div().pl(TEXT_INSET).child(
                             div()
                                 .relative()
+                                .h(LINE_HEIGHT)
                                 .whitespace_nowrap()
                                 .text_color(syntax.identifier)
+                                .children(highlight)
                                 .child(text)
                                 .when(active, |this| {
                                     this.child(
@@ -240,26 +364,52 @@ impl RenderOnce for CodeView {
         });
 
         let item = self.item.clone();
-        let focus = self.focus.clone();
+        let copy = self.item.clone();
+        let cut = self.item.clone();
+        let paste = self.item.clone();
+        let select_all = self.item.clone();
         div()
             .id("code-view")
             .key_context("QueryEditor")
             .track_focus(&self.focus)
-            .on_mouse_down(MouseButton::Left, move |_, window, _| window.focus(&focus))
             .on_key_down(move |event, _, cx| {
                 item.update(cx, |item, cx| item.handle_key(event, cx)).ok();
             })
+            .on_action(move |_: &Copy, _, cx| {
+                copy.update(cx, |item, cx| item.copy(cx)).ok();
+            })
+            .on_action(move |_: &Cut, _, cx| {
+                cut.update(cx, |item, cx| item.cut(cx)).ok();
+            })
+            .on_action(move |_: &Paste, _, cx| {
+                paste.update(cx, |item, cx| item.paste(cx)).ok();
+            })
+            .on_action(move |_: &SelectAll, _, cx| {
+                select_all.update(cx, |item, cx| item.select_all(cx)).ok();
+            })
             .relative()
             .size_full()
-            .overflow_y_scroll()
-            .track_scroll(&self.scroll)
             .bg(colors.editor)
             .font_mono(cx)
             .text_size(mono_size)
             .line_height(LINE_HEIGHT)
-            .pt(TOP_PADDING)
-            .pb_8()
-            .children(rows)
-            .children(popover)
+            .child(mouse_layer(
+                self.item.clone(),
+                self.focus.clone(),
+                self.scroll.clone(),
+                char_width,
+            ))
+            .child(
+                div()
+                    .id("code-scroll")
+                    .relative()
+                    .size_full()
+                    .overflow_y_scroll()
+                    .track_scroll(&self.scroll)
+                    .pt(TOP_PADDING)
+                    .pb_8()
+                    .children(rows)
+                    .children(popover),
+            )
     }
 }

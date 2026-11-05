@@ -1,8 +1,9 @@
 use actions::{
     assistant::{ToggleAssistant, ToggleAssistantFullscreen},
+    editor,
     grid::{ClearSelection, CopySelection, SelectAll},
     menu::{Cancel, Confirm, SelectFirst, SelectLast, SelectNext, SelectPrevious},
-    query::{CancelQuery, ExplainQuery, FormatQuery, RunQuery, SaveQuery, ToggleResults},
+    query::{CancelQuery, ExplainQuery, FormatQuery, RunAll, RunQuery, SaveQuery, ToggleResults},
     workspace::{
         ActivateNextItem, ActivatePreviousItem, CloseActiveItem, FocusExplorer, FocusHistory,
         FocusSavedQueries, FocusSearch, NewConnection, NewQuery, OpenConsole, OpenSettings, Quit,
@@ -13,6 +14,7 @@ use gpui::{App, KeyBinding};
 
 const WORKSPACE: Option<&str> = Some("Workspace");
 const GRID: Option<&str> = Some("Grid");
+const QUERY_EDITOR: Option<&str> = Some("QueryEditor");
 const MENU_CONTEXTS: [&str; 2] = ["Modal", "Picker"];
 const PANEL_CONTEXTS: [&str; 3] = ["SearchPanel", "HistoryPanel", "SavedQueriesPanel"];
 
@@ -36,6 +38,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("secondary-shift-s", FocusSavedQueries, WORKSPACE),
         KeyBinding::new("secondary-shift-n", ToggleNotifications, WORKSPACE),
         KeyBinding::new("secondary-enter", RunQuery, WORKSPACE),
+        KeyBinding::new("secondary-alt-enter", RunAll, WORKSPACE),
         KeyBinding::new("secondary-shift-enter", ExplainQuery, WORKSPACE),
         KeyBinding::new("secondary-.", CancelQuery, WORKSPACE),
         KeyBinding::new("secondary-shift-i", FormatQuery, WORKSPACE),
@@ -44,6 +47,10 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("secondary-a", SelectAll, GRID),
         KeyBinding::new("secondary-c", CopySelection, GRID),
         KeyBinding::new("escape", ClearSelection, GRID),
+        KeyBinding::new("secondary-a", editor::SelectAll, QUERY_EDITOR),
+        KeyBinding::new("secondary-c", editor::Copy, QUERY_EDITOR),
+        KeyBinding::new("secondary-x", editor::Cut, QUERY_EDITOR),
+        KeyBinding::new("secondary-v", editor::Paste, QUERY_EDITOR),
     ]);
 
     for context in MENU_CONTEXTS {
