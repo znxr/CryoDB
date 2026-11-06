@@ -16,7 +16,14 @@ impl ResultsView {
         let rows = self.filtered_rows();
         let pages = self.page_count();
         let range = self.page_range();
-        let page_label = if range.is_empty() {
+        let server = self
+            .paging
+            .server
+            .clone()
+            .map(|server| self.render_server_pager(&server, cx));
+        let page_label = if let Some((label, _)) = server.as_ref() {
+            label.clone()
+        } else if range.is_empty() {
             "No rows".to_owned()
         } else {
             let truncated = self
@@ -199,8 +206,12 @@ impl ResultsView {
             .bg(colors.surface)
             .child(summary_view)
             .child(page_view)
-            .when(pages > 1, |this| this.child(pager))
-            .child(size_select)
+            .map(|this| match server {
+                Some((_, controls)) => this.child(controls),
+                None => this
+                    .when(pages > 1, |this| this.child(pager))
+                    .child(size_select),
+            })
             .into_any_element()
     }
 }

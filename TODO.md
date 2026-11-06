@@ -40,6 +40,8 @@ of the new design for real. No design feature is dropped.
 - [x] Explorer loads the real catalog per connection, with keyboard navigation
 - [x] Query editor runs real SQL: selection, run selection / statement under cursor / all, cancel, explain, limits, read-only, manual transactions
 - [x] Results grid on real result sets (filters, pagination, export CSV/XLSX/JSON/SQL/Markdown)
+  - [x] Server-side pages for SELECTs with a trailing LIMIT / FETCH / TOP or cut by the row limit: COUNT(*) total, LIMIT/OFFSET navigation (Ctrl+PageUp/PageDown), page size, absolute row numbers
+  - [ ] Server-side sort and filter on paged results (today they apply to the loaded page)
 - [x] Table structure from the real catalog (column/trigger toggles still local only)
 - [x] History, saved queries, console and notifications driven by real events
 - [x] Settings persisted and applied (UI font, editor font and density live)

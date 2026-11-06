@@ -299,6 +299,11 @@ impl ResultsView {
         let active = selection.map(|selection| selection.active);
 
         let editable = self.ready_source();
+        let row_base = self
+            .paging
+            .server
+            .as_ref()
+            .map_or(0, |server| server.offset);
         range
             .map(|row| {
                 let data_row = rows.data_row(row);
@@ -495,7 +500,7 @@ impl ResultsView {
                             .child(SharedString::from(if fresh {
                                 String::from("+")
                             } else {
-                                (data_row + 1).to_string()
+                                (row_base + data_row + 1).to_string()
                             }))
                             .on_mouse_down(
                                 MouseButton::Left,

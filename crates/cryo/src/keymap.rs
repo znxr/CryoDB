@@ -4,9 +4,9 @@ use actions::{
     grid::{
         AddRow, ApplyChanges, CancelCellEdit, ClearSelection, CommitCellEdit, CopySelection,
         DeleteRows, DuplicateRows, EditCell, MoveDown, MoveLeft, MoveRight, MoveToFirstRow,
-        MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell, PageDown, PageUp,
-        PreviousCell, RedoChange, SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp,
-        SetNull, UndoChange,
+        MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell, NextResultsPage, PageDown,
+        PageUp, PreviousCell, PreviousResultsPage, RedoChange, SelectAll, SelectDown, SelectLeft,
+        SelectRight, SelectUp, SetNull, UndoChange,
     },
     menu::{Cancel, Confirm, SelectFirst, SelectLast, SelectNext, SelectPrevious},
     query::{
@@ -84,6 +84,8 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("secondary-end", MoveToLastRow, GRID),
         KeyBinding::new("pageup", PageUp, GRID),
         KeyBinding::new("pagedown", PageDown, GRID),
+        KeyBinding::new("secondary-pagedown", NextResultsPage, GRID),
+        KeyBinding::new("secondary-pageup", PreviousResultsPage, GRID),
         KeyBinding::new("escape", CancelCellEdit, CELL_EDITOR),
         KeyBinding::new("enter", CommitCellEdit, CELL_EDITOR),
         KeyBinding::new("tab", NextCell, CELL_EDITOR),

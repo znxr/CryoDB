@@ -32,5 +32,7 @@ gpui::actions!(
         MoveToLastRow,
         PageUp,
         PageDown,
+        NextResultsPage,
+        PreviousResultsPage,
     ]
 );

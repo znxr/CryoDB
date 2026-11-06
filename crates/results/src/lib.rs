@@ -18,6 +18,7 @@ mod rows;
 mod scrollbars;
 mod selection;
 mod selection_ops;
+mod server_pages;
 mod toolbar;
 
 pub use clipboard::copy_to_clipboard;

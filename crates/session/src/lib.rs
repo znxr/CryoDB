@@ -5,6 +5,7 @@ mod error;
 mod mapping;
 mod notification_center;
 mod ops;
+pub mod paging;
 mod session;
 pub mod sql_text;
 mod stores;

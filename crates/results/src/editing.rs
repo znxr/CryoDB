@@ -33,6 +33,7 @@ pub enum ResultsEvent {
     Reload {
         connection: ConnectionId,
         statement: String,
+        row_limit: Option<usize>,
     },
 }
 
@@ -1204,6 +1205,7 @@ impl ResultsView {
         if reload {
             cx.emit(ResultsEvent::Reload {
                 connection: source.connection,
+                row_limit: self.paging.server.as_ref().map(|server| server.limit),
                 statement: self
                     .result
                     .as_ref()
@@ -1258,6 +1260,7 @@ impl ResultsView {
         self.edit.base = None;
         self.edit.clear_history();
         self.retain_filters();
+        self.detect_paging(cx);
         self.refilter(cx);
         self.page = page.min(self.page_count() - 1);
         cx.notify();

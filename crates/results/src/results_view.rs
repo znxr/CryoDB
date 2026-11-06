@@ -7,9 +7,9 @@ use std::{
 use actions::grid::{
     AddRow, ApplyChanges, CancelCellEdit, ClearSelection, CopySelection, DeleteRows,
     DiscardChanges, DuplicateRows, EditCell, MoveDown, MoveLeft, MoveRight, MoveToFirstRow,
-    MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell, PageDown, PageUp, PreviousCell,
-    RedoChange, RevertSelection, SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp, SetNull,
-    UndoChange,
+    MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell, NextResultsPage, PageDown,
+    PageUp, PreviousCell, PreviousResultsPage, RedoChange, RevertSelection, SelectAll, SelectDown,
+    SelectLeft, SelectRight, SelectUp, SetNull, UndoChange,
 };
 use domain::ResultSet;
 use gpui::{
@@ -28,6 +28,7 @@ use crate::{
     rows::DEFAULT_PAGE_SIZE,
     scrollbars::ScrollbarDrag,
     selection::{DragMode, Selection},
+    server_pages::PagingState,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -121,6 +122,7 @@ pub struct ResultsView {
     pub(crate) changes: Changes,
     pub(crate) editor: Option<CellEditor>,
     pub(crate) edit: EditState,
+    pub(crate) paging: PagingState,
 }
 
 impl EventEmitter<ResultsEvent> for ResultsView {}
@@ -161,6 +163,7 @@ impl ResultsView {
             changes: Changes::default(),
             editor: None,
             edit: EditState::default(),
+            paging: PagingState::default(),
         };
         view.watch_catalog(cx);
         view
@@ -185,6 +188,7 @@ impl ResultsView {
         self.edit.base = None;
         self.edit.clear_history();
         self.retain_filters();
+        self.detect_paging(cx);
         self.refilter(cx);
         self.detect_editing(cx);
     }
@@ -308,6 +312,10 @@ impl ResultsView {
             )
             .on_action(cx.listener(|this, _: &DeleteRows, _, cx| this.toggle_delete_rows(cx)))
             .on_action(cx.listener(|this, _: &AddRow, window, cx| this.add_row(window, cx)))
+            .on_action(cx.listener(|this, _: &NextResultsPage, _, cx| this.step_page(true, cx)))
+            .on_action(
+                cx.listener(|this, _: &PreviousResultsPage, _, cx| this.step_page(false, cx)),
+            )
             .on_action(
                 cx.listener(|this, _: &DuplicateRows, window, cx| this.duplicate_rows(window, cx)),
             )
