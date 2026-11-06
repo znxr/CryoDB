@@ -72,6 +72,7 @@ enum Drag {
 }
 
 pub struct TextInput {
+    pub(crate) painted_rows: std::rc::Rc<std::cell::Cell<Option<(u64, usize)>>>,
     focus_handle: FocusHandle,
     text: String,
     placeholder: SharedString,
@@ -125,6 +126,7 @@ impl TextInput {
             caret_visible: true,
             blinking: false,
             last_activity: Instant::now(),
+            painted_rows: std::rc::Rc::new(std::cell::Cell::new(None)),
         }
     }
 

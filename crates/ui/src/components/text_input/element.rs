@@ -84,6 +84,13 @@ impl TextLayout {
     }
 }
 
+fn text_key(text: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    hasher.finish()
+}
+
 fn wrap_ranges(
     text: &str,
     font: &Font,
@@ -219,6 +226,8 @@ impl Element for TextElement {
         let font = text_style.font();
         let font_size = text_style.font_size.to_pixels(window.rem_size());
         let line_height = LINE_HEIGHT.to_pixels(window.rem_size());
+        let painted = input.painted_rows.clone();
+        let text_key = text_key(&text);
         let layout_id =
             window.request_measured_layout(Style::default(), move |known, available, window, _| {
                 let measure = |line: &str| {
@@ -242,8 +251,13 @@ impl Element for TextElement {
                     _ => intrinsic,
                 });
                 let rows = if multiline {
-                    let wrap = (width - CARET_WIDTH).max(px(1.));
-                    wrap_ranges(&text, &font, font_size, Some(wrap), window).len()
+                    match painted.get() {
+                        Some((key, rows)) if key == text_key => rows,
+                        _ => {
+                            let wrap = (width - CARET_WIDTH).max(px(1.));
+                            wrap_ranges(&text, &font, font_size, Some(wrap), window).len()
+                        }
+                    }
                 } else {
                     1
                 };
@@ -282,7 +296,16 @@ impl Element for TextElement {
         let line_height = LINE_HEIGHT.to_pixels(window.rem_size());
         let caret_height = CARET_HEIGHT.to_pixels(window.rem_size());
         let wrap = multiline.then(|| (bounds.size.width - CARET_WIDTH).max(px(1.)));
-        let rows: Vec<Row> = wrap_ranges(&text, &font, font_size, wrap, window)
+        let ranges = wrap_ranges(&text, &font, font_size, wrap, window);
+        if multiline {
+            let painted = Some((text_key(&text), ranges.len()));
+            let previous = input.painted_rows.replace(painted);
+            let expected = line_height * ranges.len().clamp(1, max_lines) as f32;
+            if previous != painted && (bounds.size.height - expected).abs() > px(0.5) {
+                cx.notify(self.input.entity_id());
+            }
+        }
+        let rows: Vec<Row> = ranges
             .into_iter()
             .map(|(range, line_end)| {
                 let line = if range.is_empty() {

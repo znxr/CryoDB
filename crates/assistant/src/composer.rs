@@ -587,10 +587,10 @@ impl AssistantPanel {
                     ))),
             )
             .child(
-                h_flex()
+                v_flex()
                     .id("assistant-composer-dock")
                     .w_full()
-                    .justify_center()
+                    .items_center()
                     .px(if zoomed { px(24.) } else { px(12.) })
                     .pb_2()
                     .bg(colors.surface)
