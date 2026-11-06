@@ -12,6 +12,13 @@ TOOL="${APPIMAGETOOL:-target/appimage/appimagetool}"
 
 [ -x "$BINARY" ] || { echo "missing $BINARY; build it first with: cargo build --release -p cryo" >&2; exit 1; }
 
+NEWEST_SOURCE="$(find crates Cargo.toml Cargo.lock assets -type f -newer "$BINARY" -print -quit)"
+if [ -n "$NEWEST_SOURCE" ] && [ "${ALLOW_STALE:-0}" != 1 ]; then
+  echo "$BINARY is older than $NEWEST_SOURCE; rebuild it first with: cargo build --release -p cryo" >&2
+  echo "(set ALLOW_STALE=1 to package it anyway)" >&2
+  exit 1
+fi
+
 rm -rf "$APPDIR"
 mkdir -p "$APPDIR/usr/bin" dist
 
