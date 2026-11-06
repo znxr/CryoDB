@@ -115,7 +115,6 @@ fn row_items(menu: ContextMenu, view: &View) -> ContextMenu {
 fn revert_item(view: &View, state: &EditMenu) -> ContextMenuItem {
     ContextMenuItem::new("Revert changes")
         .icon(IconName::RotateCcw)
-        .key("Ctrl Z")
         .disabled(!state.changed)
         .on_click(act(view, |this, cx| this.revert_selection(cx)))
 }

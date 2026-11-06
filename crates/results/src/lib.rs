@@ -15,6 +15,7 @@ mod plan;
 mod predicate;
 mod results_view;
 mod rows;
+mod scrollbars;
 mod selection;
 mod selection_ops;
 mod toolbar;

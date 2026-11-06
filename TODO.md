@@ -69,7 +69,8 @@ of the new design for real. No design feature is dropped.
 - [x] Run the statement under the cursor; run the selection; multi-statement scripts
 - [x] Inline cell editing and row deletion with pending changes, saved atomically in one transaction (or inside the tab's open transaction); NULL, DEFAULT and `=expression` values, revert, copy SQL, read-only reasons, keyboard grid navigation, F6 editor/results focus
   - [x] Insert and duplicate rows (Insert, Ctrl+D), saved with the other changes and reloaded for generated keys
-  - [ ] Undo/redo history for pending changes beyond revert selection
+  - [x] Undo/redo history for pending changes (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, toolbar buttons)
+  - [x] Grid scrollbars (drag, track click) and keyboard navigation that keeps the active cell in view on both axes
 - [ ] Alter column type, nullability and default from the table menu
 - [ ] Table filters: any/all matching, raw SQL condition, filter badge in the bottom bar
 - [ ] Cell menu: filter by value, exclude value, start a filter on the column

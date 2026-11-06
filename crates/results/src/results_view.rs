@@ -8,12 +8,13 @@ use actions::grid::{
     AddRow, ApplyChanges, CancelCellEdit, ClearSelection, CopySelection, DeleteRows,
     DiscardChanges, DuplicateRows, EditCell, MoveDown, MoveLeft, MoveRight, MoveToFirstRow,
     MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell, PageDown, PageUp, PreviousCell,
-    RevertSelection, SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp, SetNull,
+    RedoChange, RevertSelection, SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp, SetNull,
+    UndoChange,
 };
 use domain::ResultSet;
 use gpui::{
-    EventEmitter, FocusHandle, Focusable, KeyDownEvent, MouseButton, ScrollHandle, Task,
-    UniformListScrollHandle,
+    EventEmitter, FocusHandle, Focusable, KeyDownEvent, MouseButton, MouseMoveEvent, ScrollHandle,
+    Task, UniformListScrollHandle,
 };
 use session::CellInput;
 use ui::{EmptyState, prelude::*};
@@ -25,6 +26,7 @@ use crate::{
     filters::FilterChip,
     plan::{PlanRequest, PlanState},
     rows::DEFAULT_PAGE_SIZE,
+    scrollbars::ScrollbarDrag,
     selection::{DragMode, Selection},
 };
 
@@ -97,6 +99,7 @@ pub struct ResultsView {
     pub(crate) summary: Option<Summary>,
     pub(crate) scroll: UniformListScrollHandle,
     pub(crate) hscroll: ScrollHandle,
+    pub(crate) scrollbar_drag: Option<ScrollbarDrag>,
     pub(crate) focus_handle: FocusHandle,
     pub(crate) filters: Vec<FilterChip>,
     pub(crate) filter_bar: bool,
@@ -136,6 +139,7 @@ impl ResultsView {
             summary: None,
             scroll: UniformListScrollHandle::new(),
             hscroll: ScrollHandle::new(),
+            scrollbar_drag: None,
             focus_handle: cx.focus_handle(),
             filters: Vec::new(),
             filter_bar: false,
@@ -179,6 +183,7 @@ impl ResultsView {
         self.changes = Changes::default();
         self.editor = None;
         self.edit.base = None;
+        self.edit.clear_history();
         self.retain_filters();
         self.refilter(cx);
         self.detect_editing(cx);
@@ -278,6 +283,7 @@ impl ResultsView {
         };
         let grid = self.render_grid(result.as_ref(), layout, cx);
         let editor = self.render_cell_editor(cx);
+        let scrollbars = self.render_scrollbars(cx);
         div()
             .id("grid-viewport")
             .key_context("Grid")
@@ -306,6 +312,8 @@ impl ResultsView {
                 cx.listener(|this, _: &DuplicateRows, window, cx| this.duplicate_rows(window, cx)),
             )
             .on_action(cx.listener(|this, _: &RevertSelection, _, cx| this.revert_selection(cx)))
+            .on_action(cx.listener(|this, _: &UndoChange, window, cx| this.undo(window, cx)))
+            .on_action(cx.listener(|this, _: &RedoChange, window, cx| this.redo(window, cx)))
             .on_action(cx.listener(|this, _: &ApplyChanges, _, cx| this.apply_changes(cx)))
             .on_action(cx.listener(|this, _: &DiscardChanges, _, cx| this.discard_changes(cx)))
             .on_action(cx.listener(|this, _: &MoveUp, _, cx| this.move_active(-1, 0, false, cx)))
@@ -333,18 +341,28 @@ impl ResultsView {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 this.type_to_edit(event, window, cx)
             }))
+            .on_mouse_move(
+                cx.listener(|this, event: &MouseMoveEvent, _, cx| this.drag_scrollbar(event, cx)),
+            )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.dragging = None),
+                cx.listener(|this, _, _, _| {
+                    this.dragging = None;
+                    this.scrollbar_drag = None;
+                }),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _, _, _| this.dragging = None),
+                cx.listener(|this, _, _, _| {
+                    this.dragging = None;
+                    this.scrollbar_drag = None;
+                }),
             )
             .relative()
             .flex_1()
             .min_h_0()
             .child(grid)
+            .children(scrollbars)
             .children(editor)
             .into_any_element()
     }

@@ -8,7 +8,7 @@ use domain::{
     Column, ConnectionId, DriverKind, NotificationLevel, ResultSet, TableKind, TableStructure,
     Value,
 };
-use gpui::{Focusable, ScrollStrategy, Subscription};
+use gpui::{Focusable, Subscription};
 use session::{
     AppliedEdits, CellInput, Session, SessionError, SessionEvent, SourceTable, delete_statement,
     edit_source, input_literal, insert_statement, sql_text::relation_container,
@@ -67,7 +67,7 @@ pub(crate) enum Editing {
     ReadOnly(SharedString),
 }
 
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
 pub(crate) struct Changes {
     pub cells: BTreeMap<(usize, usize), CellInput>,
     pub deleted: BTreeSet<usize>,
@@ -124,7 +124,18 @@ pub(crate) struct EditState {
     pub task: Option<gpui::Task<()>>,
     pub applying: bool,
     pub base: Option<Arc<dyn ResultSet>>,
+    pub undo: Vec<Changes>,
+    pub redo: Vec<Changes>,
     pub _catalog: Option<Subscription>,
+}
+
+const HISTORY_LIMIT: usize = 200;
+
+impl EditState {
+    pub fn clear_history(&mut self) {
+        self.undo.clear();
+        self.redo.clear();
+    }
 }
 
 struct NewRows {
@@ -321,6 +332,7 @@ impl ResultsView {
         if self.edit.connection != connection {
             self.edit.connection = connection;
             self.discard_changes(cx);
+            self.edit.clear_history();
             self.detect_editing(cx);
         }
     }
@@ -589,7 +601,80 @@ impl ResultsView {
             return;
         };
         let text = editor.input.read(cx).text().to_string();
+        let before = self.changes.clone();
         self.set_cell(editor.data_row, editor.data_col, CellInput::parse(&text));
+        self.record(before);
+        cx.notify();
+    }
+
+    fn record(&mut self, before: Changes) {
+        if before == self.changes {
+            return;
+        }
+        self.edit.undo.push(before);
+        if self.edit.undo.len() > HISTORY_LIMIT {
+            self.edit.undo.remove(0);
+        }
+        self.edit.redo.clear();
+    }
+
+    pub(crate) fn can_undo(&self) -> bool {
+        !self.edit.undo.is_empty()
+    }
+
+    pub(crate) fn can_redo(&self) -> bool {
+        !self.edit.redo.is_empty()
+    }
+
+    pub(crate) fn undo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_some() {
+            self.cancel_edit(window, cx);
+            return;
+        }
+        if let Some(snapshot) = self.edit.undo.pop() {
+            let current = std::mem::take(&mut self.changes);
+            self.edit.redo.push(current);
+            self.restore_changes(snapshot, cx);
+        }
+    }
+
+    pub(crate) fn redo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editor.is_some() {
+            self.commit_edit(cx);
+            window.focus(&self.focus_handle);
+        }
+        if let Some(snapshot) = self.edit.redo.pop() {
+            let current = std::mem::take(&mut self.changes);
+            self.edit.undo.push(current);
+            self.restore_changes(snapshot, cx);
+        }
+    }
+
+    fn restore_changes(&mut self, snapshot: Changes, cx: &mut Context<Self>) {
+        self.editor = None;
+        let added = snapshot.added;
+        self.changes = snapshot;
+        self.set_added(added);
+        let first = self.changes.base_rows;
+        if let Some(order) = self.order.as_ref() {
+            let mut rows: Vec<u32> = order
+                .iter()
+                .copied()
+                .filter(|row| (*row as usize) < first)
+                .collect();
+            rows.extend((first..first + added).map(|row| row as u32));
+            self.order = Some(rows.into());
+        }
+        self.page = self.page.min(self.page_count() - 1);
+        let visible = self.page_range().len();
+        if self
+            .selection
+            .as_ref()
+            .is_some_and(|selection| *selection.rows().end() >= visible)
+        {
+            self.selection = None;
+        }
+        self.refresh_summary();
         cx.notify();
     }
 
@@ -675,6 +760,7 @@ impl ResultsView {
             None => return,
         };
         let mut refused = BTreeSet::new();
+        let before = self.changes.clone();
         for (data_row, data_col) in self.selected_cells() {
             if !source.can_edit(data_col) || self.changes.deleted.contains(&data_row) {
                 continue;
@@ -685,6 +771,7 @@ impl ResultsView {
             }
             self.set_cell(data_row, data_col, input.clone());
         }
+        self.record(before);
         if !refused.is_empty() {
             let names: Vec<_> = refused
                 .iter()
@@ -707,6 +794,7 @@ impl ResultsView {
             self.explain_read_only(cx);
             return;
         }
+        let before = self.changes.clone();
         let (fresh, rows): (Vec<usize>, Vec<usize>) = self
             .selected_data_rows()
             .into_iter()
@@ -717,6 +805,7 @@ impl ResultsView {
             self.refresh_summary();
         }
         if rows.is_empty() {
+            self.record(before);
             cx.notify();
             return;
         }
@@ -727,17 +816,20 @@ impl ResultsView {
         } else {
             self.changes.deleted.extend(rows);
         }
+        self.record(before);
         cx.notify();
     }
 
     pub(crate) fn revert_selection(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
+        let before = self.changes.clone();
         for row in self.selected_data_rows() {
             self.changes.deleted.remove(&row);
         }
         for cell in self.selected_cells() {
             self.changes.cells.remove(&cell);
         }
+        self.record(before);
         cx.notify();
     }
 
@@ -758,6 +850,7 @@ impl ResultsView {
 
     pub(crate) fn discard_changes(&mut self, cx: &mut Context<Self>) {
         self.editor = None;
+        let before = self.changes.clone();
         if self.changes.added > 0 {
             let first = self.changes.base_rows;
             let fresh: Vec<usize> = (first..first + self.changes.added).collect();
@@ -766,6 +859,7 @@ impl ResultsView {
             self.refresh_summary();
         }
         self.changes = Changes::default();
+        self.record(before);
         cx.notify();
     }
 
@@ -844,6 +938,7 @@ impl ResultsView {
             .map_or(0, |base| base.row_count())
             + self.changes.added;
         let count = templates.len();
+        let before = self.changes.clone();
         self.set_added(self.changes.added + count);
         for (offset, template) in templates.into_iter().enumerate() {
             for (col, input) in template {
@@ -855,6 +950,7 @@ impl ResultsView {
             extended.extend((start..start + count).map(|row| row as u32));
             self.order = Some(extended.into());
         }
+        self.record(before);
         let Some(layout) = self.layout.as_ref() else {
             return;
         };
@@ -1124,6 +1220,7 @@ impl ResultsView {
         let changes = std::mem::take(&mut self.changes);
         self.editor = None;
         self.edit.base = None;
+        self.edit.clear_history();
         let columns = base.columns();
         let values = changes
             .cells
@@ -1159,6 +1256,7 @@ impl ResultsView {
         self.changes = Changes::default();
         self.editor = None;
         self.edit.base = None;
+        self.edit.clear_history();
         self.retain_filters();
         self.refilter(cx);
         self.page = page.min(self.page_count() - 1);
@@ -1209,7 +1307,7 @@ impl ResultsView {
             _ => Selection::cell(target),
         };
         self.set_selection(Some(selection), cx);
-        self.scroll.scroll_to_item(target.row, ScrollStrategy::Top);
+        self.reveal_cell(target, cx);
     }
 
     pub(crate) fn step_cell(&mut self, forward: bool, window: &mut Window, cx: &mut Context<Self>) {

@@ -14,6 +14,8 @@ gpui::actions!(
         AddRow,
         DuplicateRows,
         RevertSelection,
+        UndoChange,
+        RedoChange,
         ApplyChanges,
         DiscardChanges,
         MoveUp,

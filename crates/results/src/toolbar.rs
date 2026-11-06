@@ -173,12 +173,30 @@ impl ResultsView {
             .size(ButtonSize::Compact)
             .tooltip_with_key("Add row", "Insert")
             .on_click(cx.listener(|this, _, window, cx| this.add_row(window, cx)));
+        let history = (self.can_undo() || self.can_redo()).then(|| {
+            h_flex()
+                .child(
+                    IconButton::new("results-undo", IconName::Undo)
+                        .size(ButtonSize::Compact)
+                        .disabled(!self.can_undo())
+                        .tooltip_with_key("Undo change", "Ctrl Z")
+                        .on_click(cx.listener(|this, _, window, cx| this.undo(window, cx))),
+                )
+                .child(
+                    IconButton::new("results-redo", IconName::Redo)
+                        .size(ButtonSize::Compact)
+                        .disabled(!self.can_redo())
+                        .tooltip_with_key("Redo change", "Ctrl Shift Z")
+                        .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
+                )
+        });
         if self.changes.is_empty() {
             return Some(
                 h_flex()
                     .gap_1()
                     .child(status)
                     .when(ready, |this| this.child(add))
+                    .children(history)
                     .into_any_element(),
             );
         }
@@ -189,6 +207,7 @@ impl ResultsView {
                 .gap_1()
                 .child(status)
                 .child(add)
+                .children(history)
                 .when(applying, |this| {
                     this.child(
                         Spinner::new()
