@@ -45,7 +45,8 @@ pub use db_tools::{
     ConnectionArgs, CreateIndexArgs, DatabaseTool, DatabaseToolCall, ExplainQueryArgs,
     ExportFormat, ExportResultsArgs, ListTablesArgs, QUERY_ROWS_DEFAULT, QUERY_ROWS_MAX,
     RunQueryArgs, SAMPLE_ROWS_DEFAULT, SAMPLE_ROWS_MAX, SampleRowsArgs, SearchDocsArgs, TableArgs,
-    ToolSetOptions, WriteQueryArgs, database_tool_requires_approval, database_tools,
+    ToolSetOptions, UseDatabaseArgs, WriteQueryArgs, database_tool_requires_approval,
+    database_tools,
 };
 pub use endpoint::{Endpoint, resolve_endpoint};
 pub use error::{AiError, is_retryable_message, parse_error_body, retry_backoff};

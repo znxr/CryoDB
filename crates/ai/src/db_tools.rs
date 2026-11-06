@@ -15,6 +15,7 @@ pub const QUERY_ROWS_MAX: u32 = 1_000;
 pub enum DatabaseTool {
     ListConnections,
     ListDatabases,
+    UseDatabase,
     ListTables,
     DescribeTable,
     SampleRows,
@@ -27,9 +28,10 @@ pub enum DatabaseTool {
 }
 
 impl DatabaseTool {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::ListConnections,
         Self::ListDatabases,
+        Self::UseDatabase,
         Self::ListTables,
         Self::DescribeTable,
         Self::SampleRows,
@@ -45,6 +47,7 @@ impl DatabaseTool {
         match self {
             Self::ListConnections => "list_connections",
             Self::ListDatabases => "list_databases",
+            Self::UseDatabase => "use_database",
             Self::ListTables => "list_tables",
             Self::DescribeTable => "describe_table",
             Self::SampleRows => "sample_rows",
@@ -61,6 +64,7 @@ impl DatabaseTool {
         match self {
             Self::ListConnections => "List connections",
             Self::ListDatabases => "List databases",
+            Self::UseDatabase => "Open database",
             Self::ListTables => "List tables",
             Self::DescribeTable => "Describe table",
             Self::SampleRows => "Sample rows",
@@ -100,6 +104,16 @@ impl DatabaseTool {
             Self::ListDatabases => (
                 "List the databases (catalogs) available on a connection.",
                 object(json!({"connection": connection}), &[]),
+            ),
+            Self::UseDatabase => (
+                "Connect to a connection (opening it if it is closed) and make `database` its active database, as if the user picked it in Cryo. Later tools and queries on that connection use this database. Call it when the user asks to work in a specific database.",
+                object(
+                    json!({
+                        "connection": connection,
+                        "database": {"type": "string", "description": "Database name from list_databases."}
+                    }),
+                    &["database"],
+                ),
             ),
             Self::ListTables => (
                 "List tables and views in a schema with their kind and estimated row count. Use this before guessing table names.",
@@ -240,6 +254,13 @@ pub fn database_tools(options: &ToolSetOptions) -> Vec<ToolSpec> {
 pub struct ConnectionArgs {
     #[serde(default)]
     pub connection: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct UseDatabaseArgs {
+    #[serde(default)]
+    pub connection: Option<String>,
+    pub database: String,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -390,6 +411,7 @@ pub struct SearchDocsArgs {
 pub enum DatabaseToolCall {
     ListConnections,
     ListDatabases(ConnectionArgs),
+    UseDatabase(UseDatabaseArgs),
     ListTables(ListTablesArgs),
     DescribeTable(TableArgs),
     SampleRows(SampleRowsArgs),
@@ -408,6 +430,13 @@ impl DatabaseToolCall {
         let call = match tool {
             DatabaseTool::ListConnections => Self::ListConnections,
             DatabaseTool::ListDatabases => Self::ListDatabases(decode(arguments)?),
+            DatabaseTool::UseDatabase => {
+                let args: UseDatabaseArgs = decode(arguments)?;
+                if args.database.trim().is_empty() {
+                    return Err(String::from("use_database needs a database name."));
+                }
+                Self::UseDatabase(args)
+            }
             DatabaseTool::ListTables => Self::ListTables(decode(arguments)?),
             DatabaseTool::DescribeTable => Self::DescribeTable(decode(arguments)?),
             DatabaseTool::SampleRows => Self::SampleRows(decode(arguments)?),
@@ -434,6 +463,7 @@ impl DatabaseToolCall {
         match self {
             Self::ListConnections => DatabaseTool::ListConnections,
             Self::ListDatabases(_) => DatabaseTool::ListDatabases,
+            Self::UseDatabase(_) => DatabaseTool::UseDatabase,
             Self::ListTables(_) => DatabaseTool::ListTables,
             Self::DescribeTable(_) => DatabaseTool::DescribeTable,
             Self::SampleRows(_) => DatabaseTool::SampleRows,
@@ -459,6 +489,7 @@ impl DatabaseToolCall {
     pub fn connection(&self) -> Option<&str> {
         let connection = match self {
             Self::ListDatabases(args) => args.connection.as_deref(),
+            Self::UseDatabase(args) => args.connection.as_deref(),
             Self::ListTables(args) => args.connection.as_deref(),
             Self::DescribeTable(args) => args.connection.as_deref(),
             Self::SampleRows(args) => args.connection.as_deref(),

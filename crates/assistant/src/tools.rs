@@ -6,6 +6,8 @@ use serde_json::{Value, json};
 use ui::IconName;
 
 pub(crate) const OPEN_IN_EDITOR: &str = "open_in_editor";
+pub(crate) const OPEN_TABLE: &str = "open_table";
+pub(crate) const DISCONNECT: &str = "disconnect";
 const TITLE_SQL_CHARS: usize = 72;
 
 const fn tool(
@@ -25,7 +27,7 @@ const fn tool(
     }
 }
 
-static TOOLS: [AssistantTool; 10] = [
+static TOOLS: [AssistantTool; 13] = [
     tool(
         "list_connections",
         "List connections",
@@ -37,6 +39,13 @@ static TOOLS: [AssistantTool; 10] = [
         "list_databases",
         "List databases",
         "Databases on the active connection",
+        ToolCategory::Schema,
+        false,
+    ),
+    tool(
+        "use_database",
+        "Open database",
+        "Connect and switch the active database",
         ToolCategory::Schema,
         false,
     ),
@@ -96,6 +105,20 @@ static TOOLS: [AssistantTool; 10] = [
         ToolCategory::Export,
         false,
     ),
+    tool(
+        OPEN_TABLE,
+        "Open table",
+        "Show a table's rows or structure in a tab",
+        ToolCategory::Export,
+        false,
+    ),
+    tool(
+        DISCONNECT,
+        "Disconnect",
+        "Close a connection",
+        ToolCategory::Schema,
+        false,
+    ),
 ];
 
 pub(crate) fn catalog() -> &'static [AssistantTool] {
@@ -118,6 +141,12 @@ pub(crate) fn tool_icon(name: &str, category: ToolCategory) -> IconName {
     if name == OPEN_IN_EDITOR {
         return IconName::FilePlus;
     }
+    if name == OPEN_TABLE {
+        return IconName::Table;
+    }
+    if name == DISCONNECT {
+        return IconName::Unplug;
+    }
     match category {
         ToolCategory::Schema => IconName::ListTree,
         ToolCategory::Read => IconName::Table2,
@@ -125,6 +154,38 @@ pub(crate) fn tool_icon(name: &str, category: ToolCategory) -> IconName {
         ToolCategory::Export => IconName::Download,
         ToolCategory::Docs => IconName::FileText,
     }
+}
+
+fn open_table_spec() -> ToolSpec {
+    ToolSpec::new(
+        OPEN_TABLE,
+        "Open a table or view in a Cryo tab so the user sees it: its rows (view = data) or its columns, indexes and keys (view = structure). Connects first if needed.",
+        json!({
+            "type": "object",
+            "properties": {
+                "connection": {"type": "string", "description": "Connection id from list_connections. Omit to use the active connection."},
+                "schema": {"type": "string", "description": "Schema or database that holds the table. Omit for the default."},
+                "table": {"type": "string", "description": "Table or view name."},
+                "view": {"type": "string", "enum": ["data", "structure"], "default": "data"}
+            },
+            "required": ["table"],
+            "additionalProperties": false,
+        }),
+    )
+}
+
+fn disconnect_spec() -> ToolSpec {
+    ToolSpec::new(
+        DISCONNECT,
+        "Close a connection, as the user would from the explorer. Open editor tabs stay but cannot run until it reconnects.",
+        json!({
+            "type": "object",
+            "properties": {
+                "connection": {"type": "string", "description": "Connection id from list_connections. Omit for the active connection."}
+            },
+            "additionalProperties": false,
+        }),
+    )
 }
 
 fn open_in_editor_spec() -> ToolSpec {
@@ -156,6 +217,12 @@ pub(crate) fn specs(enabled: &HashSet<&'static str>, policy: &ToolPolicy) -> Vec
         .filter_map(|tool| {
             if tool.name == OPEN_IN_EDITOR {
                 return Some(open_in_editor_spec());
+            }
+            if tool.name == OPEN_TABLE {
+                return Some(open_table_spec());
+            }
+            if tool.name == DISCONNECT {
+                return Some(disconnect_spec());
             }
             let mut spec = DatabaseTool::from_name(tool.name)?.spec();
             if !policy.approve_writes {
@@ -229,6 +296,15 @@ pub(crate) fn tool_title(name: &str, arguments: &Value) -> String {
                 .unwrap_or_default();
             format!("Create index on {} ({columns})", qualified(arguments))
         }
+        "use_database" => match text_arg(arguments, "database") {
+            Some(database) => format!("Open database {database}"),
+            None => String::from("Open database"),
+        },
+        OPEN_TABLE => match text_arg(arguments, "view") {
+            Some("structure") => format!("Open structure of {}", qualified(arguments)),
+            _ => format!("Open {}", qualified(arguments)),
+        },
+        DISCONNECT => String::from("Disconnect"),
         OPEN_IN_EDITOR => match text_arg(arguments, "title") {
             Some(title) => format!("Open “{title}” in the editor"),
             None => String::from("Open SQL in the editor"),

@@ -1,6 +1,9 @@
 use std::sync::Arc;
 
-use actions::{assistant::ToggleAssistantFullscreen, workspace::OpenSql};
+use actions::{
+    assistant::ToggleAssistantFullscreen,
+    workspace::{OpenSql, OpenStructure, OpenTable},
+};
 use ai::{
     CreateIndexArgs, DatabaseToolCall, ExplainQueryArgs, ListTablesArgs, RunQueryArgs,
     SampleRowsArgs, TableArgs, ToolInvocation, ToolResult, WriteQueryArgs, is_read_only_sql,
@@ -16,7 +19,7 @@ use session::{
 
 use crate::{
     context::{catalog_tables, describe_text, kind_label},
-    tools::{OPEN_IN_EDITOR, one_line},
+    tools::{DISCONNECT, OPEN_IN_EDITOR, OPEN_TABLE, one_line},
 };
 
 const UI_ROWS: usize = 200;
@@ -307,6 +310,16 @@ pub(crate) async fn run_tool(call: ToolInvocation, env: ToolEnv, cx: &mut AsyncA
     if call.name == OPEN_IN_EDITOR {
         return open_in_editor(&call.arguments, &env, cx);
     }
+    if call.name == OPEN_TABLE {
+        return open_table(&call.arguments, &env, cx)
+            .await
+            .unwrap_or_else(ToolRun::error);
+    }
+    if call.name == DISCONNECT {
+        return disconnect(&call.arguments, &env, cx)
+            .await
+            .unwrap_or_else(ToolRun::error);
+    }
     let parsed = match DatabaseToolCall::parse(&call.name, &call.arguments) {
         Ok(parsed) => parsed,
         Err(message) => return ToolRun::error(message),
@@ -314,6 +327,7 @@ pub(crate) async fn run_tool(call: ToolInvocation, env: ToolEnv, cx: &mut AsyncA
     let outcome = match parsed {
         DatabaseToolCall::ListConnections => list_connections(cx),
         DatabaseToolCall::ListDatabases(args) => list_databases(args.connection, &env, cx).await,
+        DatabaseToolCall::UseDatabase(args) => use_database(args, &env, cx).await,
         DatabaseToolCall::ListTables(args) => list_tables(args, &env, cx).await,
         DatabaseToolCall::DescribeTable(args) => describe_table(args, &env, cx).await,
         DatabaseToolCall::SampleRows(args) => sample_rows(args, &env, cx).await,
@@ -327,6 +341,82 @@ pub(crate) async fn run_tool(call: ToolInvocation, env: ToolEnv, cx: &mut AsyncA
         )),
     };
     outcome.unwrap_or_else(ToolRun::error)
+}
+
+fn text_argument<'a>(arguments: &'a Json, key: &str) -> Option<&'a str> {
+    arguments
+        .get(key)
+        .and_then(Json::as_str)
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+}
+
+async fn open_table(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> Result<ToolRun, String> {
+    let table = text_argument(arguments, "table")
+        .ok_or_else(|| String::from("open_table needs a table name."))?;
+    let target = connected(text_argument(arguments, "connection"), env, cx).await?;
+    let (schema, table) = split_table(text_argument(arguments, "schema"), table);
+    let name = match &schema {
+        Some(schema) => format!("{schema}.{table}"),
+        None => table.clone(),
+    };
+    let structure = text_argument(arguments, "view") == Some("structure");
+    let zoomed = env.zoomed;
+    let connection = target.id;
+    let label = SharedString::from(name.clone());
+    cx.update_window(env.window, |_, window, cx| {
+        if zoomed {
+            window.dispatch_action(ToggleAssistantFullscreen.boxed_clone(), cx);
+        }
+        if structure {
+            window.dispatch_action(
+                Box::new(OpenStructure {
+                    connection,
+                    name: label,
+                }),
+                cx,
+            );
+        } else {
+            window.dispatch_action(
+                Box::new(OpenTable {
+                    connection,
+                    name: label,
+                    kind: domain::ObjectKind::Table,
+                }),
+                cx,
+            );
+        }
+    })
+    .map_err(|_| String::from("The Cryo window is not available."))?;
+    Ok(ToolRun::text(if structure {
+        format!("Opened the structure of `{name}` in a new tab.")
+    } else {
+        format!("Opened `{name}` in a new tab; its first rows are loading there.")
+    }))
+}
+
+async fn disconnect(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> Result<ToolRun, String> {
+    let target = resolve(text_argument(arguments, "connection"), env, cx)?;
+    let session = session(cx)?;
+    let (connected, name) = cx
+        .read_entity(&session, |session, _| {
+            (
+                session.client(target.id).is_some(),
+                session
+                    .connection(target.id)
+                    .map(|connection| connection.name.to_string())
+                    .unwrap_or_default(),
+            )
+        })
+        .map_err(|_| closed())?;
+    if !connected {
+        return Ok(ToolRun::text(format!("{name} is already disconnected.")));
+    }
+    session
+        .update(cx, |session, cx| session.disconnect(target.id, cx))
+        .map_err(|_| closed())?
+        .await;
+    Ok(ToolRun::text(format!("Disconnected from {name}.")))
 }
 
 fn open_in_editor(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> ToolRun {
@@ -444,6 +534,98 @@ async fn list_databases(
     Ok(Grid::new(&["database", "current"], rows).into_run(true))
 }
 
+async fn use_database(
+    args: ai::UseDatabaseArgs,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<ToolRun, String> {
+    let target = connected(args.connection.as_deref(), env, cx).await?;
+    let database = args.database.trim().to_string();
+    let session = session(cx)?;
+    let (supported, name) = cx
+        .read_entity(&session, |session, _| {
+            (
+                session.supports_database_switch(target.id),
+                session
+                    .connection(target.id)
+                    .map(|connection| connection.name.to_string())
+                    .unwrap_or_default(),
+            )
+        })
+        .map_err(|_| closed())?;
+    if !supported {
+        return Err(format!(
+            "{name} cannot switch databases. Pass the database or schema in each call instead."
+        ));
+    }
+    let databases = session
+        .update(cx, |session, cx| session.databases(target.id, cx))
+        .map_err(|_| closed())?
+        .await
+        .map_err(|error| error.to_string())?;
+    let Some(found) = databases
+        .iter()
+        .find(|candidate| candidate.as_ref() == database)
+        .or_else(|| {
+            databases
+                .iter()
+                .find(|candidate| candidate.eq_ignore_ascii_case(&database))
+        })
+        .map(|found| found.to_string())
+    else {
+        return Err(format!(
+            "{name} has no database `{database}`. Call list_databases to see the names."
+        ));
+    };
+    let switch = session
+        .update(cx, |session, cx| {
+            session.activate(target.id, cx);
+            session.switch_database(target.id, found.clone(), cx)
+        })
+        .map_err(|_| closed())?;
+    switch
+        .await
+        .map_err(|error| format!("Could not open `{found}` on {name}: {error}"))?;
+    let target = connected(Some(&target.id.0.to_string()), env, cx).await?;
+    Ok(ToolRun::text(format!(
+        "{name} (connection {}) is connected and `{found}` is now its active database. Pass connection \"{}\" in later calls.",
+        target.id.0, target.id.0
+    )))
+}
+
+async fn catalog_fallback(
+    target: &Target,
+    schema: &str,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<Option<ToolRun>, String> {
+    if !matches!(
+        target.driver,
+        DriverKind::MySql
+            | DriverKind::MariaDb
+            | DriverKind::Postgres
+            | DriverKind::CockroachDb
+            | DriverKind::SqlServer
+    ) {
+        return Ok(None);
+    }
+    let literal = session::string_literal(target.driver, schema);
+    let sql = format!(
+        "SELECT table_name AS name, table_type AS kind FROM information_schema.tables WHERE table_schema = {literal} ORDER BY table_name"
+    );
+    let outcomes = execute(target, sql, true, LIST_LIMIT, false, env, cx).await?;
+    let has_rows = outcomes
+        .iter()
+        .find_map(StatementOutcome::rows)
+        .is_some_and(|rows| domain::ResultSet::row_count(rows.as_ref()) > 0);
+    if !has_rows {
+        return Ok(Some(ToolRun::text(format!(
+            "`{schema}` has no tables or views the connection's user can see. Check the name with list_databases, or the user's privileges with SHOW GRANTS."
+        ))));
+    }
+    Ok(Some(outcome_run(outcomes, true)))
+}
+
 async fn list_tables(
     args: ListTablesArgs,
     env: &ToolEnv,
@@ -506,6 +688,14 @@ async fn list_tables(
             (rows, total, schemas)
         })
         .map_err(|_| closed())?;
+    if let Some(schema) = schema
+        && !schemas
+            .iter()
+            .any(|found| found.eq_ignore_ascii_case(schema))
+        && let Some(run) = catalog_fallback(&target, schema, env, cx).await?
+    {
+        return Ok(run);
+    }
     if rows.is_empty() {
         return Ok(ToolRun::text(match schema {
             Some(schema) if !schemas.is_empty() => format!(
