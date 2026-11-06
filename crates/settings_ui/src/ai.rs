@@ -252,7 +252,11 @@ fn provider_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
         SharedString::from(provider.label())
     });
     let select = Select::new("ai-provider", label)
-        .icon(IconName::Globe)
+        .icon(if current == Some(Provider::LocalCli) {
+            IconName::Terminal
+        } else {
+            IconName::Globe
+        })
         .size(ButtonSize::Compact)
         .placeholder(current.is_none())
         .options(Provider::ALL.into_iter().map(|provider| {
@@ -414,7 +418,11 @@ fn model_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
     SettingRow::new(
         "assistant.model",
         "Model",
-        "Model used for chat, tools and titles.",
+        if state.provider() == Provider::LocalCli {
+            "Model the CLI uses for chat and tools."
+        } else {
+            "Model used for chat, tools and titles."
+        },
         control,
     )
 }

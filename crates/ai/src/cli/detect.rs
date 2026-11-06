@@ -73,6 +73,16 @@ pub(crate) fn path_env() -> std::ffi::OsString {
     env::join_paths(search_path()).unwrap_or_default()
 }
 
+pub(crate) fn version_line(text: &str) -> Option<String> {
+    text.lines()
+        .map(str::trim)
+        .find(|line| {
+            line.chars().any(|c| c.is_ascii_digit())
+                && !line.to_ascii_lowercase().starts_with("run ")
+        })
+        .map(|line| line.trim_end_matches('.').to_string())
+}
+
 pub(crate) fn clean_output(text: &str) -> String {
     text.lines()
         .filter(|line| !line.trim_start().starts_with("mise "))
@@ -108,8 +118,7 @@ pub async fn probe_cli(agent: CliAgent, command: &str) -> Option<CliProbe> {
     let path = find_binary(agent, command)?;
     let version = capture(&path, &["--version"])
         .await
-        .and_then(|(_, text)| text.lines().last().map(str::trim).map(str::to_string))
-        .filter(|text| !text.is_empty());
+        .and_then(|(_, text)| version_line(&text));
     let signed_in = match agent {
         CliAgent::Codex => capture(&path, &["login", "status"])
             .await
@@ -148,6 +157,18 @@ mod tests {
                 "mise ~/.config/mise/config.toml tools: codex@0.166.0\ncodex-cli 0.166.0\n"
             ),
             "codex-cli 0.166.0"
+        );
+    }
+
+    #[test]
+    fn versions_skip_update_hints() {
+        assert_eq!(
+            version_line("GitHub Copilot CLI 1.0.106.\nRun 'copilot update' to check for updates."),
+            Some(String::from("GitHub Copilot CLI 1.0.106"))
+        );
+        assert_eq!(
+            version_line("2.1.318 (Claude Code)"),
+            Some(String::from("2.1.318 (Claude Code)"))
         );
     }
 
