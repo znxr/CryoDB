@@ -300,9 +300,14 @@ impl AssistantPanel {
                         .icon_size(IconSize::XSmall)
                         .selected(feedback == Some(Feedback::Down))
                         .tooltip("Bad answer")
-                        .on_click(move |_, _, cx| {
-                            down.update(cx, |this, cx| this.set_feedback(id, Feedback::Down, cx))
-                                .ok();
+                        .on_click(move |_, window, cx| {
+                            down.update(cx, |this, cx| {
+                                this.set_feedback(id, Feedback::Down, cx);
+                                if this.message_feedback(id) == Some(Feedback::Down) {
+                                    this.ask_feedback_reason(id, window, cx);
+                                }
+                            })
+                            .ok();
                         }),
                 )
                 .into_any_element()

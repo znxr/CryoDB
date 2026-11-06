@@ -89,6 +89,7 @@ impl From<&Settings> for StoredSettings {
                 share_schema: assistant.share_schema,
                 share_rows: assistant.share_rows,
                 temperature: assistant.temperature,
+                learn_from_feedback: assistant.learn_from_feedback,
             },
         }
     }
@@ -156,6 +157,7 @@ impl From<StoredSettings> for Settings {
                 require_approval_for_writes: assistant.require_approval_for_writes,
                 share_schema: assistant.share_schema,
                 share_rows: assistant.share_rows,
+                learn_from_feedback: assistant.learn_from_feedback,
                 temperature: if assistant.temperature.is_finite() {
                     assistant.temperature.clamp(0.0, 2.0)
                 } else {

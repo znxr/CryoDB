@@ -58,8 +58,8 @@ pub use folders::{
 pub use message::{ChatMessage, ContentBlock, Role};
 pub use models::{ModelsFormat, ModelsRequest, list_models, models_request, parse_models};
 pub use prompt::{
-    ConnectionContext, DEFAULT_SCHEMA_CHARS, FailedQuery, PromptContext, build_system_prompt,
-    dialect_notes,
+    ConnectionContext, DEFAULT_SCHEMA_CHARS, FailedQuery, FeedbackNote, PromptContext,
+    build_system_prompt, dialect_notes,
 };
 pub use providers::build_request;
 pub use reasoning::{Piece, ReasoningSplitter, split_reasoning};

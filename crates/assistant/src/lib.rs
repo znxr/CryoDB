@@ -4,6 +4,7 @@ mod context;
 mod dbtools;
 mod empty;
 mod executor;
+mod feedback;
 mod header;
 mod markdown;
 mod message;

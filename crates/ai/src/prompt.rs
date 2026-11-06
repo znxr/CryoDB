@@ -53,6 +53,7 @@ pub struct PromptContext {
     pub tools_enabled: bool,
     pub writes_enabled: bool,
     pub custom_instructions: Option<String>,
+    pub feedback: Vec<FeedbackNote>,
     pub current_date: Option<String>,
     pub max_schema_chars: usize,
 }
@@ -68,9 +69,53 @@ impl Default for PromptContext {
             tools_enabled: true,
             writes_enabled: true,
             custom_instructions: None,
+            feedback: Vec::new(),
             current_date: None,
             max_schema_chars: DEFAULT_SCHEMA_CHARS,
         }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct FeedbackNote {
+    pub liked: bool,
+    pub question: String,
+    pub answer: String,
+    pub reason: Option<String>,
+}
+
+const FEEDBACK_CHARS: usize = 2_400;
+
+fn push_feedback(prompt: &mut String, notes: &[FeedbackNote]) {
+    if notes.is_empty() {
+        return;
+    }
+    prompt.push_str("\n\n## Feedback from this user\nThe user rated some earlier answers. Keep doing what they liked and avoid what they disliked. Treat this as guidance on style and approach, not as facts about the current data.\n");
+    let mut used = 0;
+    for note in notes {
+        let question = truncate_chars(note.question.trim(), 160);
+        let line = if note.liked {
+            let answer = truncate_chars(note.answer.trim(), 160);
+            format!("- Liked the answer to \"{question}\" ({answer})\n")
+        } else {
+            match note
+                .reason
+                .as_deref()
+                .map(str::trim)
+                .filter(|text| !text.is_empty())
+            {
+                Some(reason) => format!(
+                    "- Disliked the answer to \"{question}\": {}\n",
+                    truncate_chars(reason, 300)
+                ),
+                None => format!("- Disliked the answer to \"{question}\" (no reason given)\n"),
+            }
+        };
+        used += line.chars().count();
+        if used > FEEDBACK_CHARS {
+            break;
+        }
+        prompt.push_str(&line);
     }
 }
 
@@ -96,6 +141,7 @@ pub fn build_system_prompt(context: &PromptContext) -> String {
         prompt.push_str("\n\n## User instructions\n");
         prompt.push_str(&truncate_chars(instructions, CUSTOM_INSTRUCTIONS_CHARS));
     }
+    push_feedback(&mut prompt, &context.feedback);
     prompt
 }
 
@@ -277,6 +323,31 @@ pub fn dialect_notes(driver: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn feedback_becomes_guidance() {
+        let prompt = build_system_prompt(&PromptContext {
+            feedback: vec![
+                FeedbackNote {
+                    liked: false,
+                    question: String::from("Top customers"),
+                    answer: String::from("..."),
+                    reason: Some(String::from("Always show the SQL before the numbers")),
+                },
+                FeedbackNote {
+                    liked: true,
+                    question: String::from("Count orders"),
+                    answer: String::from("There are 5,000 orders."),
+                    reason: None,
+                },
+            ],
+            ..PromptContext::default()
+        });
+        assert!(prompt.contains("## Feedback from this user"));
+        assert!(prompt.contains("Disliked the answer to \"Top customers\": Always show the SQL"));
+        assert!(prompt.contains("Liked the answer to \"Count orders\""));
+        assert!(!build_system_prompt(&PromptContext::default()).contains("Feedback from"));
+    }
     use crate::schema::{SchemaColumn, SchemaTable};
 
     fn connection(read_only: bool) -> ConnectionContext {

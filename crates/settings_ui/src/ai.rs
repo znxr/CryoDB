@@ -621,6 +621,17 @@ fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
         )
         .reset(|s| s.assistant.temperature = AssistantSettings::default().temperature),
         SettingRow::new(
+            "assistant.learn_from_feedback",
+            "Learn from feedback",
+            "Answers you rate with thumbs up or down, and the reasons you give, guide future answers. They stay on this computer.",
+            switch("learn-feedback", assistant.learn_from_feedback, |s| {
+                s.assistant.learn_from_feedback = !s.assistant.learn_from_feedback
+            }),
+        )
+        .reset(|s| {
+            s.assistant.learn_from_feedback = AssistantSettings::default().learn_from_feedback
+        }),
+        SettingRow::new(
             "assistant.allow_tools",
             "Allow tools",
             "Let Cryo AI inspect schemas and run read-only queries on the active connection.",

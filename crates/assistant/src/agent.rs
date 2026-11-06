@@ -384,6 +384,11 @@ impl AssistantPanel {
             tools_enabled: tools_on,
             writes_enabled: writes,
             custom_instructions: (!notes.is_empty()).then(|| notes.join("\n\n")),
+            feedback: if assistant.learn_from_feedback {
+                self.feedback_notes(found.map(|connection| connection.name.as_ref()))
+            } else {
+                Vec::new()
+            },
             current_date: Some(chrono::Local::now().format("%Y-%m-%d (%A)").to_string()),
             max_schema_chars: SCHEMA_CHARS,
         }

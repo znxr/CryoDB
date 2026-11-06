@@ -138,6 +138,7 @@ pub struct AssistantSection {
     pub share_schema: bool,
     pub share_rows: bool,
     pub temperature: f32,
+    pub learn_from_feedback: bool,
 }
 
 impl Default for AssistantSection {
@@ -148,6 +149,7 @@ impl Default for AssistantSection {
             require_approval_for_writes: true,
             share_schema: true,
             share_rows: true,
+            learn_from_feedback: true,
             temperature: 0.2,
         }
     }

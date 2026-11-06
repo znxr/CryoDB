@@ -191,6 +191,7 @@ impl AssistantPanel {
             return;
         };
         message.feedback = (message.feedback != Some(feedback)).then_some(feedback);
+        self.remember_feedback(message_id, cx);
         self.remeasure(thread_id, message_id, false);
         self.persist(thread_id, cx);
         cx.notify();
