@@ -1,6 +1,7 @@
 mod columns;
 mod constraints;
 mod ddl;
+mod diagram;
 mod header;
 mod indexes;
 mod item;

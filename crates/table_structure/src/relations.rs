@@ -5,8 +5,9 @@ use ui::{EmptyState, Tag, prelude::*};
 
 use crate::{
     constraints::constraint_actions,
+    diagram::RelationsView,
     item::TableStructureItem,
-    util::{card, card_title, copier, join, unqualified},
+    util::{copier, join, unqualified},
 };
 
 fn alter_statement(table: &str, fk: &ForeignKeyDefinition) -> String {
@@ -19,70 +20,6 @@ fn alter_statement(table: &str, fk: &ForeignKeyDefinition) -> String {
         fk.on_delete.label(),
         fk.on_update.label()
     )
-}
-
-fn table_box(
-    id: impl Into<ElementId>,
-    title: SharedString,
-    columns: Vec<(SharedString, bool)>,
-    primary: bool,
-    cx: &App,
-) -> Stateful<Div> {
-    let colors = cx.theme().colors;
-    v_flex()
-        .id(id)
-        .flex_none()
-        .w(px(200.))
-        .rounded_md()
-        .border_1()
-        .border_color(if primary {
-            colors.border_focused
-        } else {
-            colors.border
-        })
-        .bg(colors.elevated)
-        .overflow_hidden()
-        .child(
-            h_flex()
-                .w_full()
-                .gap_1p5()
-                .px_2()
-                .h(px(26.))
-                .bg(if primary {
-                    colors.accent_muted
-                } else {
-                    colors.element
-                })
-                .border_b_1()
-                .border_color(colors.border_variant)
-                .child(
-                    Icon::new(IconName::Table2)
-                        .size(IconSize::XSmall)
-                        .color(if primary { Color::Accent } else { Color::Muted }),
-                )
-                .child(
-                    Label::new(title)
-                        .size(LabelSize::Small)
-                        .semibold()
-                        .truncate(),
-                ),
-        )
-        .child(
-            v_flex()
-                .py_1()
-                .children(columns.into_iter().map(|(name, key)| {
-                    h_flex()
-                        .px_2()
-                        .h(px(20.))
-                        .gap_1p5()
-                        .child(
-                            Icon::new(if key { IconName::Key } else { IconName::Link })
-                                .size(IconSize::XSmall)
-                                .color(if key { Color::Warning } else { Color::Info }),
-                        )
-                        .child(Label::new(name).size(LabelSize::XSmall).mono())
-                })),
-        )
 }
 
 impl TableStructureItem {
@@ -212,122 +149,74 @@ impl TableStructureItem {
                 )
         });
 
-        let mut own_columns: Vec<(SharedString, bool)> = structure
-            .columns
-            .iter()
-            .filter(|column| column.primary_key)
-            .map(|column| (SharedString::from(column.name.to_string()), true))
-            .collect();
-        for fk in &structure.foreign_keys {
-            for column in &fk.columns {
-                own_columns.push((SharedString::from(column.to_string()), false));
-            }
-        }
-
-        let line = colors.border_focused;
-        let branches = structure.foreign_keys.iter().enumerate().map(|(ix, fk)| {
-            let target = SharedString::from(unqualified(&fk.references_table).to_string());
-            let columns = fk
-                .references_columns
-                .iter()
-                .map(|column| (SharedString::from(column.to_string()), true))
-                .collect();
-            h_flex()
-                .items_center()
-                .child(
-                    v_flex()
-                        .w(px(170.))
-                        .flex_none()
-                        .items_center()
-                        .gap_0p5()
-                        .child(
-                            Label::new(format!(
-                                "{} → {}",
-                                join(&fk.columns, ", "),
-                                join(&fk.references_columns, ", ")
-                            ))
-                            .size(LabelSize::XSmall)
-                            .mono()
-                            .color(Color::Accent)
-                            .truncate(),
-                        )
-                        .child(
-                            h_flex()
-                                .w_full()
-                                .child(div().size(px(6.)).rounded_full().bg(line))
-                                .child(div().flex_1().h(px(1.5)).bg(line))
-                                .child(
-                                    Icon::new(IconName::ChevronRight)
-                                        .size(IconSize::XSmall)
-                                        .color(Color::Accent),
-                                ),
-                        )
-                        .child(
-                            Label::new(format!(
-                                "on delete {}",
-                                fk.on_delete.label().to_lowercase()
-                            ))
-                            .size(LabelSize::XSmall)
-                            .color(Color::Placeholder),
-                        ),
-                )
-                .child(
-                    table_box(
-                        ("diagram-target", ix),
-                        SharedString::from(fk.references_table.to_string()),
-                        columns,
-                        false,
-                        cx,
-                    )
-                    .cursor_pointer()
-                    .hover(|this| this.border_color(line))
-                    .on_click(move |_, window, cx| {
-                        window.dispatch_action(
-                            OpenStructure {
-                                connection,
-                                name: target.clone(),
-                            }
-                            .boxed_clone(),
-                            cx,
-                        )
-                    }),
-                )
-        });
-
-        let diagram = card(cx)
-            .child(card_title("Relationship diagram", IconName::Workflow))
+        let view = self.relations_view;
+        let views = [RelationsView::Diagram, RelationsView::List];
+        let toolbar = h_flex()
+            .w_full()
+            .flex_none()
+            .px_4()
+            .py_2()
+            .gap_2()
+            .border_b_1()
+            .border_color(colors.border_variant)
             .child(
-                div().id("diagram-scroll").overflow_x_scroll().child(
-                    h_flex()
-                        .items_center()
-                        .p_2()
-                        .child(table_box(
-                            "diagram-self",
-                            qualified.clone(),
-                            own_columns,
-                            true,
-                            cx,
-                        ))
-                        .child(div().w(px(24.)).h(px(1.5)).bg(line))
-                        .child(
-                            v_flex()
-                                .gap_3()
-                                .py_2()
-                                .border_l_2()
-                                .border_color(line)
-                                .children(branches),
-                        ),
-                ),
+                views
+                    .into_iter()
+                    .fold(
+                        SegmentedControl::new("relations-view").size(ButtonSize::Compact),
+                        |control, view| {
+                            control.option(
+                                match view {
+                                    RelationsView::Diagram => "Diagram",
+                                    RelationsView::List => "List",
+                                },
+                                None,
+                            )
+                        },
+                    )
+                    .selected(views.iter().position(|item| *item == view).unwrap_or(0))
+                    .on_select({
+                        let weak = cx.entity().downgrade();
+                        move |ix, _, cx| {
+                            if let Some(view) = views.get(ix).copied() {
+                                weak.update(cx, |this, cx| {
+                                    this.relations_view = view;
+                                    cx.notify();
+                                })
+                                .ok();
+                            }
+                        }
+                    }),
+            )
+            .child(
+                Label::new(format!(
+                    "{} foreign keys to {} tables",
+                    structure.foreign_keys.len(),
+                    structure
+                        .foreign_keys
+                        .iter()
+                        .map(|fk| fk.references_table.as_ref())
+                        .collect::<std::collections::BTreeSet<_>>()
+                        .len()
+                ))
+                .size(LabelSize::Small)
+                .color(Color::Muted),
             );
-
+        let body = match view {
+            RelationsView::Diagram => self.render_diagram(cx),
+            RelationsView::List => v_flex()
+                .id("structure-relations")
+                .size_full()
+                .overflow_y_scroll()
+                .p_4()
+                .gap_2()
+                .children(list)
+                .into_any_element(),
+        };
         v_flex()
-            .id("structure-relations")
             .size_full()
-            .overflow_y_scroll()
-            .p_4()
-            .gap_4()
-            .child(v_flex().gap_2().children(list))
-            .child(diagram)
+            .child(toolbar)
+            .child(div().flex_1().min_h_0().child(body))
             .into_any_element()
     }
 }

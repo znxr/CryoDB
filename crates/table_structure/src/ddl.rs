@@ -71,7 +71,6 @@ impl TableStructureItem {
                     .id("ddl-scroll")
                     .flex_1()
                     .min_h_0()
-                    .overflow_y_scroll()
                     .p_4()
                     .context_menu(move |menu, _, _| {
                         menu.header("DDL")
@@ -82,7 +81,11 @@ impl TableStructureItem {
                                 open.boxed_clone(),
                             )
                     })
-                    .child(CodeBlock::new("structure-ddl", self.ddl.clone()).line_numbers(true)),
+                    .child(
+                        CodeBlock::new("structure-ddl", self.ddl.clone())
+                            .line_numbers(true)
+                            .fill(),
+                    ),
             )
     }
 }

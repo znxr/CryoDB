@@ -143,6 +143,8 @@ pub struct TableStructureItem {
     pub(crate) loaded: bool,
     pub(crate) error: Option<SharedString>,
     pub(crate) maintenance: Option<Maintenance>,
+    pub(crate) diagram: crate::diagram::DiagramState,
+    pub(crate) relations_view: crate::diagram::RelationsView,
     focus_handle: FocusHandle,
     refresh_task: Option<Task<()>>,
     maintenance_task: Option<Task<()>>,
@@ -182,6 +184,8 @@ impl TableStructureItem {
             loaded: false,
             error: None,
             maintenance: None,
+            diagram: crate::diagram::DiagramState::default(),
+            relations_view: crate::diagram::RelationsView::default(),
             focus_handle: cx.focus_handle(),
             refresh_task: None,
             maintenance_task: None,
@@ -305,6 +309,7 @@ impl TableStructureItem {
                             .filter(|ix| *ix < structure.columns.len());
                         this.structure = Rc::new(structure);
                         this.loaded = true;
+                        this.reset_diagram();
                         this.error = None;
                     }
                     Err(error) => this.error = Some(SharedString::from(error.to_string())),

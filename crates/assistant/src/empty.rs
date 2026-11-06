@@ -262,9 +262,11 @@ impl AssistantPanel {
                     .pt_8()
                     .pb(self.composer_height.get() + px(16.))
                     .gap_4()
-                    .child(div().p_2().rounded_xl().bg(colors.accent_muted).child(
-                        img("images/logo.png").size(rems_from_px(if zoomed { 56. } else { 44. })),
-                    ))
+                    .child(img("images/logo.png").size(rems_from_px(if zoomed {
+                        72.
+                    } else {
+                        60.
+                    })))
                     .child(
                         v_flex()
                             .items_center()

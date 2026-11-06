@@ -13,6 +13,7 @@ pub struct CodeBlock {
     id: ElementId,
     lines: Rc<[HighlightedLine]>,
     line_numbers: bool,
+    fill: bool,
 }
 
 impl CodeBlock {
@@ -21,7 +22,13 @@ impl CodeBlock {
             id: id.into(),
             lines,
             line_numbers: false,
+            fill: false,
         }
+    }
+
+    pub fn fill(mut self) -> Self {
+        self.fill = true;
+        self
     }
 
     pub fn line_numbers(mut self, line_numbers: bool) -> Self {
@@ -36,7 +43,7 @@ impl RenderOnce for CodeBlock {
         let colors = theme.colors;
         let syntax = theme.syntax;
         let digits = self.lines.len().to_string().len();
-        let gutter = ui::mono_scaled(10. + digits as f32 * 8., cx);
+        let gutter = ui::mono_scaled(18. + digits.max(2) as f32 * 8.5, cx);
         let line_height = ui::mono_scaled(LINE_HEIGHT, cx);
         let text_size = ui::mono_scaled(TEXT_SIZE, cx);
 
@@ -51,6 +58,7 @@ impl RenderOnce for CodeBlock {
                             .flex_none()
                             .pr_3()
                             .text_right()
+                            .whitespace_nowrap()
                             .text_color(colors.editor_line_number)
                             .child(SharedString::from((ix + 1).to_string())),
                     )
@@ -66,6 +74,7 @@ impl RenderOnce for CodeBlock {
         div()
             .id(self.id)
             .w_full()
+            .when(self.fill, |this| this.h_full())
             .overflow_y_scroll()
             .font_mono(cx)
             .text_size(text_size)
