@@ -131,6 +131,7 @@ impl TableStructureItem {
                     .bg(colors.warning),
             );
 
+        let tracked = self.tracks_index_usage(cx);
         let vacuum = self.maintenance_button(Maintenance::Vacuum, cx);
         let analyze = self.maintenance_button(Maintenance::Analyze, cx);
 
@@ -155,10 +156,20 @@ impl TableStructureItem {
                                 "Rows estimate",
                                 thousands(stats.rows_estimate),
                             ))
-                            .child(kv("kv-live", "Live tuples", thousands(stats.live_tuples)))
-                            .child(kv("kv-dead", "Dead tuples", thousands(stats.dead_tuples))),
+                            .when(tracked, |this| {
+                                this.child(kv(
+                                    "kv-live",
+                                    "Live tuples",
+                                    thousands(stats.live_tuples),
+                                ))
+                                .child(kv(
+                                    "kv-dead",
+                                    "Dead tuples",
+                                    thousands(stats.dead_tuples),
+                                ))
+                            }),
                     )
-                    .child(
+                    .child(if tracked {
                         card(cx)
                             .flex_1()
                             .min_w_0()
@@ -170,8 +181,22 @@ impl TableStructureItem {
                                 ProgressBar::new(index_ratio as f32)
                                     .color(Color::Accent)
                                     .height(px(6.)),
-                            ),
-                    ),
+                            )
+                            .into_any_element()
+                    } else {
+                        card(cx)
+                            .flex_1()
+                            .min_w_0()
+                            .child(card_title("Access", IconName::Activity))
+                            .child(
+                                Label::new(
+                                    "This database does not record how often tables and indexes are scanned.",
+                                )
+                                .size(LabelSize::Small)
+                                .color(Color::Muted),
+                            )
+                            .into_any_element()
+                    }),
             )
             .child(
                 card(cx)
@@ -200,15 +225,17 @@ impl TableStructureItem {
                         index / sum,
                         Color::Info,
                     ))
-                    .child(size_bar(
-                        "TOAST",
-                        &stats.toast_size,
-                        toast / sum,
-                        Color::Warning,
-                    )),
+                    .when(tracked, |this| {
+                        this.child(size_bar(
+                            "TOAST",
+                            &stats.toast_size,
+                            toast / sum,
+                            Color::Warning,
+                        ))
+                    }),
             )
-            .child(
-                card(cx).child(card_title("Bloat", IconName::Gauge)).child(
+            .when(tracked, |this| {
+                this.child(card(cx).child(card_title("Bloat", IconName::Gauge)).child(
                     h_flex()
                         .gap_3()
                         .child(
@@ -224,8 +251,8 @@ impl TableStructureItem {
                                 .mono()
                                 .color(dead_color),
                         ),
-                ),
-            )
+                ))
+            })
             .child(
                 card(cx)
                     .child(card_title("Maintenance", IconName::Wrench))

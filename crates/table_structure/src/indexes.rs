@@ -36,6 +36,7 @@ impl TableStructureItem {
         let qualified = SharedString::from(self.qualified_name());
         let connection = self.connection;
         let sql = self.is_sql(cx);
+        let tracked = self.tracks_index_usage(cx);
         let weak = cx.entity().downgrade();
         let max_scans = structure
             .indexes
@@ -154,7 +155,15 @@ impl TableStructureItem {
                             .color(Color::Muted),
                     ),
                 )
-                .child(
+                .child(if !tracked {
+                    cell(None)
+                        .child(
+                            Label::new("not tracked")
+                                .size(LabelSize::XSmall)
+                                .color(Color::Placeholder),
+                        )
+                        .into_any_element()
+                } else {
                     cell(None)
                         .gap_2()
                         .child(
@@ -181,8 +190,9 @@ impl TableStructureItem {
                             } else {
                                 Color::Muted
                             }),
-                        ),
-                )
+                        )
+                        .into_any_element()
+                })
         });
 
         v_flex()

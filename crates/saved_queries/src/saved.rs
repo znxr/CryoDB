@@ -380,7 +380,10 @@ impl SavedQueriesPanel {
         if self.rows.is_empty() {
             if self.needle.is_empty() {
                 let description = match ui::action_key(&SaveQuery, cx) {
-                    Some(keys) => format!("Save a statement from the editor with {keys}."),
+                    Some(keys) => format!(
+                        "Save a statement from the editor with {}.",
+                        keys.replace(' ', "\u{a0}")
+                    ),
                     None => String::from("Save a statement from the editor."),
                 };
                 return div()

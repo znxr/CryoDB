@@ -219,6 +219,18 @@ impl TableStructureItem {
             .unwrap_or(QueryLanguage::Sql)
     }
 
+    pub(crate) fn tracks_index_usage(&self, cx: &App) -> bool {
+        Session::global(cx)
+            .read(cx)
+            .connection(self.connection)
+            .is_some_and(|connection| {
+                matches!(
+                    connection.driver,
+                    domain::DriverKind::Postgres | domain::DriverKind::CockroachDb
+                )
+            })
+    }
+
     pub(crate) fn is_sql(&self, cx: &App) -> bool {
         self.language(cx) == QueryLanguage::Sql
     }
