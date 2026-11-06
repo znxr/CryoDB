@@ -402,7 +402,10 @@ impl ResultsView {
                 "This connection is read-only.",
             )));
         }
-        let mut table = match edit_source(driver, result.statement()) {
+        let statement = self
+            .edit_statement()
+            .unwrap_or_else(|| result.statement().to_string());
+        let mut table = match edit_source(driver, &statement) {
             Ok(table) => table,
             Err(reason) => {
                 return Resolved::Done(Editing::ReadOnly(SharedString::from(reason.message())));
@@ -1203,6 +1206,7 @@ impl ResultsView {
         ));
         self.set_messages(messages, cx);
         if reload {
+            self.paging.requested = self.server_mode();
             cx.emit(ResultsEvent::Reload {
                 connection: source.connection,
                 row_limit: self.paging.server.as_ref().map(|server| server.limit),

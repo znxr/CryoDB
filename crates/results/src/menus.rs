@@ -222,7 +222,10 @@ pub(crate) fn row_menu(
         });
         let data_row = entity.read(cx).data_row(row);
         let menu = menu
-            .header(format!("Row {}", thousands(data_row + 1)))
+            .header(format!(
+                "Row {}",
+                thousands(entity.read(cx).absolute_row(data_row) + 1)
+            ))
             .entry(
                 "Copy row",
                 Some(IconName::Copy),

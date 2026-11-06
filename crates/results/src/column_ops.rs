@@ -59,7 +59,7 @@ impl ResultsView {
         let value = format::plain(result.value(data_row, data));
         Some(CellInfo {
             data,
-            row: data_row,
+            row: self.absolute_row(data_row),
             column: SharedString::from(column.name.to_string()),
             value: value.map(SharedString::from),
         })
@@ -74,7 +74,7 @@ impl ResultsView {
         if let Some(layout) = self.layout.as_mut() {
             layout.sort = direction.map(|direction| (column, direction));
         }
-        self.refilter(cx);
+        self.apply_view_query(cx);
     }
 
     pub(crate) fn cycle_sort(&mut self, column: usize, cx: &mut Context<Self>) {

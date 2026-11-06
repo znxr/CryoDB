@@ -128,7 +128,7 @@ impl ResultsView {
         });
         self.next_filter += 1;
         self.filter_bar = true;
-        self.refilter(cx);
+        self.apply_view_query(cx);
         Some(id)
     }
 
@@ -164,17 +164,17 @@ impl ResultsView {
             filter.op = op;
             filter.value = Some(value.into());
         }
-        self.refilter(cx);
+        self.apply_view_query(cx);
     }
 
     pub(crate) fn remove_filter(&mut self, id: usize, cx: &mut Context<Self>) {
         self.filters.retain(|filter| filter.id != id);
-        self.refilter(cx);
+        self.apply_view_query(cx);
     }
 
     pub(crate) fn clear_filters(&mut self, cx: &mut Context<Self>) {
         self.filters.clear();
-        self.refilter(cx);
+        self.apply_view_query(cx);
     }
 
     pub(crate) fn toggle_filter_bar(&mut self, cx: &mut Context<Self>) {
@@ -195,11 +195,24 @@ impl ResultsView {
         });
     }
 
+    pub(crate) fn apply_view_query(&mut self, cx: &mut Context<Self>) {
+        if self.server_mode() {
+            self.server_requery(cx);
+        } else {
+            self.refilter(cx);
+        }
+    }
+
     pub(crate) fn refilter(&mut self, cx: &mut Context<Self>) {
         self.filter_cancel.store(true, Ordering::Relaxed);
         self.filter_task = None;
         self.filtering = false;
         self.page = 0;
+        if self.server_mode() {
+            self.order = None;
+            self.reset_view(cx);
+            return;
+        }
         let predicates = self
             .result
             .as_ref()

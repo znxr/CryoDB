@@ -3,12 +3,20 @@ use gpui::Task;
 use session::{
     Session,
     db::{CancelToken, ExecuteOptions, StatementOutcome},
-    paging::{count_statement, page_statement, paged_query},
+    paging::{
+        FilterKind, ServerFilter, ServerQuery, ValueKind, count_statement, filtered_statement,
+        page_statement, paged_query,
+    },
 };
 use ui::prelude::*;
 
 use crate::{
-    ResultsView, editing::ResultsEvent, format::thousands, rows::DEFAULT_PAGE_SIZE,
+    ResultsView,
+    columns::SortDirection,
+    editing::ResultsEvent,
+    filters::{FilterChip, FilterOp},
+    format::thousands,
+    rows::DEFAULT_PAGE_SIZE,
     rows::PAGE_SIZES,
 };
 
@@ -20,13 +28,30 @@ pub(crate) struct ServerPaging {
     pub total: Option<u64>,
     pub counting: bool,
     pub loading: bool,
+    pub applied: ServerQuery,
 }
+
+type ViewQuery = (Vec<FilterChip>, Option<(usize, SortDirection)>);
 
 #[derive(Default)]
 pub(crate) struct PagingState {
     pub server: Option<ServerPaging>,
     pub requested: bool,
+    pub pending: Option<ServerQuery>,
+    pub last_good: Option<ViewQuery>,
     pub count_task: Option<Task<()>>,
+}
+
+fn filter_kind(op: FilterOp) -> FilterKind {
+    match op {
+        FilterOp::Eq => FilterKind::Eq,
+        FilterOp::Ne => FilterKind::Ne,
+        FilterOp::Gt => FilterKind::Gt,
+        FilterOp::Lt => FilterKind::Lt,
+        FilterOp::Like => FilterKind::Like,
+        FilterOp::IsNull => FilterKind::IsNull,
+        FilterOp::IsNotNull => FilterKind::IsNotNull,
+    }
 }
 
 fn count_value(outcomes: &[StatementOutcome]) -> Option<u64> {
@@ -46,8 +71,103 @@ impl ResultsView {
         (connection.driver.info().language == QueryLanguage::Sql).then_some(connection.driver)
     }
 
+    pub(crate) fn absolute_row(&self, data_row: usize) -> usize {
+        data_row
+            + self
+                .paging
+                .server
+                .as_ref()
+                .map_or(0, |server| server.offset)
+    }
+
+    pub(crate) fn server_mode(&self) -> bool {
+        self.paging.server.is_some()
+    }
+
+    pub(crate) fn edit_statement(&self) -> Option<String> {
+        self.paging
+            .server
+            .as_ref()
+            .map(|server| server.base.clone())
+    }
+
+    fn view_query(&self) -> ServerQuery {
+        let Some(result) = self.result.as_ref() else {
+            return ServerQuery::default();
+        };
+        let columns = result.columns();
+        let filters = self
+            .filters
+            .iter()
+            .filter(|chip| !chip.op.takes_value() || !chip.text().is_empty())
+            .filter_map(|chip| {
+                let column = columns.get(chip.column)?;
+                let value_kind = if column.ty.is_numeric() {
+                    ValueKind::Number
+                } else if column.ty == domain::ColumnType::Boolean {
+                    ValueKind::Bool
+                } else {
+                    ValueKind::Text
+                };
+                Some(ServerFilter {
+                    column: column.name.to_string(),
+                    kind: filter_kind(chip.op),
+                    value: chip.text().to_string(),
+                    value_kind,
+                })
+            })
+            .collect();
+        let sort = self
+            .layout
+            .as_ref()
+            .and_then(|layout| layout.sort)
+            .and_then(|(column, direction)| {
+                let name = columns.get(column)?.name.to_string();
+                Some((name, direction == SortDirection::Descending))
+            });
+        ServerQuery { filters, sort }
+    }
+
+    fn snapshot_view(&self) -> ViewQuery {
+        (
+            self.filters.clone(),
+            self.layout.as_ref().and_then(|layout| layout.sort),
+        )
+    }
+
+    pub(crate) fn server_requery(&mut self, cx: &mut Context<Self>) {
+        let Some(server) = self.paging.server.as_ref() else {
+            return;
+        };
+        let query = self.view_query();
+        if query == server.applied && self.paging.pending.is_none() {
+            self.order = None;
+            cx.notify();
+            return;
+        }
+        let limit = server.limit;
+        self.paging.pending = Some(query);
+        self.load_server_page(0, limit, cx);
+        if !self.paging.requested {
+            self.paging.pending = None;
+            self.restore_view(cx);
+        }
+    }
+
+    fn restore_view(&mut self, cx: &mut Context<Self>) {
+        let Some((filters, sort)) = self.paging.last_good.clone() else {
+            return;
+        };
+        self.filters = filters;
+        if let Some(layout) = self.layout.as_mut() {
+            layout.sort = sort;
+        }
+        cx.notify();
+    }
+
     pub(crate) fn detect_paging(&mut self, cx: &mut Context<Self>) {
         let requested = std::mem::take(&mut self.paging.requested);
+        let pending = self.paging.pending.take();
         let previous = self.paging.server.take();
         let parsed = match (self.result.as_ref(), self.paging_driver(cx)) {
             (Some(result), Some(driver)) => paged_query(
@@ -65,25 +185,38 @@ impl ResultsView {
             self.paging.count_task = None;
             return;
         };
-        let keep_total = requested
-            && previous
-                .as_ref()
-                .is_some_and(|previous| previous.base == parsed.base);
-        let total = previous
-            .filter(|_| keep_total)
-            .and_then(|previous| previous.total);
+        let (base, applied, total) = match previous.filter(|_| requested) {
+            Some(previous) => {
+                let changed = pending
+                    .as_ref()
+                    .is_some_and(|query| *query != previous.applied);
+                let applied = pending.unwrap_or(previous.applied);
+                let total = (!changed).then_some(previous.total).flatten();
+                (previous.base, applied, total)
+            }
+            None => (parsed.base, ServerQuery::default(), None),
+        };
+        let fresh = !requested;
+        let recount = total.is_none();
         self.paging.server = Some(ServerPaging {
-            base: parsed.base,
+            base,
             limit: parsed.limit,
             offset: parsed.offset,
             total,
             counting: false,
             loading: false,
+            applied,
         });
         self.page_size = None;
         self.page = 0;
-        if !keep_total {
+        self.order = None;
+        if recount {
             self.start_count(cx);
+        }
+        if fresh && !self.view_query().is_empty() {
+            self.server_requery(cx);
+        } else {
+            self.paging.last_good = Some(self.snapshot_view());
         }
     }
 
@@ -95,7 +228,7 @@ impl ResultsView {
             return;
         };
         server.counting = true;
-        let base = server.base.clone();
+        let base = filtered_statement(driver, &server.base, &server.applied);
         let sql = count_statement(driver, &base);
         let task = Session::global(cx).update(cx, |session, cx| {
             session.execute_untracked(
@@ -110,7 +243,7 @@ impl ResultsView {
             let outcomes = task.await;
             this.update(cx, |this, cx| {
                 if let Some(server) = this.paging.server.as_mut()
-                    && server.base == base
+                    && filtered_statement(driver, &server.base, &server.applied) == base
                 {
                     server.counting = false;
                     server.total = outcomes.ok().as_deref().and_then(count_value);
@@ -143,7 +276,9 @@ impl ResultsView {
             return;
         }
         server.loading = true;
-        let statement = page_statement(driver, &server.base, limit.max(1), offset);
+        let query = self.paging.pending.as_ref().unwrap_or(&server.applied);
+        let base = filtered_statement(driver, &server.base, query);
+        let statement = page_statement(driver, &base, limit.max(1), offset);
         self.paging.requested = true;
         cx.emit(ResultsEvent::Reload {
             connection: id,
@@ -182,6 +317,9 @@ impl ResultsView {
         if let Some(server) = self.paging.server.as_mut() {
             server.loading = false;
         }
+        if self.paging.pending.take().is_some() {
+            self.restore_view(cx);
+        }
         session::notify(
             cx,
             NotificationLevel::Error,
@@ -208,9 +346,14 @@ impl ResultsView {
             format!("No rows · of {total_label}")
         } else {
             format!(
-                "Rows {}–{} of {total_label}",
+                "Rows {}–{} of {total_label}{}",
                 thousands(offset + 1),
-                thousands(offset + fetched)
+                thousands(offset + fetched),
+                if server.applied.filters.is_empty() {
+                    ""
+                } else {
+                    " · filtered"
+                }
             )
         };
         let page = offset / limit;
