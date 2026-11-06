@@ -38,9 +38,11 @@ pub struct QueryItem {
     pub(crate) databases: Option<Vec<Arc<str>>>,
     pub(crate) databases_task: Option<Task<()>>,
     pub(crate) completion: Option<Completion>,
+    pub(crate) edits_task: Option<Task<()>>,
     saved_id: Option<u32>,
     pub(crate) focus_handle: FocusHandle,
     _session_events: Subscription,
+    _results_events: Subscription,
 }
 
 impl EventEmitter<ItemEvent> for QueryItem {}
@@ -61,7 +63,12 @@ impl QueryItem {
         dirty: bool,
         cx: &mut Context<Self>,
     ) -> Self {
-        let results = cx.new(|cx| ResultsView::new(result.clone(), cx));
+        let results = cx.new(|cx| {
+            let mut view = ResultsView::new(result.clone(), cx);
+            view.set_connection(Some(connection), cx);
+            view
+        });
+        let results_events = cx.subscribe(&results, Self::results_event);
         let session = Session::global(cx);
         let session_events = cx.subscribe(&session, |item, _, event, cx| {
             item.session_event(event, cx);
@@ -96,9 +103,11 @@ impl QueryItem {
             databases: None,
             databases_task: None,
             completion: None,
+            edits_task: None,
             saved_id: None,
             focus_handle: cx.focus_handle(),
             _session_events: session_events,
+            _results_events: results_events,
         };
         this.refresh_databases(cx);
         this
@@ -170,6 +179,8 @@ impl QueryItem {
         if self.document.doc.connection != connection {
             self.end_transaction(EndReason::TargetChanged, cx);
             self.document.doc.connection = connection;
+            self.results
+                .update(cx, |results, cx| results.set_connection(None, cx));
             self.pending_run = None;
             self.databases = None;
             self.refresh_databases(cx);
@@ -300,6 +311,11 @@ impl Render for QueryItem {
         let split = self.render_split(window, cx);
         v_flex()
             .key_context("QueryItem")
+            .on_action(
+                cx.listener(|this, _: &actions::query::SwitchFocus, window, cx| {
+                    this.switch_focus(window, cx)
+                }),
+            )
             .size_full()
             .bg(colors.editor)
             .child(toolbar)

@@ -1,4 +1,5 @@
 use gpui::WeakEntity;
+use session::CellInput;
 use ui::prelude::*;
 
 use crate::{
@@ -53,6 +54,49 @@ fn read_only_item(label: &'static str, icon: IconName) -> ContextMenuItem {
         .disabled(true)
 }
 
+struct EditMenu {
+    ready: bool,
+    column: bool,
+    nullable: bool,
+    defaults: bool,
+    changed: bool,
+    deleted: bool,
+}
+
+fn edit_menu(view: &ResultsView, data_col: Option<usize>) -> EditMenu {
+    let source = view.ready_source();
+    EditMenu {
+        ready: source.is_some(),
+        column: data_col
+            .is_some_and(|col| source.as_ref().is_some_and(|source| source.can_edit(col))),
+        nullable: data_col
+            .is_some_and(|col| source.as_ref().is_some_and(|source| source.can_null(col))),
+        defaults: source.as_ref().is_some_and(|source| source.can_default()),
+        changed: view.selection_has_changes(),
+        deleted: view.selection_deleted(),
+    }
+}
+
+fn delete_item(view: &View, state: &EditMenu) -> ContextMenuItem {
+    let (label, icon) = if state.deleted {
+        ("Restore row", IconName::RotateCcw)
+    } else {
+        ("Delete row", IconName::Trash)
+    };
+    ContextMenuItem::new(label)
+        .icon(icon)
+        .key("Del")
+        .on_click(act(view, |this, cx| this.toggle_delete_rows(cx)))
+}
+
+fn revert_item(view: &View, state: &EditMenu) -> ContextMenuItem {
+    ContextMenuItem::new("Revert changes")
+        .icon(IconName::RotateCcw)
+        .key("Ctrl Z")
+        .disabled(!state.changed)
+        .on_click(act(view, |this, cx| this.revert_selection(cx)))
+}
+
 pub(crate) fn cell_menu(
     view: View,
     row: usize,
@@ -81,7 +125,7 @@ pub(crate) fn cell_menu(
                     .key("Ctrl C")
                     .on_click(act(&view, |this, cx| this.copy_selection(cx))),
             );
-        copy_formats(menu, &view, row)
+        let menu = copy_formats(menu, &view, row)
             .separator()
             .entry(
                 "Filter by this value",
@@ -90,9 +134,51 @@ pub(crate) fn cell_menu(
                     this.add_filter(column, op, value.clone(), cx);
                 }),
             )
+            .separator();
+        let state = edit_menu(entity.read(cx), Some(column));
+        if !state.ready {
+            return menu
+                .item(read_only_item("Edit cell", IconName::Pencil))
+                .item(read_only_item("Delete row", IconName::Trash));
+        }
+        let edit_view = view.clone();
+        let cell_editable = state.column && !state.deleted;
+        let menu = menu
+            .item(
+                ContextMenuItem::new("Edit cell")
+                    .icon(IconName::Pencil)
+                    .key("Enter")
+                    .disabled(!cell_editable)
+                    .on_click(move |window, cx| {
+                        edit_view
+                            .update(cx, |this, cx| this.start_edit(row, col, None, window, cx))
+                            .ok();
+                    }),
+            )
+            .item(
+                ContextMenuItem::new("Set to NULL")
+                    .icon(IconName::XCircle)
+                    .key("Shift Del")
+                    .disabled(!cell_editable || !state.nullable)
+                    .on_click(act(&view, |this, cx| {
+                        this.set_selection_input(CellInput::Null, cx)
+                    })),
+            );
+        let menu = if state.defaults {
+            menu.item(
+                ContextMenuItem::new("Set to DEFAULT")
+                    .icon(IconName::RotateCcw)
+                    .disabled(!cell_editable)
+                    .on_click(act(&view, |this, cx| {
+                        this.set_selection_input(CellInput::Default, cx)
+                    })),
+            )
+        } else {
+            menu
+        };
+        menu.item(revert_item(&view, &state))
             .separator()
-            .item(read_only_item("Set to NULL", IconName::XCircle))
-            .item(read_only_item("Delete row", IconName::Trash))
+            .item(delete_item(&view, &state))
     }
 }
 
@@ -123,9 +209,13 @@ pub(crate) fn row_menu(
                     this.copy_row(row, RowFormat::Tsv, cx)
                 }),
             );
-        copy_formats(menu, &view, row)
-            .separator()
-            .item(read_only_item("Delete row", IconName::Trash))
+        let menu = copy_formats(menu, &view, row).separator();
+        let state = edit_menu(entity.read(cx), None);
+        if !state.ready {
+            return menu.item(read_only_item("Delete row", IconName::Trash));
+        }
+        menu.item(revert_item(&view, &state))
+            .item(delete_item(&view, &state))
     }
 }
 

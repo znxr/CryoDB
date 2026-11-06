@@ -58,7 +58,7 @@ fn rows_label(count: u64) -> String {
     }
 }
 
-fn row_limit(connection: &Connection) -> usize {
+pub(crate) fn row_limit(connection: &Connection) -> usize {
     connection
         .profile
         .options
@@ -182,6 +182,9 @@ impl QueryItem {
         let Some(target) = self.run_target(scope, cx) else {
             return;
         };
+        if self.blocked_by_changes(cx) {
+            return;
+        }
         self.results_open = true;
         let id = self.document.doc.connection;
         let session = self.session.read(cx);
@@ -314,7 +317,9 @@ impl QueryItem {
         }
         if let Some(rows) = outcomes.iter().rev().find_map(StatementOutcome::rows) {
             let rows = rows.shared();
+            let connection = self.document.doc.connection;
             self.results.update(cx, |results, cx| {
+                results.set_connection(Some(connection), cx);
                 results.set_result(Some(rows), cx);
                 results.set_messages(messages, cx);
                 results.show_data(cx);

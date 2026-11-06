@@ -2,6 +2,7 @@ mod aggregate;
 mod clipboard;
 mod column_ops;
 mod columns;
+mod editing;
 mod export;
 mod filter_editor;
 mod filters;
@@ -19,5 +20,6 @@ mod selection_ops;
 mod toolbar;
 
 pub use clipboard::copy_to_clipboard;
+pub use editing::ResultsEvent;
 pub use export::save_text_as;
 pub use results_view::{MessageLevel, ResultMessage, ResultsView};

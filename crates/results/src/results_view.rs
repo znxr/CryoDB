@@ -4,14 +4,24 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
-use actions::grid::{ClearSelection, CopySelection, SelectAll};
+use actions::grid::{
+    ApplyChanges, CancelCellEdit, ClearSelection, CopySelection, DeleteRows, DiscardChanges,
+    EditCell, MoveDown, MoveLeft, MoveRight, MoveToFirstRow, MoveToLastRow, MoveToRowEnd,
+    MoveToRowStart, MoveUp, NextCell, PageDown, PageUp, PreviousCell, RevertSelection, SelectAll,
+    SelectDown, SelectLeft, SelectRight, SelectUp, SetNull,
+};
 use domain::ResultSet;
-use gpui::{FocusHandle, Focusable, MouseButton, Task, UniformListScrollHandle};
+use gpui::{
+    EventEmitter, FocusHandle, Focusable, KeyDownEvent, MouseButton, ScrollHandle, Task,
+    UniformListScrollHandle,
+};
+use session::CellInput;
 use ui::{EmptyState, prelude::*};
 
 use crate::{
     aggregate::Summary,
     columns::ColumnLayout,
+    editing::{CellEditor, Changes, EditState, Editing, ResultsEvent},
     filters::FilterChip,
     plan::{PlanRequest, PlanState},
     rows::DEFAULT_PAGE_SIZE,
@@ -86,6 +96,7 @@ pub struct ResultsView {
     pub(crate) dragging: Option<DragMode>,
     pub(crate) summary: Option<Summary>,
     pub(crate) scroll: UniformListScrollHandle,
+    pub(crate) hscroll: ScrollHandle,
     pub(crate) focus_handle: FocusHandle,
     pub(crate) filters: Vec<FilterChip>,
     pub(crate) filter_bar: bool,
@@ -103,12 +114,18 @@ pub struct ResultsView {
     pub(crate) plan_running: bool,
     pub(crate) plan_task: Option<Task<()>>,
     pub(crate) tab: ResultsTab,
+    pub(crate) editing: Editing,
+    pub(crate) changes: Changes,
+    pub(crate) editor: Option<CellEditor>,
+    pub(crate) edit: EditState,
 }
+
+impl EventEmitter<ResultsEvent> for ResultsView {}
 
 impl ResultsView {
     pub fn new(result: Option<Arc<dyn ResultSet>>, cx: &mut Context<Self>) -> Self {
         let layout = result.as_deref().map(ColumnLayout::new);
-        Self {
+        let mut view = Self {
             result,
             notice: None,
             messages: Vec::new(),
@@ -118,6 +135,7 @@ impl ResultsView {
             dragging: None,
             summary: None,
             scroll: UniformListScrollHandle::new(),
+            hscroll: ScrollHandle::new(),
             focus_handle: cx.focus_handle(),
             filters: Vec::new(),
             filter_bar: false,
@@ -135,7 +153,13 @@ impl ResultsView {
             plan_running: false,
             plan_task: None,
             tab: ResultsTab::Data,
-        }
+            editing: Editing::Off,
+            changes: Changes::default(),
+            editor: None,
+            edit: EditState::default(),
+        };
+        view.watch_catalog(cx);
+        view
     }
 
     pub fn set_result(&mut self, result: Option<Arc<dyn ResultSet>>, cx: &mut Context<Self>) {
@@ -152,8 +176,11 @@ impl ResultsView {
         self.result = result;
         self.notice = None;
         self.messages.clear();
+        self.changes = Changes::default();
+        self.editor = None;
         self.retain_filters();
         self.refilter(cx);
+        self.detect_editing(cx);
     }
 
     pub fn show_notice(
@@ -249,6 +276,7 @@ impl ResultsView {
             return div().into_any_element();
         };
         let grid = self.render_grid(result.as_ref(), layout, cx);
+        let editor = self.render_cell_editor(cx);
         div()
             .id("grid-viewport")
             .key_context("Grid")
@@ -256,6 +284,50 @@ impl ResultsView {
             .on_action(cx.listener(|this, _: &SelectAll, _, cx| this.select_all(cx)))
             .on_action(cx.listener(|this, _: &ClearSelection, _, cx| this.clear_selection(cx)))
             .on_action(cx.listener(|this, _: &CopySelection, _, cx| this.copy_selection(cx)))
+            .on_action(cx.listener(|this, _: &EditCell, window, cx| this.edit_active(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &CancelCellEdit, window, cx| this.cancel_edit(window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &NextCell, window, cx| this.step_cell(true, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &PreviousCell, window, cx| this.step_cell(false, window, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &SetNull, _, cx| {
+                    this.set_selection_input(CellInput::Null, cx)
+                }),
+            )
+            .on_action(cx.listener(|this, _: &DeleteRows, _, cx| this.toggle_delete_rows(cx)))
+            .on_action(cx.listener(|this, _: &RevertSelection, _, cx| this.revert_selection(cx)))
+            .on_action(cx.listener(|this, _: &ApplyChanges, _, cx| this.apply_changes(cx)))
+            .on_action(cx.listener(|this, _: &DiscardChanges, _, cx| this.discard_changes(cx)))
+            .on_action(cx.listener(|this, _: &MoveUp, _, cx| this.move_active(-1, 0, false, cx)))
+            .on_action(cx.listener(|this, _: &MoveDown, _, cx| this.move_active(1, 0, false, cx)))
+            .on_action(cx.listener(|this, _: &MoveLeft, _, cx| this.move_active(0, -1, false, cx)))
+            .on_action(cx.listener(|this, _: &MoveRight, _, cx| this.move_active(0, 1, false, cx)))
+            .on_action(cx.listener(|this, _: &SelectUp, _, cx| this.move_active(-1, 0, true, cx)))
+            .on_action(cx.listener(|this, _: &SelectDown, _, cx| this.move_active(1, 0, true, cx)))
+            .on_action(cx.listener(|this, _: &SelectLeft, _, cx| this.move_active(0, -1, true, cx)))
+            .on_action(cx.listener(|this, _: &SelectRight, _, cx| this.move_active(0, 1, true, cx)))
+            .on_action(cx.listener(|this, _: &MoveToRowStart, _, cx| {
+                this.move_active(0, isize::MIN, false, cx)
+            }))
+            .on_action(cx.listener(|this, _: &MoveToRowEnd, _, cx| {
+                this.move_active(0, isize::MAX, false, cx)
+            }))
+            .on_action(cx.listener(|this, _: &MoveToFirstRow, _, cx| {
+                this.move_active(isize::MIN, 0, false, cx)
+            }))
+            .on_action(cx.listener(|this, _: &MoveToLastRow, _, cx| {
+                this.move_active(isize::MAX, 0, false, cx)
+            }))
+            .on_action(cx.listener(|this, _: &PageUp, _, cx| this.move_active(-20, 0, false, cx)))
+            .on_action(cx.listener(|this, _: &PageDown, _, cx| this.move_active(20, 0, false, cx)))
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                this.type_to_edit(event, window, cx)
+            }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, _, _| this.dragging = None),
@@ -264,9 +336,11 @@ impl ResultsView {
                 MouseButton::Left,
                 cx.listener(|this, _, _, _| this.dragging = None),
             )
+            .relative()
             .flex_1()
             .min_h_0()
             .child(grid)
+            .children(editor)
             .into_any_element()
     }
 }

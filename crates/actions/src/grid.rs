@@ -1,1 +1,32 @@
-gpui::actions!(grid, [SelectAll, CopySelection, ClearSelection]);
+gpui::actions!(
+    grid,
+    [
+        SelectAll,
+        CopySelection,
+        ClearSelection,
+        EditCell,
+        CancelCellEdit,
+        CommitCellEdit,
+        NextCell,
+        PreviousCell,
+        SetNull,
+        DeleteRows,
+        RevertSelection,
+        ApplyChanges,
+        DiscardChanges,
+        MoveUp,
+        MoveDown,
+        MoveLeft,
+        MoveRight,
+        SelectUp,
+        SelectDown,
+        SelectLeft,
+        SelectRight,
+        MoveToRowStart,
+        MoveToRowEnd,
+        MoveToFirstRow,
+        MoveToLastRow,
+        PageUp,
+        PageDown,
+    ]
+);

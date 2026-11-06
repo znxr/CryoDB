@@ -4,10 +4,12 @@ use domain::ResultSet;
 use gpui::{AnyElement, DragMoveEvent, MouseButton, MouseDownEvent, MouseMoveEvent, uniform_list};
 use ui::prelude::*;
 
+use actions::grid::{CancelCellEdit, CommitCellEdit, NextCell, PreviousCell};
+
 use crate::{
     ResultsView,
     columns::{ColumnLayout, GUTTER, SortDirection},
-    format::{self, CellTone},
+    format::CellTone,
     menus,
     selection::CellPos,
 };
@@ -59,16 +61,22 @@ impl ResultsView {
             .into_any_element()
         };
 
-        restrict_axis(div().id("grid-scroll").size_full().overflow_x_scroll())
-            .child(
-                v_flex()
-                    .h_full()
-                    .w(layout.total_width(scale))
-                    .min_w_full()
-                    .child(header)
-                    .child(rows),
-            )
-            .into_any_element()
+        restrict_axis(
+            div()
+                .id("grid-scroll")
+                .size_full()
+                .overflow_x_scroll()
+                .track_scroll(&self.hscroll),
+        )
+        .child(
+            v_flex()
+                .h_full()
+                .w(layout.total_width(scale))
+                .min_w_full()
+                .child(header)
+                .child(rows),
+        )
+        .into_any_element()
     }
 
     fn render_column_headers(
@@ -119,12 +127,17 @@ impl ResultsView {
             )
             .context_menu(menus::corner_menu(weak.clone()));
 
+        let source = self.ready_source();
         let cells = layout
             .visible
             .iter()
             .enumerate()
             .filter_map(|(display, data)| {
                 let column = columns.get(*data)?;
+                let key = column.primary_key
+                    || source
+                        .as_ref()
+                        .is_some_and(|source| source.key.contains(data));
                 let width = layout.scaled_width(*data, scale);
                 let data = *data;
                 let sorted = layout
@@ -196,7 +209,7 @@ impl ResultsView {
                                 .color(Color::Accent),
                         )
                     })
-                    .when(column.primary_key, |this| {
+                    .when(key, |this| {
                         this.child(
                             Icon::new(IconName::Key)
                                 .size(IconSize::XSmall)
@@ -285,17 +298,27 @@ impl ResultsView {
         let multi = selection.is_some_and(|selection| !selection.is_single());
         let active = selection.map(|selection| selection.active);
 
+        let editable = self.ready_source();
         range
             .map(|row| {
                 let data_row = rows.data_row(row);
                 let row_selected = selection.is_some_and(|selection| selection.row_selected(row));
+                let deleted = self.changes.deleted.contains(&data_row);
+                let row_edited = !deleted && self.changes.row_edited(data_row);
                 let cells = layout
                     .visible
                     .iter()
                     .enumerate()
                     .filter_map(|(display, data)| {
                         let column = columns.get(*data)?;
-                        let cell = format::cell(column, result.value(data_row, *data));
+                        let (cell, edited) = self.cell_display(
+                            column,
+                            data_row,
+                            *data,
+                            result.value(data_row, *data),
+                        );
+                        let edited = edited && !deleted;
+
                         let selected =
                             selection.is_some_and(|selection| selection.contains(row, display));
                         let in_range = multi
@@ -317,6 +340,7 @@ impl ResultsView {
                             tone => div()
                                 .min_w_0()
                                 .ellipsis()
+                                .when(deleted, |this| this.line_through())
                                 .text_color(match tone {
                                     CellTone::Null => colors.text_disabled,
                                     CellTone::Number => syntax.number,
@@ -327,6 +351,7 @@ impl ResultsView {
                                     CellTone::Text | CellTone::Badge => colors.text,
                                 })
                                 .when(tone == CellTone::Null, |this| this.italic())
+                                .when(deleted, |this| this.text_color(colors.text_disabled))
                                 .child(cell.text)
                                 .into_any_element(),
                         };
@@ -358,7 +383,20 @@ impl ResultsView {
                                 .border_r_1()
                                 .border_color(colors.grid_border)
                                 .when(cell.align_right, |this| this.justify_end())
+                                .when(deleted, |this| this.bg(colors.danger.opacity(0.10)))
+                                .when(edited, |this| this.bg(colors.warning.opacity(0.14)))
                                 .when(selected, |this| this.bg(colors.selection))
+                                .when(edited, |this| {
+                                    this.child(
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .left_0()
+                                            .bottom_0()
+                                            .w(px(2.))
+                                            .bg(colors.warning),
+                                    )
+                                })
                                 .child(content)
                                 .children(outline)
                                 .when(is_active, |this| {
@@ -373,9 +411,20 @@ impl ResultsView {
                                             .border_color(colors.accent),
                                     )
                                 })
+                                .when(
+                                    editable
+                                        .as_ref()
+                                        .is_some_and(|source| source.can_edit(*data))
+                                        && !deleted,
+                                    |this| this.cursor_text(),
+                                )
                                 .on_mouse_down(
                                     MouseButton::Left,
                                     cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                        if event.click_count == 2 {
+                                            this.start_edit(row, display, None, window, cx);
+                                            return;
+                                        }
                                         this.cell_mouse_down(
                                             row,
                                             display,
@@ -424,11 +473,16 @@ impl ResultsView {
                                 colors.grid_header
                             })
                             .text_size(text_size * (11. / 12.5))
-                            .text_color(if row_selected {
+                            .text_color(if deleted {
+                                colors.danger
+                            } else if row_edited {
+                                colors.warning
+                            } else if row_selected {
                                 colors.text_accent
                             } else {
                                 colors.text_placeholder
                             })
+                            .when(deleted, |this| this.line_through())
                             .child(SharedString::from((data_row + 1).to_string()))
                             .on_mouse_down(
                                 MouseButton::Left,
@@ -447,5 +501,82 @@ impl ResultsView {
                     .into_any_element()
             })
             .collect()
+    }
+
+    pub(crate) fn render_cell_editor(&self, cx: &Context<Self>) -> Option<AnyElement> {
+        let editor = self.editor.as_ref()?;
+        let layout = self.layout.as_ref()?;
+        let data = layout.data_column(editor.col)?;
+        let scale = cx.theme().fonts.mono_scale();
+        let row_height = ui::grid_row_height(cx);
+        let list = self.scroll.0.borrow().base_handle.clone();
+        let list_bounds = list.bounds();
+        let viewport = self.hscroll.bounds();
+        let header = list_bounds.top() - viewport.top();
+        let top = (header + list.offset().y + row_height * editor.row as f32)
+            .clamp(header, (viewport.size.height - row_height).max(header));
+        let left = self.hscroll.offset().x + layout.left_of(editor.col, scale);
+        let width = layout.scaled_width(data, scale);
+        let colors = cx.theme().colors;
+        let wide = editor.wide;
+        let input = editor.input.clone();
+        let editor_width = if wide {
+            width.max(px(420.))
+        } else {
+            width.max(px(160.))
+        };
+        Some(
+            div()
+                .absolute()
+                .top(top)
+                .left(left)
+                .child(
+                    v_flex()
+                        .id("cell-editor")
+                        .key_context("CellEditor")
+                        .on_action(cx.listener(|this, _: &CancelCellEdit, window, cx| {
+                            this.cancel_edit(window, cx)
+                        }))
+                        .on_action(cx.listener(|this, _: &CommitCellEdit, window, cx| {
+                            this.commit_edit(cx);
+                            window.focus(&this.focus_handle);
+                        }))
+                        .on_action(cx.listener(|this, _: &NextCell, window, cx| {
+                            this.step_cell(true, window, cx)
+                        }))
+                        .on_action(cx.listener(|this, _: &PreviousCell, window, cx| {
+                            this.step_cell(false, window, cx)
+                        }))
+                        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                        .occlude()
+                        .w(editor_width)
+                        .min_h(row_height)
+                        .px_1p5()
+                        .justify_center()
+                        .bg(colors.editor)
+                        .border_2()
+                        .border_color(colors.accent)
+                        .rounded_sm()
+                        .shadow_md()
+                        .font_ui(cx)
+                        .child(input)
+                        .when(wide, |this| {
+                            this.child(
+                                h_flex()
+                                    .py_1()
+                                    .border_t_1()
+                                    .border_color(colors.border_variant)
+                                    .child(
+                                        Label::new(
+                                            "Enter saves · Shift+Enter new line · Esc cancels",
+                                        )
+                                        .size(LabelSize::XSmall)
+                                        .color(Color::Placeholder),
+                                    ),
+                            )
+                        }),
+                )
+                .into_any_element(),
+        )
     }
 }

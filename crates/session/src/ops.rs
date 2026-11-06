@@ -114,7 +114,7 @@ async fn establish(
     })
 }
 
-const fn browses_by_database(driver: DriverKind) -> bool {
+pub(crate) const fn browses_by_database(driver: DriverKind) -> bool {
     matches!(driver, DriverKind::MySql | DriverKind::MariaDb)
 }
 
@@ -190,7 +190,7 @@ fn history_entries(
 }
 
 impl Session {
-    fn log(
+    pub(crate) fn log(
         &self,
         id: Option<ConnectionId>,
         level: ConsoleLevel,
@@ -205,7 +205,7 @@ impl Session {
         console_log(cx, level, source, message, duration);
     }
 
-    fn client_for(&self, id: ConnectionId) -> Result<Client, SessionError> {
+    pub(crate) fn client_for(&self, id: ConnectionId) -> Result<Client, SessionError> {
         if self.connection(id).is_none() {
             return Err(SessionError::UnknownConnection(id));
         }

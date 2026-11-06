@@ -1,9 +1,17 @@
 use actions::{
     assistant::{ToggleAssistant, ToggleAssistantFullscreen},
     editor,
-    grid::{ClearSelection, CopySelection, SelectAll},
+    grid::{
+        ApplyChanges, CancelCellEdit, ClearSelection, CommitCellEdit, CopySelection, DeleteRows,
+        EditCell, MoveDown, MoveLeft, MoveRight, MoveToFirstRow, MoveToLastRow, MoveToRowEnd,
+        MoveToRowStart, MoveUp, NextCell, PageDown, PageUp, PreviousCell, RevertSelection,
+        SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp, SetNull,
+    },
     menu::{Cancel, Confirm, SelectFirst, SelectLast, SelectNext, SelectPrevious},
-    query::{CancelQuery, ExplainQuery, FormatQuery, RunAll, RunQuery, SaveQuery, ToggleResults},
+    query::{
+        CancelQuery, ExplainQuery, FormatQuery, RunAll, RunQuery, SaveQuery, SwitchFocus,
+        ToggleResults,
+    },
     workspace::{
         ActivateNextItem, ActivatePreviousItem, CloseActiveItem, FocusExplorer, FocusHistory,
         FocusSavedQueries, FocusSearch, NewConnection, NewQuery, OpenConsole, OpenSettings, Quit,
@@ -14,6 +22,7 @@ use gpui::{App, KeyBinding};
 
 const WORKSPACE: Option<&str> = Some("Workspace");
 const GRID: Option<&str> = Some("Grid");
+const CELL_EDITOR: Option<&str> = Some("CellEditor");
 const QUERY_EDITOR: Option<&str> = Some("QueryEditor");
 const MENU_CONTEXTS: [&str; 2] = ["Modal", "Picker"];
 const PANEL_CONTEXTS: [&str; 3] = ["SearchPanel", "HistoryPanel", "SavedQueriesPanel"];
@@ -44,9 +53,36 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("secondary-shift-i", FormatQuery, WORKSPACE),
         KeyBinding::new("secondary-s", SaveQuery, WORKSPACE),
         KeyBinding::new("secondary-j", ToggleResults, WORKSPACE),
+        KeyBinding::new("f6", SwitchFocus, Some("QueryItem")),
         KeyBinding::new("secondary-a", SelectAll, GRID),
         KeyBinding::new("secondary-c", CopySelection, GRID),
         KeyBinding::new("escape", ClearSelection, GRID),
+        KeyBinding::new("enter", EditCell, GRID),
+        KeyBinding::new("f2", EditCell, GRID),
+        KeyBinding::new("tab", NextCell, GRID),
+        KeyBinding::new("shift-tab", PreviousCell, GRID),
+        KeyBinding::new("delete", DeleteRows, GRID),
+        KeyBinding::new("shift-delete", SetNull, GRID),
+        KeyBinding::new("secondary-z", RevertSelection, GRID),
+        KeyBinding::new("secondary-s", ApplyChanges, GRID),
+        KeyBinding::new("up", MoveUp, GRID),
+        KeyBinding::new("down", MoveDown, GRID),
+        KeyBinding::new("left", MoveLeft, GRID),
+        KeyBinding::new("right", MoveRight, GRID),
+        KeyBinding::new("shift-up", SelectUp, GRID),
+        KeyBinding::new("shift-down", SelectDown, GRID),
+        KeyBinding::new("shift-left", SelectLeft, GRID),
+        KeyBinding::new("shift-right", SelectRight, GRID),
+        KeyBinding::new("home", MoveToRowStart, GRID),
+        KeyBinding::new("end", MoveToRowEnd, GRID),
+        KeyBinding::new("secondary-home", MoveToFirstRow, GRID),
+        KeyBinding::new("secondary-end", MoveToLastRow, GRID),
+        KeyBinding::new("pageup", PageUp, GRID),
+        KeyBinding::new("pagedown", PageDown, GRID),
+        KeyBinding::new("escape", CancelCellEdit, CELL_EDITOR),
+        KeyBinding::new("enter", CommitCellEdit, CELL_EDITOR),
+        KeyBinding::new("tab", NextCell, CELL_EDITOR),
+        KeyBinding::new("shift-tab", PreviousCell, CELL_EDITOR),
         KeyBinding::new("secondary-a", editor::SelectAll, QUERY_EDITOR),
         KeyBinding::new("secondary-c", editor::Copy, QUERY_EDITOR),
         KeyBinding::new("secondary-x", editor::Cut, QUERY_EDITOR),

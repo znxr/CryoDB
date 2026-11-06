@@ -4,6 +4,7 @@ mod document;
 mod editing;
 mod execution;
 mod query_item;
+mod result_edits;
 mod split;
 mod sql;
 mod target;

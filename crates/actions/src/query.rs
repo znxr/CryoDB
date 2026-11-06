@@ -8,6 +8,7 @@ gpui::actions!(
         FormatQuery,
         SaveQuery,
         ToggleResults,
+        SwitchFocus,
         CommitTransaction,
         RollbackTransaction,
     ]

@@ -61,6 +61,10 @@ impl ResultsView {
                     })
             }));
 
+        let edit_status = (data_tab && self.result.is_some())
+            .then(|| self.render_edit_status(cx))
+            .flatten();
+
         h_flex()
             .w_full()
             .flex_none()
@@ -70,6 +74,7 @@ impl ResultsView {
             .border_b_1()
             .border_color(colors.border_variant)
             .child(tab_strip)
+            .children(edit_status)
             .child(div().flex_1())
             .when_some(self.exporting.clone(), |this, label| {
                 this.child(
@@ -139,5 +144,74 @@ impl ResultsView {
                 .child(export)
             })
             .into_any_element()
+    }
+
+    fn render_edit_status(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let (icon, label, color) = self.editing_status()?;
+        let colors = cx.theme().colors;
+        let tooltip: SharedString = match self.read_only_reason() {
+            Some(reason) => reason,
+            None if self.changes.is_empty() => SharedString::from(
+                "Editable · Double-click, Enter or type to edit a cell. Delete marks rows, Ctrl S saves.",
+            ),
+            None => SharedString::from("Changes are kept here until you save or discard them"),
+        };
+        let status = h_flex()
+            .id("results-edit-status")
+            .ml_2()
+            .px_1p5()
+            .gap_1()
+            .rounded_md()
+            .when(color == Color::Warning, |this| {
+                this.bg(colors.warning.opacity(0.12))
+            })
+            .tooltip(ui::Tooltip::text(tooltip))
+            .child(Icon::new(icon).size(IconSize::XSmall).color(color))
+            .child(Label::new(label).size(LabelSize::Small).color(color));
+        if self.changes.is_empty() {
+            return Some(status.into_any_element());
+        }
+        let applying = self.edit.applying;
+        let sql = self.pending_sql();
+        Some(
+            h_flex()
+                .gap_1()
+                .child(status)
+                .when(applying, |this| {
+                    this.child(
+                        Spinner::new()
+                            .id("results-apply-spinner")
+                            .size(IconSize::XSmall)
+                            .color(Color::Accent),
+                    )
+                })
+                .child(
+                    IconButton::new("results-copy-changes", IconName::Code)
+                        .size(ButtonSize::Compact)
+                        .tooltip("Copy the SQL these changes run")
+                        .on_click(move |_, _, cx| {
+                            if let Some(sql) = sql.clone() {
+                                copy_to_clipboard(cx, sql);
+                            }
+                        }),
+                )
+                .child(
+                    Button::new("results-discard", "Discard")
+                        .size(ButtonSize::Compact)
+                        .style(ButtonStyle::Ghost)
+                        .disabled(applying)
+                        .on_click(cx.listener(|this, _, _, cx| this.discard_changes(cx))),
+                )
+                .child(
+                    Button::new("results-apply", "Save changes")
+                        .icon(IconName::Check)
+                        .size(ButtonSize::Compact)
+                        .style(ButtonStyle::Filled)
+                        .disabled(applying)
+                        .tooltip("Save to the database (Ctrl S)")
+                        .on_click(cx.listener(|this, _, _, cx| this.apply_changes(cx))),
+                )
+                .into_any_element(),
+        )
     }
 }

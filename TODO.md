@@ -67,7 +67,9 @@ of the new design for real. No design feature is dropped.
 - [ ] Read-only connect from the connection list ("Connect read-only")
 - [ ] Cancel an in-flight connection attempt (button and Escape) (session API done, UI pending)
 - [x] Run the statement under the cursor; run the selection; multi-statement scripts
-- [ ] Inline cell editing, insert and delete rows, pending-changes commit (CryoDB `db/edits`)
+- [x] Inline cell editing and row deletion with pending changes, saved atomically in one transaction (or inside the tab's open transaction); NULL, DEFAULT and `=expression` values, revert, copy SQL, read-only reasons, keyboard grid navigation, F6 editor/results focus
+  - [ ] Insert and duplicate rows
+  - [ ] Undo/redo history for pending changes beyond revert selection
 - [ ] Alter column type, nullability and default from the table menu
 - [ ] Table filters: any/all matching, raw SQL condition, filter badge in the bottom bar
 - [ ] Cell menu: filter by value, exclude value, start a filter on the column

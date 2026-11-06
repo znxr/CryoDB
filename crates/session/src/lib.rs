@@ -1,5 +1,6 @@
 mod connection;
 mod demo;
+mod edits;
 mod error;
 mod mapping;
 mod notification_center;
@@ -16,6 +17,11 @@ pub use storage;
 
 pub use connection::{ENVIRONMENTS, connection_url, environment_name};
 pub use demo::{DEMO_ID_BASE, is_demo_id};
+pub use edits::{
+    AppliedEdits, CellInput, NotEditable, SourceTable, delete_statement, edit_source,
+    input_literal, string_literal, supports_default_values, supports_editing, update_statement,
+    value_literal,
+};
 pub use error::SessionError;
 pub use mapping::{
     SAVED_FOLDER_SEPARATOR, connect_params, profile_from_stored, stored_from_profile,
