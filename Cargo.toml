@@ -63,9 +63,13 @@ workspace = { path = "crates/workspace" }
 
 [profile.dev]
 debug = "limited"
+# Keep debug info in the per-object .o/.dwo files instead of copying it into
+# every binary: test/bin link steps need far less RAM (each rust-lld was ~2 GB).
+split-debuginfo = "unpacked"
 
 [profile.dev.package."*"]
 opt-level = 1
+debug = false
 
 [profile.release]
 opt-level = 3
