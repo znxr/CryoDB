@@ -7,6 +7,7 @@ use storage::{SecretLocation, Storage};
 const REASONING_KEY: &str = "reasoning";
 const AGENT_KEY: &str = "agent";
 const COMMAND_KEY: &str = "command";
+const FAST_MODEL_KEY: &str = "fast_model";
 
 pub const fn provider_slug(provider: Provider) -> &'static str {
     match provider {
@@ -175,6 +176,26 @@ impl AiStore {
             .unwrap_or_default()
     }
 
+    pub fn cli_fast_model(&self) -> SharedString {
+        self.cli_extra(FAST_MODEL_KEY)
+            .map(|model| SharedString::from(model.to_string()))
+            .unwrap_or_default()
+    }
+
+    pub fn set_cli_fast_model(&mut self, model: impl Into<String>, cx: &mut Context<Self>) {
+        let model = model.into().trim().to_string();
+        let slug = storage::providers::LOCAL_CLI;
+        self.config.set_active(slug);
+        let extra = &mut self.config.provider_mut(slug).extra;
+        if model.is_empty() {
+            extra.remove(FAST_MODEL_KEY);
+        } else {
+            extra.insert(FAST_MODEL_KEY.into(), model);
+        }
+        self.save();
+        cx.notify();
+    }
+
     pub fn cli_detection(&self) -> CliDetection {
         self.clis.clone()
     }
@@ -324,6 +345,7 @@ impl AiStore {
             config.cli = ai::CliConfig {
                 agent: self.cli_agent(),
                 command: self.cli_command().to_string(),
+                fast_model: self.cli_fast_model().to_string(),
             };
         }
         config

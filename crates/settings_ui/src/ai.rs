@@ -22,10 +22,16 @@ pub(crate) enum AiField {
     ApiKey,
     BaseUrl,
     Model,
+    FastModel,
 }
 
 impl AiField {
-    pub(crate) const ALL: [AiField; 3] = [AiField::ApiKey, AiField::BaseUrl, AiField::Model];
+    pub(crate) const ALL: [AiField; 4] = [
+        AiField::ApiKey,
+        AiField::BaseUrl,
+        AiField::Model,
+        AiField::FastModel,
+    ];
 
     fn index(self) -> usize {
         self as usize
@@ -44,7 +50,7 @@ impl AiField {
             .with_text(text);
         match self {
             AiField::ApiKey => input.masked(),
-            AiField::BaseUrl | AiField::Model => input,
+            AiField::BaseUrl | AiField::Model | AiField::FastModel => input,
         }
     }
 
@@ -62,6 +68,7 @@ impl AiField {
             }
             AiField::BaseUrl => store.base_url().to_string(),
             AiField::Model => store.model().to_string(),
+            AiField::FastModel => store.cli_fast_model().to_string(),
         }
     }
 
@@ -74,6 +81,10 @@ impl AiField {
                     .map(|probe| SharedString::from(probe.path.display().to_string()))
                     .unwrap_or_else(|| SharedString::from(store.cli_agent().binary())),
                 AiField::Model => "The CLI's default model".into(),
+                AiField::FastModel => match store.cli_agent().fast_model() {
+                    "" => "Same as the chat model".into(),
+                    model => SharedString::new_static(model),
+                },
                 AiField::ApiKey => SharedString::default(),
             };
         }
@@ -88,6 +99,7 @@ impl AiField {
                 "" => "https://host/v1".into(),
                 url => url.into(),
             },
+            AiField::FastModel => SharedString::default(),
             AiField::Model => provider
                 .suggested_models()
                 .first()
@@ -135,6 +147,10 @@ impl AiField {
                     return;
                 }
                 store.update(cx, |store, cx| store.set_model(model, cx));
+            }
+            AiField::FastModel => {
+                let model = text.trim().to_string();
+                store.update(cx, |store, cx| store.set_cli_fast_model(model, cx));
             }
         }
     }
@@ -194,6 +210,12 @@ pub(crate) fn rows(
                 "Model ID",
                 "Any model name the CLI accepts. Leave empty to use the CLI's default.",
                 input(inputs, AiField::Model),
+            ),
+            SettingRow::new(
+                "assistant.cli_fast_model",
+                "Fast model",
+                "Used for quick jobs like conversation titles, without thinking or tools. Leave empty for the default shown.",
+                input(inputs, AiField::FastModel),
             ),
             reasoning_row(&store, state),
             cli_status_row(&store, state, cx),

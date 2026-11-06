@@ -165,9 +165,15 @@ impl AssistantPanel {
                 let menu_weak = weak.clone();
                 h_flex()
                     .id(("assistant-suggestion", ix))
-                    .flex_1()
                     .min_w_0()
-                    .when(!zoomed, |this| this.w_full())
+                    .items_start()
+                    .map(|this| {
+                        if zoomed {
+                            this.flex_none().w((SUGGESTIONS_WIDTH - px(8.)) / 2.)
+                        } else {
+                            this.w_full()
+                        }
+                    })
                     .gap_2()
                     .px_3()
                     .py_2p5()
@@ -181,14 +187,17 @@ impl AssistantPanel {
                         div()
                             .flex_1()
                             .min_w_0()
+                            .overflow_hidden()
                             .text_size(rems_from_px(13.))
                             .text_color(colors.text)
                             .child(SharedString::from(suggestion)),
                     )
                     .child(
-                        Icon::new(IconName::ArrowRight)
-                            .size(IconSize::XSmall)
-                            .color(Color::Placeholder),
+                        div().flex_none().pt_0p5().child(
+                            Icon::new(IconName::ArrowRight)
+                                .size(IconSize::XSmall)
+                                .color(Color::Placeholder),
+                        ),
                     )
                     .on_click(move |_, _, cx| {
                         let text = text.clone();

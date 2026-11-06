@@ -102,8 +102,16 @@ impl CliAgent {
     pub const fn suggested_models(self) -> &'static [&'static str] {
         match self {
             Self::Claude => &["sonnet", "opus", "haiku"],
-            Self::Codex => &["gpt-5.5", "gpt-5.4-mini"],
+            Self::Codex => &["gpt-6-luna", "gpt-5.5"],
             Self::OpenCode | Self::Cursor | Self::Qwen | Self::Copilot => &[],
+        }
+    }
+
+    pub const fn fast_model(self) -> &'static str {
+        match self {
+            Self::Claude => "haiku",
+            Self::Codex => "gpt-6-luna",
+            Self::OpenCode | Self::Cursor | Self::Qwen | Self::Copilot => "",
         }
     }
 
@@ -134,6 +142,16 @@ impl fmt::Display for CliAgent {
 pub struct CliConfig {
     pub agent: CliAgent,
     pub command: String,
+    pub fast_model: String,
+}
+
+impl CliConfig {
+    pub fn fast_model(&self) -> &str {
+        match self.fast_model.trim() {
+            "" => self.agent.fast_model(),
+            model => model,
+        }
+    }
 }
 
 #[cfg(test)]
