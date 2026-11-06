@@ -38,6 +38,8 @@ pub struct AppearanceSection {
     pub mono_font_size: f32,
     pub density: String,
     pub show_status_bar: bool,
+    pub glass: bool,
+    pub glass_opacity: f32,
 }
 
 impl Default for AppearanceSection {
@@ -48,6 +50,8 @@ impl Default for AppearanceSection {
             ui_font_size: 13.0,
             mono_font_size: 13.0,
             density: "comfortable".into(),
+            glass: false,
+            glass_opacity: 0.82,
             show_status_bar: true,
         }
     }

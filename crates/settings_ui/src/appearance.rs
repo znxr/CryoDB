@@ -8,12 +8,51 @@ use crate::{
     row::SettingRow,
 };
 
+const GLASS_LEVELS: &[(&str, f32)] = &[("Subtle", 0.9), ("Medium", 0.82), ("Strong", 0.7)];
+
 const DENSITIES: &[(&str, Density)] = &[
     ("Compact", Density::Compact),
     ("Comfortable", Density::Comfortable),
 ];
 
 pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
+    let appearance = &settings.appearance;
+    let mut rows = base_rows(settings, cx);
+    if settings::glass_supported() {
+        rows.push(
+            SettingRow::new(
+                "appearance.glass",
+                "Glass",
+                "Let Omarchy's blur show through the window background. Text stays sharp.",
+                switch("glass", appearance.glass, |s| {
+                    s.appearance.glass = !s.appearance.glass
+                }),
+            )
+            .reset(|s| s.appearance.glass = AppearanceSettings::default().glass),
+        );
+        if appearance.glass {
+            rows.push(
+                SettingRow::new(
+                    "appearance.glass_opacity",
+                    "Glass strength",
+                    "How much of the desktop shows through.",
+                    segmented(
+                        "glass-opacity",
+                        GLASS_LEVELS,
+                        appearance.glass_opacity,
+                        |s, opacity| s.appearance.glass_opacity = opacity,
+                    ),
+                )
+                .reset(|s| {
+                    s.appearance.glass_opacity = AppearanceSettings::default().glass_opacity
+                }),
+            );
+        }
+    }
+    rows
+}
+
+fn base_rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
     let appearance = &settings.appearance;
     vec![
         SettingRow::new(

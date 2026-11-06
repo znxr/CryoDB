@@ -37,6 +37,7 @@ impl Gate {
 }
 
 pub struct Workspace {
+    pub(crate) glass_applied: Option<bool>,
     pub(crate) weak_self: WeakEntity<Self>,
     pub(crate) session: Entity<Session>,
     pub(crate) notifications: Entity<NotificationCenter>,
@@ -70,6 +71,7 @@ impl Workspace {
         ];
 
         let mut this = Self {
+            glass_applied: None,
             weak_self: cx.entity().downgrade(),
             session,
             notifications,

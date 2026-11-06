@@ -55,6 +55,8 @@ impl From<&Settings> for StoredSettings {
                 mono_font_size: appearance.mono_font_size,
                 density: density_slug(appearance.density).into(),
                 show_status_bar: appearance.show_status_bar,
+                glass: appearance.glass,
+                glass_opacity: appearance.glass_opacity,
             },
             editor: EditorSection {
                 font_family: editor.font_family.to_string(),
@@ -116,6 +118,12 @@ impl From<StoredSettings> for Settings {
                 ),
                 density: density_from_slug(&appearance.density),
                 show_status_bar: appearance.show_status_bar,
+                glass: appearance.glass,
+                glass_opacity: if appearance.glass_opacity.is_finite() {
+                    appearance.glass_opacity.clamp(0.5, 0.98)
+                } else {
+                    defaults.appearance.glass_opacity
+                },
             },
             editor: EditorSettings {
                 font_family: non_empty_or(editor.font_family, defaults.editor.font_family),

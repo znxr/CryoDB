@@ -58,7 +58,7 @@ impl Workspace {
             .py_2()
             .gap_1()
             .items_center()
-            .bg(colors.background)
+            .bg(ui::chrome_background(cx))
             .border_r_1()
             .border_color(colors.border_variant)
             .children(entries)

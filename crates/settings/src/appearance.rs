@@ -11,6 +11,8 @@ pub struct AppearanceSettings {
     pub mono_font_size: f32,
     pub density: Density,
     pub show_status_bar: bool,
+    pub glass: bool,
+    pub glass_opacity: f32,
 }
 
 impl AppearanceSettings {
@@ -31,6 +33,20 @@ impl Default for AppearanceSettings {
             mono_font_size: f32::from(DEFAULT_FONT_SIZE),
             density: Density::default(),
             show_status_bar: true,
+            glass: false,
+            glass_opacity: 0.82,
         }
     }
+}
+
+pub fn glass_supported() -> bool {
+    static SUPPORTED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *SUPPORTED.get_or_init(|| {
+        let hyprland = std::env::var_os("HYPRLAND_INSTANCE_SIGNATURE").is_some();
+        let omarchy = std::env::var_os("OMARCHY_PATH").is_some()
+            || std::env::var_os("HOME")
+                .map(std::path::PathBuf::from)
+                .is_some_and(|home| home.join(".local/share/omarchy").is_dir());
+        hyprland && omarchy
+    })
 }

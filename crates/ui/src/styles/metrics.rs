@@ -7,6 +7,15 @@ pub const fn rems_from_px(px: f32) -> Rems {
     Rems(px / BASE_REM_PX)
 }
 
+pub fn chrome_background(cx: &App) -> gpui::Hsla {
+    let theme = cx.theme();
+    if theme.glass.is_some() {
+        gpui::transparent_black()
+    } else {
+        theme.colors.background
+    }
+}
+
 pub fn apply_ui_scale(window: &mut Window, cx: &App) {
     let rem_size = cx.theme().fonts.rem_size();
     if window.rem_size() != rem_size {

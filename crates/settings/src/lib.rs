@@ -11,7 +11,7 @@ pub use ai::{
     AiStore, CliDetection, KeyStatus, ModelList, provider_from_slug, provider_slug,
     reasoning_from_slug,
 };
-pub use appearance::{AppearanceSettings, Density};
+pub use appearance::{AppearanceSettings, Density, glass_supported};
 pub use assistant::AssistantSettings;
 pub use connections::ConnectionSettings;
 pub use editor::EditorSettings;

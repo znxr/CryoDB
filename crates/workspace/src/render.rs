@@ -104,6 +104,15 @@ impl Workspace {
 impl Render for Workspace {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         ui::apply_ui_scale(window, cx);
+        let glass = cx.theme().glass.is_some();
+        if self.glass_applied != Some(glass) {
+            window.set_background_appearance(if glass {
+                gpui::WindowBackgroundAppearance::Transparent
+            } else {
+                gpui::WindowBackgroundAppearance::Opaque
+            });
+            self.glass_applied = Some(glass);
+        }
         let colors = cx.theme().colors;
         let show_status_bar = Settings::get(cx).appearance.show_status_bar;
         let focus_handle = self.focus_handle(cx);

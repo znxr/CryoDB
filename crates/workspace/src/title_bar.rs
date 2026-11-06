@@ -188,7 +188,7 @@ impl Workspace {
             .pl(leading)
             .pr(trailing)
             .gap_3()
-            .bg(colors.background)
+            .bg(ui::chrome_background(cx))
             .border_b_1()
             .border_color(colors.border_variant);
 

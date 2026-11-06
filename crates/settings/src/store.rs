@@ -45,10 +45,17 @@ impl Settings {
         theme::set_mono_font_size(mono_font_size, cx);
         theme::set_mono_font_family(mono_font_family, cx);
         theme::set_density(density, cx);
+        let glass = (settings_glass(cx)).filter(|_| crate::appearance::glass_supported());
+        theme::set_glass(glass, cx);
 
         let active_theme = cx.theme().name.clone();
         if active_theme != theme_name {
             cx.global_mut::<Settings>().appearance.theme = active_theme;
         }
     }
+}
+
+fn settings_glass(cx: &App) -> Option<f32> {
+    let appearance = &Settings::get(cx).appearance;
+    appearance.glass.then_some(appearance.glass_opacity)
 }

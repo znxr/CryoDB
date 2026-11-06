@@ -225,7 +225,7 @@ impl AssistantPanel {
             .w(SIDEBAR_WIDTH)
             .h_full()
             .overflow_hidden()
-            .bg(colors.background)
+            .bg(ui::chrome_background(cx))
             .border_r_1()
             .border_color(colors.border_variant)
             .child(div().p_2().flex_none().child(self.search.clone()))

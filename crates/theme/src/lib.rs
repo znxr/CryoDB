@@ -18,8 +18,8 @@ pub use fonts::{
 };
 pub use registry::{ThemeMeta, ThemePreview, ThemeRegistry};
 pub use setters::{
-    MAX_FONT_SIZE, MIN_FONT_SIZE, active_accent, set_accent, set_density, set_mono_font_family,
-    set_mono_font_size, set_theme, set_ui_font_size, themes,
+    MAX_FONT_SIZE, MIN_FONT_SIZE, active_accent, set_accent, set_density, set_glass,
+    set_mono_font_family, set_mono_font_size, set_theme, set_ui_font_size, themes,
 };
 pub use syntax::SyntaxColors;
 
@@ -42,6 +42,7 @@ pub struct Theme {
     pub syntax: SyntaxColors,
     pub fonts: ThemeFonts,
     pub density: Density,
+    pub glass: Option<f32>,
 }
 
 impl Global for Theme {}
@@ -54,6 +55,24 @@ impl Theme {
     pub fn apply_accent(&mut self, accent: Accent) {
         self.accent = accent;
         self.colors.apply_accent(accent, self.appearance);
+    }
+
+    pub fn apply_glass(&mut self, opacity: f32) {
+        let layer = (1. - (1. - opacity) * 2.5).clamp(0.2, 0.6);
+        let colors = &mut self.colors;
+        colors.background = colors.background.opacity(opacity);
+        for color in [
+            &mut colors.surface,
+            &mut colors.editor,
+            &mut colors.tab_bar,
+            &mut colors.tab_active,
+            &mut colors.grid_header,
+            &mut colors.code_block,
+        ] {
+            *color = color.opacity(layer);
+        }
+        colors.input = colors.input.opacity(colors.input.a.min(0.75));
+        colors.elevated = colors.elevated.opacity(0.97);
     }
 }
 

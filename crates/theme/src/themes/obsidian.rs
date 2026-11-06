@@ -82,5 +82,6 @@ pub(crate) fn obsidian() -> Theme {
         },
         fonts: ThemeFonts::default(),
         density: Density::default(),
+        glass: None,
     }
 }

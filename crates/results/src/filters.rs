@@ -369,7 +369,7 @@ impl ResultsView {
             .flex_wrap()
             .border_b_1()
             .border_color(colors.border_variant)
-            .bg(colors.background)
+            .bg(ui::chrome_background(cx))
             .child(
                 Icon::new(IconName::Filter)
                     .size(IconSize::Small)

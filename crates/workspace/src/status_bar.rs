@@ -135,7 +135,7 @@ impl Workspace {
             .w_full()
             .px_1()
             .justify_between()
-            .bg(colors.background)
+            .bg(ui::chrome_background(cx))
             .border_t_1()
             .border_color(colors.border_variant)
             .child(

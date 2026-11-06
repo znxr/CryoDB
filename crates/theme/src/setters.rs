@@ -24,7 +24,11 @@ pub fn set_theme(name: &str, cx: &mut App) {
     let mut next = base.clone();
     next.fonts = current.fonts.clone();
     next.density = current.density;
+    next.glass = current.glass;
     next.apply_accent(current.accent);
+    if let Some(opacity) = next.glass {
+        next.apply_glass(opacity);
+    }
     cx.set_global(next);
     cx.refresh_windows();
 }
@@ -34,6 +38,44 @@ pub fn set_accent(accent: Accent, cx: &mut App) {
         return;
     }
     cx.global_mut::<Theme>().apply_accent(accent);
+    rebuild_glass(cx);
+    cx.refresh_windows();
+}
+
+fn rebuild_glass(cx: &mut App) {
+    let current = cx.theme();
+    let Some(opacity) = current.glass else {
+        return;
+    };
+    let Some(base) = ThemeRegistry::global(cx).theme(&current.name) else {
+        return;
+    };
+    let mut next = base.clone();
+    next.fonts = current.fonts.clone();
+    next.density = current.density;
+    next.glass = Some(opacity);
+    next.apply_accent(current.accent);
+    next.apply_glass(opacity);
+    cx.set_global(next);
+}
+
+pub fn set_glass(glass: Option<f32>, cx: &mut App) {
+    if cx.theme().glass == glass {
+        return;
+    }
+    let current = cx.theme();
+    let Some(base) = ThemeRegistry::global(cx).theme(&current.name) else {
+        return;
+    };
+    let mut next = base.clone();
+    next.fonts = current.fonts.clone();
+    next.density = current.density;
+    next.glass = glass;
+    next.apply_accent(current.accent);
+    if let Some(opacity) = glass {
+        next.apply_glass(opacity);
+    }
+    cx.set_global(next);
     cx.refresh_windows();
 }
 
