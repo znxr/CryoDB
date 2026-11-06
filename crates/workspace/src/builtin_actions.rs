@@ -51,10 +51,17 @@ pub(crate) fn register(workspace: &mut Workspace) {
         .register_action(|workspace, _: &ActivatePreviousItem, window, cx| {
             workspace.activate_previous_item(window, cx)
         })
-        .register_action(|workspace, action: &ActivateConnection, _, cx| {
+        .register_action(|workspace, action: &ActivateConnection, window, cx| {
             let connection = action.connection;
-            workspace
-                .session
-                .update(cx, |session, cx| session.activate(connection, cx));
+            let connected = workspace.session.update(cx, |session, cx| {
+                session.activate(connection, cx);
+                session.client(connection).is_some()
+            });
+            if connected && workspace.is_gated() {
+                workspace.clear_gate(window, cx);
+                if let Some(item) = workspace.active_item() {
+                    window.focus(&item.focus_handle(cx));
+                }
+            }
         });
 }

@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use actions::{
     assistant::ToggleAssistantFullscreen,
-    workspace::{OpenSql, OpenStructure, OpenTable},
+    workspace::{ActivateConnection, OpenSql, OpenStructure, OpenTable},
 };
 use ai::{
     CreateIndexArgs, DatabaseToolCall, ExplainQueryArgs, ListTablesArgs, RunQueryArgs,
@@ -587,6 +587,15 @@ async fn use_database(
         .await
         .map_err(|error| format!("Could not open `{found}` on {name}: {error}"))?;
     let target = connected(Some(&target.id.0.to_string()), env, cx).await?;
+    let connection = target.id;
+    let zoomed = env.zoomed;
+    cx.update_window(env.window, |_, window, cx| {
+        if zoomed {
+            window.dispatch_action(ToggleAssistantFullscreen.boxed_clone(), cx);
+        }
+        window.dispatch_action(Box::new(ActivateConnection { connection }), cx);
+    })
+    .ok();
     Ok(ToolRun::text(format!(
         "{name} (connection {}) is connected and `{found}` is now its active database. Pass connection \"{}\" in later calls.",
         target.id.0, target.id.0
