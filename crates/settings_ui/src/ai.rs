@@ -1,6 +1,6 @@
-use ai::{Provider, ReasoningEffort};
+use ai::{CliAgent, Provider, ReasoningEffort};
 use domain::NotificationLevel;
-use settings::{AiStore, AssistantSettings, KeyStatus, ModelList};
+use settings::{AiStore, AssistantSettings, CliDetection, KeyStatus, ModelList};
 use ui::prelude::*;
 
 use crate::{
@@ -57,6 +57,9 @@ impl AiField {
     pub(crate) fn current(self, store: &AiStore) -> String {
         match self {
             AiField::ApiKey => String::new(),
+            AiField::BaseUrl if store.provider() == Provider::LocalCli => {
+                store.cli_command().to_string()
+            }
             AiField::BaseUrl => store.base_url().to_string(),
             AiField::Model => store.model().to_string(),
         }
@@ -64,6 +67,16 @@ impl AiField {
 
     pub(crate) fn placeholder(self, store: &AiStore) -> SharedString {
         let provider = store.provider();
+        if provider == Provider::LocalCli {
+            return match self {
+                AiField::BaseUrl => store
+                    .cli_probe()
+                    .map(|probe| SharedString::from(probe.path.display().to_string()))
+                    .unwrap_or_else(|| SharedString::from(store.cli_agent().binary())),
+                AiField::Model => "The CLI's default model".into(),
+                AiField::ApiKey => SharedString::default(),
+            };
+        }
         match self {
             AiField::ApiKey => match store.key_status() {
                 KeyStatus::Saved => "Saved in the system keyring".into(),
@@ -98,6 +111,10 @@ impl AiField {
                         message,
                     );
                 }
+            }
+            AiField::BaseUrl if store.read(cx).provider() == Provider::LocalCli => {
+                let path = text.trim().to_string();
+                store.update(cx, |store, cx| store.set_cli_command(path, cx));
             }
             AiField::BaseUrl => {
                 let url = text.trim().to_string();
@@ -161,6 +178,29 @@ pub(crate) fn rows(
         return rows;
     };
     let state = store.read(cx);
+    if state.has_provider() && state.provider() == Provider::LocalCli {
+        rows.extend([
+            provider_row(&store, state),
+            agent_row(&store, state),
+            SettingRow::new(
+                "assistant.cli_path",
+                "Executable",
+                "Leave empty to use the one found on your PATH. Press Enter to save a custom path.",
+                input(inputs, AiField::BaseUrl),
+            ),
+            model_row(&store, state, cx),
+            SettingRow::new(
+                "assistant.model_id",
+                "Model ID",
+                "Any model name the CLI accepts. Leave empty to use the CLI's default.",
+                input(inputs, AiField::Model),
+            ),
+            reasoning_row(&store, state),
+            cli_status_row(&store, state, cx),
+        ]);
+        rows.extend(behaviour_rows(assistant));
+        return rows;
+    }
     rows.extend([
         provider_row(&store, state),
         key_row(&store, state, inputs, cx),
@@ -196,9 +236,10 @@ fn provider_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
         .options(Provider::ALL.into_iter().map(|provider| {
             let store = store.clone();
             SelectOption::new(provider.label())
-                .detail(match provider.default_base_url() {
-                    "" => "Any OpenAI-compatible endpoint",
-                    url => url,
+                .detail(match (provider, provider.default_base_url()) {
+                    (Provider::LocalCli, _) => "Claude Code, Codex and others on this computer",
+                    (_, "") => "Any OpenAI-compatible endpoint",
+                    (_, url) => url,
                 })
                 .selected(current == Some(provider))
                 .on_select(move |_, cx| {
@@ -425,6 +466,122 @@ fn connection_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
         "Checks the endpoint and key by listing the provider's models.",
         control,
     )
+}
+
+fn agent_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
+    let current = state.cli_agent();
+    let detection = state.cli_detection();
+    let found = |agent: CliAgent| match &detection {
+        CliDetection::Done(probes) => probes.iter().find(|probe| probe.agent == agent).cloned(),
+        _ => None,
+    };
+    let detail_for = |agent: CliAgent| -> SharedString {
+        match (&detection, found(agent)) {
+            (_, Some(probe)) => probe
+                .version
+                .clone()
+                .map_or_else(|| SharedString::from("Installed"), SharedString::from),
+            (CliDetection::Done(_), None) => SharedString::from("Not installed"),
+            _ => SharedString::from(agent.binary()),
+        }
+    };
+    let mut agents: Vec<CliAgent> = CliAgent::ALL.to_vec();
+    agents.sort_by_key(|agent| found(*agent).is_none());
+    let select = Select::new("ai-cli-agent", current.label())
+        .icon(IconName::Terminal)
+        .size(ButtonSize::Compact)
+        .options(agents.into_iter().map(|agent| {
+            let store = store.clone();
+            let tools = if agent.supports_tools() {
+                " · runs queries"
+            } else {
+                ""
+            };
+            SelectOption::new(agent.label())
+                .detail(format!("{}{tools}", detail_for(agent)))
+                .selected(agent == current)
+                .on_select(move |_, cx| {
+                    store.update(cx, |store, cx| store.set_cli_agent(agent, cx));
+                })
+        }));
+    SettingRow::new(
+        "assistant.cli_agent",
+        "Agent",
+        "The coding agent CLI Cryo AI drives. It runs in an empty folder with its own tools off and reaches your database only through Cryo's tools.",
+        select,
+    )
+}
+
+fn cli_status_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
+    let colors = cx.theme().colors;
+    let agent = state.cli_agent();
+    let detecting = state.cli_detection() == CliDetection::Detecting;
+    let (text, color) = match (state.cli_detection(), state.cli_probe()) {
+        (CliDetection::Detecting, _) => (
+            SharedString::from("Looking for installed CLIs…"),
+            colors.text_muted,
+        ),
+        (CliDetection::Idle, _) => (
+            SharedString::from("Press Detect to look for the CLI"),
+            colors.text_muted,
+        ),
+        (CliDetection::Done(_), None) => (
+            SharedString::from(format!(
+                "{} (`{}`) was not found on this computer",
+                agent.label(),
+                agent.binary()
+            )),
+            colors.warning,
+        ),
+        (CliDetection::Done(_), Some(probe)) => {
+            let version = probe
+                .version
+                .clone()
+                .unwrap_or_else(|| String::from("installed"));
+            match probe.signed_in {
+                Some(false) => (
+                    SharedString::from(format!(
+                        "{version} · not signed in, run `{}` in a terminal",
+                        agent.login_hint()
+                    )),
+                    colors.warning,
+                ),
+                Some(true) => (
+                    SharedString::from(format!("{version} · signed in")),
+                    colors.success,
+                ),
+                None => (SharedString::from(version), colors.success),
+            }
+        }
+    };
+    let detail = if agent.supports_tools() {
+        "Database tools reach the CLI through a private local MCP server, with the same approvals as other providers."
+    } else {
+        "This CLI answers from the schema in its prompt. It cannot run queries."
+    };
+    let check = store.clone();
+    let control = v_flex()
+        .items_end()
+        .gap_1()
+        .child(
+            Button::new("ai-cli-detect", "Detect")
+                .icon(IconName::Search)
+                .size(ButtonSize::Compact)
+                .style(ButtonStyle::Outlined)
+                .disabled(detecting)
+                .on_click(move |_, _, cx| {
+                    check.update(cx, |store, cx| store.detect_clis(cx));
+                }),
+        )
+        .child(
+            div()
+                .max_w(INPUT_WIDTH)
+                .text_size(LabelSize::XSmall.px())
+                .line_height(rems_from_px(15.))
+                .text_color(color)
+                .child(text),
+        );
+    SettingRow::new("assistant.cli_status", "Status", detail, control)
 }
 
 fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {

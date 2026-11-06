@@ -773,7 +773,9 @@ impl AssistantPanel {
                 title_request = thread.first_user_text();
             }
         }
-        if let (Some(first), Some(config)) = (title_request, config) {
+        if let (Some(first), Some(config)) = (title_request, config)
+            && config.provider != ai::Provider::LocalCli
+        {
             self.generate_title(thread_id, config, first, cx);
         }
         self.remeasure(thread_id, message_id, true);

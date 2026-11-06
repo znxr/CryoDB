@@ -8,7 +8,8 @@ mod results;
 mod store;
 
 pub use ai::{
-    AiStore, KeyStatus, ModelList, provider_from_slug, provider_slug, reasoning_from_slug,
+    AiStore, CliDetection, KeyStatus, ModelList, provider_from_slug, provider_slug,
+    reasoning_from_slug,
 };
 pub use appearance::{AppearanceSettings, Density};
 pub use assistant::AssistantSettings;

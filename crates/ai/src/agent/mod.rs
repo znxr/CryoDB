@@ -1,4 +1,4 @@
-mod driver;
+pub(crate) mod driver;
 #[cfg(test)]
 mod tests;
 

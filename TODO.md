@@ -88,7 +88,13 @@ of the new design for real. No design feature is dropped.
 - [ ] AI modes: Ask, Draft to editor, Run read-only; reasoning rendering; activity status
 - [ ] AI autocomplete in the editor (per provider, schema context, opt-in)
 - [ ] Global AI kill switch
-- [ ] Local CLI AI providers (Claude Code, Codex) with model and effort
+- [x] Local CLI AI providers: Claude Code, Codex, OpenCode, Cursor Agent, Qwen Code, Copilot CLI
+  - [x] Detection with version and sign-in state, custom executable path, model and effort per CLI
+  - [x] Streaming (Claude stream-json, Codex JSONL), cancel kills the whole process group, idle timeout paused during approvals
+  - [x] Locked down: empty temp working dir, built-in tools off, user hooks/settings and session history skipped
+  - [x] Cryo database tools over a private loopback MCP server (random token URL) with Cryo's approvals and policies (Claude, Codex)
+  - [x] CryoDB `local-cli` configs import into the new provider
+  - [ ] Live check of Codex once its usage limit resets; JSON streaming for OpenCode/Cursor/Qwen/Copilot (plain text today)
 - [ ] Schema diagram: ER canvas, crow's foot, pan/zoom, minimap, auto layout,
   areas, notes, saved diagrams, editing (tables, columns, composite FKs),
   export SVG/PNG, AI diagram agent (focus, arrange, areas, notes)

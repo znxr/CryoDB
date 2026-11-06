@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-use crate::error::AiError;
+use crate::{cli::CliConfig, error::AiError};
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -17,10 +17,11 @@ pub enum Provider {
     Vllm,
     Ollama,
     Custom,
+    LocalCli,
 }
 
 impl Provider {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Anthropic,
         Self::OpenAi,
         Self::OpenRouter,
@@ -29,6 +30,7 @@ impl Provider {
         Self::Vllm,
         Self::Ollama,
         Self::Custom,
+        Self::LocalCli,
     ];
 
     pub const fn label(self) -> &'static str {
@@ -41,6 +43,7 @@ impl Provider {
             Self::Vllm => "vLLM",
             Self::Ollama => "Ollama",
             Self::Custom => "OpenAI-compatible",
+            Self::LocalCli => "Local CLI",
         }
     }
 
@@ -53,7 +56,7 @@ impl Provider {
             Self::LmStudio => "http://localhost:1234/v1",
             Self::Vllm => "http://localhost:8000/v1",
             Self::Ollama => "http://localhost:11434",
-            Self::Custom => "",
+            Self::Custom | Self::LocalCli => "",
         }
     }
 
@@ -79,7 +82,7 @@ impl Provider {
             Self::OpenRouter => &["anthropic/claude-sonnet-4.5", "openai/gpt-5"],
             Self::Groq => &["openai/gpt-oss-120b", "llama-3.3-70b-versatile"],
             Self::Ollama => &["qwen3", "llama3.1", "gpt-oss"],
-            Self::LmStudio | Self::Vllm | Self::Custom => &[],
+            Self::LmStudio | Self::Vllm | Self::Custom | Self::LocalCli => &[],
         }
     }
 }
@@ -154,6 +157,7 @@ pub struct AiConfig {
     pub max_retries: u32,
     pub idle_timeout_secs: u64,
     pub extra_headers: Vec<(String, String)>,
+    pub cli: CliConfig,
 }
 
 impl Default for AiConfig {
@@ -172,6 +176,7 @@ impl Default for AiConfig {
             max_retries: DEFAULT_MAX_RETRIES,
             idle_timeout_secs: DEFAULT_IDLE_TIMEOUT_SECS,
             extra_headers: Vec::new(),
+            cli: CliConfig::default(),
         }
     }
 }
@@ -209,6 +214,9 @@ impl AiConfig {
     }
 
     pub fn validate(&self) -> Result<(), AiError> {
+        if self.provider == Provider::LocalCli {
+            return Ok(());
+        }
         if self.model.trim().is_empty() {
             return Err(AiError::NotConfigured(String::from(
                 "No model selected. Pick one in Settings > AI.",

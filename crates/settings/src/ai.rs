@@ -1,10 +1,12 @@
 use std::{collections::HashMap, sync::Arc};
 
-use ai::{Provider, ReasoningEffort};
+use ai::{CliAgent, CliProbe, Provider, ReasoningEffort};
 use gpui::{App, AppContext, Context, Entity, Global, SharedString, Task};
 use storage::{SecretLocation, Storage};
 
 const REASONING_KEY: &str = "reasoning";
+const AGENT_KEY: &str = "agent";
+const COMMAND_KEY: &str = "command";
 
 pub const fn provider_slug(provider: Provider) -> &'static str {
     match provider {
@@ -16,6 +18,7 @@ pub const fn provider_slug(provider: Provider) -> &'static str {
         Provider::Vllm => storage::providers::VLLM,
         Provider::Ollama => storage::providers::OLLAMA,
         Provider::Custom => storage::providers::CUSTOM,
+        Provider::LocalCli => storage::providers::LOCAL_CLI,
     }
 }
 
@@ -44,6 +47,13 @@ pub enum ModelList {
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
+pub enum CliDetection {
+    Idle,
+    Detecting,
+    Done(Arc<[CliProbe]>),
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub enum KeyStatus {
     Missing,
     Saved,
@@ -68,6 +78,8 @@ pub struct AiStore {
     keys: HashMap<&'static str, CachedKey>,
     models: HashMap<&'static str, ModelList>,
     refresh: Option<Task<()>>,
+    clis: CliDetection,
+    detect: Option<Task<()>>,
 }
 
 struct GlobalAiStore(Entity<AiStore>);
@@ -87,6 +99,8 @@ impl AiStore {
                 keys: HashMap::new(),
                 models: HashMap::new(),
                 refresh: None,
+                clis: CliDetection::Idle,
+                detect: None,
             };
             store.load_key(store.provider());
             store
@@ -138,6 +152,98 @@ impl AiStore {
             .map_or(ReasoningEffort::Off, |slug| reasoning_from_slug(slug))
     }
 
+    fn cli_extra(&self, key: &str) -> Option<&str> {
+        self.config
+            .provider(storage::providers::LOCAL_CLI)
+            .and_then(|config| config.extra.get(key))
+            .map(|value| value.trim())
+            .filter(|value| !value.is_empty())
+    }
+
+    pub fn cli_agent(&self) -> CliAgent {
+        self.cli_extra(AGENT_KEY)
+            .and_then(CliAgent::from_slug)
+            .or_else(|| self.cli_extra(COMMAND_KEY).and_then(CliAgent::from_command))
+            .unwrap_or_default()
+    }
+
+    pub fn cli_command(&self) -> SharedString {
+        self.cli_extra(COMMAND_KEY)
+            .and_then(|command| command.split_whitespace().next())
+            .filter(|path| path.contains('/') || path.contains('\\'))
+            .map(|path| SharedString::from(path.to_string()))
+            .unwrap_or_default()
+    }
+
+    pub fn cli_detection(&self) -> CliDetection {
+        self.clis.clone()
+    }
+
+    pub fn cli_probe(&self) -> Option<CliProbe> {
+        let agent = self.cli_agent();
+        match &self.clis {
+            CliDetection::Done(probes) => probes.iter().find(|probe| probe.agent == agent).cloned(),
+            _ => None,
+        }
+    }
+
+    pub fn set_cli_agent(&mut self, agent: CliAgent, cx: &mut Context<Self>) {
+        let slug = storage::providers::LOCAL_CLI;
+        self.config.set_active(slug);
+        let entry = self.config.provider_mut(slug);
+        let changed = entry.extra.get(AGENT_KEY).map(String::as_str) != Some(agent.slug());
+        entry.extra.insert(AGENT_KEY.into(), agent.slug().into());
+        if changed {
+            entry.model = agent
+                .suggested_models()
+                .first()
+                .map(|model| model.to_string());
+        }
+        self.save();
+        cx.notify();
+    }
+
+    pub fn set_cli_command(&mut self, path: impl Into<String>, cx: &mut Context<Self>) {
+        let path = path.into().trim().to_string();
+        let slug = storage::providers::LOCAL_CLI;
+        self.config.set_active(slug);
+        let extra = &mut self.config.provider_mut(slug).extra;
+        if path.is_empty() {
+            extra.remove(COMMAND_KEY);
+        } else {
+            extra.insert(COMMAND_KEY.into(), path);
+        }
+        self.save();
+        cx.notify();
+        self.detect_clis(cx);
+    }
+
+    pub fn detect_clis(&mut self, cx: &mut Context<Self>) {
+        self.clis = CliDetection::Detecting;
+        cx.notify();
+        let agent = self.cli_agent();
+        let command = self.cli_command().to_string();
+        let receiver = runtime::spawn_result(async move {
+            let mut probes = ai::detect_clis().await;
+            if !command.is_empty()
+                && let Some(custom) = ai::probe_cli(agent, &command).await
+            {
+                probes.retain(|probe| probe.agent != agent);
+                probes.push(custom);
+            }
+            probes
+        });
+        self.detect = Some(cx.spawn(async move |this, cx| {
+            let probes = receiver.await.unwrap_or_default();
+            this.update(cx, |this, cx| {
+                this.clis = CliDetection::Done(probes.into());
+                this.detect = None;
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
     pub fn key_status(&self) -> KeyStatus {
         self.keys
             .get(provider_slug(self.provider()))
@@ -153,6 +259,12 @@ impl AiStore {
 
     pub fn model_options(&self) -> Vec<SharedString> {
         let mut options: Vec<SharedString> = match self.models() {
+            _ if self.provider() == Provider::LocalCli => self
+                .cli_agent()
+                .suggested_models()
+                .iter()
+                .map(|model| SharedString::new_static(model))
+                .collect(),
             ModelList::Loaded(models) if !models.is_empty() => models.to_vec(),
             _ => self
                 .provider()
@@ -208,6 +320,12 @@ impl AiStore {
             .and_then(|key| key.secret.clone())
             .unwrap_or_default();
         config.reasoning = self.reasoning();
+        if provider == Provider::LocalCli {
+            config.cli = ai::CliConfig {
+                agent: self.cli_agent(),
+                command: self.cli_command().to_string(),
+            };
+        }
         config
     }
 
@@ -342,6 +460,10 @@ impl AiStore {
     }
 
     pub fn refresh_models(&mut self, cx: &mut Context<Self>) {
+        if self.provider() == Provider::LocalCli {
+            self.detect_clis(cx);
+            return;
+        }
         let provider = self.provider();
         let slug = provider_slug(provider);
         let config = self.config_for(provider);
@@ -386,7 +508,8 @@ mod tests {
             assert_eq!(provider_from_slug(provider_slug(provider)), Some(provider));
         }
         assert_eq!(provider_from_slug(" OpenAI "), Some(Provider::OpenAi));
-        assert_eq!(provider_from_slug("local-cli"), None);
+        assert_eq!(provider_from_slug("local-cli"), Some(Provider::LocalCli));
+        assert_eq!(provider_from_slug("nope"), None);
     }
 
     #[test]

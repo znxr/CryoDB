@@ -16,16 +16,16 @@ use crate::tokens::fit_history;
 use crate::tool::{ToolExecutor, ToolInvocation, ToolResult, ToolSpec};
 use crate::transport::Transport;
 
-pub(super) struct Driver {
-    pub(super) transport: Arc<dyn Transport>,
-    pub(super) config: AgentConfig,
-    pub(super) system: String,
-    pub(super) messages: Vec<ChatMessage>,
-    pub(super) tools: Vec<ToolSpec>,
-    pub(super) executor: Arc<dyn ToolExecutor>,
-    pub(super) cancel: CancelToken,
-    pub(super) decisions: mpsc::UnboundedReceiver<(String, ApprovalDecision)>,
-    pub(super) sink: EventSink,
+pub(crate) struct Driver {
+    pub(crate) transport: Arc<dyn Transport>,
+    pub(crate) config: AgentConfig,
+    pub(crate) system: String,
+    pub(crate) messages: Vec<ChatMessage>,
+    pub(crate) tools: Vec<ToolSpec>,
+    pub(crate) executor: Arc<dyn ToolExecutor>,
+    pub(crate) cancel: CancelToken,
+    pub(crate) decisions: mpsc::UnboundedReceiver<(String, ApprovalDecision)>,
+    pub(crate) sink: EventSink,
 }
 
 enum Approval {
@@ -41,6 +41,9 @@ impl Driver {
     }
 
     async fn run_loop(&mut self) -> StopReason {
+        if self.config.ai.provider == crate::config::Provider::LocalCli {
+            return crate::cli::run_turn(self).await;
+        }
         if let Err(error) = self.config.ai.validate() {
             return self.fail(error);
         }
@@ -113,7 +116,36 @@ impl Driver {
         StopReason::MaxSteps
     }
 
-    fn fail(&self, error: AiError) -> StopReason {
+    pub(crate) async fn run_tool(
+        &mut self,
+        call: ToolInvocation,
+        pending: &mut HashMap<String, ApprovalDecision>,
+    ) -> (ToolResult, bool) {
+        let started = Instant::now();
+        let id = call.id.clone();
+        let name = call.name.clone();
+        let (result, cancelled) = if self.cancel.is_cancelled() {
+            (cancelled_result(), true)
+        } else {
+            match self.gate(call, pending).await {
+                Approval::Run(call) => match self.invoke(call).await {
+                    Some(result) => (result, false),
+                    None => (cancelled_result(), true),
+                },
+                Approval::Rejected(result) => (result, false),
+                Approval::Cancelled => (cancelled_result(), true),
+            }
+        };
+        self.sink.emit(AgentEvent::ToolCallFinished {
+            id,
+            name,
+            result: result.clone(),
+            duration_ms: started.elapsed().as_millis() as u64,
+        });
+        (result, cancelled)
+    }
+
+    pub(crate) fn fail(&self, error: AiError) -> StopReason {
         let reason = if error == AiError::Cancelled {
             StopReason::Cancelled
         } else {
@@ -123,7 +155,7 @@ impl Driver {
         reason
     }
 
-    fn commit(&mut self, message: ChatMessage) {
+    pub(crate) fn commit(&mut self, message: ChatMessage) {
         if message.is_empty() {
             return;
         }
