@@ -23,9 +23,10 @@ fn timing(text: &str, label: &str) -> Option<String> {
 }
 
 fn is_hot(line: &str) -> bool {
-    let line = line.trim_start().trim_start_matches("->").trim_start();
+    let line =
+        line.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '>' | '`' | '|'));
     line.starts_with("Seq Scan")
-        || line.starts_with("SCAN ")
+        || (line.starts_with("SCAN ") && !line.contains(" USING "))
         || line.contains("type: ALL")
         || line.split('|').any(|cell| cell.trim() == "ALL")
 }
@@ -238,5 +239,21 @@ impl ResultsView {
                     .children(lines),
             )
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_hot;
+
+    #[test]
+    fn full_scans_are_hot_across_engines() {
+        assert!(is_hot("`--SCAN big"));
+        assert!(is_hot(
+            "  ->  Seq Scan on orders  (cost=0.00..1.50 rows=50 width=8)"
+        ));
+        assert!(is_hot("| 1 | SIMPLE | orders | ALL | NULL |"));
+        assert!(!is_hot("`--SCAN big USING COVERING INDEX idx_city"));
+        assert!(!is_hot("|--SEARCH big USING INTEGER PRIMARY KEY (rowid=?)"));
     }
 }

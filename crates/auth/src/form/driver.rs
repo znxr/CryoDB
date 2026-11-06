@@ -41,19 +41,23 @@ impl ConnectScreen {
             )
             .child(
                 h_flex().max_w_full().justify_center().child(
-                    Label::new(driver.name())
-                        .size(LabelSize::XSmall)
-                        .weight(if selected {
-                            FontWeight::SEMIBOLD
-                        } else {
-                            FontWeight::MEDIUM
-                        })
-                        .color(if selected {
-                            Color::Default
-                        } else {
-                            Color::Muted
-                        })
-                        .truncate(),
+                    Label::new(match driver {
+                        DriverKind::CockroachDb => "Cockroach",
+                        DriverKind::SqlServer => "SQL Server",
+                        other => other.name(),
+                    })
+                    .size(LabelSize::XSmall)
+                    .weight(if selected {
+                        FontWeight::SEMIBOLD
+                    } else {
+                        FontWeight::MEDIUM
+                    })
+                    .color(if selected {
+                        Color::Default
+                    } else {
+                        Color::Muted
+                    })
+                    .truncate(),
                 ),
             )
             .tooltip(ui::Tooltip::text(format!(
