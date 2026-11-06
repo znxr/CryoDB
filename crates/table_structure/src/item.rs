@@ -163,6 +163,13 @@ impl TableStructureItem {
 
     pub fn new(connection: ConnectionId, name: SharedString, cx: &mut Context<Self>) -> Self {
         let (schema, table) = split_qualified(&name);
+        let resolved = schema.is_empty().then(|| {
+            Session::global(cx)
+                .read(cx)
+                .relation_schema(connection, table)
+        });
+        let resolved = resolved.flatten();
+        let schema = resolved.as_deref().unwrap_or(schema);
         let mut this = Self {
             connection,
             schema: SharedString::from(schema.to_string()),

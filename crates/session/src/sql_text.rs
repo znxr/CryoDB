@@ -91,6 +91,18 @@ pub fn relation_container(
 }
 
 impl Session {
+    pub fn relation_schema(&self, id: ConnectionId, name: &str) -> Option<String> {
+        let connection = self.connection(id)?;
+        relation_container(&connection.objects, name, connection.database.as_deref())
+            .map(|container| container.to_string())
+            .or_else(|| {
+                matches!(connection.driver, DriverKind::MySql | DriverKind::MariaDb)
+                    .then(|| connection.database.as_deref().map(str::to_string))
+                    .flatten()
+            })
+            .filter(|schema| !schema.is_empty())
+    }
+
     pub fn select_rows_sql(&self, id: ConnectionId, name: &str) -> String {
         let Some(connection) = self.connection(id) else {
             return select_rows(DriverKind::Postgres, "", name, PREVIEW_ROWS);
