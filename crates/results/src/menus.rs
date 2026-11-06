@@ -89,6 +89,29 @@ fn delete_item(view: &View, state: &EditMenu) -> ContextMenuItem {
         .on_click(act(view, |this, cx| this.toggle_delete_rows(cx)))
 }
 
+fn row_items(menu: ContextMenu, view: &View) -> ContextMenu {
+    let add = view.clone();
+    let duplicate = view.clone();
+    menu.item(
+        ContextMenuItem::new("Add row")
+            .icon(IconName::Plus)
+            .key("Insert")
+            .on_click(move |window, cx| {
+                add.update(cx, |this, cx| this.add_row(window, cx)).ok();
+            }),
+    )
+    .item(
+        ContextMenuItem::new("Duplicate row")
+            .icon(IconName::Copy)
+            .key("Ctrl D")
+            .on_click(move |window, cx| {
+                duplicate
+                    .update(cx, |this, cx| this.duplicate_rows(window, cx))
+                    .ok();
+            }),
+    )
+}
+
 fn revert_item(view: &View, state: &EditMenu) -> ContextMenuItem {
     ContextMenuItem::new("Revert changes")
         .icon(IconName::RotateCcw)
@@ -176,8 +199,7 @@ pub(crate) fn cell_menu(
         } else {
             menu
         };
-        menu.item(revert_item(&view, &state))
-            .separator()
+        row_items(menu.item(revert_item(&view, &state)).separator(), &view)
             .item(delete_item(&view, &state))
     }
 }
@@ -214,8 +236,7 @@ pub(crate) fn row_menu(
         if !state.ready {
             return menu.item(read_only_item("Delete row", IconName::Trash));
         }
-        menu.item(revert_item(&view, &state))
-            .item(delete_item(&view, &state))
+        row_items(menu.item(revert_item(&view, &state)), &view).item(delete_item(&view, &state))
     }
 }
 

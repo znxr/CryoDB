@@ -523,6 +523,31 @@ pub fn delete_statement(
     )
 }
 
+pub fn insert_statement(
+    driver: DriverKind,
+    source: &SourceTable,
+    values: &[(&str, String)],
+) -> String {
+    let table = target(driver, source);
+    if values.is_empty() {
+        return match driver {
+            DriverKind::MySql | DriverKind::MariaDb => format!("INSERT INTO {table} () VALUES ()"),
+            _ => format!("INSERT INTO {table} DEFAULT VALUES"),
+        };
+    }
+    let columns = values
+        .iter()
+        .map(|(column, _)| quote_ident(driver, column))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let literals = values
+        .iter()
+        .map(|(_, literal)| literal.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("INSERT INTO {table} ({columns}) VALUES ({literals})")
+}
+
 pub fn supports_editing(driver: DriverKind) -> bool {
     db::supports_transactions(driver)
 }
@@ -803,6 +828,30 @@ mod tests {
         assert_eq!(
             input_literal(DriverKind::SqlServer, &amount, &CellInput::Null),
             "NULL"
+        );
+    }
+
+    #[test]
+    fn inserts_list_only_the_given_columns() {
+        let users = table(Some("shop"), "users");
+        assert_eq!(
+            insert_statement(
+                DriverKind::Postgres,
+                &users,
+                &[
+                    ("name", string_literal(DriverKind::Postgres, "Ann")),
+                    ("vip", "TRUE".into())
+                ]
+            ),
+            "INSERT INTO \"shop\".\"users\" (\"name\", \"vip\") VALUES ('Ann', TRUE)"
+        );
+        assert_eq!(
+            insert_statement(DriverKind::MariaDb, &users, &[]),
+            "INSERT INTO `shop`.`users` () VALUES ()"
+        );
+        assert_eq!(
+            insert_statement(DriverKind::Sqlite, &table(None, "t"), &[]),
+            "INSERT INTO \"t\" DEFAULT VALUES"
         );
     }
 

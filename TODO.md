@@ -68,7 +68,7 @@ of the new design for real. No design feature is dropped.
 - [ ] Cancel an in-flight connection attempt (button and Escape) (session API done, UI pending)
 - [x] Run the statement under the cursor; run the selection; multi-statement scripts
 - [x] Inline cell editing and row deletion with pending changes, saved atomically in one transaction (or inside the tab's open transaction); NULL, DEFAULT and `=expression` values, revert, copy SQL, read-only reasons, keyboard grid navigation, F6 editor/results focus
-  - [ ] Insert and duplicate rows
+  - [x] Insert and duplicate rows (Insert, Ctrl+D), saved with the other changes and reloaded for generated keys
   - [ ] Undo/redo history for pending changes beyond revert selection
 - [ ] Alter column type, nullability and default from the table menu
 - [ ] Table filters: any/all matching, raw SQL condition, filter badge in the bottom bar

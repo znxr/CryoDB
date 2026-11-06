@@ -304,7 +304,13 @@ impl ResultsView {
                 let data_row = rows.data_row(row);
                 let row_selected = selection.is_some_and(|selection| selection.row_selected(row));
                 let deleted = self.changes.deleted.contains(&data_row);
-                let row_edited = !deleted && self.changes.row_edited(data_row);
+                let fresh = self.changes.is_new(data_row);
+                let row_edited = !deleted && !fresh && self.changes.row_edited(data_row);
+                let mark = if fresh {
+                    colors.success
+                } else {
+                    colors.warning
+                };
                 let cells = layout
                     .visible
                     .iter()
@@ -384,7 +390,8 @@ impl ResultsView {
                                 .border_color(colors.grid_border)
                                 .when(cell.align_right, |this| this.justify_end())
                                 .when(deleted, |this| this.bg(colors.danger.opacity(0.10)))
-                                .when(edited, |this| this.bg(colors.warning.opacity(0.14)))
+                                .when(fresh, |this| this.bg(colors.success.opacity(0.08)))
+                                .when(edited, |this| this.bg(mark.opacity(0.14)))
                                 .when(selected, |this| this.bg(colors.selection))
                                 .when(edited, |this| {
                                     this.child(
@@ -394,7 +401,7 @@ impl ResultsView {
                                             .left_0()
                                             .bottom_0()
                                             .w(px(2.))
-                                            .bg(colors.warning),
+                                            .bg(mark),
                                     )
                                 })
                                 .child(content)
@@ -475,6 +482,8 @@ impl ResultsView {
                             .text_size(text_size * (11. / 12.5))
                             .text_color(if deleted {
                                 colors.danger
+                            } else if fresh {
+                                colors.success
                             } else if row_edited {
                                 colors.warning
                             } else if row_selected {
@@ -483,7 +492,11 @@ impl ResultsView {
                                 colors.text_placeholder
                             })
                             .when(deleted, |this| this.line_through())
-                            .child(SharedString::from((data_row + 1).to_string()))
+                            .child(SharedString::from(if fresh {
+                                String::from("+")
+                            } else {
+                                (data_row + 1).to_string()
+                            }))
                             .on_mouse_down(
                                 MouseButton::Left,
                                 cx.listener(move |this, event: &MouseDownEvent, window, cx| {

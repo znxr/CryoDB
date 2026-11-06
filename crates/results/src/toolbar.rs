@@ -168,8 +168,19 @@ impl ResultsView {
             .tooltip(ui::Tooltip::text(tooltip))
             .child(Icon::new(icon).size(IconSize::XSmall).color(color))
             .child(Label::new(label).size(LabelSize::Small).color(color));
+        let ready = self.ready_source().is_some();
+        let add = IconButton::new("results-add-row", IconName::Plus)
+            .size(ButtonSize::Compact)
+            .tooltip_with_key("Add row", "Insert")
+            .on_click(cx.listener(|this, _, window, cx| this.add_row(window, cx)));
         if self.changes.is_empty() {
-            return Some(status.into_any_element());
+            return Some(
+                h_flex()
+                    .gap_1()
+                    .child(status)
+                    .when(ready, |this| this.child(add))
+                    .into_any_element(),
+            );
         }
         let applying = self.edit.applying;
         let sql = self.pending_sql();
@@ -177,6 +188,7 @@ impl ResultsView {
             h_flex()
                 .gap_1()
                 .child(status)
+                .child(add)
                 .when(applying, |this| {
                     this.child(
                         Spinner::new()

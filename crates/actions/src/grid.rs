@@ -11,6 +11,8 @@ gpui::actions!(
         PreviousCell,
         SetNull,
         DeleteRows,
+        AddRow,
+        DuplicateRows,
         RevertSelection,
         ApplyChanges,
         DiscardChanges,

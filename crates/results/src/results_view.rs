@@ -5,10 +5,10 @@ use std::{
 };
 
 use actions::grid::{
-    ApplyChanges, CancelCellEdit, ClearSelection, CopySelection, DeleteRows, DiscardChanges,
-    EditCell, MoveDown, MoveLeft, MoveRight, MoveToFirstRow, MoveToLastRow, MoveToRowEnd,
-    MoveToRowStart, MoveUp, NextCell, PageDown, PageUp, PreviousCell, RevertSelection, SelectAll,
-    SelectDown, SelectLeft, SelectRight, SelectUp, SetNull,
+    AddRow, ApplyChanges, CancelCellEdit, ClearSelection, CopySelection, DeleteRows,
+    DiscardChanges, DuplicateRows, EditCell, MoveDown, MoveLeft, MoveRight, MoveToFirstRow,
+    MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell, PageDown, PageUp, PreviousCell,
+    RevertSelection, SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp, SetNull,
 };
 use domain::ResultSet;
 use gpui::{
@@ -178,6 +178,7 @@ impl ResultsView {
         self.messages.clear();
         self.changes = Changes::default();
         self.editor = None;
+        self.edit.base = None;
         self.retain_filters();
         self.refilter(cx);
         self.detect_editing(cx);
@@ -300,6 +301,10 @@ impl ResultsView {
                 }),
             )
             .on_action(cx.listener(|this, _: &DeleteRows, _, cx| this.toggle_delete_rows(cx)))
+            .on_action(cx.listener(|this, _: &AddRow, window, cx| this.add_row(window, cx)))
+            .on_action(
+                cx.listener(|this, _: &DuplicateRows, window, cx| this.duplicate_rows(window, cx)),
+            )
             .on_action(cx.listener(|this, _: &RevertSelection, _, cx| this.revert_selection(cx)))
             .on_action(cx.listener(|this, _: &ApplyChanges, _, cx| this.apply_changes(cx)))
             .on_action(cx.listener(|this, _: &DiscardChanges, _, cx| this.discard_changes(cx)))

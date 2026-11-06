@@ -11,8 +11,8 @@ use domain::{
 use gpui::{Focusable, ScrollStrategy, Subscription};
 use session::{
     AppliedEdits, CellInput, Session, SessionError, SessionEvent, SourceTable, delete_statement,
-    edit_source, input_literal, sql_text::relation_container, supports_default_values,
-    supports_editing, update_statement,
+    edit_source, input_literal, insert_statement, sql_text::relation_container,
+    supports_default_values, supports_editing, update_statement,
 };
 use ui::{TextInput, TextInputEvent, prelude::*};
 
@@ -71,20 +71,26 @@ pub(crate) enum Editing {
 pub(crate) struct Changes {
     pub cells: BTreeMap<(usize, usize), CellInput>,
     pub deleted: BTreeSet<usize>,
+    pub base_rows: usize,
+    pub added: usize,
 }
 
 impl Changes {
     pub fn is_empty(&self) -> bool {
-        self.cells.is_empty() && self.deleted.is_empty()
+        self.cells.is_empty() && self.deleted.is_empty() && self.added == 0
+    }
+
+    pub fn is_new(&self, row: usize) -> bool {
+        self.added > 0 && row >= self.base_rows
     }
 
     pub fn count(&self) -> usize {
         let edited = self
             .cells
             .keys()
-            .filter(|(row, _)| !self.deleted.contains(row))
+            .filter(|(row, _)| !self.deleted.contains(row) && !self.is_new(*row))
             .count();
-        edited + self.deleted.len()
+        edited + self.deleted.len() + self.added
     }
 
     pub fn row_edited(&self, row: usize) -> bool {
@@ -117,7 +123,43 @@ pub(crate) struct EditState {
     pub generation: u64,
     pub task: Option<gpui::Task<()>>,
     pub applying: bool,
+    pub base: Option<Arc<dyn ResultSet>>,
     pub _catalog: Option<Subscription>,
+}
+
+struct NewRows {
+    base: Arc<dyn ResultSet>,
+    extra: usize,
+}
+
+impl ResultSet for NewRows {
+    fn columns(&self) -> &[Column] {
+        self.base.columns()
+    }
+
+    fn row_count(&self) -> usize {
+        self.base.row_count() + self.extra
+    }
+
+    fn value(&self, row: usize, column: usize) -> Value {
+        if row < self.base.row_count() {
+            self.base.value(row, column)
+        } else {
+            Value::Null
+        }
+    }
+
+    fn elapsed(&self) -> Duration {
+        self.base.elapsed()
+    }
+
+    fn statement(&self) -> &str {
+        self.base.statement()
+    }
+
+    fn is_truncated(&self) -> bool {
+        self.base.is_truncated()
+    }
 }
 
 struct PatchedRows {
@@ -155,6 +197,16 @@ impl ResultSet for PatchedRows {
 
     fn is_truncated(&self) -> bool {
         self.base.is_truncated()
+    }
+}
+
+fn raw_text(value: &Value) -> Option<String> {
+    match value {
+        Value::Null => None,
+        Value::Bool(flag) => Some(flag.to_string()),
+        Value::Int(int) => Some(int.to_string()),
+        Value::Float(float) => Some(float.to_string()),
+        Value::Text(text) => Some(text.to_string()),
     }
 }
 
@@ -268,8 +320,7 @@ impl ResultsView {
     pub fn set_connection(&mut self, connection: Option<ConnectionId>, cx: &mut Context<Self>) {
         if self.edit.connection != connection {
             self.edit.connection = connection;
-            self.changes = Changes::default();
-            self.editor = None;
+            self.discard_changes(cx);
             self.detect_editing(cx);
         }
     }
@@ -553,6 +604,14 @@ impl ResultsView {
         let Some(result) = self.result.as_ref() else {
             return;
         };
+        if self.changes.is_new(data_row) {
+            if input == CellInput::Text(String::new()) {
+                self.changes.cells.remove(&(data_row, data_col));
+            } else {
+                self.changes.cells.insert((data_row, data_col), input);
+            }
+            return;
+        }
         let original = result.value(data_row, data_col);
         let unchanged = match (&input, &original) {
             (CellInput::Null, Value::Null) => true,
@@ -648,8 +707,17 @@ impl ResultsView {
             self.explain_read_only(cx);
             return;
         }
-        let rows = self.selected_data_rows();
+        let (fresh, rows): (Vec<usize>, Vec<usize>) = self
+            .selected_data_rows()
+            .into_iter()
+            .partition(|row| self.changes.is_new(*row));
+        if !fresh.is_empty() {
+            self.remove_new_rows(fresh, cx);
+            self.selection = None;
+            self.refresh_summary();
+        }
         if rows.is_empty() {
+            cx.notify();
             return;
         }
         if rows.iter().all(|row| self.changes.deleted.contains(row)) {
@@ -690,8 +758,167 @@ impl ResultsView {
 
     pub(crate) fn discard_changes(&mut self, cx: &mut Context<Self>) {
         self.editor = None;
+        if self.changes.added > 0 {
+            let first = self.changes.base_rows;
+            let fresh: Vec<usize> = (first..first + self.changes.added).collect();
+            self.remove_new_rows(fresh, cx);
+            self.selection = None;
+            self.refresh_summary();
+        }
         self.changes = Changes::default();
         cx.notify();
+    }
+
+    fn set_added(&mut self, added: usize) {
+        let Some(base) = self.edit.base.clone().or_else(|| self.result.clone()) else {
+            return;
+        };
+        self.changes.base_rows = base.row_count();
+        self.changes.added = added;
+        if added == 0 {
+            self.result = Some(base);
+            self.edit.base = None;
+        } else {
+            self.result = Some(Arc::new(NewRows {
+                base: base.clone(),
+                extra: added,
+            }));
+            self.edit.base = Some(base);
+        }
+    }
+
+    fn remove_new_rows(&mut self, mut rows: Vec<usize>, cx: &mut Context<Self>) {
+        self.editor = None;
+        rows.sort_unstable();
+        rows.dedup();
+        for row in rows.iter().rev() {
+            let row = *row;
+            self.changes.cells = std::mem::take(&mut self.changes.cells)
+                .into_iter()
+                .filter(|((cell_row, _), _)| *cell_row != row)
+                .map(|((cell_row, col), input)| {
+                    let shifted = if cell_row > row {
+                        cell_row - 1
+                    } else {
+                        cell_row
+                    };
+                    ((shifted, col), input)
+                })
+                .collect();
+            if let Some(order) = self.order.as_ref() {
+                let index = row as u32;
+                let kept: Vec<u32> = order
+                    .iter()
+                    .filter(|entry| **entry != index)
+                    .map(|entry| if *entry > index { entry - 1 } else { *entry })
+                    .collect();
+                self.order = Some(kept.into());
+            }
+        }
+        let added = self.changes.added.saturating_sub(rows.len());
+        self.set_added(added);
+        self.page = self.page.min(self.page_count() - 1);
+        cx.notify();
+    }
+
+    fn add_rows(
+        &mut self,
+        templates: Vec<Vec<(usize, CellInput)>>,
+        edit: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.commit_edit(cx);
+        let Some(source) = self.ready_source() else {
+            self.explain_read_only(cx);
+            return;
+        };
+        if templates.is_empty() || self.result.is_none() {
+            return;
+        }
+        let start = self
+            .edit
+            .base
+            .as_ref()
+            .or(self.result.as_ref())
+            .map_or(0, |base| base.row_count())
+            + self.changes.added;
+        let count = templates.len();
+        self.set_added(self.changes.added + count);
+        for (offset, template) in templates.into_iter().enumerate() {
+            for (col, input) in template {
+                self.changes.cells.insert((start + offset, col), input);
+            }
+        }
+        if let Some(order) = self.order.as_ref() {
+            let mut extended = order.to_vec();
+            extended.extend((start..start + count).map(|row| row as u32));
+            self.order = Some(extended.into());
+        }
+        let Some(layout) = self.layout.as_ref() else {
+            return;
+        };
+        let display = layout
+            .visible
+            .iter()
+            .position(|col| source.can_edit(*col) && !source.key.contains(col))
+            .or_else(|| layout.visible.iter().position(|col| source.can_edit(*col)))
+            .unwrap_or(0);
+        let index = match self.order.as_ref() {
+            Some(order) => order
+                .iter()
+                .position(|row| *row as usize == start)
+                .unwrap_or(0),
+            None => start,
+        };
+        if let Some(size) = self.page_size {
+            let page = index / size.max(1);
+            if page != self.page {
+                self.page = page;
+                self.reset_view(cx);
+            }
+        }
+        let row = index - self.page_range().start;
+        self.select_cell(CellPos::new(row, display), false, cx);
+        if edit {
+            self.start_edit(row, display, None, window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn add_row(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.add_rows(vec![Vec::new()], true, window, cx);
+    }
+
+    pub(crate) fn duplicate_rows(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self.ready_source() else {
+            self.explain_read_only(cx);
+            return;
+        };
+        let Some(result) = self.result.clone() else {
+            return;
+        };
+        let columns = result.columns().len();
+        let templates = self
+            .selected_data_rows()
+            .into_iter()
+            .filter(|row| !self.changes.deleted.contains(row))
+            .map(|row| {
+                (0..columns)
+                    .filter(|col| source.can_edit(*col) && !source.key.contains(col))
+                    .filter_map(|col| match self.cell_input(row, col) {
+                        Some(input) => Some((col, input.clone())),
+                        None if self.changes.is_new(row) => None,
+                        None => Some((
+                            col,
+                            raw_text(&result.value(row, col))
+                                .map_or(CellInput::Null, CellInput::Text),
+                        )),
+                    })
+                    .collect()
+            })
+            .collect();
+        self.add_rows(templates, false, window, cx);
     }
 
     pub(crate) fn change_statements(&self, source: &EditSource) -> Vec<String> {
@@ -707,9 +934,17 @@ impl ResultsView {
                 .collect()
         };
         let mut statements = Vec::new();
+        for row in &self.changes.deleted {
+            let values = key_values(*row);
+            let key: Vec<(&str, &Value)> = values
+                .iter()
+                .map(|(col, value)| (columns[*col].name.as_ref(), value))
+                .collect();
+            statements.push(delete_statement(source.driver, &source.table, &key));
+        }
         let mut rows: BTreeMap<usize, Vec<(usize, &CellInput)>> = BTreeMap::new();
         for ((row, col), input) in &self.changes.cells {
-            if !self.changes.deleted.contains(row) {
+            if !self.changes.deleted.contains(row) && !self.changes.is_new(*row) {
                 rows.entry(*row).or_default().push((*col, input));
             }
         }
@@ -731,13 +966,21 @@ impl ResultsView {
                 .collect();
             statements.push(update_statement(source.driver, &source.table, &set, &key));
         }
-        for row in &self.changes.deleted {
-            let values = key_values(*row);
-            let key: Vec<(&str, &Value)> = values
-                .iter()
-                .map(|(col, value)| (columns[*col].name.as_ref(), value))
+        let first = self.changes.base_rows;
+        for row in first..first + self.changes.added {
+            let values: Vec<(&str, String)> = self
+                .changes
+                .cells
+                .range((row, 0)..(row + 1, 0))
+                .filter_map(|((_, col), input)| {
+                    let column = columns.get(*col)?;
+                    Some((
+                        column.name.as_ref(),
+                        input_literal(source.driver, column, input),
+                    ))
+                })
                 .collect();
-            statements.push(delete_statement(source.driver, &source.table, &key));
+            statements.push(insert_statement(source.driver, &source.table, &values));
         }
         statements
     }
@@ -803,14 +1046,18 @@ impl ResultsView {
         };
         let statements = self.change_statements(&source);
         let missed = applied.affected.iter().filter(|count| **count == 0).count();
-        let updated = statements.len() - self.changes.deleted.len();
         let deleted = self.changes.deleted.len();
-        let reload = self.changes.has_computed();
+        let inserted = self.changes.added;
+        let updated = statements.len() - deleted - inserted;
+        let reload = self.changes.has_computed() || inserted > 0;
         self.patch_result(cx);
 
         let mut parts = Vec::new();
         if updated > 0 {
             parts.push(format!("{} updated", rows_label(updated)));
+        }
+        if inserted > 0 {
+            parts.push(format!("{} inserted", rows_label(inserted)));
         }
         if deleted > 0 {
             parts.push(format!("{} deleted", rows_label(deleted)));
@@ -876,6 +1123,7 @@ impl ResultsView {
         };
         let changes = std::mem::take(&mut self.changes);
         self.editor = None;
+        self.edit.base = None;
         let columns = base.columns();
         let values = changes
             .cells
@@ -910,6 +1158,7 @@ impl ResultsView {
         self.result = Some(rows);
         self.changes = Changes::default();
         self.editor = None;
+        self.edit.base = None;
         self.retain_filters();
         self.refilter(cx);
         self.page = page.min(self.page_count() - 1);
@@ -1063,6 +1312,14 @@ impl ResultsView {
         original: Value,
     ) -> (format::Cell, bool) {
         match self.cell_input(data_row, data_col) {
+            None if self.changes.is_new(data_row) => (
+                format::Cell {
+                    text: "DEFAULT".into(),
+                    tone: format::CellTone::Null,
+                    align_right: false,
+                },
+                false,
+            ),
             Some(CellInput::Default) => (
                 format::Cell {
                     text: "DEFAULT".into(),
