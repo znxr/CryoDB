@@ -54,7 +54,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
     let enabled = entity.read(cx).enabled_tools.clone();
     let menu = catalog()
         .iter()
-        .fold(menu.header("Tools").min_width(px(300.)), |menu, tool| {
+        .fold(menu.header("Tools").min_width(px(420.)), |menu, tool| {
             let panel = panel.clone();
             let name = tool.name;
             menu.item(
