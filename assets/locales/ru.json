@@ -1154,5 +1154,10 @@
  "Token command": "Команда токена",
  "Runs without a shell on every connect; its output is used as the password. {host}, {port}, {user} and {database} are filled in. Leave it empty to type a token instead.": "Запускается без оболочки при каждом подключении; вывод используется как пароль. Подставляются {host}, {port}, {user} и {database}. Оставьте пустым, чтобы ввести токен вручную.",
  "Tokens travel only over SSL/TLS. With a token command Cryo asks your cloud CLI for a fresh token on every connect.": "Токены передаются только по SSL/TLS. С командой токена Cryo получает свежий токен из облачной CLI при каждом подключении.",
- "LDAP sends the password to the server as is, so Cryo only connects over SSL/TLS.": "LDAP передаёт пароль серверу как есть, поэтому Cryo подключается только по SSL/TLS."
+ "LDAP sends the password to the server as is, so Cryo only connects over SSL/TLS.": "LDAP передаёт пароль серверу как есть, поэтому Cryo подключается только по SSL/TLS.",
+ "Find a table or column": "Найти таблицу или столбец",
+ "Previous match": "Предыдущее совпадение",
+ "Next match (Enter)": "Следующее совпадение (Enter)",
+ "Fit the selected table and its relations": "Показать выбранную таблицу и её связи",
+ "Export PNG": "Экспорт PNG"
 }

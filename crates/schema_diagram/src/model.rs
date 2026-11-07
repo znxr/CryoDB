@@ -17,6 +17,8 @@ pub struct DiagramColumn {
     pub key: bool,
     pub link: bool,
     pub nullable: bool,
+    pub unique: bool,
+    pub indexed: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -66,6 +68,7 @@ pub struct DiagramEdge {
     pub from_row: usize,
     pub to_row: usize,
     pub optional: bool,
+    pub one_to_one: bool,
     pub label: String,
 }
 
@@ -314,6 +317,8 @@ mod tests {
                 key: true,
                 link: false,
                 nullable: false,
+                unique: false,
+                indexed: false,
             }],
         }
     }
@@ -325,6 +330,7 @@ mod tests {
             from_row: 0,
             to_row: 0,
             optional: false,
+            one_to_one: false,
             label: String::new(),
         }
     }

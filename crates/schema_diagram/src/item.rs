@@ -1,4 +1,4 @@
-use std::{cell::Cell, collections::BTreeMap, path::PathBuf, rc::Rc};
+use std::{cell::Cell, collections::BTreeMap, path::PathBuf, rc::Rc, sync::Arc};
 
 use actions::workspace::{OpenStructure, OpenTable};
 use domain::{ConnectionId, ConnectionStatus, ObjectKind, TableStructure};
@@ -51,6 +51,8 @@ pub struct SchemaDiagram {
     viewport: Rc<Cell<Bounds<Pixels>>>,
     drag: Option<Drag>,
     hovered: Option<usize>,
+    hit: usize,
+    current: Option<(usize, Option<usize>)>,
     search: Entity<TextInput>,
     task: Option<Task<()>>,
     focus_handle: FocusHandle,
@@ -62,6 +64,27 @@ impl Focusable for SchemaDiagram {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
         self.focus_handle.clone()
     }
+}
+
+const PNG_SCALE: f32 = 2.;
+const PNG_MAX_SIDE: f32 = 16_000.;
+
+fn render_png(svg: &str) -> Result<Vec<u8>, String> {
+    let mut options = resvg::usvg::Options::default();
+    options.fontdb_mut().load_system_fonts();
+    let tree = resvg::usvg::Tree::from_str(svg, &options).map_err(|error| error.to_string())?;
+    let size = tree.size();
+    let scale = PNG_SCALE.min(PNG_MAX_SIDE / size.width().max(size.height()).max(1.));
+    let width = (size.width() * scale).ceil() as u32;
+    let height = (size.height() * scale).ceil() as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width.max(1), height.max(1))
+        .ok_or_else(|| String::from("The diagram is too large to export as PNG."))?;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_scale(scale, scale),
+        &mut pixmap.as_mut(),
+    );
+    pixmap.encode_png().map_err(|error| error.to_string())
 }
 
 fn unqualified(name: &str) -> &str {
@@ -80,6 +103,21 @@ fn build_tables(structures: &[TableStructure]) -> (Vec<DiagramTable>, Vec<Diagra
                 .iter()
                 .flat_map(|fk| fk.columns.iter().map(|column| column.as_ref()))
                 .collect();
+            let single_unique = |name: &str| {
+                structure.indexes.iter().any(|index| {
+                    index.unique
+                        && index.columns.len() == 1
+                        && index.columns[0].eq_ignore_ascii_case(name)
+                })
+            };
+            let indexed = |name: &str| {
+                structure.indexes.iter().any(|index| {
+                    index
+                        .columns
+                        .first()
+                        .is_some_and(|first| first.eq_ignore_ascii_case(name))
+                })
+            };
             DiagramTable {
                 schema: structure.schema.to_string(),
                 name: structure.name.to_string(),
@@ -92,6 +130,8 @@ fn build_tables(structures: &[TableStructure]) -> (Vec<DiagramTable>, Vec<Diagra
                         key: column.primary_key,
                         link: links.contains(&column.name.as_ref()),
                         nullable: column.nullable,
+                        unique: single_unique(&column.name),
+                        indexed: indexed(&column.name),
                     })
                     .collect(),
             }
@@ -123,6 +163,32 @@ fn build_tables(structures: &[TableStructure]) -> (Vec<DiagramTable>, Vec<Diagra
                 .first()
                 .map(|column| column.to_string())
                 .unwrap_or_default();
+            let fk_columns: Vec<String> = fk
+                .columns
+                .iter()
+                .map(|column| column.to_ascii_lowercase())
+                .collect();
+            let unique_set = |columns: &[Arc<str>]| {
+                let mut set: Vec<String> = columns
+                    .iter()
+                    .map(|column| column.to_ascii_lowercase())
+                    .collect();
+                set.sort();
+                let mut wanted = fk_columns.clone();
+                wanted.sort();
+                set == wanted
+            };
+            let primary: Vec<Arc<str>> = structure
+                .columns
+                .iter()
+                .filter(|column| column.primary_key)
+                .map(|column| column.name.clone())
+                .collect();
+            let one_to_one = (!primary.is_empty() && unique_set(&primary))
+                || structure
+                    .indexes
+                    .iter()
+                    .any(|index| index.unique && unique_set(&index.columns));
             let from_row = tables[from].column(&from_column).unwrap_or(0);
             let to_row = tables[to].column(&to_column).unwrap_or(0);
             edges.push(DiagramEdge {
@@ -134,7 +200,17 @@ fn build_tables(structures: &[TableStructure]) -> (Vec<DiagramTable>, Vec<Diagra
                     .columns
                     .get(from_row)
                     .is_some_and(|column| column.nullable),
-                label: format!("{from_column} → {}.{to_column}", tables[to].name),
+                one_to_one,
+                label: format!(
+                    "{}{from_column} → {}.{to_column} · {}",
+                    if fk.name.is_empty() {
+                        String::new()
+                    } else {
+                        format!("{}: ", fk.name)
+                    },
+                    tables[to].name,
+                    if one_to_one { "1 : 1" } else { "N : 1" }
+                ),
             });
         }
     }
@@ -156,14 +232,18 @@ impl SchemaDiagram {
             TextInput::new(cx)
                 .compact()
                 .icon(IconName::Search)
-                .placeholder(t("Find a table"))
+                .placeholder(t("Find a table or column"))
         });
         cx.subscribe_in(
             &search,
             window,
             |this, _, event: &TextInputEvent, _, cx| match event {
-                TextInputEvent::Submitted => this.focus_match(cx),
-                TextInputEvent::Changed => cx.notify(),
+                TextInputEvent::Submitted => this.step_match(1, cx),
+                TextInputEvent::Changed => {
+                    this.hit = 0;
+                    this.current = None;
+                    cx.notify()
+                }
             },
         )
         .detach();
@@ -182,6 +262,8 @@ impl SchemaDiagram {
             viewport: Rc::new(Cell::new(Bounds::default())),
             drag: None,
             hovered: None,
+            hit: 0,
+            current: None,
             search,
             task: None,
             focus_handle: cx.focus_handle(),
@@ -362,29 +444,39 @@ impl SchemaDiagram {
         cx.notify();
     }
 
-    fn world_bounds(&self) -> (f32, f32, f32, f32) {
+    fn world_bounds(&self, only: Option<&[usize]>) -> (f32, f32, f32, f32) {
         if self.tables.is_empty() {
             return (0., 0., 1., 1.);
         }
-        self.tables.iter().zip(&self.positions).fold(
-            (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
-            |(left, top, right, bottom), (table, (x, y))| {
-                (
-                    left.min(*x),
-                    top.min(*y),
-                    right.max(x + BOX_W),
-                    bottom.max(y + table.height()),
-                )
-            },
-        )
+        self.tables
+            .iter()
+            .zip(&self.positions)
+            .enumerate()
+            .filter(|(ix, _)| only.is_none_or(|only| only.contains(ix)))
+            .map(|(_, pair)| pair)
+            .fold(
+                (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
+                |(left, top, right, bottom), (table, (x, y))| {
+                    (
+                        left.min(*x),
+                        top.min(*y),
+                        right.max(x + BOX_W),
+                        bottom.max(y + table.height()),
+                    )
+                },
+            )
     }
 
     fn fit(&mut self) {
+        self.fit_to(None);
+    }
+
+    fn fit_to(&mut self, only: Option<&[usize]>) {
         let viewport = self.viewport.get();
         if viewport.size.width <= px(0.) || self.tables.is_empty() {
             return;
         }
-        let (left, top, right, bottom) = self.world_bounds();
+        let (left, top, right, bottom) = self.world_bounds(only);
         let margin = 60.;
         let zoom = (f32::from(viewport.size.width) / (right - left + margin * 2.))
             .min(f32::from(viewport.size.height) / (bottom - top + margin * 2.))
@@ -416,40 +508,97 @@ impl SchemaDiagram {
         );
     }
 
-    fn matches(&self, cx: &App) -> Vec<usize> {
+    fn hits(&self, cx: &App) -> Vec<(usize, Option<usize>)> {
         let query = self.search.read(cx).text().trim().to_lowercase();
         if query.is_empty() {
             return Vec::new();
         }
-        self.tables
-            .iter()
-            .enumerate()
-            .filter(|(_, table)| table.key().to_lowercase().contains(&query))
-            .map(|(ix, _)| ix)
-            .collect()
+        let mut hits = Vec::new();
+        for (ix, table) in self.tables.iter().enumerate() {
+            if table.key().to_lowercase().contains(&query) {
+                hits.push((ix, None));
+            }
+            for (row, column) in table.columns.iter().enumerate().take(MAX_ROWS) {
+                if column.name.to_lowercase().contains(&query) {
+                    hits.push((ix, Some(row)));
+                }
+            }
+        }
+        hits
     }
 
-    fn focus_match(&mut self, cx: &mut Context<Self>) {
-        if let Some(ix) = self.matches(cx).first().copied() {
-            let (x, y) = self.positions[ix];
-            if self.zoom < 0.6 {
-                self.zoom = 0.8;
-            }
-            self.center_on(x + BOX_W / 2., y + self.tables[ix].height() / 2.);
-            self.hovered = Some(ix);
-            cx.notify();
+    fn matches(&self, cx: &App) -> Vec<usize> {
+        let mut tables: Vec<usize> = self.hits(cx).into_iter().map(|(ix, _)| ix).collect();
+        tables.dedup();
+        tables
+    }
+
+    fn step_match(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let hits = self.hits(cx);
+        if hits.is_empty() {
+            return;
         }
+        let count = hits.len() as isize;
+        let next = match self.current {
+            None => 0,
+            Some(_) => (self.hit as isize + delta).rem_euclid(count) as usize,
+        };
+        self.hit = next;
+        let (ix, row) = hits[next];
+        self.current = Some((ix, row));
+        let (x, y) = self.positions[ix];
+        if self.zoom < 0.6 {
+            self.zoom = 0.8;
+        }
+        let target_y = match row {
+            Some(row) => y + self.tables[ix].row_y(row),
+            None => y + self.tables[ix].height() / 2.,
+        };
+        self.center_on(x + BOX_W / 2., target_y);
+        self.hovered = Some(ix);
+        cx.notify();
+    }
+
+    fn related(&self, ix: usize) -> Vec<usize> {
+        let mut set = vec![ix];
+        for edge in &self.edges {
+            if edge.from == ix && !set.contains(&edge.to) {
+                set.push(edge.to);
+            }
+            if edge.to == ix && !set.contains(&edge.from) {
+                set.push(edge.from);
+            }
+        }
+        set
+    }
+
+    fn fit_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(ix) = self.current.map(|(ix, _)| ix).or(self.hovered) else {
+            return;
+        };
+        let related = self.related(ix);
+        self.fit_to(Some(&related));
+        cx.notify();
     }
 
     fn export_svg(&mut self, cx: &mut Context<Self>) {
+        self.export(false, cx);
+    }
+
+    fn export_png(&mut self, cx: &mut Context<Self>) {
+        self.export(true, cx);
+    }
+
+    fn export(&mut self, png: bool, cx: &mut Context<Self>) {
         let svg = to_svg(&self.tables, &self.positions, &self.edges);
         let name = format!(
-            "{}-diagram.svg",
+            "{}-diagram.{}",
             self.schema
                 .clone()
                 .unwrap_or_else(|| self.connection_name(cx))
                 .replace([' ', '/'], "-")
-                .to_lowercase()
+                .to_lowercase(),
+            if png { "png" } else { "svg" }
         );
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -461,9 +610,21 @@ impl SchemaDiagram {
             let Ok(Ok(Some(path))) = picked.await else {
                 return;
             };
-            let written = std::fs::write(&path, svg);
+            let written = if png {
+                cx.background_executor()
+                    .spawn(async move { render_png(&svg) })
+                    .await
+                    .and_then(|bytes| {
+                        std::fs::write(&path, bytes).map_err(|error| error.to_string())
+                    })
+                    .map(|()| path.clone())
+            } else {
+                std::fs::write(&path, svg)
+                    .map(|()| path.clone())
+                    .map_err(|error| error.to_string())
+            };
             cx.update(|cx| match written {
-                Ok(()) => session::notify(
+                Ok(path) => session::notify(
                     cx,
                     domain::NotificationLevel::Success,
                     t("Diagram exported"),
@@ -473,7 +634,7 @@ impl SchemaDiagram {
                     cx,
                     domain::NotificationLevel::Error,
                     t("Export failed"),
-                    error.to_string(),
+                    error,
                 ),
             })
             .ok();
@@ -587,6 +748,7 @@ impl SchemaDiagram {
         let viewport = self.viewport.get();
         let matches = self.matches(cx);
         let hovered = self.hovered;
+        let current = self.current;
         let to_screen = move |x: f32, y: f32| point(pan.x + px(x * zoom), pan.y + px(y * zoom));
         let visible = |x: f32, y: f32, h: f32| {
             let origin = to_screen(x, y);
@@ -625,7 +787,7 @@ impl SchemaDiagram {
                     to_screen(ex, ty + to.row_y(edge.to_row)),
                     direction,
                     active,
-                    edge.optional,
+                    edge.one_to_one,
                 )
             })
             .collect();
@@ -640,7 +802,7 @@ impl SchemaDiagram {
         let wire_layer = canvas(
             move |bounds, _, _| viewport_cell.set(bounds),
             move |bounds, _, window, _| {
-                for (ix, (from, to, direction, active, _optional)) in wires.iter().enumerate() {
+                for (ix, (from, to, direction, active, one_to_one)) in wires.iter().enumerate() {
                     let color = if *active { accent } else { muted };
                     let width = px(if *active { 2. } else { 1.2 });
                     let from = bounds.origin + *from;
@@ -667,13 +829,23 @@ impl SchemaDiagram {
                         window.paint_path(path, color);
                     }
                     let spread = px(6. * zoom.max(0.5));
-                    let tip = point(from.x + gap * *direction, from.y);
-                    for offset in [-spread, px(0.), spread] {
-                        let mut foot = PathBuilder::stroke(width);
-                        foot.move_to(tip);
-                        foot.line_to(point(from.x, from.y + offset));
-                        if let Ok(foot) = foot.build() {
-                            window.paint_path(foot, color);
+                    if *one_to_one {
+                        let start_bar = from.x + gap * 0.6 * *direction;
+                        let mut bar = PathBuilder::stroke(width);
+                        bar.move_to(point(start_bar, from.y - spread));
+                        bar.line_to(point(start_bar, from.y + spread));
+                        if let Ok(bar) = bar.build() {
+                            window.paint_path(bar, color);
+                        }
+                    } else {
+                        let tip = point(from.x + gap * *direction, from.y);
+                        for offset in [-spread, px(0.), spread] {
+                            let mut foot = PathBuilder::stroke(width);
+                            foot.move_to(tip);
+                            foot.line_to(point(from.x, from.y + offset));
+                            if let Ok(foot) = foot.build() {
+                                window.paint_path(foot, color);
+                            }
                         }
                     }
                     let end_direction = if self_loop[ix] { -1. } else { *direction };
@@ -710,8 +882,11 @@ impl SchemaDiagram {
                         .columns
                         .iter()
                         .take(MAX_ROWS)
-                        .map(|column| {
+                        .enumerate()
+                        .map(|(row, column)| {
+                            let spotted = current == Some((ix, Some(row)));
                             h_flex()
+                                .when(spotted, |this| this.bg(colors.accent.opacity(0.22)))
                                 .h(px(ROW * zoom))
                                 .px(px(8. * zoom))
                                 .gap(px(6. * zoom))
@@ -724,13 +899,19 @@ impl SchemaDiagram {
                                         .font_weight(gpui::FontWeight::BOLD)
                                         .text_color(if column.key {
                                             colors.warning
-                                        } else {
+                                        } else if column.link {
                                             colors.info
+                                        } else {
+                                            colors.text_muted
                                         })
                                         .child(if column.key {
                                             "PK"
                                         } else if column.link {
                                             "FK"
+                                        } else if column.unique {
+                                            "UQ"
+                                        } else if column.indexed {
+                                            "IX"
                                         } else {
                                             ""
                                         }),
@@ -925,7 +1106,7 @@ impl SchemaDiagram {
 
     fn render_minimap(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
-        let (left, top, right, bottom) = self.world_bounds();
+        let (left, top, right, bottom) = self.world_bounds(None);
         let scale = (MINIMAP_W / (right - left).max(1.)).min(MINIMAP_H / (bottom - top).max(1.));
         let rects: Vec<(f32, f32, f32, f32)> = self
             .tables
@@ -1013,6 +1194,7 @@ impl SchemaDiagram {
 
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
+        let hit_count = self.hits(cx).len();
         let title = format!(
             "{} · {}",
             self.connection_name(cx),
@@ -1046,7 +1228,37 @@ impl SchemaDiagram {
                     .color(Color::Muted),
             )
             .child(div().flex_1())
-            .child(div().w(rems_from_px(200.)).child(self.search.clone()))
+            .child(div().w(rems_from_px(220.)).child(self.search.clone()))
+            .when(hit_count > 0, |this| {
+                this.child(
+                    Label::new(format!(
+                        "{}/{hit_count}",
+                        self.current.map_or(0, |_| self.hit + 1)
+                    ))
+                    .size(LabelSize::XSmall)
+                    .color(Color::Muted)
+                    .mono(),
+                )
+                .child(
+                    IconButton::new("er-previous-match", IconName::ChevronUp)
+                        .size(ButtonSize::Compact)
+                        .tooltip(t("Previous match"))
+                        .on_click(cx.listener(|this, _, _, cx| this.step_match(-1, cx))),
+                )
+                .child(
+                    IconButton::new("er-next-match", IconName::ChevronDown)
+                        .size(ButtonSize::Compact)
+                        .tooltip(t("Next match (Enter)"))
+                        .on_click(cx.listener(|this, _, _, cx| this.step_match(1, cx))),
+                )
+            })
+            .child(
+                IconButton::new("er-fit-selection", IconName::Maximize2)
+                    .size(ButtonSize::Compact)
+                    .disabled(self.current.is_none() && self.hovered.is_none())
+                    .tooltip(t("Fit the selected table and its relations"))
+                    .on_click(cx.listener(|this, _, _, cx| this.fit_selection(cx))),
+            )
             .child(
                 IconButton::new("er-zoom-out", IconName::Minus)
                     .size(ButtonSize::Compact)
@@ -1097,6 +1309,13 @@ impl SchemaDiagram {
                     .style(ButtonStyle::Ghost)
                     .tooltip(t("Place related tables next to each other again"))
                     .on_click(cx.listener(|this, _, _, cx| this.auto_arrange(cx))),
+            )
+            .child(
+                Button::new("er-export-png", t("Export PNG"))
+                    .icon(IconName::Download)
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Ghost)
+                    .on_click(cx.listener(|this, _, _, cx| this.export_png(cx))),
             )
             .child(
                 Button::new("er-export", t("Export SVG"))
@@ -1215,5 +1434,31 @@ impl Item for SchemaDiagram {
             state: self.loading.map(|_| ItemState::busy(t("Loading"))),
             ..ItemStatus::default()
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{DiagramColumn, DiagramTable};
+
+    #[test]
+    fn renders_diagrams_to_png() {
+        let tables = vec![DiagramTable {
+            schema: String::new(),
+            name: String::from("users"),
+            columns: vec![DiagramColumn {
+                name: String::from("id"),
+                ty: String::from("integer"),
+                key: true,
+                link: false,
+                nullable: false,
+                unique: true,
+                indexed: true,
+            }],
+        }];
+        let svg = to_svg(&tables, &[(0., 0.)], &[]);
+        let png = render_png(&svg).expect("png");
+        assert_eq!(&png[1..4], b"PNG");
     }
 }

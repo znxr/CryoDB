@@ -6347,6 +6347,7 @@ dependencies = [
  "actions",
  "domain",
  "gpui",
+ "resvg",
  "serde",
  "session",
  "ui",
