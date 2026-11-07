@@ -198,6 +198,33 @@ fn history_entries(
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct SameEndpoint {
+    database: bool,
+    ssh: bool,
+}
+
+fn same_endpoint(saved: &ConnectionProfile, edited: &ConnectionProfile) -> SameEndpoint {
+    let same_text = |a: &str, b: &str| a.trim().eq_ignore_ascii_case(b.trim());
+    let ssh = saved.ssh.enabled == edited.ssh.enabled
+        && same_text(&saved.ssh.host, &edited.ssh.host)
+        && saved.ssh.port == edited.ssh.port
+        && saved.ssh.user.trim() == edited.ssh.user.trim()
+        && saved.ssh.auth == edited.ssh.auth
+        && saved.ssh.key_path.trim() == edited.ssh.key_path.trim()
+        && saved.ssh.jump_host.as_deref().map(str::trim)
+            == edited.ssh.jump_host.as_deref().map(str::trim);
+    let database = saved.driver == edited.driver
+        && same_text(&saved.host, &edited.host)
+        && saved.port == edited.port
+        && saved.user.trim() == edited.user.trim()
+        && saved.socket.trim() == edited.socket.trim()
+        && saved.url.trim() == edited.url.trim()
+        && saved.auth == edited.auth
+        && ssh;
+    SameEndpoint { database, ssh }
+}
+
 impl Session {
     pub(crate) fn log(
         &self,
@@ -277,13 +304,19 @@ impl Session {
             Ok(plan) => plan,
             Err(error) => return Task::ready(Err(error)),
         };
-        let saved = saved.filter(|id| !demo::is_demo_id(*id) && self.connection(*id).is_some());
+        let saved = saved.and_then(|id| {
+            let stored = self.connection(id).filter(|_| !demo::is_demo_id(id))?;
+            Some((id, same_endpoint(&stored.profile, &profile)))
+        });
+        let reuse_password = saved.is_some_and(|(_, same)| same.database);
+        let reuse_ssh = saved.is_some_and(|(_, same)| same.ssh);
+        let saved = saved.map(|(id, _)| id);
         match password.filter(|password| !password.is_empty()) {
             Some(password) => {
                 plan.params.password = Some(password);
                 plan.wants_password = false;
             }
-            None => plan.wants_password &= saved.is_some(),
+            None => plan.wants_password &= reuse_password,
         }
         match (
             plan.params.ssh.as_mut(),
@@ -293,7 +326,7 @@ impl Session {
                 ssh.secret = Some(secret);
                 plan.wants_ssh_secret = false;
             }
-            _ => plan.wants_ssh_secret &= saved.is_some(),
+            _ => plan.wants_ssh_secret &= reuse_ssh,
         }
         let storage = self.storage.clone();
         let receiver = runtime::spawn_result(async move {
@@ -1039,6 +1072,29 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_secrets_only_follow_the_same_endpoint() {
+        let mut saved = ConnectionProfile::new("db", DriverKind::Postgres);
+        saved.host = String::from("db.internal");
+        saved.user = String::from("app");
+        let same = saved.clone();
+        assert_eq!(
+            same_endpoint(&saved, &same),
+            SameEndpoint {
+                database: true,
+                ssh: true
+            }
+        );
+        let mut moved = saved.clone();
+        moved.host = String::from("attacker.example");
+        assert!(!same_endpoint(&saved, &moved).database);
+        let mut tunneled = saved.clone();
+        tunneled.ssh.enabled = true;
+        tunneled.ssh.host = String::from("bastion.example");
+        let result = same_endpoint(&saved, &tunneled);
+        assert!(!result.database && !result.ssh);
+    }
 
     #[test]
     fn statements_are_flattened_for_the_console() {
