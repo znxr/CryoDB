@@ -174,6 +174,7 @@ pub fn open_default_documents(
     if tabs.is_empty() {
         new_query(workspace, window, cx);
     } else {
+        let mut ids = Vec::with_capacity(tabs.len());
         for tab in tabs {
             let connection = tab.connection.unwrap_or(fallback);
             let item = cx.new(|cx| {
@@ -189,9 +190,17 @@ pub fn open_default_documents(
                 item.restore(&tab);
                 item
             });
+            ids.push((item.entity_id(), tab.pinned));
             workspace.add_item(item, window, cx);
         }
-        workspace.activate_item(active.unwrap_or(0), window, cx);
+        for (id, pinned) in &ids {
+            if *pinned {
+                workspace.set_pinned(*id, true, cx);
+            }
+        }
+        if let Some((id, _)) = ids.get(active.unwrap_or(0)).or(ids.first()) {
+            workspace.activate_item_by_id(*id, window, cx);
+        }
     }
     persist_tabs(cx);
 }
@@ -204,7 +213,9 @@ fn open_tabs(workspace: &Workspace, cx: &App) -> TabSnapshot {
         if Some(item.entity_id()) == active {
             active_tab = Some(tabs.len());
         }
-        tabs.push(item.read(cx).open_tab(cx));
+        let mut tab = item.read(cx).open_tab(cx);
+        tab.pinned = workspace.is_pinned(item.entity_id());
+        tabs.push(tab);
     }
     (tabs, active_tab)
 }

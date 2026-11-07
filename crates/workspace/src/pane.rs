@@ -1,4 +1,4 @@
-use std::cell::Cell;
+use std::{cell::Cell, collections::HashSet};
 
 use gpui::{EntityId, ScrollHandle, Subscription};
 
@@ -15,6 +15,7 @@ pub(crate) struct Pane {
     pub active: usize,
     pub tab_scroll: ScrollHandle,
     pub revealed_tab: Cell<Option<EntityId>>,
+    pub pinned: HashSet<EntityId>,
 }
 
 impl Pane {
@@ -29,6 +30,58 @@ impl Pane {
         if active != self.revealed_tab.get() {
             self.revealed_tab.set(active);
             self.tab_scroll.scroll_to_item(visible_ix);
+        }
+    }
+
+    pub fn pinned_count(&self) -> usize {
+        self.items
+            .iter()
+            .filter(|item| self.pinned.contains(&item.handle.item_id()))
+            .count()
+    }
+
+    pub fn move_item(&mut self, from: usize, to: usize) -> bool {
+        if from >= self.items.len() {
+            return false;
+        }
+        let id = self.items[from].handle.item_id();
+        let pinned = self.pinned.contains(&id);
+        let boundary = self.pinned_count();
+        let to = if pinned {
+            to.min(boundary.saturating_sub(1))
+        } else {
+            to.clamp(boundary, self.items.len().saturating_sub(1))
+        };
+        if from == to {
+            return false;
+        }
+        let active = self.active_handle().map(|item| item.item_id());
+        let item = self.items.remove(from);
+        self.items.insert(to, item);
+        if let Some(index) = active.and_then(|id| self.position(id)) {
+            self.active = index;
+        }
+        true
+    }
+
+    pub fn set_pinned(&mut self, id: EntityId, pinned: bool) {
+        let Some(from) = self.position(id) else {
+            return;
+        };
+        if pinned == self.pinned.contains(&id) {
+            return;
+        }
+        let active = self.active_handle().map(|item| item.item_id());
+        let item = self.items.remove(from);
+        if pinned {
+            self.pinned.insert(id);
+        } else {
+            self.pinned.remove(&id);
+        }
+        let to = self.pinned_count();
+        self.items.insert(to, item);
+        if let Some(index) = active.and_then(|id| self.position(id)) {
+            self.active = index;
         }
     }
 

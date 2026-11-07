@@ -21,6 +21,7 @@ pub struct Tab {
     icon: Option<(IconName, Color)>,
     active: bool,
     dirty: bool,
+    pinned: bool,
     on_click: Option<ClickHandler>,
     on_close: Option<ClickHandler>,
     context_menu: Option<ContextMenuBuilder>,
@@ -36,6 +37,7 @@ impl Tab {
             dirty: false,
             on_click: None,
             on_close: None,
+            pinned: false,
             context_menu: None,
         }
     }
@@ -47,6 +49,11 @@ impl Tab {
 
     pub fn active(mut self, active: bool) -> Self {
         self.active = active;
+        self
+    }
+
+    pub fn pinned(mut self, pinned: bool) -> Self {
+        self.pinned = pinned;
         self
     }
 
@@ -165,7 +172,34 @@ impl RenderOnce for Tab {
                     .ellipsis()
                     .child(self.label),
             )
-            .child(close)
+            .map(|this| {
+                if self.pinned {
+                    this.child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .size(rems_from_px(16.))
+                            .child(
+                                Icon::new(IconName::Pin)
+                                    .size(IconSize::XSmall)
+                                    .color(Color::Muted),
+                            )
+                            .when(show_dirty, |this| {
+                                this.child(
+                                    div()
+                                        .absolute()
+                                        .size(rems_from_px(6.))
+                                        .rounded_full()
+                                        .bg(colors.text_muted),
+                                )
+                            }),
+                    )
+                } else {
+                    this.child(close)
+                }
+            })
             .when_some(self.on_click, |this, handler| {
                 this.on_click(move |event, window, cx| handler(event, window, cx))
             })

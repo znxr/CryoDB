@@ -409,7 +409,7 @@ impl Workspace {
         let ix = if self.pane.items.is_empty() {
             0
         } else {
-            self.pane.active + 1
+            (self.pane.active + 1).max(self.pane.pinned_count())
         };
         self.pane.items.insert(
             ix,
@@ -564,6 +564,21 @@ impl Workspace {
         self.settle_after_close(ix, was_active, window, cx);
     }
 
+    pub fn is_pinned(&self, item_id: EntityId) -> bool {
+        self.pane.pinned.contains(&item_id)
+    }
+
+    pub fn set_pinned(&mut self, item_id: EntityId, pinned: bool, cx: &mut Context<Self>) {
+        self.pane.set_pinned(item_id, pinned);
+        cx.notify();
+    }
+
+    pub fn move_item(&mut self, from: usize, to: usize, cx: &mut Context<Self>) {
+        if self.pane.move_item(from, to) {
+            cx.notify();
+        }
+    }
+
     pub fn close_active_item(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(item) = self.pane.active_handle() {
             let id = item.item_id();
@@ -577,7 +592,13 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.retain_items(|_, id| id == keep, Some(keep), window, cx);
+        let pinned = self.pane.pinned.clone();
+        self.retain_items(
+            move |_, id| id == keep || pinned.contains(&id),
+            Some(keep),
+            window,
+            cx,
+        );
     }
 
     pub fn close_items_to_the_right(
@@ -589,11 +610,18 @@ impl Workspace {
         let Some(last) = self.pane.position(of) else {
             return;
         };
-        self.retain_items(|ix, _| ix <= last, Some(of), window, cx);
+        let pinned = self.pane.pinned.clone();
+        self.retain_items(
+            move |ix, id| ix <= last || pinned.contains(&id),
+            Some(of),
+            window,
+            cx,
+        );
     }
 
     pub fn close_all_items(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.retain_items(|_, _| false, None, window, cx);
+        let pinned = self.pane.pinned.clone();
+        self.retain_items(move |_, id| pinned.contains(&id), None, window, cx);
     }
 
     fn retain_items(
@@ -622,6 +650,13 @@ impl Workspace {
     }
 
     fn prune_gate_items(&mut self) {
+        let ids: std::collections::HashSet<EntityId> = self
+            .pane
+            .items
+            .iter()
+            .map(|item| item.handle.item_id())
+            .collect();
+        self.pane.pinned.retain(|id| ids.contains(id));
         let pane = &self.pane;
         if let Some(gate) = self.gate.as_mut() {
             gate.items.retain(|id| pane.position(*id).is_some());

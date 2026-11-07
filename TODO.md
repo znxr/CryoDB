@@ -125,7 +125,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Follow a foreign key from a cell: opens the referenced table filtered by the value in an editable query tab (hidden for NULL; single-column keys)
 - [ ] Follow composite foreign keys, and follow keys on read-only connections or tables without a primary key
 - [x] Fix with AI on a failed query; Explain with AI for Compare tables differences
-- [ ] Pin tabs and reorder them by dragging
+- [x] Pin tabs and reorder them by dragging
 - [ ] Rebind keyboard shortcuts in Settings › Keyboard (today read-only)
 - [ ] Separate Cryo AI chat state per connection (drafts, streaming replies, activity)
 - [ ] AI inline completions: accept word by word (Ctrl+Right), reuse the last answer when retyping, optional use with local CLI providers

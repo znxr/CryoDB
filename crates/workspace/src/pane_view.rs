@@ -34,13 +34,52 @@ fn empty_shortcuts() -> [(&'static str, IconName, Box<dyn Action>); 5] {
     ]
 }
 
+#[derive(Clone)]
+struct DraggedTab {
+    ix: usize,
+    label: SharedString,
+}
+
+struct DraggedTabView(SharedString);
+
+impl Render for DraggedTabView {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        div()
+            .px_3()
+            .py_1()
+            .rounded_md()
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.surface)
+            .text_size(rems_from_px(12.5))
+            .text_color(colors.text)
+            .shadow_md()
+            .child(self.0.clone())
+    }
+}
+
 fn tab_menu(
     menu: ContextMenu,
     workspace: gpui::WeakEntity<Workspace>,
     item_id: EntityId,
     label: SharedString,
     renamable: bool,
+    pinned: bool,
 ) -> ContextMenu {
+    let pin = workspace.clone();
+    let menu = menu
+        .entry(
+            if pinned { t("Unpin") } else { t("Pin") },
+            Some(IconName::Pin),
+            move |_, cx| {
+                pin.update(cx, |workspace, cx| {
+                    workspace.set_pinned(item_id, !pinned, cx)
+                })
+                .ok();
+            },
+        )
+        .separator();
     let rename = workspace.clone();
     let menu = if renamable {
         menu.entry(t("Rename…"), Some(IconName::Pencil), move |window, cx| {
@@ -109,8 +148,10 @@ impl Workspace {
         let weak = self.weak_handle();
         let label = content.label.clone();
         let renamable = self.can_rename_item(item_id, cx);
+        let pinned = self.is_pinned(item_id);
         let tab = Tab::new(("pane-tab", ix), content.label.clone())
             .active(active)
+            .pinned(pinned)
             .dirty(content.dirty)
             .when_some(content.icon, |tab, (icon, color)| tab.icon(icon, color))
             .on_click(
@@ -122,10 +163,26 @@ impl Workspace {
                     }
                 }),
             )
-            .on_close(cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)))
+            .when(!pinned, |tab| {
+                tab.on_close(
+                    cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)),
+                )
+            })
             .context_menu(move |menu, _, _| {
-                tab_menu(menu, weak.clone(), item_id, label.clone(), renamable)
+                tab_menu(
+                    menu,
+                    weak.clone(),
+                    item_id,
+                    label.clone(),
+                    renamable,
+                    pinned,
+                )
             });
+        let colors = cx.theme().colors;
+        let dragged = DraggedTab {
+            ix,
+            label: content.label.clone(),
+        };
 
         div()
             .id(("pane-tab-slot", ix))
@@ -134,11 +191,20 @@ impl Workspace {
             .when_some(content.tooltip, |this, tooltip| {
                 this.tooltip(Tooltip::text(tooltip))
             })
+            .on_drag(dragged, |tab, _, _, cx| {
+                cx.new(|_| DraggedTabView(tab.label.clone()))
+            })
+            .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(colors.element_hover))
+            .on_drop(cx.listener(move |this, dragged: &DraggedTab, _, cx| {
+                this.move_item(dragged.ix, ix, cx);
+            }))
             .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
-            .on_mouse_up(
-                MouseButton::Middle,
-                cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)),
-            )
+            .when(!pinned, |this| {
+                this.on_mouse_up(
+                    MouseButton::Middle,
+                    cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)),
+                )
+            })
             .child(tab)
             .into_any_element()
     }
