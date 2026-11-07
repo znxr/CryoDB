@@ -4,6 +4,7 @@ mod appearance;
 mod controls;
 mod fields;
 mod item;
+pub mod keymap;
 mod nav;
 mod row;
 mod section;

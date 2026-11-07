@@ -13,13 +13,54 @@ pub fn key_binding_text(binding: &KeyBinding) -> SharedString {
         .into()
 }
 
+fn binding_signature(binding: &gpui::KeyBinding) -> (String, Option<String>) {
+    let keys = binding
+        .keystrokes()
+        .iter()
+        .map(|keystroke| keystroke.inner().unparse())
+        .collect::<Vec<_>>()
+        .join(" ");
+    (
+        keys,
+        binding.predicate().map(|predicate| predicate.to_string()),
+    )
+}
+
+fn same_keys(a: &gpui::KeyBinding, b: &gpui::KeyBinding) -> bool {
+    let (a, b) = (a.keystrokes(), b.keystrokes());
+    a.len() == b.len()
+        && a.iter().zip(b).all(|(a, b)| {
+            let (a, b) = (a.inner(), b.inner());
+            a.key == b.key && a.modifiers == b.modifiers
+        })
+}
+
+pub fn is_shadowed(bindings: &[&KeyBinding], ix: usize) -> bool {
+    let Some(binding) = bindings.get(ix) else {
+        return false;
+    };
+    let mut later = bindings[ix + 1..]
+        .iter()
+        .filter(|later| same_keys(later, binding))
+        .peekable();
+    if later.peek().is_none() {
+        return false;
+    }
+    let signature = binding_signature(binding);
+    later.any(|later| binding_signature(later) == signature)
+}
+
 pub fn action_key(action: &dyn Action, cx: &App) -> Option<SharedString> {
     let keymap = cx.key_bindings();
     let keymap = keymap.borrow();
-    keymap
-        .bindings_for_action(action)
-        .next_back()
-        .map(key_binding_text)
+    let bindings: Vec<_> = keymap.bindings().collect();
+    bindings
+        .iter()
+        .enumerate()
+        .rev()
+        .filter(|(_, binding)| binding.action().partial_eq(action))
+        .find(|(ix, _)| !is_shadowed(&bindings, *ix))
+        .map(|(_, binding)| key_binding_text(binding))
 }
 
 pub(crate) fn platform_keys(keys: SharedString) -> SharedString {

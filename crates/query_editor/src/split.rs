@@ -29,6 +29,7 @@ fn editor_menu(
     item: &WeakEntity<QueryItem>,
     has_selection: bool,
     ai: bool,
+    cx: &App,
 ) -> ContextMenu {
     let menu = menu
         .item(
@@ -38,7 +39,7 @@ fn editor_menu(
                 t("Cut line")
             })
             .icon(IconName::Copy)
-            .key("Ctrl X")
+            .key(ui::action_key(&actions::editor::Cut, cx).unwrap_or_default())
             .on_click(with_item(item, |item, cx| item.cut(cx))),
         )
         .item(
@@ -48,18 +49,18 @@ fn editor_menu(
                 t("Copy line")
             })
             .icon(IconName::Copy)
-            .key("Ctrl C")
+            .key(ui::action_key(&actions::editor::Copy, cx).unwrap_or_default())
             .on_click(with_item(item, |item, cx| item.copy(cx))),
         )
         .item(
             ContextMenuItem::new(t("Paste"))
                 .icon(IconName::FileText)
-                .key("Ctrl V")
+                .key(ui::action_key(&actions::editor::Paste, cx).unwrap_or_default())
                 .on_click(with_item(item, |item, cx| item.paste(cx))),
         )
         .item(
             ContextMenuItem::new(t("Select all"))
-                .key("Ctrl A")
+                .key(ui::action_key(&actions::editor::SelectAll, cx).unwrap_or_default())
                 .on_click(with_item(item, |item, cx| item.select_all(cx))),
         )
         .separator()
@@ -150,14 +151,14 @@ impl QueryItem {
                     .item(
                         ContextMenuItem::new(run_label)
                             .icon(IconName::Play)
-                            .key("Ctrl Enter")
+                            .key(ui::action_key(&RunQuery, cx).unwrap_or_default())
                             .disabled(!has_statement)
                             .action(RunQuery.boxed_clone()),
                     )
                     .item(
                         ContextMenuItem::new(t("Run all"))
                             .icon(IconName::PlayCircle)
-                            .key(t("Ctrl Alt Enter"))
+                            .key(ui::action_key(&RunAll, cx).unwrap_or_default())
                             .disabled(!has_statement)
                             .action(RunAll.boxed_clone()),
                     )
@@ -174,7 +175,7 @@ impl QueryItem {
                             .action(FormatQuery.boxed_clone()),
                     )
                     .separator();
-                editor_menu(menu, &weak, has_selection, workspace::ai_enabled(cx))
+                editor_menu(menu, &weak, has_selection, workspace::ai_enabled(cx), cx)
             })
     }
 

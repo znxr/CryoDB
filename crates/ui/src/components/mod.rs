@@ -43,7 +43,7 @@ pub use empty_state::EmptyState;
 pub use icon::{Icon, IconName, IconSize};
 pub use icon_button::IconButton;
 pub use kbd::Kbd;
-pub use key_binding_text::{action_key, key_binding_text};
+pub use key_binding_text::{action_key, is_shadowed, key_binding_text};
 pub use key_value_row::KeyValueRow;
 pub use label::{Label, LabelSize};
 pub use list_item::ListItem;

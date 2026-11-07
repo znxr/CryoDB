@@ -1108,5 +1108,13 @@
  "Apply fix": "Aplicar corrección",
  "The statement changed since it failed. Run it again to get a new suggestion.": "La sentencia cambió desde que falló. Ejecútala de nuevo para obtener otra sugerencia.",
  "Explain with AI": "Explicar con IA",
- "Ask Cryo AI what these differences mean": "Pregúntale a Cryo AI qué significan estas diferencias"
+ "Ask Cryo AI what these differences mean": "Pregúntale a Cryo AI qué significan estas diferencias",
+ "Press keys… Esc cancels": "Pulsa las teclas… Esc cancela",
+ "Click to change": "Clic para cambiar",
+ "Custom": "Personalizado",
+ "Change shortcut…": "Cambiar atajo…",
+ "Remove shortcut": "Quitar atajo",
+ "Could not use that shortcut": "No se pudo usar ese atajo",
+ "Reset all shortcuts": "Restablecer todos los atajos",
+ "Click a keystroke to change it. Changes are saved in keymap.json.": "Haz clic en un atajo para cambiarlo. Los cambios se guardan en keymap.json."
 }

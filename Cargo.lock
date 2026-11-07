@@ -6773,6 +6773,7 @@ dependencies = [
  "domain",
  "gpui",
  "i18n",
+ "serde",
  "session",
  "settings",
  "theme",

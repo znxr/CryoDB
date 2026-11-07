@@ -1108,5 +1108,13 @@
  "Apply fix": "Применить исправление",
  "The statement changed since it failed. Run it again to get a new suggestion.": "Запрос изменился после ошибки. Выполните его снова, чтобы получить новое предложение.",
  "Explain with AI": "Объяснить с ИИ",
- "Ask Cryo AI what these differences mean": "Спросить Cryo AI, что означают эти различия"
+ "Ask Cryo AI what these differences mean": "Спросить Cryo AI, что означают эти различия",
+ "Press keys… Esc cancels": "Нажмите клавиши… Esc — отмена",
+ "Click to change": "Нажмите, чтобы изменить",
+ "Custom": "Своё",
+ "Change shortcut…": "Изменить сочетание…",
+ "Remove shortcut": "Удалить сочетание",
+ "Could not use that shortcut": "Не удалось использовать это сочетание",
+ "Reset all shortcuts": "Сбросить все сочетания",
+ "Click a keystroke to change it. Changes are saved in keymap.json.": "Нажмите на сочетание, чтобы изменить его. Изменения сохраняются в keymap.json."
 }

@@ -89,7 +89,7 @@ fn delete_item(view: &View, state: &EditMenu) -> ContextMenuItem {
         .on_click(act(view, |this, cx| this.toggle_delete_rows(cx)))
 }
 
-fn row_items(menu: ContextMenu, view: &View) -> ContextMenu {
+fn row_items(menu: ContextMenu, view: &View, cx: &App) -> ContextMenu {
     let add = view.clone();
     let duplicate = view.clone();
     menu.item(
@@ -103,7 +103,7 @@ fn row_items(menu: ContextMenu, view: &View) -> ContextMenu {
     .item(
         ContextMenuItem::new(t("Duplicate row"))
             .icon(IconName::Copy)
-            .key("Ctrl D")
+            .key(ui::action_key(&actions::grid::DuplicateRows, cx).unwrap_or_default())
             .on_click(move |window, cx| {
                 duplicate
                     .update(cx, |this, cx| this.duplicate_rows(window, cx))
@@ -156,7 +156,7 @@ pub(crate) fn cell_menu(
             .item(
                 ContextMenuItem::new(t("Copy"))
                     .icon(IconName::Copy)
-                    .key("Ctrl C")
+                    .key(ui::action_key(&actions::grid::CopySelection, cx).unwrap_or_default())
                     .on_click(act(&view, |this, cx| this.copy_selection(cx))),
             );
         let menu = copy_formats(menu, &view, row);
@@ -279,7 +279,7 @@ pub(crate) fn cell_menu(
         } else {
             menu
         };
-        row_items(menu.item(revert_item(&view, &state)).separator(), &view)
+        row_items(menu.item(revert_item(&view, &state)).separator(), &view, cx)
             .item(delete_item(&view, &state))
     }
 }
@@ -319,7 +319,7 @@ pub(crate) fn row_menu(
         if !state.ready {
             return menu.item(read_only_item(t("Delete row"), IconName::Trash));
         }
-        row_items(menu.item(revert_item(&view, &state)), &view).item(delete_item(&view, &state))
+        row_items(menu.item(revert_item(&view, &state)), &view, cx).item(delete_item(&view, &state))
     }
 }
 
@@ -423,7 +423,7 @@ pub(crate) fn corner_menu(
             .item(
                 ContextMenuItem::new(t("Select all"))
                     .icon(IconName::Table)
-                    .key("Ctrl A")
+                    .key(ui::action_key(&actions::grid::SelectAll, cx).unwrap_or_default())
                     .on_click(act(&view, |this, cx| this.select_all(cx))),
             )
             .item(

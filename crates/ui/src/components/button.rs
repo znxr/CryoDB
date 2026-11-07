@@ -146,7 +146,7 @@ impl Button {
     }
 
     pub fn key_hint(mut self, hint: impl Into<SharedString>) -> Self {
-        self.key_hint = Some(hint.into());
+        self.key_hint = Some(hint.into()).filter(|hint| !hint.is_empty());
         self
     }
 

@@ -10,6 +10,8 @@ use crate::ai_config::{AI_FILE, AI_VERSION, AiConfig};
 
 const AI_FEEDBACK_FILE: &str = "ai_feedback.json";
 const DIAGRAMS_FILE: &str = "diagrams.json";
+const KEYMAP_FILE: &str = "keymap.json";
+const KEYMAP_VERSION: u32 = 1;
 const DIAGRAMS_VERSION: u32 = 1;
 const AI_FEEDBACK_VERSION: u32 = 1;
 use crate::clock::now_unix;
@@ -317,6 +319,14 @@ impl Storage {
 
     pub fn save_diagrams<T: Serialize>(&self, diagrams: &T) -> Result<(), StorageError> {
         self.save_doc(DIAGRAMS_FILE, DIAGRAMS_VERSION, diagrams)
+    }
+
+    pub fn load_keymap<T: DeserializeOwned + Serialize + Default>(&self) -> Loaded<T> {
+        self.load_doc(KEYMAP_FILE, KEYMAP_VERSION, decode_serde)
+    }
+
+    pub fn save_keymap<T: Serialize>(&self, keymap: &T) -> Result<(), StorageError> {
+        self.save_doc(KEYMAP_FILE, KEYMAP_VERSION, keymap)
     }
 
     pub fn load_ai_config(&self) -> Loaded<AiConfig> {

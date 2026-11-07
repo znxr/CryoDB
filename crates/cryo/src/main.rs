@@ -42,6 +42,7 @@ fn main() {
         assistant::init(cx);
 
         keymap::init(cx);
+        settings_ui::keymap::apply_saved(cx);
 
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {

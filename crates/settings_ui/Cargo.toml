@@ -10,6 +10,7 @@ actions.workspace = true
 ai.workspace = true
 domain.workspace = true
 gpui.workspace = true
+serde.workspace = true
 session.workspace = true
 settings.workspace = true
 theme.workspace = true

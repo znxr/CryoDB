@@ -1108,5 +1108,13 @@
  "Apply fix": "修正を適用",
  "The statement changed since it failed. Run it again to get a new suggestion.": "失敗後にステートメントが変更されました。もう一度実行して新しい提案を受け取ってください。",
  "Explain with AI": "AI で説明",
- "Ask Cryo AI what these differences mean": "これらの差分の意味を Cryo AI に聞く"
+ "Ask Cryo AI what these differences mean": "これらの差分の意味を Cryo AI に聞く",
+ "Press keys… Esc cancels": "キーを押してください… Esc でキャンセル",
+ "Click to change": "クリックして変更",
+ "Custom": "カスタム",
+ "Change shortcut…": "ショートカットを変更…",
+ "Remove shortcut": "ショートカットを削除",
+ "Could not use that shortcut": "そのショートカットは使用できません",
+ "Reset all shortcuts": "すべてのショートカットをリセット",
+ "Click a keystroke to change it. Changes are saved in keymap.json.": "キーをクリックして変更します。変更は keymap.json に保存されます。"
 }

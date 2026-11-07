@@ -49,7 +49,12 @@ fn target_menu(
         })
 }
 
-fn more_menu(menu: ContextMenu, item: WeakEntity<QueryItem>, title: SharedString) -> ContextMenu {
+fn more_menu(
+    menu: ContextMenu,
+    item: WeakEntity<QueryItem>,
+    title: SharedString,
+    cx: &App,
+) -> ContextMenu {
     let duplicate = item.clone();
     let export = item.clone();
     let copy = item.clone();
@@ -78,7 +83,7 @@ fn more_menu(menu: ContextMenu, item: WeakEntity<QueryItem>, title: SharedString
         .item(
             ContextMenuItem::new(t("Close tab"))
                 .icon(IconName::Close)
-                .key("Ctrl W")
+                .key(ui::action_key(&actions::workspace::CloseActiveItem, cx).unwrap_or_default())
                 .on_click(move |_, cx| {
                     close.update(cx, |_, cx| cx.emit(ItemEvent::Close)).ok();
                 }),
@@ -206,7 +211,7 @@ impl QueryItem {
         Button::new("toolbar-run", label)
             .icon(IconName::Play)
             .style(ButtonStyle::Filled)
-            .key_hint("Ctrl Enter")
+            .key_hint(ui::action_key(&RunQuery, cx).unwrap_or_default())
             .tooltip(tooltip)
             .disabled(!self.has_statement())
             .on_click(dispatch(RunQuery))
@@ -378,12 +383,15 @@ impl QueryItem {
                         move |event, window, cx| {
                             let weak = weak.clone();
                             let title = title.clone();
-                            deploy_context_menu(event.position(), window, cx, move |menu, _, _| {
-                                more_menu(menu, weak, title)
-                            });
+                            deploy_context_menu(
+                                event.position(),
+                                window,
+                                cx,
+                                move |menu, _, cx| more_menu(menu, weak, title, cx),
+                            );
                         }
                     }),
             )
-            .context_menu(move |menu, _, _| more_menu(menu, weak.clone(), title.clone()))
+            .context_menu(move |menu, _, cx| more_menu(menu, weak.clone(), title.clone(), cx))
     }
 }

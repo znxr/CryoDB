@@ -31,6 +31,7 @@ pub struct SettingsItem {
     shortcuts: Rc<[Shortcut]>,
     visible_shortcuts: Rc<[usize]>,
     shortcut_scroll: UniformListScrollHandle,
+    recording: Option<usize>,
     content_scroll: ScrollHandle,
     last_settings: Settings,
     focus_handle: FocusHandle,
@@ -130,6 +131,7 @@ impl SettingsItem {
             shortcuts,
             visible_shortcuts,
             shortcut_scroll: UniformListScrollHandle::new(),
+            recording: None,
             content_scroll: ScrollHandle::new(),
             last_settings: settings,
             focus_handle: cx.focus_handle(),
@@ -150,6 +152,86 @@ impl SettingsItem {
             self.search.update(cx, |search, cx| search.clear(cx));
         }
         window.focus(&self.focus_handle);
+        cx.notify();
+    }
+
+    pub(crate) fn start_recording(
+        &mut self,
+        ix: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.recording = Some(ix);
+        window.focus(&self.focus_handle);
+        cx.notify();
+    }
+
+    fn record_key(&mut self, event: &gpui::KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(ix) = self.recording else {
+            return;
+        };
+        cx.stop_propagation();
+        let keystroke = &event.keystroke;
+        if keystroke.key == "escape" && !keystroke.modifiers.modified() {
+            self.recording = None;
+            cx.notify();
+            return;
+        }
+        let Some(shortcut) = self.shortcuts.get(ix) else {
+            self.recording = None;
+            return;
+        };
+        let keys = keystroke.unparse();
+        let (name, contexts, current) = (
+            shortcut.name.to_string(),
+            shortcut.contexts.clone(),
+            shortcut.raw_keys.clone(),
+        );
+        self.recording = None;
+        if keys != current && !crate::keymap::rebind(&name, &contexts, &current, Some(&keys), cx) {
+            session::notify(
+                cx,
+                domain::NotificationLevel::Warning,
+                t("Could not use that shortcut"),
+                keys,
+            );
+        }
+        self.refresh_shortcuts(cx);
+    }
+
+    pub(crate) fn reset_shortcut(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if let Some(shortcut) = self.shortcuts.get(ix) {
+            let (name, contexts, current) = (
+                shortcut.name.to_string(),
+                shortcut.contexts.clone(),
+                shortcut.raw_keys.clone(),
+            );
+            crate::keymap::reset(&name, &contexts, &current, cx);
+        }
+        self.refresh_shortcuts(cx);
+    }
+
+    pub(crate) fn remove_shortcut(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if let Some(shortcut) = self.shortcuts.get(ix) {
+            let (name, contexts, current) = (
+                shortcut.name.to_string(),
+                shortcut.contexts.clone(),
+                shortcut.raw_keys.clone(),
+            );
+            crate::keymap::rebind(&name, &contexts, &current, None, cx);
+        }
+        self.refresh_shortcuts(cx);
+    }
+
+    pub(crate) fn reset_all_shortcuts(&mut self, cx: &mut Context<Self>) {
+        crate::keymap::reset_all(cx);
+        self.refresh_shortcuts(cx);
+    }
+
+    fn refresh_shortcuts(&mut self, cx: &mut Context<Self>) {
+        self.shortcuts = shortcuts::collect(cx);
+        let query = self.query.clone();
+        self.set_query(query, cx);
         cx.notify();
     }
 
@@ -332,7 +414,17 @@ impl SettingsItem {
 
     fn render_keyboard(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
-        let header = self.render_section_header(Section::Keyboard, false, cx);
+        let header = self
+            .render_section_header(Section::Keyboard, false, cx)
+            .child(
+                div().flex_none().child(
+                    Button::new("reset-shortcuts", t("Reset all shortcuts"))
+                        .size(ButtonSize::Compact)
+                        .style(ButtonStyle::Outlined)
+                        .disabled(!self.shortcuts.iter().any(|shortcut| shortcut.customized))
+                        .on_click(cx.listener(|this, _, _, cx| this.reset_all_shortcuts(cx))),
+                ),
+            );
         let table = if self.visible_shortcuts.is_empty() {
             div()
                 .flex_1()
@@ -347,7 +439,9 @@ impl SettingsItem {
                 "settings-shortcuts",
                 self.visible_shortcuts.len(),
                 cx.processor(|this, range: Range<usize>, _window, cx| {
-                    shortcuts::render_rows(&this.shortcuts, &this.visible_shortcuts, range, cx)
+                    let shortcuts = this.shortcuts.clone();
+                    let visible = this.visible_shortcuts.clone();
+                    shortcuts::render_rows(&shortcuts, &visible, range, this.recording, cx)
                 }),
             )
             .track_scroll(self.shortcut_scroll.clone())
@@ -400,14 +494,18 @@ impl SettingsItem {
                     if self.visible_shortcuts.is_empty() {
                         continue;
                     }
+                    let all = self.shortcuts.clone();
+                    let recording = self.recording;
                     let shown = self
                         .visible_shortcuts
                         .iter()
-                        .filter_map(|ix| self.shortcuts.get(*ix).map(|shortcut| (*ix, shortcut)))
+                        .filter_map(|ix| all.get(*ix).map(|shortcut| (*ix, shortcut)))
                         .map(|(ix, shortcut)| {
                             shortcuts::render(
                                 SharedString::from(format!("shortcut-hit-{ix}")),
+                                ix,
                                 shortcut,
+                                recording == Some(ix),
                                 cx,
                             )
                         })
@@ -515,6 +613,7 @@ impl Render for SettingsItem {
         h_flex()
             .key_context("SettingsItem")
             .track_focus(&self.focus_handle)
+            .capture_key_down(cx.listener(Self::record_key))
             .on_action(cx.listener(Self::cancel))
             .size_full()
             .bg(colors.editor)

@@ -72,7 +72,7 @@ impl ContextMenuItem {
     }
 
     pub fn key(mut self, key: impl Into<SharedString>) -> Self {
-        self.key = Some(platform_keys(key.into()));
+        self.key = Some(platform_keys(key.into())).filter(|key| !key.is_empty());
         self
     }
 

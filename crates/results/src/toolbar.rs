@@ -181,7 +181,10 @@ impl ResultsView {
                     IconButton::new("results-copy", IconName::Copy)
                         .size(ButtonSize::Compact)
                         .disabled(self.selection.is_none())
-                        .tooltip_with_key(t("Copy selection"), "Ctrl C")
+                        .tooltip_with_key(
+                            t("Copy selection"),
+                            ui::action_key(&actions::grid::CopySelection, cx).unwrap_or_default(),
+                        )
                         .on_click(cx.listener(|this, _, _, cx| this.copy_selection(cx))),
                 )
                 .child(export)
@@ -222,14 +225,20 @@ impl ResultsView {
                     IconButton::new("results-undo", IconName::Undo)
                         .size(ButtonSize::Compact)
                         .disabled(!self.can_undo())
-                        .tooltip_with_key(t("Undo change"), "Ctrl Z")
+                        .tooltip_with_key(
+                            t("Undo change"),
+                            ui::action_key(&actions::grid::UndoChange, cx).unwrap_or_default(),
+                        )
                         .on_click(cx.listener(|this, _, window, cx| this.undo(window, cx))),
                 )
                 .child(
                     IconButton::new("results-redo", IconName::Redo)
                         .size(ButtonSize::Compact)
                         .disabled(!self.can_redo())
-                        .tooltip_with_key(t("Redo change"), "Ctrl Shift Z")
+                        .tooltip_with_key(
+                            t("Redo change"),
+                            ui::action_key(&actions::grid::RedoChange, cx).unwrap_or_default(),
+                        )
                         .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
                 )
         });

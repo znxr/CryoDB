@@ -72,7 +72,9 @@ impl Section {
             Section::Results => t("Paging and formatting of result grids."),
             Section::Connections => t("Defaults for every driver."),
             Section::Assistant => t("Provider, model and what Cryo AI can see and do."),
-            Section::Keyboard => t("Bindings in the active keymap."),
+            Section::Keyboard => {
+                t("Click a keystroke to change it. Changes are saved in keymap.json.")
+            }
             Section::Privacy => t("Data Cryo keeps on this machine."),
             Section::About => t("Version, build and licenses."),
         }
