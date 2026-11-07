@@ -729,3 +729,76 @@ fn startup_sql_runs_on_every_pooled_connection() {
         assert!(Client::connect(broken).await.is_err());
     });
 }
+
+#[test]
+fn schema_changes_are_seen_by_every_pooled_connection() {
+    let fixture = fixture();
+    run(async {
+        let client = seeded(&fixture).await;
+        let warm = (0..6).map(|_| {
+            client.execute(
+                "SELECT id, email FROM users",
+                ExecuteOptions::default(),
+                CancelToken::new(),
+            )
+        });
+        for outcomes in futures::future::join_all(warm).await {
+            assert!(outcomes.expect("warm").iter().all(StatementOutcome::is_ok));
+        }
+        for round in 0..5 {
+            let column = format!("extra_{round}");
+            let alter = client
+                .execute(
+                    &format!("ALTER TABLE users ADD COLUMN {column} TEXT"),
+                    ExecuteOptions::default(),
+                    CancelToken::new(),
+                )
+                .await
+                .expect("alter");
+            assert!(alter.iter().all(StatementOutcome::is_ok), "{alter:#?}");
+            let select = format!("SELECT {column} FROM users");
+            let reads = (0..6)
+                .map(|_| client.execute(&select, ExecuteOptions::default(), CancelToken::new()));
+            for outcomes in futures::future::join_all(reads).await {
+                let outcomes = outcomes.expect("read");
+                assert!(
+                    outcomes.iter().all(StatementOutcome::is_ok),
+                    "round {round}: {outcomes:#?}"
+                );
+            }
+        }
+        client.close().await;
+    });
+}
+
+#[test]
+fn ddl_sequences_run_statement_by_statement_on_the_pool() {
+    let fixture = fixture();
+    run(async {
+        create_sqlite_file(&fixture.file)
+            .await
+            .expect("create file");
+        let client = Client::connect(ConnectParams::sqlite(&fixture.file))
+            .await
+            .expect("connect");
+        let statements = [
+            "CREATE TABLE invoices (id integer NOT NULL PRIMARY KEY)",
+            "ALTER TABLE invoices ADD COLUMN amount numeric(10,2)",
+            "ALTER TABLE invoices RENAME COLUMN amount TO total",
+            "ALTER TABLE invoices RENAME TO bills",
+            "ALTER TABLE bills DROP COLUMN total",
+            "SELECT id FROM bills",
+        ];
+        for statement in statements {
+            let outcomes = client
+                .execute(statement, ExecuteOptions::default(), CancelToken::new())
+                .await
+                .expect("execute");
+            assert!(
+                outcomes.iter().all(StatementOutcome::is_ok),
+                "{statement}: {outcomes:#?}"
+            );
+        }
+        client.close().await;
+    });
+}

@@ -105,6 +105,14 @@ fn failed(statement: &Statement<'_>, error: DbError) -> StatementOutcome {
     }
 }
 
+const SQLITE_SCHEMA_REFRESH: &str = "SELECT 1 FROM sqlite_master LIMIT 1";
+
+fn starts_with_alter(text: &str) -> bool {
+    text.trim_start()
+        .get(..5)
+        .is_some_and(|word| word.eq_ignore_ascii_case("alter"))
+}
+
 pub(crate) async fn run_script(
     conn: &mut Conn,
     context: &Context<'_>,
@@ -143,6 +151,9 @@ pub(crate) async fn run_script(
             break;
         }
         let text = current.executable();
+        if backend == Backend::Sqlite && starts_with_alter(text) {
+            let _ = statement::simple(conn, SQLITE_SCHEMA_REFRESH).await;
+        }
         if read_only
             && let Err(error) = statement::simple(conn, statement::begin_read_only(backend)).await
         {
