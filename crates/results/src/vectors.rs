@@ -185,7 +185,7 @@ impl ResultsView {
         parse_vector(&result.value(data_row, column))
     }
 
-    fn driver(&self, cx: &App) -> Option<(ConnectionId, DriverKind)> {
+    pub(crate) fn driver(&self, cx: &App) -> Option<(ConnectionId, DriverKind)> {
         let connection = self.edit.connection?;
         let driver = Session::global(cx).read(cx).connection(connection)?.driver;
         Some((connection, driver))

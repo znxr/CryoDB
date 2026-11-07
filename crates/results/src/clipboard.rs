@@ -1,4 +1,4 @@
-use domain::{ColumnType, ResultSet, Value};
+use domain::{ColumnType, DriverKind, ResultSet, Value};
 use gpui::{App, ClipboardItem};
 
 use crate::{
@@ -97,14 +97,24 @@ fn csv_field(text: &str) -> String {
     }
 }
 
-fn sql_literal(value: Value) -> String {
+fn sql_literal(value: Value, driver: Option<DriverKind>) -> String {
+    if let Some(driver) = driver {
+        return session::value_literal(driver, &value);
+    }
     match value {
         Value::Null => "NULL".into(),
         Value::Bool(true) => "TRUE".into(),
         Value::Bool(false) => "FALSE".into(),
         Value::Int(value) => value.to_string(),
         Value::Float(value) => value.to_string(),
-        Value::Text(text) => format!("'{}'", text.replace('\'', "''")),
+        Value::Text(text) => format!("'{}'", text.replace('\\', "\\\\").replace('\'', "''")),
+    }
+}
+
+fn sql_ident(name: &str, driver: Option<DriverKind>) -> String {
+    match driver {
+        Some(driver) => session::sql_text::quote_ident(driver, name),
+        None => quote_ident(name),
     }
 }
 
@@ -162,15 +172,24 @@ pub(crate) fn row_csv(result: &dyn ResultSet, cols: &[usize], data_row: usize) -
     )
 }
 
-pub(crate) fn row_insert(result: &dyn ResultSet, cols: &[usize], data_row: usize) -> String {
+pub(crate) fn row_insert(
+    result: &dyn ResultSet,
+    cols: &[usize],
+    data_row: usize,
+    driver: Option<DriverKind>,
+) -> String {
     let columns = result.columns();
     let names: Vec<String> = cols
         .iter()
-        .filter_map(|col| columns.get(*col).map(|column| quote_ident(&column.name)))
+        .filter_map(|col| {
+            columns
+                .get(*col)
+                .map(|column| sql_ident(&column.name, driver))
+        })
         .collect();
     let values: Vec<String> = cols
         .iter()
-        .map(|col| sql_literal(result.value(data_row, *col)))
+        .map(|col| sql_literal(result.value(data_row, *col), driver))
         .collect();
     format!(
         "INSERT INTO {} ({}) VALUES ({});",
@@ -209,6 +228,7 @@ pub(crate) fn export_text(
     cols: &[usize],
     rows: &RowView,
     format: ExportFormat,
+    driver: Option<DriverKind>,
 ) -> Option<String> {
     let data_rows = (0..rows.len).map(|row| rows.data_row(row));
     Some(match format {
@@ -242,7 +262,7 @@ pub(crate) fn export_text(
             format!("[\n{}\n]", objects.join(",\n"))
         }
         ExportFormat::SqlInsert => data_rows
-            .map(|row| row_insert(result, cols, row))
+            .map(|row| row_insert(result, cols, row, driver))
             .collect::<Vec<_>>()
             .join("\n"),
         ExportFormat::Markdown => markdown(result, cols, rows),
@@ -273,4 +293,40 @@ pub(crate) fn table_name(statement: &str) -> String {
 pub(crate) fn file_stem(statement: &str) -> String {
     let table = table_name(statement);
     table.rsplit('.').next().unwrap_or("results").to_owned()
+}
+
+#[cfg(test)]
+mod injection_tests {
+    use super::*;
+
+    fn text(value: &str) -> Value {
+        Value::Text(value.to_string().into())
+    }
+
+    #[test]
+    fn insert_literals_escape_backslashes_where_the_engine_needs_it() {
+        let payload = "\\'); DROP TABLE users; -- ";
+        assert_eq!(
+            sql_literal(text(payload), Some(DriverKind::MySql)),
+            "'\\\\''); DROP TABLE users; -- '"
+        );
+        assert_eq!(
+            sql_literal(text(payload), Some(DriverKind::ClickHouse)),
+            "'\\\\''); DROP TABLE users; -- '"
+        );
+        assert_eq!(
+            sql_literal(text(payload), Some(DriverKind::Postgres)),
+            "'\\''); DROP TABLE users; -- '"
+        );
+        assert_eq!(
+            sql_literal(text(payload), None),
+            "'\\\\''); DROP TABLE users; -- '"
+        );
+    }
+
+    #[test]
+    fn insert_identifiers_follow_the_dialect() {
+        assert_eq!(sql_ident("name", Some(DriverKind::MySql)), "`name`");
+        assert_eq!(sql_ident("na\"me", None), "\"na\"\"me\"");
+    }
 }

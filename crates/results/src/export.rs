@@ -4,7 +4,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use domain::{ColumnType, NotificationLevel, ResultSet, Value};
+use domain::{ColumnType, DriverKind, NotificationLevel, ResultSet, Value};
 use gpui::AsyncApp;
 use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, Worksheet, XlsxError};
 use ui::prelude::*;
@@ -156,6 +156,7 @@ impl ResultsView {
             return;
         }
         let columns = layout.visible.to_vec();
+        let driver = self.driver(cx).map(|(_, driver)| driver);
         let rows = self.all_rows();
         let name = format!(
             "{}.{}",
@@ -176,7 +177,8 @@ impl ResultsView {
             let written = cx
                 .background_executor()
                 .spawn(async move {
-                    write_export(result.as_ref(), &columns, &rows, format, &path).map(|()| path)
+                    write_export(result.as_ref(), &columns, &rows, format, driver, &path)
+                        .map(|()| path)
                 })
                 .await;
             this.update(cx, |this, cx| {
@@ -194,9 +196,10 @@ fn write_export(
     cols: &[usize],
     rows: &RowView,
     format: ExportFormat,
+    driver: Option<DriverKind>,
     path: &Path,
 ) -> io::Result<()> {
-    match clipboard::export_text(result, cols, rows, format) {
+    match clipboard::export_text(result, cols, rows, format, driver) {
         Some(text) => std::fs::write(path, text),
         None => write_xlsx(result, cols, rows, path),
     }
@@ -567,6 +570,7 @@ mod tests {
             &[0, 1, 2, 3, 4, 5, 6],
             &rows,
             ExportFormat::Xlsx,
+            None,
             &path,
         )
         .unwrap();

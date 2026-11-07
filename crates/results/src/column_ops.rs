@@ -188,6 +188,7 @@ impl ResultsView {
         let (Some(result), Some(layout)) = (self.result.as_ref(), self.layout.as_ref()) else {
             return;
         };
+        let driver = self.driver(cx).map(|(_, driver)| driver);
         let rows = self.rows();
         let data_row = rows.data_row(row);
         let result = result.as_ref();
@@ -202,7 +203,7 @@ impl ResultsView {
             }
             RowFormat::Json => clipboard::row_json(result, cols, data_row),
             RowFormat::Csv => clipboard::row_csv(result, cols, data_row),
-            RowFormat::Insert => clipboard::row_insert(result, cols, data_row),
+            RowFormat::Insert => clipboard::row_insert(result, cols, data_row, driver),
         };
         copy_to_clipboard(cx, text);
     }

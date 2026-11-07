@@ -422,7 +422,10 @@ fn typed_value(ty: ColumnType, text: &str) -> Value {
 
 pub fn string_literal(driver: DriverKind, text: &str) -> String {
     let mut escaped = text.replace('\'', "''");
-    if matches!(driver, DriverKind::MySql | DriverKind::MariaDb) {
+    if matches!(
+        driver,
+        DriverKind::MySql | DriverKind::MariaDb | DriverKind::ClickHouse
+    ) {
         escaped = escaped.replace('\\', "\\\\");
     }
     match driver {
