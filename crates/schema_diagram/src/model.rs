@@ -223,7 +223,12 @@ fn escape(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
-pub fn to_svg(tables: &[DiagramTable], positions: &[(f32, f32)], edges: &[DiagramEdge]) -> String {
+pub fn to_svg(
+    tables: &[DiagramTable],
+    positions: &[(f32, f32)],
+    edges: &[DiagramEdge],
+    annotations: &[crate::annotations::Annotation],
+) -> String {
     let margin = 40.;
     let (mut left, mut top, mut right, mut bottom) = (f32::MAX, f32::MAX, f32::MIN, f32::MIN);
     for (table, (x, y)) in tables.iter().zip(positions) {
@@ -232,7 +237,13 @@ pub fn to_svg(tables: &[DiagramTable], positions: &[(f32, f32)], edges: &[Diagra
         right = right.max(x + BOX_W);
         bottom = bottom.max(y + table.height());
     }
-    if tables.is_empty() {
+    for note in annotations {
+        left = left.min(note.x);
+        top = top.min(note.y);
+        right = right.max(note.x + note.w);
+        bottom = bottom.max(note.y + note.h);
+    }
+    if tables.is_empty() && annotations.is_empty() {
         (left, top, right, bottom) = (0., 0., 100., 100.);
     }
     let width = right - left + margin * 2.;
@@ -241,6 +252,7 @@ pub fn to_svg(tables: &[DiagramTable], positions: &[(f32, f32)], edges: &[Diagra
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{width:.0}\" height=\"{height:.0}\" viewBox=\"0 0 {width:.0} {height:.0}\" font-family=\"Inter, Helvetica, Arial, sans-serif\" font-size=\"12\">\n<rect width=\"100%\" height=\"100%\" fill=\"#ffffff\"/>\n"
     );
+    out.push_str(&crate::annotations::svg_areas(annotations, shift));
     for edge in edges {
         let (from, to) = (&tables[edge.from], &tables[edge.to]);
         let (fx, fy) = positions[edge.from];
@@ -299,6 +311,7 @@ pub fn to_svg(tables: &[DiagramTable], positions: &[(f32, f32)], edges: &[Diagra
         }
         out.push_str("</g>\n");
     }
+    out.push_str(&crate::annotations::svg_notes(annotations, shift));
     out.push_str("</svg>\n");
     out
 }
@@ -359,7 +372,7 @@ mod tests {
     #[test]
     fn svg_has_every_table() {
         let tables = vec![table("a<b"), table("c")];
-        let svg = to_svg(&tables, &[(0., 0.), (300., 0.)], &[edge(0, 1)]);
+        let svg = to_svg(&tables, &[(0., 0.), (300., 0.)], &[edge(0, 1)], &[]);
         assert!(svg.contains("a&lt;b"));
         assert!(svg.contains("<path"));
         assert!(svg.starts_with("<svg"));

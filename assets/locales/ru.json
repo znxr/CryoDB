@@ -1159,5 +1159,19 @@
  "Previous match": "Предыдущее совпадение",
  "Next match (Enter)": "Следующее совпадение (Enter)",
  "Fit the selected table and its relations": "Показать выбранную таблицу и её связи",
- "Export PNG": "Экспорт PNG"
+ "Export PNG": "Экспорт PNG",
+ "Couldn't save the diagram notes": "Не удалось сохранить заметки диаграммы",
+ "Write a note": "Напишите заметку",
+ "Area title": "Название области",
+ "Edit text": "Изменить текст",
+ "Violet": "Фиолетовый",
+ "Blue": "Синий",
+ "Green": "Зелёный",
+ "Amber": "Янтарный",
+ "Rose": "Розовый",
+ "Area": "Область",
+ "Note": "Заметка",
+ "Double-click to write": "Дважды щёлкните, чтобы написать",
+ "Add a colored area to group tables": "Добавить цветную область для группировки таблиц",
+ "Add a note": "Добавить заметку"
 }

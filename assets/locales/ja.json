@@ -1159,5 +1159,19 @@
  "Previous match": "前の一致",
  "Next match (Enter)": "次の一致 (Enter)",
  "Fit the selected table and its relations": "選択したテーブルと関連テーブルに合わせる",
- "Export PNG": "PNG を書き出す"
+ "Export PNG": "PNG を書き出す",
+ "Couldn't save the diagram notes": "ダイアグラムのメモを保存できませんでした",
+ "Write a note": "メモを書く",
+ "Area title": "エリアのタイトル",
+ "Edit text": "テキストを編集",
+ "Violet": "バイオレット",
+ "Blue": "ブルー",
+ "Green": "グリーン",
+ "Amber": "アンバー",
+ "Rose": "ローズ",
+ "Area": "エリア",
+ "Note": "メモ",
+ "Double-click to write": "ダブルクリックで入力",
+ "Add a colored area to group tables": "テーブルをまとめる色付きエリアを追加",
+ "Add a note": "メモを追加"
 }

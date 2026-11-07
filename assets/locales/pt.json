@@ -1159,5 +1159,19 @@
  "Previous match": "Resultado anterior",
  "Next match (Enter)": "Próximo resultado (Enter)",
  "Fit the selected table and its relations": "Ajustar à tabela selecionada e suas relações",
- "Export PNG": "Exportar PNG"
+ "Export PNG": "Exportar PNG",
+ "Couldn't save the diagram notes": "Não foi possível salvar as notas do diagrama",
+ "Write a note": "Escreva uma nota",
+ "Area title": "Título da área",
+ "Edit text": "Editar texto",
+ "Violet": "Violeta",
+ "Blue": "Azul",
+ "Green": "Verde",
+ "Amber": "Âmbar",
+ "Rose": "Rosa",
+ "Area": "Área",
+ "Note": "Nota",
+ "Double-click to write": "Clique duas vezes para escrever",
+ "Add a colored area to group tables": "Adicionar uma área colorida para agrupar tabelas",
+ "Add a note": "Adicionar uma nota"
 }

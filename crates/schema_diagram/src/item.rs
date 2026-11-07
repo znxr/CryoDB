@@ -10,6 +10,7 @@ use session::Session;
 use ui::{EmptyState, Spinner, prelude::*};
 use workspace::{Item, ItemEvent, ItemState, ItemStatus, TabContent};
 
+use crate::annotations::{Annotation, AnnotationKind, NotesStore, Part};
 use crate::model::{
     BOX_W, DiagramColumn, DiagramEdge, DiagramTable, HEADER, MAX_ROWS, ROW, auto_layout, to_svg,
 };
@@ -24,6 +25,13 @@ type Saved = BTreeMap<String, BTreeMap<String, (f32, f32)>>;
 type Wire = (Point<Pixels>, Point<Pixels>, f32, bool, bool);
 
 enum Drag {
+    Note {
+        ix: usize,
+        start: Point<Pixels>,
+        origin: (f32, f32, f32, f32),
+        part: Part,
+        moved: bool,
+    },
     Pan {
         start: Point<Pixels>,
         pan: Point<Pixels>,
@@ -53,6 +61,9 @@ pub struct SchemaDiagram {
     hovered: Option<usize>,
     hit: usize,
     current: Option<(usize, Option<usize>)>,
+    annotations: Vec<Annotation>,
+    editing: Option<(usize, Entity<TextInput>)>,
+    _editing: Option<gpui::Subscription>,
     search: Entity<TextInput>,
     task: Option<Task<()>>,
     focus_handle: FocusHandle,
@@ -264,6 +275,9 @@ impl SchemaDiagram {
             hovered: None,
             hit: 0,
             current: None,
+            annotations: Vec::new(),
+            editing: None,
+            _editing: None,
             search,
             task: None,
             focus_handle: cx.focus_handle(),
@@ -368,8 +382,18 @@ impl SchemaDiagram {
                         .value
                 })
                 .unwrap_or_default();
+            let notes: NotesStore = cx
+                .update(|cx| {
+                    Session::global(cx)
+                        .read(cx)
+                        .storage()
+                        .load_diagram_notes::<NotesStore>()
+                        .value
+                })
+                .unwrap_or_default();
             this.update(cx, |this, cx| {
                 this.truncated = truncated;
+                this.annotations = notes.get(&this.layout_key()).cloned().unwrap_or_default();
                 this.apply(tables, edges, saved.get(&this.layout_key()));
                 this.loading = None;
                 cx.emit(ItemEvent::UpdateTab);
@@ -415,6 +439,171 @@ impl SchemaDiagram {
         self.edges = edges;
         self.fitted = false;
         self.hovered = None;
+    }
+
+    fn save_annotations(&self, cx: &mut App) {
+        let storage = Session::global(cx).read(cx).storage().clone();
+        let mut notes: NotesStore = storage.load_diagram_notes::<NotesStore>().value;
+        if self.annotations.is_empty() {
+            notes.remove(&self.layout_key());
+        } else {
+            notes.insert(self.layout_key(), self.annotations.clone());
+        }
+        if let Err(error) = storage.save_diagram_notes(&notes) {
+            session::notify(
+                cx,
+                domain::NotificationLevel::Warning,
+                t("Couldn't save the diagram notes"),
+                error.to_string(),
+            );
+        }
+    }
+
+    fn to_world(&self, position: Point<Pixels>) -> (f32, f32) {
+        let local = position - self.viewport.get().origin;
+        (
+            f32::from(local.x - self.pan.x) / self.zoom,
+            f32::from(local.y - self.pan.y) / self.zoom,
+        )
+    }
+
+    fn add_annotation(
+        &mut self,
+        kind: AnnotationKind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let viewport = self.viewport.get();
+        let center = viewport.origin + point(viewport.size.width / 2., viewport.size.height / 2.);
+        let (x, y) = self.to_world(center);
+        self.annotations.push(Annotation::new(kind, x, y));
+        self.save_annotations(cx);
+        let ix = self.annotations.len() - 1;
+        self.start_edit(ix, window, cx);
+    }
+
+    fn start_edit(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(note) = self.annotations.get(ix) else {
+            return;
+        };
+        let text = note.text.clone();
+        let multiline = note.kind == AnnotationKind::Note;
+        let input = cx.new(|cx| {
+            let input = TextInput::new(cx)
+                .with_text(text)
+                .placeholder(if multiline {
+                    t("Write a note")
+                } else {
+                    t("Area title")
+                });
+            if multiline {
+                input.multiline(6)
+            } else {
+                input.compact()
+            }
+        });
+        input.read(cx).focus(window);
+        let subscription = cx.subscribe(&input, |this, _, event: &TextInputEvent, cx| {
+            if let TextInputEvent::Submitted = event {
+                this.commit_edit(cx);
+            }
+        });
+        self.editing = Some((ix, input));
+        self._editing = Some(subscription);
+        cx.notify();
+    }
+
+    fn commit_edit(&mut self, cx: &mut Context<Self>) {
+        let Some((ix, input)) = self.editing.take() else {
+            return;
+        };
+        self._editing = None;
+        let text = input.read(cx).text().trim_end().to_string();
+        if let Some(note) = self.annotations.get_mut(ix) {
+            note.text = text;
+        }
+        self.save_annotations(cx);
+        cx.notify();
+    }
+
+    fn annotation_menu(
+        &mut self,
+        ix: usize,
+        position: Point<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let weak = cx.entity().downgrade();
+        let current = self.annotations.get(ix).map_or(0, |note| note.color);
+        ui::deploy_context_menu(position, window, cx, move |menu, _, _| {
+            let edit = weak.clone();
+            let remove = weak.clone();
+            let mut menu = menu.entry(t("Edit text"), Some(IconName::Pencil), move |window, cx| {
+                edit.update(cx, |this, cx| this.start_edit(ix, window, cx))
+                    .ok();
+            });
+            menu = menu.separator();
+            for (color, (name, _)) in crate::annotations::COLORS.iter().enumerate() {
+                let pick = weak.clone();
+                let color = color as u8;
+                menu = menu.item(
+                    ContextMenuItem::new(t(name))
+                        .checked(color == current)
+                        .on_click(move |_, cx| {
+                            pick.update(cx, |this, cx| {
+                                if let Some(note) = this.annotations.get_mut(ix) {
+                                    note.color = color;
+                                }
+                                this.save_annotations(cx);
+                                cx.notify();
+                            })
+                            .ok();
+                        }),
+                );
+            }
+            menu.separator().item(
+                ContextMenuItem::new(t("Delete"))
+                    .icon(IconName::Trash)
+                    .danger()
+                    .on_click(move |_, cx| {
+                        remove
+                            .update(cx, |this, cx| {
+                                if ix < this.annotations.len() {
+                                    this.annotations.remove(ix);
+                                }
+                                this.editing = None;
+                                this._editing = None;
+                                this.save_annotations(cx);
+                                cx.notify();
+                            })
+                            .ok();
+                    }),
+            )
+        });
+    }
+
+    fn secondary_down(
+        &mut self,
+        event: &MouseDownEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (x, y) = self.to_world(event.position);
+        let hit = self
+            .annotations
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|(_, note)| {
+                x >= note.x && x <= note.x + note.w && y >= note.y && y <= note.y + note.h
+            })
+            .map(|(ix, _)| ix);
+        if let Some(ix) = hit
+            && self.node_at(event.position).is_none()
+        {
+            cx.stop_propagation();
+            self.annotation_menu(ix, event.position, window, cx);
+        }
     }
 
     fn save_layout(&self, cx: &mut App) {
@@ -590,7 +779,12 @@ impl SchemaDiagram {
     }
 
     fn export(&mut self, png: bool, cx: &mut Context<Self>) {
-        let svg = to_svg(&self.tables, &self.positions, &self.edges);
+        let svg = to_svg(
+            &self.tables,
+            &self.positions,
+            &self.edges,
+            &self.annotations,
+        );
         let name = format!(
             "{}-diagram.{}",
             self.schema
@@ -658,7 +852,32 @@ impl SchemaDiagram {
             .map(|(ix, _)| ix)
     }
 
-    fn mouse_down(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
+    fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.editing.is_some() {
+            self.commit_edit(cx);
+        }
+        let (x, y) = self.to_world(event.position);
+        let note = if self.node_at(event.position).is_none() {
+            crate::annotations::hit(&self.annotations, x, y)
+        } else {
+            None
+        };
+        if let Some((ix, part)) = note {
+            if event.click_count >= 2 {
+                self.start_edit(ix, window, cx);
+                return;
+            }
+            let note = &self.annotations[ix];
+            self.drag = Some(Drag::Note {
+                ix,
+                start: event.position,
+                origin: (note.x, note.y, note.w, note.h),
+                part,
+                moved: false,
+            });
+            cx.notify();
+            return;
+        }
         if let Some(ix) = self.node_at(event.position) {
             if event.click_count >= 2 {
                 return;
@@ -681,6 +900,36 @@ impl SchemaDiagram {
     fn mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
         let pressed = event.pressed_button == Some(MouseButton::Left);
         match self.drag.as_mut() {
+            Some(Drag::Note {
+                ix,
+                start,
+                origin,
+                part,
+                moved,
+            }) if pressed => {
+                let delta = event.position - *start;
+                let (dx, dy) = (
+                    f32::from(delta.x) / self.zoom,
+                    f32::from(delta.y) / self.zoom,
+                );
+                if dx.abs() + dy.abs() > 2. {
+                    *moved = true;
+                }
+                let (ox, oy, ow, oh) = *origin;
+                if let Some(note) = self.annotations.get_mut(*ix) {
+                    match part {
+                        Part::Move => {
+                            note.x = (ox + dx).round();
+                            note.y = (oy + dy).round();
+                        }
+                        Part::Resize => {
+                            note.w = (ow + dx).max(crate::annotations::MIN_W).round();
+                            note.h = (oh + dy).max(crate::annotations::MIN_H).round();
+                        }
+                    }
+                }
+                cx.notify();
+            }
             Some(Drag::Pan { start, pan }) if pressed => {
                 self.pan = *pan + (event.position - *start);
                 cx.notify();
@@ -714,8 +963,10 @@ impl SchemaDiagram {
     }
 
     fn finish_drag(&mut self, cx: &mut Context<Self>) {
-        if let Some(Drag::Node { moved: true, .. }) = self.drag {
-            self.save_layout(cx);
+        match self.drag {
+            Some(Drag::Node { moved: true, .. }) => self.save_layout(cx),
+            Some(Drag::Note { moved: true, .. }) => self.save_annotations(cx),
+            _ => {}
         }
         self.drag = None;
         cx.notify();
@@ -799,6 +1050,7 @@ impl SchemaDiagram {
             .iter()
             .map(|edge| edge.from == edge.to)
             .collect::<Vec<_>>();
+        let (areas, notes, editor) = self.render_annotations(cx);
         let wire_layer = canvas(
             move |bounds, _, _| viewport_cell.set(bounds),
             move |bounds, _, window, _| {
@@ -1067,12 +1319,22 @@ impl SchemaDiagram {
             .overflow_hidden()
             .bg(colors.editor)
             .cursor(match self.drag {
-                Some(Drag::Pan { .. }) | Some(Drag::Node { .. }) => gpui::CursorStyle::ClosedHand,
+                Some(Drag::Pan { .. }) | Some(Drag::Node { .. }) | Some(Drag::Note { .. }) => {
+                    gpui::CursorStyle::ClosedHand
+                }
                 None => gpui::CursorStyle::Arrow,
             })
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|this, event: &MouseDownEvent, _, cx| this.mouse_down(event, cx)),
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.mouse_down(event, window, cx)
+                }),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                    this.secondary_down(event, window, cx)
+                }),
             )
             .on_mouse_move(
                 cx.listener(|this, event: &MouseMoveEvent, _, cx| this.mouse_move(event, cx)),
@@ -1097,11 +1359,124 @@ impl SchemaDiagram {
                 }
                 cx.stop_propagation();
             }))
+            .children(areas)
             .child(wire_layer)
             .children(boxes)
+            .children(notes)
             .children(labels)
+            .children(editor)
             .child(minimap)
             .into_any_element()
+    }
+
+    fn render_annotations(
+        &self,
+        cx: &mut Context<Self>,
+    ) -> (Vec<AnyElement>, Vec<AnyElement>, Option<AnyElement>) {
+        let colors = cx.theme().colors;
+        let zoom = self.zoom;
+        let pan = self.pan;
+        let to_screen = move |x: f32, y: f32| point(pan.x + px(x * zoom), pan.y + px(y * zoom));
+        let editing = self.editing.as_ref().map(|(ix, _)| *ix);
+        let mut areas = Vec::new();
+        let mut notes = Vec::new();
+        for (ix, note) in self.annotations.iter().enumerate() {
+            let origin = to_screen(note.x, note.y);
+            let color = note.hsla();
+            let handle = div()
+                .absolute()
+                .right_0()
+                .bottom_0()
+                .size(px(crate::annotations::HANDLE * zoom))
+                .border_r_2()
+                .border_b_2()
+                .border_color(color.opacity(0.7));
+            match note.kind {
+                AnnotationKind::Area => areas.push(
+                    div()
+                        .absolute()
+                        .left(origin.x)
+                        .top(origin.y)
+                        .w(px(note.w * zoom))
+                        .h(px(note.h * zoom))
+                        .rounded(px(10. * zoom))
+                        .border_1()
+                        .border_color(color.opacity(0.55))
+                        .bg(color.opacity(0.07))
+                        .child(
+                            div()
+                                .h(px(crate::annotations::AREA_HEADER * zoom))
+                                .px(px(10. * zoom))
+                                .flex()
+                                .items_center()
+                                .text_size(px(12. * zoom))
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .text_color(color)
+                                .cursor_move()
+                                .when(editing != Some(ix), |this| {
+                                    this.child(if note.text.is_empty() {
+                                        SharedString::from(t("Area"))
+                                    } else {
+                                        SharedString::from(note.text.clone())
+                                    })
+                                }),
+                        )
+                        .child(handle)
+                        .into_any_element(),
+                ),
+                AnnotationKind::Note => notes.push(
+                    div()
+                        .absolute()
+                        .left(origin.x)
+                        .top(origin.y)
+                        .w(px(note.w * zoom))
+                        .h(px(note.h * zoom))
+                        .p(px(8. * zoom))
+                        .rounded(px(6. * zoom))
+                        .border_1()
+                        .border_color(color.opacity(0.6))
+                        .bg(colors.elevated.blend(color.opacity(0.2)))
+                        .shadow_sm()
+                        .overflow_hidden()
+                        .cursor_move()
+                        .text_size(px(12. * zoom))
+                        .text_color(colors.text)
+                        .when(editing != Some(ix), |this| {
+                            this.child(if note.text.is_empty() {
+                                div()
+                                    .text_color(colors.text_placeholder)
+                                    .child(t("Double-click to write"))
+                            } else {
+                                div().child(note.text.clone())
+                            })
+                        })
+                        .child(handle)
+                        .into_any_element(),
+                ),
+            }
+        }
+        let editor = self.editing.as_ref().and_then(|(ix, input)| {
+            let note = self.annotations.get(*ix)?;
+            let origin = to_screen(note.x, note.y);
+            let width = (note.w * zoom).max(180.);
+            Some(
+                div()
+                    .absolute()
+                    .left(origin.x)
+                    .top(origin.y)
+                    .w(px(width))
+                    .p_1()
+                    .rounded_md()
+                    .bg(colors.elevated)
+                    .border_1()
+                    .border_color(colors.accent)
+                    .shadow_md()
+                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                    .child(input.clone())
+                    .into_any_element(),
+            )
+        });
+        (areas, notes, editor)
     }
 
     fn render_minimap(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -1311,6 +1686,26 @@ impl SchemaDiagram {
                     .on_click(cx.listener(|this, _, _, cx| this.auto_arrange(cx))),
             )
             .child(
+                Button::new("er-add-area", t("Area"))
+                    .icon(IconName::Plus)
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Ghost)
+                    .tooltip(t("Add a colored area to group tables"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.add_annotation(AnnotationKind::Area, window, cx)
+                    })),
+            )
+            .child(
+                Button::new("er-add-note", t("Note"))
+                    .icon(IconName::Plus)
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Ghost)
+                    .tooltip(t("Add a note"))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.add_annotation(AnnotationKind::Note, window, cx)
+                    })),
+            )
+            .child(
                 Button::new("er-export-png", t("Export PNG"))
                     .icon(IconName::Download)
                     .size(ButtonSize::Compact)
@@ -1457,7 +1852,7 @@ mod tests {
                 indexed: true,
             }],
         }];
-        let svg = to_svg(&tables, &[(0., 0.)], &[]);
+        let svg = to_svg(&tables, &[(0., 0.)], &[], &[]);
         let png = render_png(&svg).expect("png");
         assert_eq!(&png[1..4], b"PNG");
     }
