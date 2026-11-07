@@ -124,8 +124,8 @@ Everything still missing to match CryoDB and to make every control in the app do
 ### Daily use (CryoDB parity)
 
 - [x] One result tab per row-returning statement when a script returns several result sets
-- [x] Follow a foreign key from a cell: opens the referenced table filtered by the value in an editable query tab (hidden for NULL; single-column keys)
-- [ ] Follow composite foreign keys, and follow keys on read-only connections or tables without a primary key
+- [x] Follow a foreign key from a cell: opens the referenced table filtered by the value in an editable query tab (hidden for NULL)
+- [x] Follow composite foreign keys, and follow keys on read-only connections or tables without a primary key
 - [x] Fix with AI on a failed query; Explain with AI for Compare tables differences
 - [x] Pin tabs and reorder them by dragging
 - [x] Rebind keyboard shortcuts in Settings › Keyboard (record, remove, reset; saved in keymap.json; menus and buttons show the live keys)

@@ -187,18 +187,12 @@ pub(crate) fn cell_menu(
         let follow = entity
             .read(cx)
             .follow_target(column)
-            .filter(|_| info.value.is_some())
-            .map(|(_, target)| target);
+            .filter(|_| info.value.is_some());
         let menu = match follow {
             Some(target) => {
                 let follow_view = view.clone();
                 menu.separator().entry(
-                    format!(
-                        "{} {}.{}",
-                        t("Open referenced row in"),
-                        target.table,
-                        target.column
-                    ),
+                    format!("{} {}", t("Open referenced row in"), target.label()),
                     Some(IconName::Link),
                     move |window, cx| {
                         let action = follow_view

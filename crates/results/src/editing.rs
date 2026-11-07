@@ -46,14 +46,70 @@ pub(crate) struct EditSource {
     pub editable: Vec<bool>,
     pub nullable: Vec<bool>,
     pub vectors: Vec<bool>,
-    pub references: Vec<Option<ForeignTarget>>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct ForeignTarget {
     pub schema: String,
     pub table: Arc<str>,
-    pub column: Arc<str>,
+    pub columns: Vec<(usize, Arc<str>)>,
+}
+
+impl ForeignTarget {
+    pub fn label(&self) -> String {
+        let columns: Vec<&str> = self.columns.iter().map(|(_, name)| name.as_ref()).collect();
+        format!("{}.{}", self.table, columns.join(", "))
+    }
+}
+
+#[derive(Clone, Default)]
+pub(crate) struct References {
+    pub connection: Option<ConnectionId>,
+    pub driver: Option<DriverKind>,
+    pub targets: Vec<Option<ForeignTarget>>,
+}
+
+fn foreign_targets(
+    table: &SourceTable,
+    result: &dyn ResultSet,
+    structure: &TableStructure,
+) -> Vec<Option<ForeignTarget>> {
+    let columns = result.columns();
+    let targets: Vec<ForeignTarget> = structure
+        .foreign_keys
+        .iter()
+        .filter(|fk| fk.columns.len() == fk.references_columns.len() && !fk.columns.is_empty())
+        .filter_map(|fk| {
+            let mapped: Option<Vec<(usize, Arc<str>)>> = fk
+                .columns
+                .iter()
+                .zip(fk.references_columns.iter())
+                .map(|(column, referenced)| {
+                    find_column(columns, column).map(|index| (index, referenced.clone()))
+                })
+                .collect();
+            let (schema, name) = match fk.references_table.split_once('.') {
+                Some((schema, name)) => (schema.to_string(), Arc::from(name)),
+                None => (
+                    table.schema.clone().unwrap_or_default(),
+                    fk.references_table.clone(),
+                ),
+            };
+            mapped.map(|columns| ForeignTarget {
+                schema,
+                table: name,
+                columns,
+            })
+        })
+        .collect();
+    (0..columns.len())
+        .map(|index| {
+            targets
+                .iter()
+                .find(|target| target.columns.iter().any(|(column, _)| *column == index))
+                .cloned()
+        })
+        .collect()
 }
 
 impl EditSource {
@@ -135,6 +191,7 @@ pub(crate) struct EditState {
     pub applying: bool,
     pub armed: Option<String>,
     pub base: Option<Arc<dyn ResultSet>>,
+    pub references: References,
     pub undo: Vec<Changes>,
     pub redo: Vec<Changes>,
     pub _catalog: Option<Subscription>,
@@ -328,33 +385,6 @@ fn build_source(
             })
         })
         .collect();
-    let references = columns
-        .iter()
-        .map(|column| {
-            structure
-                .foreign_keys
-                .iter()
-                .find(|fk| {
-                    fk.columns.len() == 1
-                        && fk.references_columns.len() == 1
-                        && fk.columns[0].eq_ignore_ascii_case(&column.name)
-                })
-                .map(|fk| {
-                    let (schema, name) = match fk.references_table.split_once('.') {
-                        Some((schema, name)) => (schema.to_string(), Arc::from(name)),
-                        None => (
-                            table.schema.clone().unwrap_or_default(),
-                            fk.references_table.clone(),
-                        ),
-                    };
-                    ForeignTarget {
-                        schema,
-                        table: name,
-                        column: fk.references_columns[0].clone(),
-                    }
-                })
-        })
-        .collect();
     Editing::Ready(Arc::new(EditSource {
         connection,
         driver,
@@ -364,17 +394,18 @@ fn build_source(
         editable,
         nullable,
         vectors,
-        references,
     }))
 }
 
 enum Resolved {
     Done(Editing),
+    Known(Editing, References),
     Fetch {
         connection: ConnectionId,
         driver: DriverKind,
         table: SourceTable,
         key: StructureKey,
+        read_only: bool,
     },
 }
 
@@ -447,11 +478,7 @@ impl ResultsView {
                 driver.name()
             ))));
         }
-        if connection.read_only {
-            return Resolved::Done(Editing::ReadOnly(SharedString::from(t(
-                "This connection is read-only.",
-            ))));
-        }
+        let read_only = connection.read_only;
         let statement = self
             .edit_statement()
             .unwrap_or_else(|| result.statement().to_string());
@@ -484,7 +511,17 @@ impl ResultsView {
         let key = (id, schema, table.table.clone());
         match self.edit.structures.get(&key) {
             Some(Ok(structure)) => {
-                Resolved::Done(build_source(id, driver, table, result.as_ref(), structure))
+                let references = References {
+                    connection: Some(id),
+                    driver: Some(driver),
+                    targets: foreign_targets(&table, result.as_ref(), structure),
+                };
+                let editing = if read_only {
+                    Editing::ReadOnly(SharedString::from(t("This connection is read-only.")))
+                } else {
+                    build_source(id, driver, table, result.as_ref(), structure)
+                };
+                Resolved::Known(editing, references)
             }
             Some(Err(reason)) => Resolved::Done(Editing::ReadOnly(reason.clone())),
             None => Resolved::Fetch {
@@ -492,6 +529,7 @@ impl ResultsView {
                 driver,
                 table,
                 key,
+                read_only,
             },
         }
     }
@@ -499,13 +537,19 @@ impl ResultsView {
     pub(crate) fn detect_editing(&mut self, cx: &mut Context<Self>) {
         self.edit.generation += 1;
         self.edit.task = None;
+        self.edit.references = References::default();
         self.editing = match self.resolve_editing(cx) {
             Resolved::Done(editing) => editing,
+            Resolved::Known(editing, references) => {
+                self.edit.references = references;
+                editing
+            }
             Resolved::Fetch {
                 connection,
                 driver,
                 table,
                 key,
+                read_only,
             } => {
                 let generation = self.edit.generation;
                 let (schema, name) = (key.1.clone(), key.2.clone());
@@ -521,9 +565,27 @@ impl ResultsView {
                                 table.table
                             ))
                         });
+                        let mut references = References::default();
                         let editing = match (&stored, this.result.as_ref()) {
                             (Ok(structure), Some(result)) => {
-                                build_source(connection, driver, table, result.as_ref(), structure)
+                                references = References {
+                                    connection: Some(connection),
+                                    driver: Some(driver),
+                                    targets: foreign_targets(&table, result.as_ref(), structure),
+                                };
+                                if read_only {
+                                    Editing::ReadOnly(SharedString::from(t(
+                                        "This connection is read-only.",
+                                    )))
+                                } else {
+                                    build_source(
+                                        connection,
+                                        driver,
+                                        table,
+                                        result.as_ref(),
+                                        structure,
+                                    )
+                                }
                             }
                             (Err(reason), _) => Editing::ReadOnly(reason.clone()),
                             (_, None) => Editing::Off,
@@ -533,6 +595,7 @@ impl ResultsView {
                         }
                         if this.edit.generation == generation {
                             this.editing = editing;
+                            this.edit.references = references;
                             this.edit.task = None;
                             cx.notify();
                         }
@@ -1149,10 +1212,8 @@ impl ResultsView {
         })
     }
 
-    pub(crate) fn follow_target(&self, column: usize) -> Option<(Arc<EditSource>, ForeignTarget)> {
-        let source = self.ready_source()?;
-        let target = source.references.get(column)?.clone()?;
-        Some((source, target))
+    pub(crate) fn follow_target(&self, column: usize) -> Option<ForeignTarget> {
+        self.edit.references.targets.get(column)?.clone()
     }
 
     pub(crate) fn foreign_key_action(
@@ -1160,18 +1221,29 @@ impl ResultsView {
         row: usize,
         column: usize,
     ) -> Option<actions::workspace::OpenRelated> {
-        let (source, target) = self.follow_target(column)?;
-        let value = self.result.as_ref()?.value(row, column);
-        if matches!(value, Value::Null) {
-            return None;
+        let target = self.follow_target(column)?;
+        let driver = self.edit.references.driver?;
+        let connection = self.edit.references.connection?;
+        let result = self.result.as_ref()?;
+        let mut predicates = Vec::with_capacity(target.columns.len());
+        for (index, name) in &target.columns {
+            let value = result.value(row, *index);
+            if matches!(value, Value::Null) {
+                return None;
+            }
+            predicates.push(format!(
+                "{} = {}",
+                session::sql_text::quote_ident(driver, name),
+                session::value_literal(driver, &value)
+            ));
         }
-        let literal = session::value_literal(source.driver, &value);
-        let table =
-            session::sql_text::qualified_ident(source.driver, &target.schema, &target.table);
-        let column_name = session::sql_text::quote_ident(source.driver, &target.column);
-        let sql = format!("SELECT *\nFROM {table}\nWHERE {column_name} = {literal};");
+        let table = session::sql_text::qualified_ident(driver, &target.schema, &target.table);
+        let sql = format!(
+            "SELECT *\nFROM {table}\nWHERE {};",
+            predicates.join("\n  AND ")
+        );
         Some(actions::workspace::OpenRelated {
-            connection: source.connection,
+            connection,
             title: SharedString::from(format!("{}.sql", target.table)),
             sql: SharedString::from(sql),
         })
