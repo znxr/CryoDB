@@ -125,7 +125,7 @@ impl NotificationPopover {
         let label = if muted == 1 {
             "1 source muted".to_string()
         } else {
-            format!("{muted} sources muted")
+            tf("{} sources muted", &[&muted])
         };
         Some(
             h_flex()

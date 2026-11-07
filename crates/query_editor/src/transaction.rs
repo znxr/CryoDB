@@ -244,7 +244,7 @@ impl QueryItem {
                     cx,
                     NotificationLevel::Success,
                     t("Transaction committed"),
-                    format!("{title} · Changes are now visible to other sessions."),
+                    tf("{} · Changes are now visible to other sessions.", &[&title]),
                 );
             }
             (_, Ok(())) => {
@@ -253,7 +253,7 @@ impl QueryItem {
                     cx,
                     NotificationLevel::Info,
                     t("Transaction rolled back"),
-                    format!("{title} · Uncommitted changes were discarded."),
+                    tf("{} · Uncommitted changes were discarded.", &[&title]),
                 );
             }
             (_, Err(error)) => {
@@ -267,7 +267,7 @@ impl QueryItem {
                     _ => t("Rollback failed"),
                 };
                 let detail = if lost {
-                    format!("{error} The transaction is no longer open.")
+                    tf("{} The transaction is no longer open.", &[&error])
                 } else {
                     error.to_string()
                 };

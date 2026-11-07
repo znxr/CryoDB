@@ -117,6 +117,39 @@ pub fn t(text: &'static str) -> &'static str {
     dictionary(index).get(text).copied().unwrap_or(text)
 }
 
+pub fn tf(template: &'static str, args: &[&dyn std::fmt::Display]) -> String {
+    let source = t(template);
+    let mut out = String::with_capacity(source.len() + args.len() * 8);
+    let mut next = 0usize;
+    let mut rest = source;
+    while let Some(start) = rest.find('{') {
+        out.push_str(&rest[..start]);
+        let after = &rest[start + 1..];
+        match after.find('}') {
+            Some(end) if after[..end].chars().all(|ch| ch.is_ascii_digit()) => {
+                let index = if end == 0 {
+                    let index = next;
+                    next += 1;
+                    index
+                } else {
+                    after[..end].parse().unwrap_or(usize::MAX)
+                };
+                match args.get(index) {
+                    Some(arg) => out.push_str(&arg.to_string()),
+                    None => out.push_str(&rest[start..start + end + 2]),
+                }
+                rest = &after[end + 1..];
+            }
+            _ => {
+                out.push('{');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,5 +167,13 @@ mod tests {
         assert_eq!(t("zz missing key"), "zz missing key");
         set_language("en");
         assert_eq!(t("Cancel"), "Cancel");
+    }
+
+    #[test]
+    fn formats_placeholders() {
+        assert_eq!(tf("zz {} of {}", &[&1, &"two"]), "zz 1 of two");
+        assert_eq!(tf("zz {1} then {0}", &[&"a", &"b"]), "zz b then a");
+        assert_eq!(tf("zz {json} {}", &[&3]), "zz {json} 3");
+        assert_eq!(tf("zz {}", &[]), "zz {}");
     }
 }

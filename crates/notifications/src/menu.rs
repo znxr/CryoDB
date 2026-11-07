@@ -61,9 +61,9 @@ pub(crate) fn item_menu(
     .separator()
     .entry(
         if muted {
-            format!("Unmute {source}")
+            tf("Unmute {}", &[&source])
         } else {
-            format!("Mute {source}")
+            tf("Mute {}", &[&source])
         },
         Some(if muted {
             IconName::Bell
@@ -75,7 +75,7 @@ pub(crate) fn item_menu(
         }),
     )
     .item(
-        ContextMenuItem::new(format!("Dismiss all from {source}"))
+        ContextMenuItem::new(tf("Dismiss all from {}", &[&source]))
             .icon(IconName::Trash)
             .danger()
             .on_click(with_popover(popover, move |this, cx| {
@@ -172,7 +172,7 @@ pub(crate) fn toast_menu(
             copy_notification(&copied, cx)
         })
         .entry(
-            format!("Mute {source}"),
+            tf("Mute {}", &[&source]),
             Some(IconName::BellOff),
             move |_, cx| {
                 state::set_muted(source.clone(), true, cx);

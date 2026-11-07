@@ -1,4 +1,4 @@
-use i18n::t;
+use i18n::{t, tf};
 use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
@@ -67,12 +67,12 @@ pub fn history_time_label(timestamp: i64, now: i64) -> Arc<str> {
 pub fn relative_time(timestamp: i64, now: i64) -> Arc<str> {
     let elapsed = now - timestamp;
     let label = match elapsed {
-        ..60 => String::from("now"),
-        60..3_600 => format!("{} min ago", elapsed / 60),
+        ..60 => String::from(t("now")),
+        60..3_600 => tf("{} min ago", &[&(elapsed / 60)]),
         _ => match day_gap(timestamp, now) {
-            Some(..=0) => format!("{} h ago", elapsed / 3_600),
+            Some(..=0) => tf("{} h ago", &[&(elapsed / 3_600)]),
             Some(1) => String::from(t("Yesterday")),
-            Some(gap) if gap < 7 => format!("{gap} days ago"),
+            Some(gap) if gap < 7 => tf("{} days ago", &[&gap]),
             _ => match (local(timestamp), local(now)) {
                 (Some(then), Some(now)) if then.year() == now.year() => {
                     then.format("%b %-d").to_string()

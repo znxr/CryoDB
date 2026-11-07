@@ -84,7 +84,9 @@ impl Workspace {
                 this.child(item("status-selection").child(muted(selection)))
             })
             .when_some(status.cursor, |this, (line, column)| {
-                this.child(item("status-cursor").child(muted(format!("Ln {line}, Col {column}"))))
+                this.child(
+                    item("status-cursor").child(muted(tf("Ln {}, Col {}", &[&line, &column]))),
+                )
             })
             .when_some(status.language, |this, language| {
                 this.child(item("status-language").child(muted(language)))

@@ -178,7 +178,7 @@ impl QueryItem {
             let label = if running.is_cancelling() {
                 String::from(t("Cancelling…"))
             } else {
-                format!("Running… {}", duration_label(running.elapsed()))
+                tf("Running… {}", &[&duration_label(running.elapsed())])
             };
             return h_flex()
                 .id("toolbar-running")

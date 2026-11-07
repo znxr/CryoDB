@@ -4,7 +4,7 @@ use crate::{ResultsView, clipboard::copy_to_clipboard, format::thousands, rows::
 
 fn page_size_label(size: Option<usize>) -> String {
     match size {
-        Some(size) => format!("{} / page", thousands(size)),
+        Some(size) => tf("{} / page", &[&thousands(size)]),
         None => t("All rows").to_owned(),
     }
 }
@@ -41,12 +41,12 @@ impl ResultsView {
         let filter_count = self.filters.len();
         let filtered_label = (filter_count > 0).then(|| {
             let count = if filter_count == 1 {
-                "1 filter".to_string()
+                t("1 filter").to_string()
             } else {
-                format!("{filter_count} filters")
+                tf("{} filters", &[&filter_count])
             };
             if self.is_filtered() {
-                format!("{count} · from {}", thousands(self.source_rows()))
+                tf("{} · from {}", &[&count, &thousands(self.source_rows())])
             } else {
                 count
             }

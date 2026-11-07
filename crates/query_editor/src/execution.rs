@@ -52,9 +52,9 @@ pub(crate) fn duration_label(elapsed: Duration) -> String {
 
 fn rows_label(count: u64) -> String {
     if count == 1 {
-        String::from("1 row")
+        String::from(t("1 row"))
     } else {
-        format!("{count} rows")
+        tf("{} rows", &[&count])
     }
 }
 
@@ -85,7 +85,7 @@ fn outcome_messages(outcomes: &[StatementOutcome]) -> Vec<ResultMessage> {
                 let count = rows.row_count() as u64;
                 messages.push(ResultMessage::new(
                     MessageLevel::Success,
-                    format!("{} returned in {took}", rows_label(count)),
+                    tf("{} returned in {}", &[&rows_label(count), &took]),
                 ));
                 if rows.is_truncated() {
                     messages.push(ResultMessage::new(
@@ -99,11 +99,11 @@ fn outcome_messages(outcomes: &[StatementOutcome]) -> Vec<ResultMessage> {
             }
             Ok(Output::Affected(count)) => messages.push(ResultMessage::new(
                 MessageLevel::Success,
-                format!("{} affected in {took}", rows_label(*count)),
+                tf("{} affected in {}", &[&rows_label(*count), &took]),
             )),
             Err(error) if error.is_cancelled() => messages.push(ResultMessage::new(
                 MessageLevel::Warning,
-                format!("Cancelled after {took}"),
+                tf("Cancelled after {}", &[&took]),
             )),
             Err(error) => messages.push(ResultMessage::new(MessageLevel::Error, error.to_string())),
         }
@@ -324,7 +324,7 @@ impl QueryItem {
             results.show_notice(
                 IconName::Stop,
                 t("Query cancelled"),
-                format!("Stopped after {}.", duration_label(wall)),
+                tf("Stopped after {}.", &[&duration_label(wall)]),
                 cx,
             );
         });
@@ -382,18 +382,25 @@ impl QueryItem {
         let elapsed: Duration = outcomes.iter().map(|outcome| outcome.elapsed).sum();
         let title = match (affected, outcomes.len()) {
             (0, 1) => String::from(t("Statement executed")),
-            (0, count) => format!("{count} statements executed"),
-            (affected, _) => format!("{} affected", rows_label(affected)),
+            (0, count) => tf("{} statements executed", &[&count]),
+            (affected, _) => tf("{} affected", &[&rows_label(affected)]),
         };
-        let mut detail = format!("Finished in {}", duration_label(elapsed));
+        let mut detail = tf("Finished in {}", &[&duration_label(elapsed)]);
         if affected > 0 && outcomes.len() > 1 {
-            detail.push_str(&format!(" across {} statements", outcomes.len()));
+            detail.push(' ');
+            detail.push_str(&tf("across {} statements", &[&outcomes.len()]));
         }
         detail.push('.');
         match warning_count(outcomes) {
             0 => {}
-            1 => detail.push_str(" 1 warning in Messages."),
-            count => detail.push_str(&format!(" {count} warnings in Messages.")),
+            1 => {
+                detail.push(' ');
+                detail.push_str(t("1 warning in Messages."));
+            }
+            count => {
+                detail.push(' ');
+                detail.push_str(&tf("{} warnings in Messages.", &[&count]));
+            }
         }
         self.results.update(cx, |results, cx| {
             results.show_notice(IconName::CheckCircle, title, detail, cx);
@@ -429,7 +436,10 @@ impl QueryItem {
         let title = match offset {
             Some(offset) => {
                 self.reveal_offset(offset, cx);
-                format!("Query failed at line {}", self.document.cursor.line + 1)
+                tf(
+                    "Query failed at line {}",
+                    &[&(self.document.cursor.line + 1)],
+                )
             }
             None => String::from(t("Query failed")),
         };
@@ -493,7 +503,7 @@ impl QueryItem {
             if connecting {
                 results.show_notice(
                     IconName::Loader,
-                    format!("Connecting to {name}…"),
+                    tf("Connecting to {}…", &[&name]),
                     t("The query runs as soon as the connection is open."),
                     cx,
                 );
@@ -502,7 +512,7 @@ impl QueryItem {
             let detail = reason.unwrap_or_else(|| String::from(t("Connect to run this query.")));
             results.show_notice(
                 IconName::Unplug,
-                format!("{name} is not connected"),
+                tf("{} is not connected", &[&name]),
                 detail,
                 cx,
             );
@@ -632,7 +642,7 @@ impl QueryItem {
                     session::notify(
                         cx,
                         domain::NotificationLevel::Error,
-                        format!("Couldn't switch to {database}"),
+                        tf("Couldn't switch to {}", &[&database]),
                         error.to_string(),
                     );
                 })
