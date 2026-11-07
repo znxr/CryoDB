@@ -24,7 +24,9 @@ enum Cmp {
     Eq,
     Ne,
     Gt,
+    Ge,
     Lt,
+    Le,
 }
 
 impl Cmp {
@@ -34,7 +36,9 @@ impl Cmp {
             Cmp::Eq => equal,
             Cmp::Ne => !equal,
             Cmp::Gt => value > target && !equal,
+            Cmp::Ge => value > target || equal,
             Cmp::Lt => value < target && !equal,
+            Cmp::Le => value < target || equal,
         }
     }
 
@@ -43,7 +47,9 @@ impl Cmp {
             Cmp::Eq => value == target,
             Cmp::Ne => value != target,
             Cmp::Gt => value > target,
+            Cmp::Ge => value >= target,
             Cmp::Lt => value < target,
+            Cmp::Le => value <= target,
         }
     }
 }
@@ -115,7 +121,7 @@ fn like(text: &[char], pattern: &[char]) -> bool {
 
 fn like_pattern(value: &str) -> Vec<char> {
     let lower = value.to_lowercase();
-    if lower.contains('%') {
+    if lower.contains('%') || lower.contains('_') {
         lower.chars().collect()
     } else {
         format!("%{lower}%").chars().collect()
@@ -143,22 +149,36 @@ impl Predicate {
     }
 }
 
-fn test_for(chip: &FilterChip, ty: ColumnType) -> Test {
+fn test_for(chip: &FilterChip, ty: ColumnType) -> Option<Test> {
     let value = chip.text();
     let cmp = match chip.op {
-        FilterOp::IsNull => return Test::Null,
-        FilterOp::IsNotNull => return Test::NotNull,
-        FilterOp::Like => return Test::Like(like_pattern(value)),
+        FilterOp::Sql => return None,
+        FilterOp::IsNull => return Some(Test::Null),
+        FilterOp::IsNotNull => return Some(Test::NotNull),
+        _ if value.is_empty() => return None,
+        FilterOp::Like => return Some(Test::Like(like_pattern(value))),
+        FilterOp::StartsWith => {
+            return Some(Test::Like(
+                format!("{}%", value.to_lowercase()).chars().collect(),
+            ));
+        }
+        FilterOp::EndsWith => {
+            return Some(Test::Like(
+                format!("%{}", value.to_lowercase()).chars().collect(),
+            ));
+        }
         FilterOp::Eq => Cmp::Eq,
         FilterOp::Ne => Cmp::Ne,
         FilterOp::Gt => Cmp::Gt,
+        FilterOp::Ge => Cmp::Ge,
         FilterOp::Lt => Cmp::Lt,
+        FilterOp::Le => Cmp::Le,
     };
-    match value.trim().parse::<f64>() {
+    Some(match value.trim().parse::<f64>() {
         Ok(number) if ty.is_numeric() => Test::Number(cmp, number),
         _ if ty == ColumnType::Boolean => Test::Text(cmp, value.trim().to_ascii_lowercase()),
         _ => Test::Text(cmp, value.to_owned()),
-    }
+    })
 }
 
 pub(crate) fn compile(result: &dyn ResultSet, chips: &[FilterChip]) -> Vec<Predicate> {
@@ -169,7 +189,7 @@ pub(crate) fn compile(result: &dyn ResultSet, chips: &[FilterChip]) -> Vec<Predi
             let column = columns.get(chip.column)?;
             Some(Predicate {
                 column: chip.column,
-                test: test_for(chip, column.ty),
+                test: test_for(chip, column.ty)?,
             })
         })
         .collect()
@@ -227,6 +247,7 @@ fn sort_rows(
 pub(crate) fn run(
     result: &dyn ResultSet,
     predicates: &[Predicate],
+    match_any: bool,
     sort: Option<(usize, SortDirection)>,
     cancel: &AtomicBool,
 ) -> Option<Arc<[u32]>> {
@@ -236,9 +257,15 @@ pub(crate) fn run(
         if row % CANCEL_STRIDE == 0 && cancel.load(Ordering::Relaxed) {
             return None;
         }
-        let keep = predicates
-            .iter()
-            .all(|predicate| predicate.matches(&result.value(row, predicate.column), &mut scratch));
+        let mut test = |predicate: &Predicate| {
+            predicate.matches(&result.value(row, predicate.column), &mut scratch)
+        };
+        let keep = predicates.is_empty()
+            || if match_any {
+                predicates.iter().any(&mut test)
+            } else {
+                predicates.iter().all(&mut test)
+            };
         if keep {
             rows.push(row as u32);
         }

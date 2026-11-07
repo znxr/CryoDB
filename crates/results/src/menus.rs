@@ -134,11 +134,13 @@ pub(crate) fn cell_menu(
         };
         let column = info.data;
         let value = info.value.clone();
-        let op = if value.is_some() {
-            FilterOp::Eq
+        let (op, exclude) = if value.is_some() {
+            (FilterOp::Eq, FilterOp::Ne)
         } else {
-            FilterOp::IsNull
+            (FilterOp::IsNull, FilterOp::IsNotNull)
         };
+        let exclude_value = value.clone();
+        let filter_column = view.clone();
         let menu = menu
             .header(format!("{} · row {}", info.column, thousands(info.row + 1)))
             .item(
@@ -155,6 +157,22 @@ pub(crate) fn cell_menu(
                 act(&view, move |this, cx| {
                     this.add_filter(column, op, value.clone(), cx);
                 }),
+            )
+            .entry(
+                "Exclude this value",
+                Some(IconName::FilterX),
+                act(&view, move |this, cx| {
+                    this.add_filter(column, exclude, exclude_value.clone(), cx);
+                }),
+            )
+            .entry(
+                format!("Filter {}…", info.column),
+                Some(IconName::ListFilter),
+                move |window, cx| {
+                    filter_column
+                        .update(cx, |this, cx| this.add_filter_and_edit(column, window, cx))
+                        .ok();
+                },
             )
             .separator();
         let state = edit_menu(entity.read(cx), Some(column));

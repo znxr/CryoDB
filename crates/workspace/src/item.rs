@@ -112,6 +112,12 @@ pub trait Item: Render + Focusable + EventEmitter<ItemEvent> {
     fn status(&self, _cx: &App) -> ItemStatus {
         ItemStatus::default()
     }
+
+    fn can_rename(&self, _cx: &App) -> bool {
+        false
+    }
+
+    fn rename(&mut self, _title: SharedString, _cx: &mut gpui::Context<Self>) {}
 }
 
 pub trait ItemHandle: 'static {
@@ -121,6 +127,8 @@ pub trait ItemHandle: 'static {
     fn dedup_key(&self, cx: &App) -> Option<SharedString>;
     fn connection(&self, cx: &App) -> Option<ConnectionId>;
     fn status(&self, cx: &App) -> ItemStatus;
+    fn can_rename(&self, cx: &App) -> bool;
+    fn rename(&self, title: SharedString, cx: &mut App);
     fn focus_handle(&self, cx: &App) -> FocusHandle;
     fn boxed_clone(&self) -> Box<dyn ItemHandle>;
 }
@@ -148,6 +156,14 @@ impl<T: Item> ItemHandle for Entity<T> {
 
     fn status(&self, cx: &App) -> ItemStatus {
         self.read(cx).status(cx)
+    }
+
+    fn can_rename(&self, cx: &App) -> bool {
+        self.read(cx).can_rename(cx)
+    }
+
+    fn rename(&self, title: SharedString, cx: &mut App) {
+        self.update(cx, |item, cx| item.rename(title, cx));
     }
 
     fn focus_handle(&self, cx: &App) -> FocusHandle {

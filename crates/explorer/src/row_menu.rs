@@ -80,16 +80,18 @@ fn connection_menu(
                 ops::disconnect(id, cx)
             })
         }
-        ConnectionStatus::Connecting => menu.item(
-            ContextMenuItem::new("Connecting…")
-                .icon(IconName::Loader)
-                .disabled(true),
-        ),
-        ConnectionStatus::Disconnected | ConnectionStatus::Failed => {
-            menu.entry("Connect", Some(IconName::Plug), move |_, cx| {
-                ops::connect(id, cx)
+        ConnectionStatus::Connecting => {
+            menu.entry("Cancel connecting", Some(IconName::Close), move |_, cx| {
+                ops::cancel_connect(id, cx)
             })
         }
+        ConnectionStatus::Disconnected | ConnectionStatus::Failed => menu
+            .entry("Connect", Some(IconName::Plug), move |_, cx| {
+                ops::connect(id, None, cx)
+            })
+            .entry("Connect read-only", Some(IconName::Lock), move |_, cx| {
+                ops::connect(id, Some(true), cx)
+            }),
     };
     let current = target.environment;
     menu.entry("Refresh", Some(IconName::Refresh), refresh(explorer))

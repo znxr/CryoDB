@@ -74,6 +74,7 @@ icons! {
     FilePlus => "file_plus",
     FileText => "file_text",
     Filter => "filter",
+    FilterX => "filter_x",
     FolderOpen => "folder_open",
     FolderPlus => "folder_plus",
     Folder => "folder",

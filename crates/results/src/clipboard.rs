@@ -216,6 +216,27 @@ pub(crate) fn export_text(
             .chain(data_rows.map(|row| csv_values(result, cols, row)))
             .collect::<Vec<_>>()
             .join("\n"),
+        ExportFormat::Tsv => {
+            let header = cols
+                .iter()
+                .filter_map(|col| result.columns().get(*col))
+                .map(|column| clean(&column.name))
+                .collect::<Vec<_>>()
+                .join("\t");
+            std::iter::once(header)
+                .chain(data_rows.map(|row| {
+                    cols.iter()
+                        .map(|col| {
+                            format::plain(result.value(row, *col))
+                                .map(|value| clean(&value))
+                                .unwrap_or_default()
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\t")
+                }))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
         ExportFormat::Json => {
             let objects: Vec<String> = data_rows.map(|row| row_json(result, cols, row)).collect();
             format!("[\n{}\n]", objects.join(",\n"))

@@ -66,25 +66,25 @@ of the new design for real. No design feature is dropped.
 
 ## Phase 6 — CryoDB GUI parity (inventory)
 
-- [ ] Read-only connect from the connection list ("Connect read-only")
-- [ ] Cancel an in-flight connection attempt (button and Escape) (session API done, UI pending)
+- [x] Read-only connect from the connection list ("Connect read-only")
+- [x] Cancel an in-flight connection attempt (button and Escape)
 - [x] Run the statement under the cursor; run the selection; multi-statement scripts
 - [x] Inline cell editing and row deletion with pending changes, saved atomically in one transaction (or inside the tab's open transaction); NULL, DEFAULT and `=expression` values, revert, copy SQL, read-only reasons, keyboard grid navigation, F6 editor/results focus
   - [x] Insert and duplicate rows (Insert, Ctrl+D), saved with the other changes and reloaded for generated keys
   - [x] Undo/redo history for pending changes (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, toolbar buttons)
   - [x] Grid scrollbars (drag, track click) and keyboard navigation that keeps the active cell in view on both axes
 - [ ] Alter column type, nullability and default from the table menu
-- [ ] Table filters: any/all matching, raw SQL condition, filter badge in the bottom bar
-- [ ] Cell menu: filter by value, exclude value, start a filter on the column
-- [ ] Keyboard paging (Ctrl+Arrow, Ctrl+Alt+Home/End)
-- [x] Export result as CSV, JSON, XLSX, SQL INSERT, Markdown (TSV pending)
+- [x] Table filters: any/all matching, raw SQL condition, filter badge in the bottom bar, ≥ ≤ starts/ends with
+- [x] Cell menu: filter by value, exclude value, start a filter on the column
+- [x] Keyboard paging (Ctrl+Arrow, Ctrl+Alt+Home/End)
+- [x] Export result as CSV, TSV, JSON, XLSX, SQL INSERT, Markdown
 - [ ] Compare a table with the same table on another connection
 - [ ] Data transfer between connections (CryoDB `transfer`)
 - [ ] Vector columns display and inspector, "Find similar rows"
 - [ ] Semantic search with embeddings (OpenAI, Voyage, Ollama)
 - [ ] PostgreSQL roles management
 - [ ] DDL viewer for the current table
-- [ ] Rename query tabs; tab icons per kind
+- [x] Rename query tabs (menu or double-click, renames the saved query too); tab icons per kind
 - [ ] AI modes: Ask, Draft to editor, Run read-only; reasoning rendering; activity status
 - [x] Learn from feedback: thumbs up/down (with an optional reason on thumbs down) are kept locally and guide later answers through the system prompt; opt-out in Settings
 - [ ] AI autocomplete in the editor (per provider, schema context, opt-in)

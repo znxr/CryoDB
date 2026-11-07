@@ -11,6 +11,7 @@ mod pane_view;
 mod panel;
 mod render;
 mod status_bar;
+mod tab_rename;
 mod title_bar;
 mod window_frame;
 mod workspace;

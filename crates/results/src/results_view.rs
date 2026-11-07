@@ -6,10 +6,10 @@ use std::{
 
 use actions::grid::{
     AddRow, ApplyChanges, CancelCellEdit, ClearSelection, CopySelection, DeleteRows,
-    DiscardChanges, DuplicateRows, EditCell, MoveDown, MoveLeft, MoveRight, MoveToFirstRow,
-    MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell, NextResultsPage, PageDown,
-    PageUp, PreviousCell, PreviousResultsPage, RedoChange, RevertSelection, SelectAll, SelectDown,
-    SelectLeft, SelectRight, SelectUp, SetNull, UndoChange,
+    DiscardChanges, DuplicateRows, EditCell, FirstResultsPage, LastResultsPage, MoveDown, MoveLeft,
+    MoveRight, MoveToFirstRow, MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell,
+    NextResultsPage, PageDown, PageUp, PreviousCell, PreviousResultsPage, RedoChange,
+    RevertSelection, SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp, SetNull, UndoChange,
 };
 use domain::ResultSet;
 use gpui::{
@@ -104,6 +104,7 @@ pub struct ResultsView {
     pub(crate) focus_handle: FocusHandle,
     pub(crate) filters: Vec<FilterChip>,
     pub(crate) filter_bar: bool,
+    pub(crate) match_any: bool,
     pub(crate) next_filter: usize,
     pub(crate) page: usize,
     pub(crate) page_size: Option<usize>,
@@ -145,6 +146,7 @@ impl ResultsView {
             focus_handle: cx.focus_handle(),
             filters: Vec::new(),
             filter_bar: false,
+            match_any: false,
             next_filter: 1,
             page: 0,
             page_size: Some(DEFAULT_PAGE_SIZE),
@@ -313,6 +315,8 @@ impl ResultsView {
             .on_action(cx.listener(|this, _: &DeleteRows, _, cx| this.toggle_delete_rows(cx)))
             .on_action(cx.listener(|this, _: &AddRow, window, cx| this.add_row(window, cx)))
             .on_action(cx.listener(|this, _: &NextResultsPage, _, cx| this.step_page(true, cx)))
+            .on_action(cx.listener(|this, _: &FirstResultsPage, _, cx| this.edge_page(false, cx)))
+            .on_action(cx.listener(|this, _: &LastResultsPage, _, cx| this.edge_page(true, cx)))
             .on_action(
                 cx.listener(|this, _: &PreviousResultsPage, _, cx| this.step_page(false, cx)),
             )

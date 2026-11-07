@@ -39,7 +39,21 @@ fn tab_menu(
     workspace: gpui::WeakEntity<Workspace>,
     item_id: EntityId,
     label: SharedString,
+    renamable: bool,
 ) -> ContextMenu {
+    let rename = workspace.clone();
+    let menu = if renamable {
+        menu.entry("Rename…", Some(IconName::Pencil), move |window, cx| {
+            rename
+                .update(cx, |workspace, cx| {
+                    workspace.start_rename(item_id, window, cx)
+                })
+                .ok();
+        })
+        .separator()
+    } else {
+        menu
+    };
     let close = workspace.clone();
     let close_others = workspace.clone();
     let close_right = workspace.clone();
@@ -84,16 +98,34 @@ impl Workspace {
         content: TabContent,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if let Some(rename) = self
+            .renaming
+            .as_ref()
+            .filter(|rename| rename.item_id == item_id)
+        {
+            return self.render_rename_input(rename, cx);
+        }
         let active = ix == self.pane.active;
         let weak = self.weak_handle();
         let label = content.label.clone();
+        let renamable = self.can_rename_item(item_id, cx);
         let tab = Tab::new(("pane-tab", ix), content.label.clone())
             .active(active)
             .dirty(content.dirty)
             .when_some(content.icon, |tab, (icon, color)| tab.icon(icon, color))
-            .on_click(cx.listener(move |this, _, window, cx| this.activate_item(ix, window, cx)))
+            .on_click(
+                cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                    if event.click_count() >= 2 && renamable {
+                        this.start_rename(item_id, window, cx);
+                    } else {
+                        this.activate_item(ix, window, cx);
+                    }
+                }),
+            )
             .on_close(cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)))
-            .context_menu(move |menu, _, _| tab_menu(menu, weak.clone(), item_id, label.clone()));
+            .context_menu(move |menu, _, _| {
+                tab_menu(menu, weak.clone(), item_id, label.clone(), renamable)
+            });
 
         div()
             .id(("pane-tab-slot", ix))

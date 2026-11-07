@@ -15,19 +15,28 @@ pub(crate) enum FilterOp {
     Eq,
     Ne,
     Gt,
+    Ge,
     Lt,
+    Le,
     Like,
+    StartsWith,
+    EndsWith,
     IsNull,
     IsNotNull,
+    Sql,
 }
 
 impl FilterOp {
-    pub const ALL: [FilterOp; 7] = [
+    pub const COLUMN: [FilterOp; 11] = [
         Self::Eq,
         Self::Ne,
         Self::Gt,
+        Self::Ge,
         Self::Lt,
+        Self::Le,
         Self::Like,
+        Self::StartsWith,
+        Self::EndsWith,
         Self::IsNull,
         Self::IsNotNull,
     ];
@@ -37,18 +46,15 @@ impl FilterOp {
             Self::Eq => "=",
             Self::Ne => "≠",
             Self::Gt => ">",
+            Self::Ge => "≥",
             Self::Lt => "<",
-            Self::Like => "LIKE",
+            Self::Le => "≤",
+            Self::Like => "contains",
+            Self::StartsWith => "starts with",
+            Self::EndsWith => "ends with",
             Self::IsNull => "IS NULL",
             Self::IsNotNull => "IS NOT NULL",
-        }
-    }
-
-    pub const fn sql(self) -> &'static str {
-        match self {
-            Self::Ne => "<>",
-            Self::Like => "ILIKE",
-            op => op.symbol(),
+            Self::Sql => "SQL",
         }
     }
 
@@ -79,27 +85,20 @@ impl FilterChip {
         self.value.as_ref().map_or("", |value| value.as_ref())
     }
 
+    pub fn is_sql(&self) -> bool {
+        self.op == FilterOp::Sql
+    }
+
     pub fn label(&self) -> SharedString {
+        if self.is_sql() {
+            let shown: String = self.text().chars().take(48).collect();
+            return shown.into();
+        }
         if !self.op.takes_value() {
             return format!("{} {}", self.name, self.op.symbol()).into();
         }
         let shown: String = self.text().chars().take(28).collect();
         format!("{} {} {}", self.name, self.op.symbol(), quoted(&shown)).into()
-    }
-
-    pub fn sql(&self) -> String {
-        if !self.op.takes_value() {
-            return format!("{} {}", self.name, self.op.sql());
-        }
-        let value = self.text().replace('\'', "''");
-        let value = if self.op == FilterOp::Like && !value.contains('%') {
-            format!("'%{value}%'")
-        } else if self.op == FilterOp::Like {
-            format!("'{value}'")
-        } else {
-            quoted(&value)
-        };
-        format!("{} {} {value}", self.name, self.op.sql())
     }
 }
 
@@ -118,18 +117,59 @@ impl ResultsView {
             .get(column)?
             .name
             .to_string();
+        Some(self.push_filter(column, name.into(), op, value, cx))
+    }
+
+    fn push_filter(
+        &mut self,
+        column: usize,
+        name: SharedString,
+        op: FilterOp,
+        value: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) -> usize {
         let id = self.next_filter;
         self.filters.push(FilterChip {
             id,
             column,
-            name: name.into(),
+            name,
             op,
             value,
         });
         self.next_filter += 1;
         self.filter_bar = true;
         self.apply_view_query(cx);
-        Some(id)
+        id
+    }
+
+    pub(crate) fn supports_sql_filters(&self) -> bool {
+        self.server_mode()
+    }
+
+    pub(crate) fn add_sql_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.supports_sql_filters() {
+            return;
+        }
+        let id = self.next_filter;
+        self.filters.push(FilterChip {
+            id,
+            column: usize::MAX,
+            name: "SQL".into(),
+            op: FilterOp::Sql,
+            value: None,
+        });
+        self.next_filter += 1;
+        self.filter_bar = true;
+        cx.notify();
+        self.edit_filter(id, window, cx);
+    }
+
+    pub(crate) fn set_match_any(&mut self, match_any: bool, cx: &mut Context<Self>) {
+        if self.match_any == match_any {
+            return;
+        }
+        self.match_any = match_any;
+        self.apply_view_query(cx);
     }
 
     pub(crate) fn add_filter_and_edit(
@@ -188,7 +228,11 @@ impl ResultsView {
             return;
         };
         let columns = result.columns();
+        let server = self.server_mode();
         self.filters.retain(|filter| {
+            if filter.is_sql() {
+                return server;
+            }
             columns
                 .get(filter.column)
                 .is_some_and(|column| *column.name == *filter.name.as_ref())
@@ -218,6 +262,7 @@ impl ResultsView {
             .as_ref()
             .map(|result| predicate::compile(result.as_ref(), &self.filters))
             .unwrap_or_default();
+        let match_any = self.match_any;
         let sort = self.layout.as_ref().and_then(|layout| layout.sort);
         let result = match self.result.clone() {
             Some(result) if !predicates.is_empty() || sort.is_some() => result,
@@ -228,8 +273,13 @@ impl ResultsView {
             }
         };
         if result.row_count() <= INLINE_ROWS {
-            self.order =
-                predicate::run(result.as_ref(), &predicates, sort, &AtomicBool::new(false));
+            self.order = predicate::run(
+                result.as_ref(),
+                &predicates,
+                match_any,
+                sort,
+                &AtomicBool::new(false),
+            );
             self.reset_view(cx);
             return;
         }
@@ -237,7 +287,7 @@ impl ResultsView {
         self.filter_cancel = cancel.clone();
         self.filtering = true;
         let job = cx.background_spawn(async move {
-            predicate::run(result.as_ref(), &predicates, sort, &cancel)
+            predicate::run(result.as_ref(), &predicates, match_any, sort, &cancel)
         });
         self.filter_task = Some(cx.spawn(async move |this, cx| {
             let Some(rows) = job.await else {
@@ -254,9 +304,13 @@ impl ResultsView {
         self.reset_view(cx);
     }
 
-    pub(crate) fn where_clause(&self) -> String {
-        let parts: Vec<String> = self.filters.iter().map(FilterChip::sql).collect();
-        format!("WHERE {}", parts.join(" AND "))
+    pub(crate) fn where_clause(&self, cx: &App) -> String {
+        let driver = self.filter_driver(cx);
+        let filters = self.server_filters();
+        format!(
+            "WHERE {}",
+            session::paging::where_condition(driver, &filters, self.match_any)
+        )
     }
 
     pub(crate) fn render_filter_bar(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -288,7 +342,7 @@ impl ResultsView {
                     .context_menu(move |menu, _, cx| {
                         let where_clause = menu_view
                             .upgrade()
-                            .map(|view| view.read(cx).where_clause())
+                            .map(|view| view.read(cx).where_clause(cx))
                             .unwrap_or_default();
                         let (edit, remove) = (menu_view.clone(), menu_view.clone());
                         menu.entry(
@@ -330,17 +384,45 @@ impl ResultsView {
             })
             .collect();
 
+        let sql_view = weak.clone();
+        let sql_option = self.supports_sql_filters().then(|| {
+            SelectOption::new("SQL condition…").on_select(move |window, cx| {
+                sql_view
+                    .update(cx, |this, cx| this.add_sql_filter(window, cx))
+                    .ok();
+            })
+        });
         let add = Select::new("add-filter", "Add filter")
             .icon(IconName::Plus)
             .size(ButtonSize::Compact)
             .style(ButtonStyle::Ghost)
-            .options(columns.into_iter().map(|(column, name)| {
-                let view = weak.clone();
-                SelectOption::new(name).on_select(move |window, cx| {
-                    view.update(cx, |this, cx| this.add_filter_and_edit(column, window, cx))
-                        .ok();
+            .options(
+                columns
+                    .into_iter()
+                    .map(|(column, name)| {
+                        let view = weak.clone();
+                        SelectOption::new(name).on_select(move |window, cx| {
+                            view.update(cx, |this, cx| {
+                                this.add_filter_and_edit(column, window, cx)
+                            })
+                            .ok();
+                        })
+                    })
+                    .chain(sql_option),
+            );
+
+        let combinator = (self.filters.len() > 1).then(|| {
+            let any = self.match_any;
+            Button::new("filters-match", if any { "Match any" } else { "Match all" })
+                .size(ButtonSize::Compact)
+                .style(ButtonStyle::Outlined)
+                .tooltip(if any {
+                    "Rows matching at least one filter (OR). Click to require all."
+                } else {
+                    "Rows matching every filter (AND). Click to accept any."
                 })
-            }));
+                .on_click(cx.listener(move |this, _, _, cx| this.set_match_any(!any, cx)))
+        });
 
         let status = self.filtering.then(|| {
             h_flex()
@@ -381,6 +463,7 @@ impl ResultsView {
                     .color(Color::Muted)
                     .mono(),
             )
+            .children(combinator)
             .children(chips)
             .child(add)
             .child(div().flex_1())

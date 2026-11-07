@@ -346,7 +346,7 @@ impl Explorer {
                                         .style(ButtonStyle::Outlined)
                                         .on_click(move |_, _, cx| {
                                             cx.stop_propagation();
-                                            ops::connect(id, cx)
+                                            ops::connect(id, None, cx)
                                         }),
                                 )
                                 .child(StatusDot::new(domain_ui::status_color(status))),

@@ -249,10 +249,15 @@ pub enum FilterKind {
     Eq,
     Ne,
     Gt,
+    Ge,
     Lt,
+    Le,
     Like,
+    StartsWith,
+    EndsWith,
     IsNull,
     IsNotNull,
+    Sql,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -273,6 +278,7 @@ pub struct ServerFilter {
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct ServerQuery {
     pub filters: Vec<ServerFilter>,
+    pub match_any: bool,
     pub sort: Option<(String, bool)>,
 }
 
@@ -347,7 +353,22 @@ fn filter_literal(driver: DriverKind, filter: &ServerFilter) -> String {
     }
 }
 
+fn like_condition(driver: DriverKind, column: &str, pattern: String) -> String {
+    let text = match driver {
+        DriverKind::SqlServer => format!("CAST({column} AS NVARCHAR(MAX))"),
+        DriverKind::MySql | DriverKind::MariaDb => format!("CAST({column} AS CHAR)"),
+        _ => format!("CAST({column} AS TEXT)"),
+    };
+    format!(
+        "LOWER({text}) LIKE LOWER({})",
+        crate::edits::string_literal(driver, &pattern)
+    )
+}
+
 fn condition(driver: DriverKind, filter: &ServerFilter) -> String {
+    if filter.kind == FilterKind::Sql {
+        return format!("({})", filter.value.trim());
+    }
     let column = crate::sql_text::quote_ident(driver, &filter.column);
     let op = match filter.kind {
         FilterKind::IsNull => return format!("{column} IS NULL"),
@@ -358,22 +379,45 @@ fn condition(driver: DriverKind, filter: &ServerFilter) -> String {
             } else {
                 format!("%{}%", filter.value)
             };
-            let text = match driver {
-                DriverKind::SqlServer => format!("CAST({column} AS NVARCHAR(MAX))"),
-                DriverKind::MySql | DriverKind::MariaDb => format!("CAST({column} AS CHAR)"),
-                _ => format!("CAST({column} AS TEXT)"),
-            };
-            return format!(
-                "LOWER({text}) LIKE LOWER({})",
-                crate::edits::string_literal(driver, &pattern)
-            );
+            return like_condition(driver, &column, pattern);
+        }
+        FilterKind::StartsWith => {
+            return like_condition(driver, &column, format!("{}%", filter.value));
+        }
+        FilterKind::EndsWith => {
+            return like_condition(driver, &column, format!("%{}", filter.value));
         }
         FilterKind::Eq => "=",
         FilterKind::Ne => "<>",
         FilterKind::Gt => ">",
+        FilterKind::Ge => ">=",
         FilterKind::Lt => "<",
+        FilterKind::Le => "<=",
+        FilterKind::Sql => unreachable!(),
     };
     format!("{column} {op} {}", filter_literal(driver, filter))
+}
+
+pub fn where_condition(driver: DriverKind, filters: &[ServerFilter], match_any: bool) -> String {
+    let parts = filters
+        .iter()
+        .map(|filter| condition(driver, filter))
+        .collect::<Vec<_>>();
+    if match_any && parts.len() > 1 {
+        parts
+            .iter()
+            .map(|part| {
+                if part.starts_with('(') {
+                    part.clone()
+                } else {
+                    format!("({part})")
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" OR ")
+    } else {
+        parts.join(" AND ")
+    }
 }
 
 pub fn filtered_statement(driver: DriverKind, base: &str, query: &ServerQuery) -> String {
@@ -404,12 +448,7 @@ pub fn filtered_statement(driver: DriverKind, base: &str, query: &ServerQuery) -
     };
     let mut sql = format!("SELECT * FROM ({inner}) cryo_page");
     if !query.filters.is_empty() {
-        let conditions = query
-            .filters
-            .iter()
-            .map(|filter| condition(driver, filter))
-            .collect::<Vec<_>>()
-            .join(" AND ");
+        let conditions = where_condition(driver, &query.filters, query.match_any);
         sql.push_str(&format!("\nWHERE {conditions}"));
     }
     let order = match &query.sort {
@@ -530,6 +569,7 @@ mod tests {
                     value_kind: ValueKind::Number,
                 },
             ],
+            match_any: false,
             sort: Some(("name".into(), true)),
         };
         assert_eq!(
@@ -542,6 +582,7 @@ mod tests {
     fn simple_base_order_moves_outside() {
         let query = ServerQuery {
             filters: vec![text_filter("status", FilterKind::Eq, "paid")],
+            match_any: false,
             sort: None,
         };
         assert_eq!(
@@ -574,6 +615,7 @@ mod tests {
                     value_kind: ValueKind::Bool,
                 },
             ],
+            match_any: false,
             sort: None,
         };
         assert_eq!(
@@ -587,6 +629,28 @@ mod tests {
                 &ServerQuery::default()
             ),
             "SELECT * FROM t"
+        );
+    }
+
+    #[test]
+    fn any_match_and_raw_sql_conditions() {
+        let query = ServerQuery {
+            filters: vec![
+                text_filter("name", FilterKind::StartsWith, "Ann"),
+                text_filter("", FilterKind::Sql, "age >= 18 AND city = 'Lima'"),
+                ServerFilter {
+                    column: "score".into(),
+                    kind: FilterKind::Le,
+                    value: "9.5".into(),
+                    value_kind: ValueKind::Number,
+                },
+            ],
+            match_any: true,
+            sort: None,
+        };
+        assert_eq!(
+            filtered_statement(DriverKind::Postgres, "SELECT * FROM t", &query),
+            "SELECT * FROM (SELECT * FROM t) cryo_page\nWHERE (LOWER(CAST(\"name\" AS TEXT)) LIKE LOWER('Ann%')) OR (age >= 18 AND city = 'Lima') OR (\"score\" <= 9.5)"
         );
     }
 }

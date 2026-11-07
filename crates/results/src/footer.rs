@@ -38,9 +38,19 @@ impl ResultsView {
                 if truncated { "+ (row limit)" } else { "" }
             )
         };
-        let filtered_label = self
-            .is_filtered()
-            .then(|| format!("filtered from {}", thousands(self.source_rows())));
+        let filter_count = self.filters.len();
+        let filtered_label = (filter_count > 0).then(|| {
+            let count = if filter_count == 1 {
+                "1 filter".to_string()
+            } else {
+                format!("{filter_count} filters")
+            };
+            if self.is_filtered() {
+                format!("{count} · from {}", thousands(self.source_rows()))
+            } else {
+                count
+            }
+        });
         let last_page = pages - 1;
         let summary = self.summary.clone();
         let has_summary = summary.is_some();
@@ -119,7 +129,29 @@ impl ResultsView {
             .when_some(filtered_label, |this, label| {
                 this.child(
                     h_flex()
+                        .id("footer-filters")
                         .gap_1()
+                        .px_1()
+                        .rounded_sm()
+                        .cursor_pointer()
+                        .hover(|this| this.bg(colors.element_hover))
+                        .tooltip(ui::Tooltip::text(
+                            "Show or hide the filter bar. Right-click to clear.",
+                        ))
+                        .on_click(cx.listener(|this, _, _, cx| this.toggle_filter_bar(cx)))
+                        .context_menu({
+                            let view = weak.clone();
+                            move |menu, _, _| {
+                                let clear = view.clone();
+                                menu.entry(
+                                    "Clear filters",
+                                    Some(IconName::FilterX),
+                                    move |_, cx| {
+                                        clear.update(cx, |this, cx| this.clear_filters(cx)).ok();
+                                    },
+                                )
+                            }
+                        })
                         .child(
                             Icon::new(IconName::Filter)
                                 .size(IconSize::XSmall)
@@ -154,14 +186,14 @@ impl ResultsView {
                 IconButton::new("page-first", IconName::ArrowLeft)
                     .size(ButtonSize::Compact)
                     .disabled(self.page == 0)
-                    .tooltip("First page")
+                    .tooltip("First page · Ctrl Alt Home")
                     .on_click(cx.listener(|this, _, _, cx| this.set_page(0, cx))),
             )
             .child(
                 IconButton::new("page-prev", IconName::ChevronLeft)
                     .size(ButtonSize::Compact)
                     .disabled(self.page == 0)
-                    .tooltip("Previous page")
+                    .tooltip("Previous page · Ctrl ←")
                     .on_click(cx.listener(|this, _, _, cx| {
                         let page = this.page.saturating_sub(1);
                         this.set_page(page, cx)
@@ -181,7 +213,7 @@ impl ResultsView {
                 IconButton::new("page-next", IconName::ChevronRight)
                     .size(ButtonSize::Compact)
                     .disabled(self.page >= last_page)
-                    .tooltip("Next page")
+                    .tooltip("Next page · Ctrl →")
                     .on_click(cx.listener(|this, _, _, cx| {
                         let page = this.page + 1;
                         this.set_page(page, cx)
@@ -191,7 +223,7 @@ impl ResultsView {
                 IconButton::new("page-last", IconName::ArrowRight)
                     .size(ButtonSize::Compact)
                     .disabled(self.page >= last_page)
-                    .tooltip("Last page")
+                    .tooltip("Last page · Ctrl Alt End")
                     .on_click(cx.listener(move |this, _, _, cx| this.set_page(last_page, cx))),
             );
 

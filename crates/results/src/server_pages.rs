@@ -31,7 +31,7 @@ pub(crate) struct ServerPaging {
     pub applied: ServerQuery,
 }
 
-type ViewQuery = (Vec<FilterChip>, Option<(usize, SortDirection)>);
+type ViewQuery = (Vec<FilterChip>, bool, Option<(usize, SortDirection)>);
 
 #[derive(Default)]
 pub(crate) struct PagingState {
@@ -47,10 +47,15 @@ fn filter_kind(op: FilterOp) -> FilterKind {
         FilterOp::Eq => FilterKind::Eq,
         FilterOp::Ne => FilterKind::Ne,
         FilterOp::Gt => FilterKind::Gt,
+        FilterOp::Ge => FilterKind::Ge,
         FilterOp::Lt => FilterKind::Lt,
+        FilterOp::Le => FilterKind::Le,
         FilterOp::Like => FilterKind::Like,
+        FilterOp::StartsWith => FilterKind::StartsWith,
+        FilterOp::EndsWith => FilterKind::EndsWith,
         FilterOp::IsNull => FilterKind::IsNull,
         FilterOp::IsNotNull => FilterKind::IsNotNull,
+        FilterOp::Sql => FilterKind::Sql,
     }
 }
 
@@ -91,16 +96,28 @@ impl ResultsView {
             .map(|server| server.base.clone())
     }
 
-    fn view_query(&self) -> ServerQuery {
+    pub(crate) fn filter_driver(&self, cx: &App) -> domain::DriverKind {
+        self.paging_driver(cx)
+            .unwrap_or(domain::DriverKind::Postgres)
+    }
+
+    pub(crate) fn server_filters(&self) -> Vec<ServerFilter> {
         let Some(result) = self.result.as_ref() else {
-            return ServerQuery::default();
+            return Vec::new();
         };
         let columns = result.columns();
-        let filters = self
-            .filters
+        self.filters
             .iter()
-            .filter(|chip| !chip.op.takes_value() || !chip.text().is_empty())
+            .filter(|chip| !chip.op.takes_value() || !chip.text().trim().is_empty())
             .filter_map(|chip| {
+                if chip.is_sql() {
+                    return Some(ServerFilter {
+                        column: String::new(),
+                        kind: FilterKind::Sql,
+                        value: chip.text().to_string(),
+                        value_kind: ValueKind::Text,
+                    });
+                }
                 let column = columns.get(chip.column)?;
                 let value_kind = if column.ty.is_numeric() {
                     ValueKind::Number
@@ -116,7 +133,16 @@ impl ResultsView {
                     value_kind,
                 })
             })
-            .collect();
+            .collect()
+    }
+
+    fn view_query(&self) -> ServerQuery {
+        let Some(result) = self.result.as_ref() else {
+            return ServerQuery::default();
+        };
+        let columns = result.columns();
+        let filters = self.server_filters();
+        let match_any = self.match_any && filters.len() > 1;
         let sort = self
             .layout
             .as_ref()
@@ -125,12 +151,17 @@ impl ResultsView {
                 let name = columns.get(column)?.name.to_string();
                 Some((name, direction == SortDirection::Descending))
             });
-        ServerQuery { filters, sort }
+        ServerQuery {
+            filters,
+            match_any,
+            sort,
+        }
     }
 
     fn snapshot_view(&self) -> ViewQuery {
         (
             self.filters.clone(),
+            self.match_any,
             self.layout.as_ref().and_then(|layout| layout.sort),
         )
     }
@@ -155,10 +186,11 @@ impl ResultsView {
     }
 
     fn restore_view(&mut self, cx: &mut Context<Self>) {
-        let Some((filters, sort)) = self.paging.last_good.clone() else {
+        let Some((filters, match_any, sort)) = self.paging.last_good.clone() else {
             return;
         };
         self.filters = filters;
+        self.match_any = match_any;
         if let Some(layout) = self.layout.as_mut() {
             layout.sort = sort;
         }
@@ -288,6 +320,29 @@ impl ResultsView {
         cx.notify();
     }
 
+    pub(crate) fn edge_page(&mut self, last: bool, cx: &mut Context<Self>) {
+        let Some(server) = self.paging.server.clone() else {
+            let page = if last {
+                self.page_count().saturating_sub(1)
+            } else {
+                0
+            };
+            self.set_page(page, cx);
+            return;
+        };
+        let limit = server.limit.max(1);
+        let target = if last {
+            server
+                .total
+                .map(|total| (total.saturating_sub(1) as usize / limit) * limit)
+        } else {
+            Some(0)
+        };
+        if let Some(target) = target.filter(|target| *target != server.offset) {
+            self.load_server_page(target, limit, cx);
+        }
+    }
+
     pub(crate) fn step_page(&mut self, forward: bool, cx: &mut Context<Self>) {
         let Some(server) = self.paging.server.clone() else {
             let page = if forward {
@@ -392,7 +447,7 @@ impl ResultsView {
                 IconButton::new("server-page-first", IconName::ArrowLeft)
                     .size(ButtonSize::Compact)
                     .disabled(!has_prev || server.loading)
-                    .tooltip("First page")
+                    .tooltip("First page · Ctrl Alt Home")
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.load_server_page(0, limit, cx)),
                     ),
@@ -401,7 +456,7 @@ impl ResultsView {
                 IconButton::new("server-page-prev", IconName::ChevronLeft)
                     .size(ButtonSize::Compact)
                     .disabled(!has_prev || server.loading)
-                    .tooltip("Previous page")
+                    .tooltip("Previous page · Ctrl ←")
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.load_server_page(offset.saturating_sub(limit), limit, cx)
                     })),
@@ -421,7 +476,7 @@ impl ResultsView {
                 IconButton::new("server-page-next", IconName::ChevronRight)
                     .size(ButtonSize::Compact)
                     .disabled(!has_next || server.loading)
-                    .tooltip("Next page")
+                    .tooltip("Next page · Ctrl →")
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.load_server_page(offset + limit, limit, cx)
                     })),
@@ -430,7 +485,7 @@ impl ResultsView {
                 IconButton::new("server-page-last", IconName::ArrowRight)
                     .size(ButtonSize::Compact)
                     .disabled(last_offset.is_none_or(|last| last <= offset) || server.loading)
-                    .tooltip("Last page")
+                    .tooltip("Last page · Ctrl Alt End")
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(last) = last_offset {
                             this.load_server_page(last, limit, cx)

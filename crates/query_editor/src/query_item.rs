@@ -267,6 +267,26 @@ impl Item for QueryItem {
         }
     }
 
+    fn can_rename(&self, _cx: &App) -> bool {
+        self.document.doc.kind == DocumentKind::Query
+    }
+
+    fn rename(&mut self, title: SharedString, cx: &mut Context<Self>) {
+        let title = title.trim();
+        if title.is_empty() || !self.can_rename(cx) || *self.document.doc.title == *title {
+            return;
+        }
+        let title: Arc<str> = Arc::from(title);
+        self.document.doc.title = title.clone();
+        if let Some(id) = self.saved_id {
+            SavedQueryStore::global(cx).update(cx, |store, cx| {
+                store.update(id, cx, |query| query.name = title.clone());
+            });
+        }
+        cx.emit(ItemEvent::UpdateTab);
+        cx.notify();
+    }
+
     fn dedup_key(&self, _cx: &App) -> Option<SharedString> {
         let doc = &self.document.doc;
         (doc.kind == DocumentKind::Table).then(|| Self::table_key(doc.connection, &doc.title))

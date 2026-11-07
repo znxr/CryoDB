@@ -175,9 +175,18 @@ impl ConnectScreen {
                 .into_any_element(),
         };
         let connect = match self.pending {
-            Some(Pending::Connect) => {
-                busy("connect-connecting", "Connecting…", true, cx).into_any_element()
-            }
+            Some(Pending::Connect(_)) => h_flex()
+                .gap_2()
+                .child(
+                    Button::new("connect-cancel", "Cancel")
+                        .style(ButtonStyle::Ghost)
+                        .key_hint("Esc")
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            this.cancel_pending(cx);
+                        })),
+                )
+                .child(busy("connect-connecting", "Connecting…", true, cx))
+                .into_any_element(),
             _ => Button::new("connect-go", "Connect")
                 .style(ButtonStyle::Filled)
                 .key_hint("Enter")

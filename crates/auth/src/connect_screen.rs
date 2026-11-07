@@ -20,7 +20,7 @@ use crate::{
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Pending {
     Test,
-    Connect,
+    Connect(ConnectionId),
 }
 
 #[derive(Clone, Debug)]
@@ -352,6 +352,9 @@ impl ConnectScreen {
     }
 
     fn cancel(&mut self, _: &Cancel, window: &mut Window, cx: &mut Context<Self>) {
+        if self.cancel_pending(cx) {
+            return;
+        }
         if self.advanced_open {
             self.close_advanced(window, cx);
         } else if !self.query.is_empty() {

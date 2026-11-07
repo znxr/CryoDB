@@ -34,5 +34,7 @@ gpui::actions!(
         PageDown,
         NextResultsPage,
         PreviousResultsPage,
+        FirstResultsPage,
+        LastResultsPage,
     ]
 );

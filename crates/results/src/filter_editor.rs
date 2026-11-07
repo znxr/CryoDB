@@ -8,7 +8,7 @@ use crate::{
     filters::{FilterChip, FilterOp},
 };
 
-const WIDTH: Pixels = px(320.);
+const WIDTH: Pixels = px(380.);
 
 pub(crate) struct FilterEditor {
     view: WeakEntity<ResultsView>,
@@ -34,9 +34,14 @@ impl FilterEditor {
         cx: &mut Context<Self>,
     ) -> Self {
         let text = chip.text().to_owned();
+        let placeholder = if chip.is_sql() {
+            "status = 'paid' AND total > 100"
+        } else {
+            "Value (% and _ are wildcards with contains)"
+        };
         let input = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Value (% is a wildcard with LIKE)")
+                .placeholder(placeholder)
                 .mono()
                 .compact()
                 .with_text(text)
@@ -75,8 +80,15 @@ impl FilterEditor {
 impl Render for FilterEditor {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let takes_value = self.op.takes_value();
-        let ops: Vec<AnyElement> = FilterOp::ALL
+        let sql = self.op == FilterOp::Sql;
+        let title = if sql {
+            "SQL condition".to_string()
+        } else {
+            format!("Filter · {}", self.column)
+        };
+        let ops: Vec<AnyElement> = FilterOp::COLUMN
             .into_iter()
+            .filter(|_| !sql)
             .enumerate()
             .map(|(ix, op)| {
                 Button::new(("filter-op", ix), op.symbol())
@@ -99,39 +111,40 @@ impl Render for FilterEditor {
                 }
             }))
             .child(
-                Popover::new()
-                    .title(format!("Filter · {}", self.column))
-                    .width(WIDTH)
-                    .child(
-                        v_flex()
-                            .gap_2()
-                            .child(h_flex().gap_0p5().flex_wrap().children(ops))
-                            .child(
-                                div()
-                                    .when(!takes_value, |this| this.opacity(0.5))
-                                    .child(self.input.clone()),
-                            )
-                            .child(
-                                h_flex()
-                                    .gap_2()
-                                    .justify_between()
-                                    .child(
-                                        Label::new(if takes_value {
-                                            "Enter apply · Esc cancel"
-                                        } else {
-                                            "No value needed · Enter apply"
-                                        })
-                                        .size(LabelSize::XSmall)
-                                        .color(Color::Placeholder),
-                                    )
-                                    .child(
-                                        Button::new("filter-apply", "Apply")
-                                            .size(ButtonSize::Compact)
-                                            .style(ButtonStyle::Filled)
-                                            .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
-                                    ),
-                            ),
-                    ),
+                Popover::new().title(title).width(WIDTH).child(
+                    v_flex()
+                        .gap_2()
+                        .when(!sql, |this| {
+                            this.child(h_flex().gap_0p5().flex_wrap().children(ops))
+                        })
+                        .child(
+                            div()
+                                .when(!takes_value, |this| this.opacity(0.5))
+                                .child(self.input.clone()),
+                        )
+                        .child(
+                            h_flex()
+                                .gap_2()
+                                .justify_between()
+                                .child(
+                                    Label::new(if sql {
+                                        "Runs as a WHERE condition on the server"
+                                    } else if takes_value {
+                                        "Enter apply · Esc cancel"
+                                    } else {
+                                        "No value needed · Enter apply"
+                                    })
+                                    .size(LabelSize::XSmall)
+                                    .color(Color::Placeholder),
+                                )
+                                .child(
+                                    Button::new("filter-apply", "Apply")
+                                        .size(ButtonSize::Compact)
+                                        .style(ButtonStyle::Filled)
+                                        .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),
+                                ),
+                        ),
+                ),
             )
     }
 }

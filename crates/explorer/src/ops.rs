@@ -6,12 +6,18 @@ pub(crate) fn copy_text(text: impl Into<String>, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
 }
 
-pub(crate) fn connect(id: ConnectionId, cx: &mut App) {
+pub(crate) fn cancel_connect(id: ConnectionId, cx: &mut App) {
+    Session::global(cx).update(cx, |session, cx| {
+        session.cancel_connect(id, cx);
+    });
+}
+
+pub(crate) fn connect(id: ConnectionId, read_only: Option<bool>, cx: &mut App) {
     let session = Session::global(cx);
     if session.read(cx).connection(id).is_none() {
         return;
     }
-    let task = session.update(cx, |session, cx| session.connect(id, None, cx));
+    let task = session.update(cx, |session, cx| session.connect(id, read_only, cx));
     cx.spawn(async move |cx| {
         let result = task.await;
         cx.update(|cx| match result {

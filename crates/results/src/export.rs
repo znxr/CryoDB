@@ -22,6 +22,7 @@ const MAX_WIDTH: usize = 60;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum ExportFormat {
     Csv,
+    Tsv,
     Json,
     SqlInsert,
     Markdown,
@@ -29,8 +30,9 @@ pub(crate) enum ExportFormat {
 }
 
 impl ExportFormat {
-    pub const ALL: [ExportFormat; 5] = [
+    pub const ALL: [ExportFormat; 6] = [
         Self::Csv,
+        Self::Tsv,
         Self::Xlsx,
         Self::Json,
         Self::SqlInsert,
@@ -40,6 +42,7 @@ impl ExportFormat {
     pub const fn label(self) -> &'static str {
         match self {
             Self::Csv => "CSV",
+            Self::Tsv => "TSV",
             Self::Json => "JSON",
             Self::SqlInsert => "SQL INSERT",
             Self::Markdown => "Markdown",
@@ -50,6 +53,7 @@ impl ExportFormat {
     pub const fn extension(self) -> &'static str {
         match self {
             Self::Csv => "csv",
+            Self::Tsv => "tsv",
             Self::Json => "json",
             Self::SqlInsert => "sql",
             Self::Markdown => "md",
@@ -59,7 +63,7 @@ impl ExportFormat {
 
     pub const fn icon(self) -> IconName {
         match self {
-            Self::Csv => IconName::FileText,
+            Self::Csv | Self::Tsv => IconName::FileText,
             Self::Json => IconName::Braces,
             Self::SqlInsert => IconName::Database,
             Self::Markdown => IconName::FileCode,

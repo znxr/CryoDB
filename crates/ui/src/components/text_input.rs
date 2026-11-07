@@ -172,6 +172,12 @@ impl TextInput {
         self
     }
 
+    pub fn with_text_selected(mut self, text: impl Into<String>) -> Self {
+        self.text = editing::normalize(&text.into(), true);
+        self.selection.set(0, self.text.len());
+        self
+    }
+
     pub fn text(&self) -> &str {
         &self.text
     }

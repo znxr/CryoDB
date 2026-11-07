@@ -33,15 +33,25 @@ fn row_menu(
     starred: bool,
 ) -> ContextMenu {
     let connect = weak.clone();
+    let connect_read_only = weak.clone();
     let duplicate = weak.clone();
     let star = weak.clone();
     let copy = weak.clone();
     menu.header(name)
         .entry("Connect", Some(IconName::Plug), move |window, cx| {
             connect
-                .update(cx, |this, cx| this.connect_to(id, window, cx))
+                .update(cx, |this, cx| this.connect_to(id, None, window, cx))
                 .ok();
         })
+        .entry(
+            "Connect read-only",
+            Some(IconName::Lock),
+            move |window, cx| {
+                connect_read_only
+                    .update(cx, |this, cx| this.connect_to(id, Some(true), window, cx))
+                    .ok();
+            },
+        )
         .item(
             ContextMenuItem::new("Favorite")
                 .icon(IconName::Star)
@@ -240,7 +250,7 @@ impl ConnectScreen {
                     )
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         if event.click_count() >= 2 {
-                            this.connect_to(id, window, cx);
+                            this.connect_to(id, None, window, cx);
                         } else {
                             this.select(id, window, cx);
                         }

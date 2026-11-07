@@ -52,6 +52,7 @@ pub struct Workspace {
     pub(crate) action_registrations: Vec<ActionRegistration>,
     pub(crate) title_bar_should_move: bool,
     pub(crate) gate: Option<Gate>,
+    pub(crate) renaming: Option<crate::tab_rename::TabRename>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -86,6 +87,7 @@ impl Workspace {
             action_registrations: Vec::new(),
             title_bar_should_move: false,
             gate: None,
+            renaming: None,
             _subscriptions: subscriptions,
         };
         builtin_actions::register(&mut this);

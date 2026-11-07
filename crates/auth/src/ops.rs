@@ -26,6 +26,28 @@ impl ConnectScreen {
     }
 
     pub(crate) fn connect(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.connect_with(None, window, cx);
+    }
+
+    pub(crate) fn cancel_pending(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(pending) = self.pending.take() else {
+            return false;
+        };
+        self.task = None;
+        if let Pending::Connect(id) = pending {
+            self.session
+                .update(cx, |session, cx| session.cancel_connect(id, cx));
+        }
+        cx.notify();
+        true
+    }
+
+    pub(crate) fn connect_with(
+        &mut self,
+        read_only: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if !self.prepare(window, cx) {
             return;
         }
@@ -44,10 +66,10 @@ impl ConnectScreen {
         let password = (!self.form.save_password)
             .then(|| self.password_value(cx))
             .flatten();
-        self.pending = Some(Pending::Connect);
+        self.pending = Some(Pending::Connect(id));
         cx.notify();
         let task = self.session.update(cx, |session, cx| {
-            session.connect_with_password(id, None, password, cx)
+            session.connect_with_password(id, read_only, password, cx)
         });
         self.task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
@@ -178,6 +200,7 @@ impl ConnectScreen {
     pub(crate) fn connect_to(
         &mut self,
         id: ConnectionId,
+        read_only: Option<bool>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -187,7 +210,7 @@ impl ConnectScreen {
         if self.selected != Some(id) {
             self.load(id, window, cx);
         }
-        self.connect(window, cx);
+        self.connect_with(read_only, window, cx);
     }
 
     pub(crate) fn edit(&mut self, id: ConnectionId, window: &mut Window, cx: &mut Context<Self>) {
