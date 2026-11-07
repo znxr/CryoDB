@@ -107,6 +107,49 @@ of the new design for real. No design feature is dropped.
 - [x] Per-section settings reset; folder rename for saved queries
 - [ ] Updater (signed releases)
 
+## Phase 7 — Remaining work (gap review, 2026-11-07)
+
+Everything still missing to match CryoDB and to make every control in the app do what it says.
+
+### Safety and connections
+
+- [ ] Confirm before running statements that change data on connections with "Confirm writes" on (and always on Production); the profile option is stored but the editor never asks
+- [ ] Run the connection's startup SQL after connecting (stored, never sent)
+- [ ] Apply the keepalive interval (stored, never used)
+- [ ] SSH tunnels (password, key file, ssh-agent, jump host); today connecting with SSH on fails with "not supported yet"
+- [ ] Authentication methods other than user/password shown in the form: Kerberos/GSSAPI, LDAP, cloud/IAM tokens, Windows (SQL Server), client certificate auth
+
+### Daily use (CryoDB parity)
+
+- [ ] One result tab per row-returning statement when a script returns several result sets (today only the last one shows)
+- [ ] Follow a foreign key from a cell: open the referenced table with a visible, editable filter (hidden for NULL)
+- [ ] Fix with AI on a failed query; Explain with AI for Compare tables differences
+- [ ] Pin tabs and reorder them by dragging
+- [ ] Rebind keyboard shortcuts in Settings › Keyboard (today read-only)
+- [ ] Separate Cryo AI chat state per connection (drafts, streaming replies, activity)
+- [ ] AI inline completions: accept word by word (Ctrl+Right), reuse the last answer when retyping, optional use with local CLI providers
+- [ ] Semantic search across the whole database, not only one vector column
+- [ ] Translate dynamic messages built with format! (row counts, relative times) and the remaining labels (Results, Messages, Plan tabs)
+
+### Schema diagram (CryoDB parity)
+
+- [ ] Edit from the diagram: create and rename tables, add, alter and drop columns, draw foreign keys (composite with Shift), pending changes with undo/redo, applied atomically
+- [ ] Areas with colours and notes
+- [ ] Saved diagrams by name (per connection and database), listed in Settings
+- [ ] PNG export, fit to selection, search tables and columns with next/previous
+- [ ] One-to-one vs many-to-one relations, constraint names on lines, unique/index markers on columns
+- [ ] AI diagram agent (focus, arrange, areas, notes, schema changes queued for review)
+
+### Settings that are stored but have no effect
+
+- [ ] Editor: tab size, word wrap, line numbers, highlight active line, format on run
+- [ ] Results: max cell characters
+- [ ] Connections: reconnect automatically, use SSH agent, read-only by default
+
+### Release
+
+- [ ] Updater: decide where releases are published (the repo is private; a public releases repo or a token), sign releases, check and install updates from the app
+
 ## Later
 
 - Windows/macOS packaging (signing, notarization, installers) and native CI builds.
