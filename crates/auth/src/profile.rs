@@ -160,6 +160,9 @@ impl ConnectScreen {
         profile.options.row_limit = number(&self.form.row_limit);
         profile.options.application_name = optional(text(Field::AppName));
         profile.options.startup_sql = optional(text(Field::StartupSql));
+        profile.options.token_command = (self.form.auth == AuthMethod::CloudToken)
+            .then(|| optional(text(Field::TokenCommand)))
+            .flatten();
         profile.options.timezone = (self.form.timezone.as_ref() != drivers::TIMEZONES[0])
             .then(|| self.form.timezone.to_string());
         profile.options.charset =
@@ -269,6 +272,10 @@ impl ConnectScreen {
             (
                 Field::StartupSql,
                 profile.options.startup_sql.clone().unwrap_or_default(),
+            ),
+            (
+                Field::TokenCommand,
+                profile.options.token_command.clone().unwrap_or_default(),
             ),
         ];
         for (field, default, _) in TIMEOUTS {

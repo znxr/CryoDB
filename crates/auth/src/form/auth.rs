@@ -4,7 +4,7 @@ use crate::{
     connect_screen::ConnectScreen,
     drivers,
     form::{control, note},
-    model::Field,
+    model::{AuthMethod, Field},
 };
 
 impl ConnectScreen {
@@ -57,6 +57,14 @@ impl ConnectScreen {
             .child(control(t("Method"), self.render_auth_select(cx), cx))
             .when(auth.uses_secret(), |this| {
                 this.child(self.render_save_password(cx))
+            })
+            .when(auth == AuthMethod::CloudToken, |this| {
+                this.child(self.field(t("Token command"), Field::TokenCommand, cx))
+                    .child(note(
+                        IconName::Terminal,
+                        t("Runs without a shell on every connect; its output is used as the password. {host}, {port}, {user} and {database} are filled in. Leave it empty to type a token instead."),
+                        cx,
+                    ))
             })
             .children(auth.note().map(|text| note(IconName::Info, text, cx)))
             .into_any_element()

@@ -59,6 +59,7 @@ pub fn profile_from_stored(stored: &StoredConnection) -> Option<ConnectionProfil
             charset: stored.options.charset.clone(),
             application_name: stored.options.application_name.clone(),
             startup_sql: stored.options.startup_sql.clone(),
+            token_command: stored.options.token_command.clone(),
         },
         params: stored.params.clone(),
         color: stored.color.clone(),
@@ -117,6 +118,7 @@ pub fn stored_from_profile(id: ConnectionId, profile: &ConnectionProfile) -> Sto
             charset: profile.options.charset.clone(),
             application_name: profile.options.application_name.clone(),
             startup_sql: profile.options.startup_sql.clone(),
+            token_command: profile.options.token_command.clone(),
         },
         params: profile.params.clone(),
     }
@@ -242,6 +244,19 @@ pub fn connect_params(
             known_hosts_file: None,
         });
     }
+    params.auth = match profile.auth {
+        AuthKind::Password => db::auth::AuthMode::Password,
+        AuthKind::NoAuth => db::auth::AuthMode::None,
+        AuthKind::CloudToken => db::auth::AuthMode::Token,
+        AuthKind::Ldap => db::auth::AuthMode::Ldap,
+        AuthKind::Certificate => db::auth::AuthMode::Certificate,
+        AuthKind::Kerberos | AuthKind::Windows => {
+            return Err(SessionError::Unsupported(String::from(
+                "Kerberos and Windows integrated sign-in are not available yet. Use another authentication method.",
+            )));
+        }
+    };
+    params.token_command = profile.options.token_command.as_deref().and_then(non_empty);
     params.startup_sql = profile.options.startup_sql.as_deref().and_then(non_empty);
     params.timezone = profile
         .options
@@ -268,7 +283,14 @@ pub fn connect_params(
 }
 
 pub fn needs_password(profile: &ConnectionProfile) -> bool {
-    !profile.is_file_based() && profile.auth.uses_password()
+    !profile.is_file_based()
+        && profile.auth.uses_password()
+        && !(profile.auth == AuthKind::CloudToken
+            && profile
+                .options
+                .token_command
+                .as_deref()
+                .is_some_and(|command| !command.trim().is_empty()))
 }
 
 pub const fn status_from_storage(status: HistoryStatus) -> ExecutionStatus {

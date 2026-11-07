@@ -34,6 +34,12 @@ async fn options(params: &ConnectParams) -> Result<(MySqlConnectOptions, Vec<Str
     if let Some(user) = params.user_name() {
         options = options.username(user);
     }
+    if matches!(
+        params.auth,
+        crate::auth::AuthMode::Token | crate::auth::AuthMode::Ldap
+    ) {
+        options = options.enable_cleartext_plugin(true);
+    }
     if let Some(password) = params.secret() {
         options = options.password(password);
     }

@@ -57,6 +57,7 @@ impl fmt::Debug for Client {
 
 impl Client {
     pub async fn connect(mut params: ConnectParams) -> Result<Self, DbError> {
+        crate::auth::prepare(&mut params).await?;
         let endpoint = params.endpoint();
         let tunnel = match params.ssh.take() {
             Some(ssh) => {

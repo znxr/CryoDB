@@ -163,6 +163,7 @@ pub struct SessionOptions {
     pub charset: Option<String>,
     pub application_name: Option<String>,
     pub startup_sql: Option<String>,
+    pub token_command: Option<String>,
 }
 
 impl Default for SessionOptions {
@@ -178,6 +179,7 @@ impl Default for SessionOptions {
             charset: None,
             application_name: None,
             startup_sql: None,
+            token_command: None,
         }
     }
 }

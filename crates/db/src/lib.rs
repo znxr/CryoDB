@@ -1,3 +1,4 @@
+pub mod auth;
 mod cancel;
 mod catalog;
 mod client;

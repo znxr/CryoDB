@@ -58,6 +58,8 @@ pub struct ConnectParams {
     pub startup_sql: Option<String>,
     pub timezone: Option<String>,
     pub ssh: Option<crate::tunnel::SshParams>,
+    pub auth: crate::auth::AuthMode,
+    pub token_command: Option<String>,
 }
 
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -84,6 +86,8 @@ impl ConnectParams {
             startup_sql: None,
             timezone: None,
             ssh: None,
+            auth: crate::auth::AuthMode::default(),
+            token_command: None,
         }
     }
 
@@ -175,6 +179,8 @@ impl fmt::Debug for ConnectParams {
             .field("startup_sql", &self.startup_sql)
             .field("timezone", &self.timezone)
             .field("ssh", &self.ssh)
+            .field("auth", &self.auth)
+            .field("token_command", &self.token_command)
             .finish()
     }
 }

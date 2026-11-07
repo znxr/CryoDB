@@ -49,17 +49,17 @@ pub(crate) fn auth_methods(driver: DriverKind) -> &'static [AuthMethod] {
     use AuthMethod::*;
     match driver {
         DriverKind::Postgres | DriverKind::CockroachDb => {
-            &[Password, NoAuth, CloudToken, Kerberos, Ldap, Certificate]
+            &[Password, NoAuth, CloudToken, Ldap, Certificate]
         }
         DriverKind::MySql | DriverKind::MariaDb => {
             &[Password, NoAuth, CloudToken, Ldap, Certificate]
         }
-        DriverKind::SqlServer => &[Password, Windows, Kerberos, CloudToken],
-        DriverKind::Oracle => &[Password, Kerberos, Ldap, Certificate],
-        DriverKind::ClickHouse => &[Password, NoAuth, Ldap, Certificate],
-        DriverKind::MongoDb => &[Password, NoAuth, CloudToken, Kerberos, Ldap, Certificate],
+        DriverKind::SqlServer => &[Password, CloudToken],
+        DriverKind::Oracle => &[Password],
+        DriverKind::ClickHouse => &[Password, NoAuth, Ldap],
+        DriverKind::MongoDb => &[Password, NoAuth],
         DriverKind::Redis => &[Password, NoAuth, CloudToken],
-        DriverKind::Cassandra => &[Password, NoAuth, Ldap, Kerberos],
+        DriverKind::Cassandra => &[Password, NoAuth],
         DriverKind::Sqlite | DriverKind::DuckDb => &[NoAuth],
     }
 }

@@ -1150,5 +1150,9 @@
  "{} min ago": "hace {} min",
  "{} h ago": "hace {} h",
  "{} days ago": "hace {} días",
- "Uses the OpenSSH client installed on this computer. The first connection saves the server's fingerprint in ~/.ssh/known_hosts; Cryo refuses to connect if it changes later.": "Usa el cliente OpenSSH instalado en esta computadora. La primera conexión guarda la huella del servidor en ~/.ssh/known_hosts; Cryo se niega a conectar si cambia después."
+ "Uses the OpenSSH client installed on this computer. The first connection saves the server's fingerprint in ~/.ssh/known_hosts; Cryo refuses to connect if it changes later.": "Usa el cliente OpenSSH instalado en esta computadora. La primera conexión guarda la huella del servidor en ~/.ssh/known_hosts; Cryo se niega a conectar si cambia después.",
+ "Token command": "Comando de token",
+ "Runs without a shell on every connect; its output is used as the password. {host}, {port}, {user} and {database} are filled in. Leave it empty to type a token instead.": "Se ejecuta sin shell en cada conexión y su salida se usa como contraseña. Se completan {host}, {port}, {user} y {database}. Déjalo vacío para escribir un token.",
+ "Tokens travel only over SSL/TLS. With a token command Cryo asks your cloud CLI for a fresh token on every connect.": "Los tokens solo viajan por SSL/TLS. Con un comando de token, Cryo pide un token nuevo a tu CLI de la nube en cada conexión.",
+ "LDAP sends the password to the server as is, so Cryo only connects over SSL/TLS.": "LDAP envía la contraseña tal cual al servidor, así que Cryo solo conecta por SSL/TLS."
 }

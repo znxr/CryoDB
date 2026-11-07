@@ -164,13 +164,16 @@ impl AuthMethod {
 
     pub(crate) fn note(self) -> Option<&'static str> {
         match self {
-            Self::Password | Self::Ldap => None,
+            Self::Password => None,
+            Self::Ldap => Some(t(
+                "LDAP sends the password to the server as is, so Cryo only connects over SSL/TLS.",
+            )),
             Self::NoAuth => {
                 Some("Cryo connects without credentials. Only use this on trusted networks.")
             }
-            Self::CloudToken => Some(
-                "Tokens are short-lived, so Cryo asks the cloud CLI for a new one on every connect.",
-            ),
+            Self::CloudToken => Some(t(
+                "Tokens travel only over SSL/TLS. With a token command Cryo asks your cloud CLI for a fresh token on every connect.",
+            )),
             Self::Kerberos => {
                 Some("Uses the ticket in your Kerberos cache. Run kinit before connecting.")
             }
@@ -293,10 +296,11 @@ pub(crate) enum Field {
     Keepalive,
     AppName,
     StartupSql,
+    TokenCommand,
 }
 
 impl Field {
-    pub(crate) const ALL: [Self; 28] = [
+    pub(crate) const ALL: [Self; 29] = [
         Self::Name,
         Self::Host,
         Self::Port,
@@ -325,6 +329,7 @@ impl Field {
         Self::Keepalive,
         Self::AppName,
         Self::StartupSql,
+        Self::TokenCommand,
     ];
 
     pub(crate) const fn section(self) -> Section {
@@ -340,7 +345,7 @@ impl Field {
             | Self::ReplicaSet
             | Self::Datacenter
             | Self::File => Section::Connection,
-            Self::User | Self::Password => Section::Authentication,
+            Self::User | Self::Password | Self::TokenCommand => Section::Authentication,
             Self::CaCert | Self::ClientCert | Self::ClientKey => Section::Security,
             Self::SshHost
             | Self::SshPort
@@ -415,6 +420,9 @@ impl Field {
             }
             Self::AppName => input.placeholder(t("Cryo")),
             Self::StartupSql => return input.mono().multiline(4),
+            Self::TokenCommand => input
+                .placeholder("aws rds generate-db-auth-token --hostname {host} --port {port} --username {user}")
+                .mono(),
         };
         input.compact()
     }

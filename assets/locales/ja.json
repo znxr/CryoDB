@@ -1150,5 +1150,9 @@
  "{} min ago": "{} 分前",
  "{} h ago": "{} 時間前",
  "{} days ago": "{} 日前",
- "Uses the OpenSSH client installed on this computer. The first connection saves the server's fingerprint in ~/.ssh/known_hosts; Cryo refuses to connect if it changes later.": "このコンピューターにインストールされた OpenSSH クライアントを使います。初回接続時にサーバーのフィンガープリントを ~/.ssh/known_hosts に保存し、後で変わった場合は接続を拒否します。"
+ "Uses the OpenSSH client installed on this computer. The first connection saves the server's fingerprint in ~/.ssh/known_hosts; Cryo refuses to connect if it changes later.": "このコンピューターにインストールされた OpenSSH クライアントを使います。初回接続時にサーバーのフィンガープリントを ~/.ssh/known_hosts に保存し、後で変わった場合は接続を拒否します。",
+ "Token command": "トークンコマンド",
+ "Runs without a shell on every connect; its output is used as the password. {host}, {port}, {user} and {database} are filled in. Leave it empty to type a token instead.": "接続のたびにシェルを使わずに実行し、出力をパスワードとして使います。{host}、{port}、{user}、{database} は自動で置き換えます。空欄ならトークンを直接入力します。",
+ "Tokens travel only over SSL/TLS. With a token command Cryo asks your cloud CLI for a fresh token on every connect.": "トークンは SSL/TLS 経由でのみ送信されます。トークンコマンドを使うと、接続のたびにクラウド CLI から新しいトークンを取得します。",
+ "LDAP sends the password to the server as is, so Cryo only connects over SSL/TLS.": "LDAP はパスワードをそのままサーバーに送るため、Cryo は SSL/TLS 経由でのみ接続します。"
 }

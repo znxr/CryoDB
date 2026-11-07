@@ -156,6 +156,8 @@ pub struct ConnectionOptions {
     pub application_name: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub startup_sql: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub token_command: Option<String>,
 }
 
 impl Default for ConnectionOptions {
@@ -171,6 +173,7 @@ impl Default for ConnectionOptions {
             charset: None,
             application_name: None,
             startup_sql: None,
+            token_command: None,
         }
     }
 }
