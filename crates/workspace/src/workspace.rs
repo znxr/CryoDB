@@ -53,6 +53,7 @@ pub struct Workspace {
     pub(crate) title_bar_should_move: bool,
     pub(crate) gate: Option<Gate>,
     pub(crate) renaming: Option<crate::tab_rename::TabRename>,
+    pub(crate) tab_menu: Option<EntityId>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -88,6 +89,7 @@ impl Workspace {
             title_bar_should_move: false,
             gate: None,
             renaming: None,
+            tab_menu: None,
             _subscriptions: subscriptions,
         };
         builtin_actions::register(&mut this);

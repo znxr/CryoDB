@@ -188,9 +188,23 @@ impl Workspace {
             .id(("pane-tab-slot", ix))
             .h_full()
             .flex_none()
-            .when_some(content.tooltip, |this, tooltip| {
-                this.tooltip(Tooltip::text(tooltip))
-            })
+            .when_some(
+                content.tooltip.filter(|_| self.tab_menu != Some(item_id)),
+                |this, tooltip| this.tooltip(Tooltip::text(tooltip)),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(move |this, _, _, cx| {
+                    this.tab_menu = Some(item_id);
+                    cx.notify();
+                }),
+            )
+            .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                if !*hovered && this.tab_menu == Some(item_id) {
+                    this.tab_menu = None;
+                    cx.notify();
+                }
+            }))
             .on_drag(dragged, |tab, _, _, cx| {
                 cx.new(|_| DraggedTabView(tab.label.clone()))
             })
