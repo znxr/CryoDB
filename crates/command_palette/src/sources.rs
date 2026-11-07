@@ -55,7 +55,7 @@ pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &A
             }
             groups.push(group(
                 Section::Commands,
-                filter_commands(commands, query),
+                filter_commands(commands, query, workspace::ai_enabled(cx)),
                 None,
             ));
             groups.push(group(Section::Connections, connections(query, cx), None));
@@ -84,7 +84,7 @@ pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &A
         }
         Mode::Commands => groups.push(group(
             Section::Commands,
-            filter_commands(commands, query),
+            filter_commands(commands, query, workspace::ai_enabled(cx)),
             None,
         )),
         Mode::Tables => {
@@ -98,10 +98,11 @@ pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &A
     groups
 }
 
-fn filter_commands(commands: &[PaletteEntry], query: &str) -> Vec<PaletteEntry> {
+fn filter_commands(commands: &[PaletteEntry], query: &str, ai: bool) -> Vec<PaletteEntry> {
     commands
         .iter()
         .zip(COMMANDS)
+        .filter(|(_, spec)| ai || !(spec.build)().name().starts_with("assistant::"))
         .filter_map(|(command, spec)| {
             match_fields(query, &command.title, &[spec.keywords]).map(|highlight| {
                 let mut entry = command.clone();

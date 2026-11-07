@@ -25,6 +25,11 @@ pub use workspace::{StatusSide, Workspace};
 use actions::workspace::Quit;
 use gpui::App;
 
+pub fn ai_enabled(cx: &App) -> bool {
+    cx.try_global::<settings::Settings>()
+        .is_none_or(|settings| settings.assistant.enabled)
+}
+
 pub fn init(cx: &mut App) {
     cx.on_action(|_: &Quit, cx| cx.quit());
 }

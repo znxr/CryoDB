@@ -40,21 +40,46 @@ pub fn init(cx: &mut App) {
         workspace.add_panel(panel, window, cx);
         workspace
             .register_action(|workspace, _: &ToggleAssistant, window, cx| {
+                if ai_off(cx) {
+                    return;
+                }
                 workspace.toggle_panel::<AssistantPanel>(window, cx);
             })
             .register_action(|workspace, _: &ToggleAssistantFullscreen, window, cx| {
+                if ai_off(cx) {
+                    return;
+                }
                 workspace.toggle_zoom(DockPosition::Right, window, cx);
             })
             .register_action(|workspace, _: &NewChat, window, cx| {
+                if ai_off(cx) {
+                    return;
+                }
                 if let Some(panel) = workspace.activate_panel::<AssistantPanel>(window, cx) {
                     panel.update(cx, |panel, cx| panel.new_chat(window, cx));
                 }
             })
             .register_action(|workspace, _: &FocusComposer, window, cx| {
+                if ai_off(cx) {
+                    return;
+                }
                 if let Some(panel) = workspace.activate_panel::<AssistantPanel>(window, cx) {
                     panel.read(cx).focus_composer(window, cx);
                 }
             });
     })
     .detach();
+}
+
+fn ai_off(cx: &mut App) -> bool {
+    if workspace::ai_enabled(cx) {
+        return false;
+    }
+    session::notify(
+        cx,
+        domain::NotificationLevel::Info,
+        "Cryo AI is turned off",
+        "Turn it on in Settings › Cryo AI.",
+    );
+    true
 }

@@ -28,6 +28,7 @@ fn editor_menu(
     menu: ContextMenu,
     item: &WeakEntity<QueryItem>,
     has_selection: bool,
+    ai: bool,
 ) -> ContextMenu {
     let menu = menu
         .item(
@@ -76,13 +77,17 @@ fn editor_menu(
                 with_item(item, move |item, cx| item.insert_snippet(ix, cx)),
             )
         });
-    menu.separator()
-        .action("Save query", Some(IconName::Save), SaveQuery.boxed_clone())
-        .action(
-            "Ask Cryo AI",
-            Some(IconName::Sparkles),
-            FocusComposer.boxed_clone(),
-        )
+    let menu = menu
+        .separator()
+        .action("Save query", Some(IconName::Save), SaveQuery.boxed_clone());
+    if !ai {
+        return menu;
+    }
+    menu.action(
+        "Ask Cryo AI",
+        Some(IconName::Sparkles),
+        FocusComposer.boxed_clone(),
+    )
 }
 
 impl QueryItem {
@@ -125,7 +130,7 @@ impl QueryItem {
             .min_h_0()
             .w_full()
             .child(code)
-            .context_menu(move |menu, _, _| {
+            .context_menu(move |menu, _, cx| {
                 let menu = menu
                     .header(format!("Line {line}"))
                     .item(
@@ -155,7 +160,7 @@ impl QueryItem {
                             .action(FormatQuery.boxed_clone()),
                     )
                     .separator();
-                editor_menu(menu, &weak, has_selection)
+                editor_menu(menu, &weak, has_selection, workspace::ai_enabled(cx))
             })
     }
 

@@ -88,7 +88,7 @@ of the new design for real. No design feature is dropped.
 - [ ] AI modes: Ask, Draft to editor, Run read-only; reasoning rendering; activity status
 - [x] Learn from feedback: thumbs up/down (with an optional reason on thumbs down) are kept locally and guide later answers through the system prompt; opt-out in Settings
 - [ ] AI autocomplete in the editor (per provider, schema context, opt-in)
-- [ ] Global AI kill switch
+- [x] Global AI kill switch (Settings › Cryo AI; hides entry points, silences shortcuts and palette commands)
 - [x] Local CLI AI providers: Claude Code, Codex, OpenCode, Cursor Agent, Qwen Code, Copilot CLI
   - [x] Detection with version and sign-in state, custom executable path, model and effort per CLI
   - [x] Streaming (Claude stream-json, Codex JSONL), cancel kills the whole process group, idle timeout paused during approvals
