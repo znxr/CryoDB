@@ -102,7 +102,7 @@ impl AssistantPanel {
                                 .into_any_element();
                         }
                         let selected = Some(id) == active;
-                        let generating = self.run.as_ref().is_some_and(|run| run.thread == id);
+                        let generating = self.run_of_thread(id).is_some();
                         let click = weak.clone();
                         let menu_weak = weak.clone();
                         let pinned = thread.pinned;

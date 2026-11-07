@@ -110,7 +110,8 @@ pub struct AssistantPanel {
     pub(crate) renaming: Option<Rename>,
     pub(crate) list: ListState,
     pub(crate) sidebar_scroll: UniformListScrollHandle,
-    pub(crate) run: Option<Run>,
+    pub(crate) runs: Vec<Run>,
+    pub(crate) drafts: HashMap<Option<ConnectionId>, String>,
     pub(crate) snapshot: WorkspaceSnapshot,
     pub(crate) context: ContextState,
     pub(crate) layout_epoch: usize,
@@ -213,7 +214,8 @@ impl AssistantPanel {
             renaming: None,
             list,
             sidebar_scroll: UniformListScrollHandle::new(),
-            run: None,
+            runs: Vec::new(),
+            drafts: HashMap::new(),
             snapshot: WorkspaceSnapshot::default(),
             context: ContextState::default(),
             layout_epoch: 0,
@@ -329,12 +331,72 @@ impl AssistantPanel {
         if snapshot.zoomed != self.snapshot.zoomed {
             self.layout_epoch += 1;
         }
+        let previous = self.snapshot.connection.as_ref().map(|(id, _)| *id);
+        let next = snapshot.connection.as_ref().map(|(id, _)| *id);
         self.snapshot = snapshot;
+        if previous != next && previous.is_some() {
+            self.switch_connection(previous, next, cx);
+        }
         cx.notify();
     }
 
     pub(crate) fn focus_composer(&self, window: &mut Window, cx: &App) {
         self.composer.read(cx).focus(window);
+    }
+
+    pub(crate) fn run_of_message(&self, message: u32) -> Option<&Run> {
+        self.runs.iter().find(|run| run.message == message)
+    }
+
+    pub(crate) fn run_of_message_mut(&mut self, message: u32) -> Option<&mut Run> {
+        self.runs.iter_mut().find(|run| run.message == message)
+    }
+
+    pub(crate) fn run_of_thread(&self, thread: u32) -> Option<&Run> {
+        self.runs.iter().find(|run| run.thread == thread)
+    }
+
+    fn switch_connection(
+        &mut self,
+        previous: Option<ConnectionId>,
+        next: Option<ConnectionId>,
+        cx: &mut Context<Self>,
+    ) {
+        let draft = self.composer.read(cx).text().to_string();
+        if draft.trim().is_empty() {
+            self.drafts.remove(&previous);
+        } else {
+            self.drafts.insert(previous, draft);
+        }
+        let restored = self.drafts.remove(&next).unwrap_or_default();
+        self.composer
+            .update(cx, |input, cx| input.set_text(restored, cx));
+        let Some(next) = next else {
+            return;
+        };
+        let current = self.active_thread().and_then(|thread| thread.connection);
+        if current.is_none_or(|id| id == next) {
+            return;
+        }
+        let target = self
+            .threads
+            .iter()
+            .position(|thread| thread.connection == Some(next));
+        let index = match target {
+            Some(index) => index,
+            None => {
+                let id = self.next_id();
+                self.threads
+                    .retain(|thread| !(thread.loaded && thread.messages.is_empty()));
+                self.threads.insert(0, Thread::empty(id, Some(next)));
+                0
+            }
+        };
+        self.ensure_loaded(index);
+        self.active = index;
+        self.context.clear();
+        self.reset_list();
+        self.scroll_to_end();
     }
 
     pub(crate) fn active_thread(&self) -> Option<&Thread> {

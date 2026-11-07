@@ -51,8 +51,8 @@ impl AssistantPanel {
         let Some(index) = self.thread_index(id) else {
             return;
         };
-        if self.run.as_ref().is_some_and(|run| run.thread == id) {
-            self.abort_run(cx);
+        if self.run_of_thread(id).is_some() {
+            self.abort_thread(id, cx);
         }
         self.title_tasks.remove(&id);
         let removed = self.threads.remove(index);
@@ -162,12 +162,8 @@ impl AssistantPanel {
     }
 
     pub(crate) fn delete_message(&mut self, message_id: u32, cx: &mut Context<Self>) {
-        if self
-            .run
-            .as_ref()
-            .is_some_and(|run| run.message == message_id)
-        {
-            self.abort_run(cx);
+        if let Some(thread) = self.run_of_message(message_id).map(|run| run.thread) {
+            self.abort_thread(thread, cx);
         }
         let Some(thread) = self.threads.get_mut(self.active) else {
             return;

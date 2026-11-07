@@ -158,7 +158,8 @@ fn read_attachment(path: &Path, budget: usize) -> Option<String> {
 
 impl AssistantPanel {
     pub(crate) fn is_generating(&self) -> bool {
-        self.run.is_some()
+        self.active_thread()
+            .is_some_and(|thread| self.run_of_thread(thread.id).is_some())
     }
 
     pub(crate) fn send(&mut self, cx: &mut Context<Self>) {
@@ -303,7 +304,8 @@ impl AssistantPanel {
             .ok();
         });
         run._tasks.push(prep);
-        self.run = Some(run);
+        self.runs.retain(|existing| existing.thread != run.thread);
+        self.runs.push(run);
         cx.notify();
     }
 
@@ -415,12 +417,7 @@ impl AssistantPanel {
         described: Vec<TableStructure>,
         cx: &mut Context<Self>,
     ) {
-        let Some(stopping) = self
-            .run
-            .as_ref()
-            .filter(|run| run.message == message_id)
-            .map(|run| run.stopping)
-        else {
+        let Some(stopping) = self.run_of_message(message_id).map(|run| run.stopping) else {
             return;
         };
         if stopping {
@@ -428,11 +425,11 @@ impl AssistantPanel {
             return;
         }
         let Some(thread) = self.threads.iter().find(|thread| thread.id == thread_id) else {
-            self.run = None;
+            self.runs.retain(|run| run.message != message_id);
             return;
         };
         let Some(index) = thread.message_index(message_id) else {
-            self.run = None;
+            self.runs.retain(|run| run.message != message_id);
             return;
         };
         let history = normalize_history(thread.history_before(index));
@@ -479,7 +476,7 @@ impl AssistantPanel {
         let AgentRun { handle, events } = ai::run_agent(agent, system, history, specs, executor);
         let (driver, mut receiver) = events.into_parts();
         runtime::spawn(driver);
-        let Some(run) = self.run.as_mut() else {
+        let Some(run) = self.runs.iter_mut().find(|run| run.message == message_id) else {
             handle.cancel();
             return;
         };
@@ -516,8 +513,7 @@ impl AssistantPanel {
                 let outcome = dbtools::run_tool(request.call, env.clone(), cx).await;
                 if let Some(output) = outcome.output {
                     this.update(cx, |this, _| {
-                        if let Some(run) = this.run.as_mut().filter(|run| run.message == message_id)
-                        {
+                        if let Some(run) = this.run_of_message_mut(message_id) {
                             run.outputs.insert(call_id, output);
                         }
                     })
@@ -575,7 +571,7 @@ impl AssistantPanel {
         } else {
             0
         };
-        let Some(run) = self.run.as_mut().filter(|run| run.message == message_id) else {
+        let Some(run) = self.runs.iter_mut().find(|run| run.message == message_id) else {
             return;
         };
         let Some(message) = self
@@ -795,9 +791,10 @@ impl AssistantPanel {
         stop: Option<StopReason>,
         cx: &mut Context<Self>,
     ) {
-        let Some(run) = self.run.take_if(|run| run.message == message_id) else {
+        let Some(position) = self.runs.iter().position(|run| run.message == message_id) else {
             return;
         };
+        let run = self.runs.remove(position);
         run.cancel.cancel();
         if let Some(handle) = &run.handle {
             handle.cancel();
@@ -947,7 +944,10 @@ impl AssistantPanel {
     }
 
     pub(crate) fn stop(&mut self, cx: &mut Context<Self>) {
-        let Some(run) = self.run.as_mut() else {
+        let Some(active) = self.active_thread().map(|thread| thread.id) else {
+            return;
+        };
+        let Some(run) = self.runs.iter_mut().find(|run| run.thread == active) else {
             return;
         };
         let (thread_id, message_id) = (run.thread, run.message);
@@ -966,7 +966,13 @@ impl AssistantPanel {
     }
 
     pub(crate) fn abort_run(&mut self, cx: &mut Context<Self>) {
-        if let Some(run) = self.run.as_mut() {
+        if let Some(active) = self.active_thread().map(|thread| thread.id) {
+            self.abort_thread(active, cx);
+        }
+    }
+
+    pub(crate) fn abort_thread(&mut self, thread: u32, cx: &mut Context<Self>) {
+        if let Some(run) = self.runs.iter_mut().find(|run| run.thread == thread) {
             run.stopping = true;
             let (thread_id, message_id) = (run.thread, run.message);
             self.finish_run(thread_id, message_id, Some(StopReason::Cancelled), cx);
@@ -1007,7 +1013,7 @@ impl AssistantPanel {
         approved: bool,
         cx: &mut Context<Self>,
     ) {
-        let Some(run) = self.run.as_mut().filter(|run| run.message == message_id) else {
+        let Some(run) = self.run_of_message_mut(message_id) else {
             return;
         };
         let thread_id = run.thread;

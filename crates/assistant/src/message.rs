@@ -265,7 +265,7 @@ impl AssistantPanel {
         let colors = cx.theme().colors;
         let id = message.id;
         let group = SharedString::from(format!("assistant-message-{id}"));
-        let run = self.run.as_ref().filter(|run| run.message == id);
+        let run = self.run_of_message(id);
         let generating = run.is_some();
         let status = run
             .and_then(|run| run.status.clone())
