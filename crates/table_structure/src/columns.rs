@@ -136,7 +136,7 @@ impl TableStructureItem {
                         );
                     let menu = match fk_target.clone() {
                         Some((target, _)) => menu.action(
-                            format!("Open {target} structure"),
+                            tf("Open {} structure", &[&target]),
                             Some(IconName::Table2),
                             OpenStructure {
                                 connection,

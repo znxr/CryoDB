@@ -320,7 +320,7 @@ impl ConsoleItem {
             )
             .when(paused && pending > 0, |this| {
                 this.child(
-                    Label::new(format!("{pending} new"))
+                    Label::new(tf("{} new", &[&pending]))
                         .size(LabelSize::XSmall)
                         .color(Color::Accent),
                 )

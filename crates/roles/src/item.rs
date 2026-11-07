@@ -729,7 +729,7 @@ impl Render for RolesItem {
 
 impl Item for RolesItem {
     fn tab_content(&self, cx: &App) -> TabContent {
-        TabContent::new(format!("{} · roles", self.connection_name(cx)))
+        TabContent::new(tf("{} · roles", &[&self.connection_name(cx)]))
             .icon(IconName::Users, Color::Accent)
     }
 

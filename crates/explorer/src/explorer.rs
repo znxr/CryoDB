@@ -415,7 +415,7 @@ impl Explorer {
         }
         let label = match self.matches {
             1 => "1 match".to_string(),
-            count => format!("{count} matches"),
+            count => tf("{} matches", &[&count]),
         };
         Some(
             h_flex()

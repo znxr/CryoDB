@@ -134,7 +134,8 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [ ] AI inline completions with local CLI providers
 - [x] Semantic search across the whole database (every vector column with matching dimensions, PostgreSQL/MySQL/MariaDB/DuckDB)
 - [x] Translate the main dynamic messages (query results, row counts, relative times, status bar, notifications) and the Results, Messages and Plan tabs
-- [ ] Translate the remaining dynamic messages (explorer, transfer, compare, table structure, console)
+- [x] Translate the dynamic messages in the explorer, transfer, compare, table structure, console, history, saved queries and roles
+- [ ] Translate the long tail of dynamic messages (errors built from driver messages, AI tool descriptions shown to users)
 
 - [ ] Hide the tab tooltip when its context menu opens (the tooltip covers the first menu entry)
 

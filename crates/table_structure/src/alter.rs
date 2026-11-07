@@ -207,7 +207,7 @@ impl Render for AlterColumnEditor {
             }))
             .child(
                 Popover::new()
-                    .title(format!("Alter column · {}", self.column))
+                    .title(tf("Alter column · {}", &[&self.column]))
                     .width(WIDTH)
                     .child(
                         v_flex()

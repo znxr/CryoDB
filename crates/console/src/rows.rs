@@ -84,12 +84,12 @@ impl ConsoleItem {
             };
             menu.separator()
                 .entry(
-                    format!("Filter by source: {source}"),
+                    tf("Filter by source: {}", &[&source]),
                     Some(IconName::Filter),
                     by_source,
                 )
                 .entry(
-                    format!("Filter by level: {}", filter.label()),
+                    tf("Filter by level: {}", &[&filter.label()]),
                     Some(IconName::ListFilter),
                     by_level,
                 )

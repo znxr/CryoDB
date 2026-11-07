@@ -285,7 +285,7 @@ impl SavedQueriesPanel {
                 if ix == 1 {
                     String::from(t("New folder"))
                 } else {
-                    format!("New folder {ix}")
+                    tf("New folder {}", &[&ix])
                 }
             })
             .find(|name| !existing.iter().any(|folder| **folder == **name))
@@ -472,7 +472,7 @@ impl SavedQueriesPanel {
                 self.folders.len()
             )
         } else {
-            format!("{} of {} queries", self.matched, queries.len())
+            tf("{} of {} queries", &[&self.matched, &queries.len()])
         };
         h_flex()
             .w_full()

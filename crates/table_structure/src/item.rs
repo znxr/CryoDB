@@ -559,7 +559,7 @@ impl TableStructureItem {
 
 impl Item for TableStructureItem {
     fn tab_content(&self, cx: &App) -> TabContent {
-        TabContent::new(format!("{} · structure", self.table))
+        TabContent::new(tf("{} · structure", &[&self.table]))
             .icon(IconName::Table2, Color::Accent)
             .tooltip(format!(
                 "{} · {}",

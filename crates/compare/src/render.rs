@@ -274,9 +274,9 @@ impl TableCompareItem {
         let sync_report = report.clone();
         let identical = diff.is_identical() && report.schema.is_empty();
         let note = if identical {
-            format!("Identical · {} rows", thousands(diff.identical))
+            tf("Identical · {} rows", &[&thousands(diff.identical)])
         } else {
-            format!("{} identical rows", thousands(diff.identical))
+            tf("{} identical rows", &[&thousands(diff.identical)])
         };
         let warning = if report.source.truncated || report.target.truncated {
             Some(format!(

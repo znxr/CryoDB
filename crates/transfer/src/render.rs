@@ -246,7 +246,7 @@ impl TransferItem {
             .border_b_1()
             .border_color(colors.border_variant)
             .child(
-                Label::new(format!("Tables · {selected} of {total} selected"))
+                Label::new(tf("Tables · {} of {} selected", &[&selected, &total]))
                     .size(LabelSize::Small)
                     .medium(),
             )
@@ -279,7 +279,7 @@ impl TransferItem {
                     Color::Accent,
                 ),
                 TableStatus::Done { rows } => {
-                    (format!("{} rows", thousands(*rows as u64)), Color::Success)
+                    (tf("{} rows", &[&thousands(*rows as u64)]), Color::Success)
                 }
                 TableStatus::Failed(error) => (error.to_string(), Color::Danger),
             };

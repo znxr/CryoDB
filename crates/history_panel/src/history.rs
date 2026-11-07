@@ -280,7 +280,7 @@ impl HistoryPanel {
                 SegmentedControl::new("history-status")
                     .option(StatusFilter::All.label(), Some(IconName::History))
                     .option(StatusFilter::Success.label(), Some(IconName::CheckCircle))
-                    .option(format!("Failed {failed}"), Some(IconName::XCircle))
+                    .option(tf("Failed {}", &[&failed]), Some(IconName::XCircle))
                     .selected(selected)
                     .size(ButtonSize::Compact)
                     .full_width()
@@ -357,9 +357,9 @@ impl HistoryPanel {
     fn render_footer(&self, cx: &App) -> impl IntoElement + use<> {
         let count = self.store.read(cx).entries().len();
         let text = if self.total == count {
-            format!("{count} statements")
+            tf("{} statements", &[&count])
         } else {
-            format!("{} of {count} statements", self.total)
+            tf("{} of {} statements", &[&self.total, &count])
         };
         h_flex()
             .w_full()

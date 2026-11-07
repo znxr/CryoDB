@@ -31,7 +31,7 @@ impl TableStructureItem {
                             .color(Color::Muted),
                     )
                     .child(
-                        Label::new(format!("{} lines", self.ddl.len()))
+                        Label::new(tf("{} lines", &[&self.ddl.len()]))
                             .size(LabelSize::Small)
                             .color(Color::Muted),
                     )

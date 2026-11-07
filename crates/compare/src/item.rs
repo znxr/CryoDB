@@ -343,7 +343,7 @@ async fn resolve(
         })
         .map_err(|_| closed())?
         .ok_or_else(|| String::from(t("The connection was removed")))?;
-    progress(this, &format!("Reading {label} structure…"), cx);
+    progress(this, &tf("Reading {} structure…", &[&label]), cx);
     let structure = cx
         .update(|cx| {
             Session::global(cx).update(cx, |session, cx| {
@@ -353,7 +353,7 @@ async fn resolve(
         .map_err(|_| closed())?
         .await
         .map_err(|error| format!("{label}: {error}"))?;
-    progress(this, &format!("Reading rows from {label}…"), cx);
+    progress(this, &tf("Reading rows from {}…", &[&label]), cx);
     let sql = format!("SELECT * FROM {}", qualified_ident(driver, &schema, &table));
     let rows = cx
         .update(|cx| {
@@ -424,10 +424,10 @@ impl Item for TableCompareItem {
     fn tab_content(&self, cx: &App) -> TabContent {
         let table = self.source.input.read(cx).text().to_string();
         let target = Self::connection_label(self.target.connection, cx);
-        let content =
-            TabContent::new(format!("{table} · compare")).icon(IconName::GitCompare, Color::Accent);
+        let content = TabContent::new(tf("{} · compare", &[&table]))
+            .icon(IconName::GitCompare, Color::Accent);
         match target {
-            Some(target) => content.tooltip(format!("Compare {table} with {target}")),
+            Some(target) => content.tooltip(tf("Compare {} with {}", &[&table, &target])),
             None => content,
         }
     }

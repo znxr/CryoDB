@@ -1,6 +1,7 @@
 use domain::{ConnectionId, Environment, NotificationLevel};
 use gpui::{App, ClipboardItem};
 use session::Session;
+use ui::tf;
 
 pub(crate) fn copy_text(text: impl Into<String>, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
@@ -32,7 +33,7 @@ pub(crate) fn connect(id: ConnectionId, read_only: Option<bool>, cx: &mut App) {
                 session::notify(
                     cx,
                     NotificationLevel::Error,
-                    format!("Couldn't connect to {name}"),
+                    tf("Couldn't connect to {}", &[&name]),
                     error.to_string(),
                 );
             }
@@ -58,7 +59,7 @@ pub(crate) fn remove(id: ConnectionId, cx: &mut App) {
         session::notify(
             cx,
             NotificationLevel::Info,
-            format!("Removed {}", removed.name),
+            tf("Removed {}", &[&removed.name]),
             removed.endpoint.to_string(),
         );
     }

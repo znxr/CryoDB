@@ -210,7 +210,7 @@ impl TableStructureItem {
                             .child(card_title(t("Size breakdown"), IconName::HardDrive))
                             .child(div().flex_1())
                             .child(
-                                Label::new(format!("{} total", stats.total_size))
+                                Label::new(tf("{} total", &[&stats.total_size]))
                                     .size(LabelSize::Small)
                                     .mono()
                                     .color(Color::Muted),
@@ -250,7 +250,7 @@ impl TableStructureItem {
                             ),
                         )
                         .child(
-                            Label::new(format!("{} dead", percent(dead_ratio)))
+                            Label::new(tf("{} dead", &[&percent(dead_ratio)]))
                                 .size(LabelSize::Small)
                                 .mono()
                                 .color(dead_color),

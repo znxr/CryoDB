@@ -362,7 +362,7 @@ impl TableStructureItem {
                         .px(px(8. * zoom))
                         .text_size(small)
                         .text_color(colors.text_placeholder)
-                        .child(format!("+{} more", node.hidden))
+                        .child(tf("+{} more", &[&node.hidden]))
                         .into_any_element(),
                 );
             }

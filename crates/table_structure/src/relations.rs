@@ -51,7 +51,7 @@ impl TableStructureItem {
                     let menu = menu
                         .header(name.clone())
                         .action(
-                            format!("Open {target} structure"),
+                            tf("Open {} structure", &[&target]),
                             Some(IconName::Table2),
                             OpenStructure {
                                 connection,
@@ -60,7 +60,7 @@ impl TableStructureItem {
                             .boxed_clone(),
                         )
                         .action(
-                            format!("Open {target} data"),
+                            tf("Open {} data", &[&target]),
                             Some(IconName::Table),
                             OpenTable {
                                 connection,

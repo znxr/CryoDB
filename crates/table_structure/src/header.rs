@@ -172,14 +172,14 @@ impl TableStructureItem {
                             h_flex()
                                 .gap_3()
                                 .flex_wrap()
-                                .child(meta(IconName::User, format!("owner {}", structure.owner)))
+                                .child(meta(IconName::User, tf("owner {}", &[&structure.owner])))
                                 .child(meta(
                                     IconName::Hash,
-                                    format!("~{} rows", thousands(structure.stats.rows_estimate)),
+                                    tf("~{} rows", &[&thousands(structure.stats.rows_estimate)]),
                                 ))
                                 .child(meta(
                                     IconName::HardDrive,
-                                    format!("{} total", structure.stats.total_size),
+                                    tf("{} total", &[&structure.stats.total_size]),
                                 )),
                         )
                     })

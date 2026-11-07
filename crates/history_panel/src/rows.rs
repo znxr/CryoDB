@@ -1,5 +1,5 @@
 use std::rc::Rc;
-use ui::t;
+use ui::{t, tf};
 
 use domain::{Connection, ConnectionId, DriverKind, ExecutionStatus, HistoryDay, HistoryEntry};
 use gpui::SharedString;
@@ -117,7 +117,7 @@ pub(crate) fn rows_text(rows: Option<u64>) -> String {
                 }
                 grouped.push(ch);
             }
-            format!("{grouped} rows")
+            tf("{} rows", &[&grouped])
         }
     }
 }
