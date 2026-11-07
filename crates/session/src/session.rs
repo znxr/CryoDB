@@ -43,6 +43,7 @@ pub struct Session {
     workspace: WorkspaceState,
     issues: Vec<String>,
     pub(crate) keepalive: crate::keepalive::Keepalive,
+    pub(crate) transient_secrets: HashMap<ConnectionId, (Option<String>, Option<String>)>,
     _keepalive: gpui::Task<()>,
     _quit: Subscription,
 }
@@ -102,6 +103,7 @@ impl Session {
             workspace,
             issues,
             keepalive: Default::default(),
+            transient_secrets: HashMap::new(),
             _keepalive: keepalive,
             _quit: quit,
         }
@@ -230,6 +232,16 @@ impl Session {
         }
     }
 
+    pub fn store_ssh_secret(&self, id: ConnectionId, secret: Option<&str>) {
+        if demo::is_demo_id(id) {
+            return;
+        }
+        let secret = secret.filter(|secret| !secret.is_empty());
+        if let Err(error) = self.storage.set_secret(&SecretKey::Ssh(id.0), secret) {
+            eprintln!("cryo: failed to save the SSH secret: {error}");
+        }
+    }
+
     pub fn has_saved_password(&self, id: ConnectionId) -> bool {
         !demo::is_demo_id(id)
             && self
@@ -274,6 +286,7 @@ impl Session {
                 )
             }
         };
+        self.transient_secrets.remove(&id);
         if !demo::is_demo_id(id)
             && let Some(password) = password.as_deref()
         {
@@ -334,6 +347,7 @@ impl Session {
         id: ConnectionId,
         cx: &mut Context<Self>,
     ) -> Option<Connection> {
+        self.transient_secrets.remove(&id);
         let ix = self
             .connections
             .iter()

@@ -1149,5 +1149,6 @@
  "now": "今",
  "{} min ago": "{} 分前",
  "{} h ago": "{} 時間前",
- "{} days ago": "{} 日前"
+ "{} days ago": "{} 日前",
+ "Uses the OpenSSH client installed on this computer. The first connection saves the server's fingerprint in ~/.ssh/known_hosts; Cryo refuses to connect if it changes later.": "このコンピューターにインストールされた OpenSSH クライアントを使います。初回接続時にサーバーのフィンガープリントを ~/.ssh/known_hosts に保存し、後で変わった場合は接続を拒否します。"
 }

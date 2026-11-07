@@ -84,6 +84,11 @@ impl ConnectScreen {
         v_flex()
             .gap_4()
             .child(toggle)
+            .child(note(
+                IconName::Shield,
+                t("Uses the OpenSSH client installed on this computer. The first connection saves the server's fingerprint in ~/.ssh/known_hosts; Cryo refuses to connect if it changes later."),
+                cx,
+            ))
             .child(
                 row()
                     .child(self.field(t("SSH host"), Field::SshHost, cx))

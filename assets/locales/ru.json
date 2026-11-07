@@ -1149,5 +1149,6 @@
  "now": "сейчас",
  "{} min ago": "{} мин назад",
  "{} h ago": "{} ч назад",
- "{} days ago": "{} дн. назад"
+ "{} days ago": "{} дн. назад",
+ "Uses the OpenSSH client installed on this computer. The first connection saves the server's fingerprint in ~/.ssh/known_hosts; Cryo refuses to connect if it changes later.": "Используется клиент OpenSSH, установленный на этом компьютере. При первом подключении отпечаток сервера сохраняется в ~/.ssh/known_hosts; если он изменится, Cryo откажется подключаться."
 }

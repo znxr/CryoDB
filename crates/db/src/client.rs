@@ -37,6 +37,8 @@ struct Inner {
     database: Option<String>,
     endpoint: String,
     ids: IdAllocator,
+    tunnel_warning: Option<String>,
+    _tunnel: Option<crate::tunnel::Tunnel>,
 }
 
 #[derive(Clone)]
@@ -54,7 +56,25 @@ impl fmt::Debug for Client {
 }
 
 impl Client {
-    pub async fn connect(params: ConnectParams) -> Result<Self, DbError> {
+    pub async fn connect(mut params: ConnectParams) -> Result<Self, DbError> {
+        let endpoint = params.endpoint();
+        let tunnel = match params.ssh.take() {
+            Some(ssh) => {
+                let target_host = params.host_name().to_string();
+                let Some(target_port) = params.effective_port() else {
+                    return Err(DbError::InvalidConfig(String::from(
+                        "Set the database port to connect through an SSH tunnel.",
+                    )));
+                };
+                let tunnel =
+                    crate::tunnel::open(&ssh, &target_host, target_port, params.connect_timeout)
+                        .await?;
+                params.host = String::from("127.0.0.1");
+                params.port = Some(tunnel.local_port);
+                Some((tunnel, ssh.host))
+            }
+            None => None,
+        };
         let engine = if native::supports(params.driver) {
             Engine::Native(Box::new(native_connect(&params).await?))
         } else {
@@ -66,8 +86,15 @@ impl Client {
             driver: params.driver,
             read_only: params.read_only,
             database: params.database_name().map(str::to_owned),
-            endpoint: params.endpoint(),
+            endpoint: match tunnel.as_ref() {
+                Some((_, bastion)) => format!("{endpoint} via SSH {bastion}"),
+                None => endpoint,
+            },
             ids: IdAllocator::default(),
+            tunnel_warning: tunnel
+                .as_ref()
+                .and_then(|(tunnel, _)| tunnel.warning.clone()),
+            _tunnel: tunnel.map(|(tunnel, _)| tunnel),
         }));
         if native {
             client.run_startup(&params).await?;
@@ -101,6 +128,10 @@ impl Client {
 
     pub fn driver(&self) -> DriverKind {
         self.0.driver
+    }
+
+    pub fn tunnel_warning(&self) -> Option<&str> {
+        self.0.tunnel_warning.as_deref()
     }
 
     pub fn is_read_only(&self) -> bool {

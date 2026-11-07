@@ -31,6 +31,9 @@ scylla = { workspace = true, optional = true }
 openssl = { workspace = true, optional = true }
 oracle = { workspace = true, optional = true }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 futures.workspace = true
 runtime.workspace = true

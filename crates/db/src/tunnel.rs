@@ -1,0 +1,608 @@
+use std::{
+    fmt,
+    io::Write,
+    net::{Ipv4Addr, SocketAddr, TcpListener as StdListener},
+    path::{Path, PathBuf},
+    process::Stdio,
+    sync::atomic::{AtomicU64, Ordering},
+    time::{Duration, Instant},
+};
+
+use tokio::{
+    io::AsyncReadExt,
+    net::TcpStream,
+    process::{Child, Command},
+};
+
+use crate::error::DbError;
+
+pub const ASKPASS_ENV: &str = "CRYO_SSH_ASKPASS_FILE";
+const PROBE_INTERVAL: Duration = Duration::from_millis(150);
+const STDERR_LIMIT: usize = 16 * 1024;
+const SAFE_OPENSSH: (u32, u32) = (9, 9);
+
+static NEXT_SECRET: AtomicU64 = AtomicU64::new(1);
+static ASKPASS_PROGRAM: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub fn set_askpass_program(path: PathBuf) {
+    let _ = ASKPASS_PROGRAM.set(path);
+}
+
+fn askpass_program() -> Result<PathBuf, DbError> {
+    match ASKPASS_PROGRAM.get() {
+        Some(path) => Ok(path.clone()),
+        None => std::env::current_exe()
+            .map_err(|error| tunnel_error(format!("cannot locate Cryo ({error})."))),
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum SshAuth {
+    Password,
+    #[default]
+    Key,
+    Agent,
+}
+
+#[derive(Clone, PartialEq, Eq, Default)]
+pub struct SshParams {
+    pub host: String,
+    pub port: u16,
+    pub user: String,
+    pub auth: SshAuth,
+    pub key_path: Option<PathBuf>,
+    pub jump_host: Option<String>,
+    pub secret: Option<String>,
+    pub use_agent: bool,
+    pub known_hosts_file: Option<PathBuf>,
+}
+
+impl fmt::Debug for SshParams {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SshParams")
+            .field("host", &self.host)
+            .field("port", &self.port)
+            .field("user", &self.user)
+            .field("auth", &self.auth)
+            .field("key_path", &self.key_path)
+            .field("jump_host", &self.jump_host)
+            .field("secret", &self.secret.as_ref().map(|_| "<redacted>"))
+            .field("use_agent", &self.use_agent)
+            .field("known_hosts_file", &self.known_hosts_file)
+            .finish()
+    }
+}
+
+pub struct Tunnel {
+    child: Child,
+    secret_file: Option<PathBuf>,
+    pub local_port: u16,
+    pub warning: Option<String>,
+}
+
+impl fmt::Debug for Tunnel {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Tunnel")
+            .field("local_port", &self.local_port)
+            .finish()
+    }
+}
+
+impl Drop for Tunnel {
+    fn drop(&mut self) {
+        let _ = self.child.start_kill();
+        if let Some(path) = self.secret_file.take() {
+            let _ = std::fs::remove_file(path);
+        }
+    }
+}
+
+fn tunnel_error(message: impl Into<String>) -> DbError {
+    DbError::Other(format!("SSH tunnel: {}", message.into()))
+}
+
+fn safe_token(value: &str, what: &str, extra: &[char]) -> Result<(), DbError> {
+    if value.is_empty() {
+        return Err(tunnel_error(format!("the {what} is empty.")));
+    }
+    if value.starts_with('-') {
+        return Err(tunnel_error(format!("the {what} cannot start with '-'.")));
+    }
+    let allowed =
+        |ch: char| ch.is_ascii_alphanumeric() || "._-".contains(ch) || extra.contains(&ch);
+    if !value.chars().all(allowed) {
+        return Err(tunnel_error(format!(
+            "the {what} contains characters that are not allowed."
+        )));
+    }
+    Ok(())
+}
+
+pub fn validate(params: &SshParams, target_host: &str) -> Result<(), DbError> {
+    safe_token(params.host.trim(), "SSH host", &[':', '[', ']', '%'])?;
+    if !params.user.trim().is_empty() {
+        safe_token(params.user.trim(), "SSH user", &['@', '\\'])?;
+    }
+    if let Some(jump) = params
+        .jump_host
+        .as_deref()
+        .map(str::trim)
+        .filter(|jump| !jump.is_empty())
+    {
+        for hop in jump.split(',') {
+            safe_token(hop.trim(), "jump host", &[':', '[', ']', '%', '@'])?;
+        }
+    }
+    safe_token(target_host.trim(), "database host", &[':', '[', ']', '%'])?;
+    if params.port == 0 {
+        return Err(tunnel_error("the SSH port must be between 1 and 65535."));
+    }
+    match params.auth {
+        SshAuth::Key => {
+            let Some(path) = params.key_path.as_deref() else {
+                return Err(tunnel_error("choose a private key file."));
+            };
+            if !path.is_file() {
+                return Err(tunnel_error(format!(
+                    "the private key {} does not exist.",
+                    path.display()
+                )));
+            }
+        }
+        SshAuth::Password if params.secret.as_deref().is_none_or(str::is_empty) => {
+            return Err(tunnel_error("enter the SSH password."));
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn forward_host(host: &str) -> String {
+    let host = host.trim().trim_start_matches('[').trim_end_matches(']');
+    if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_string()
+    }
+}
+
+pub fn ssh_arguments(
+    params: &SshParams,
+    local_port: u16,
+    target_host: &str,
+    target_port: u16,
+    connect_timeout: Duration,
+) -> Vec<String> {
+    let mut args: Vec<String> = vec!["-N".into(), "-T".into()];
+    let mut option = |key: &str, value: &str| {
+        args.push("-o".into());
+        args.push(format!("{key}={value}"));
+    };
+    option("ExitOnForwardFailure", "yes");
+    option("StrictHostKeyChecking", "accept-new");
+    option("VerifyHostKeyDNS", "no");
+    if let Some(path) = params.known_hosts_file.as_deref() {
+        option("UserKnownHostsFile", &format!("\"{}\"", path.display()));
+    }
+    option("ControlMaster", "no");
+    option("ControlPath", "none");
+    option("ForwardAgent", "no");
+    option("ForwardX11", "no");
+    option("PermitLocalCommand", "no");
+    option("RequestTTY", "no");
+    option("ServerAliveInterval", "15");
+    option("ServerAliveCountMax", "3");
+    option("NumberOfPasswordPrompts", "1");
+    option(
+        "ConnectTimeout",
+        &connect_timeout.as_secs().clamp(1, 120).to_string(),
+    );
+    match params.auth {
+        SshAuth::Password => {
+            option("BatchMode", "no");
+            option("PreferredAuthentications", "password,keyboard-interactive");
+            option("PubkeyAuthentication", "no");
+            option("IdentityAgent", "none");
+        }
+        SshAuth::Key => {
+            let prompts = params
+                .secret
+                .as_deref()
+                .is_some_and(|secret| !secret.is_empty());
+            option("BatchMode", if prompts { "no" } else { "yes" });
+            option("PreferredAuthentications", "publickey");
+            option("IdentitiesOnly", "yes");
+            if !params.use_agent {
+                option("IdentityAgent", "none");
+            }
+        }
+        SshAuth::Agent => {
+            option("BatchMode", "yes");
+            option("PreferredAuthentications", "publickey");
+        }
+    }
+    if let (SshAuth::Key, Some(path)) = (params.auth, params.key_path.as_deref()) {
+        args.push("-i".into());
+        args.push(path.display().to_string());
+    }
+    if let Some(jump) = params
+        .jump_host
+        .as_deref()
+        .map(str::trim)
+        .filter(|jump| !jump.is_empty())
+    {
+        args.push("-J".into());
+        args.push(jump.to_string());
+    }
+    args.push("-p".into());
+    args.push(params.port.to_string());
+    if !params.user.trim().is_empty() {
+        args.push("-l".into());
+        args.push(params.user.trim().to_string());
+    }
+    args.push("-L".into());
+    args.push(format!(
+        "127.0.0.1:{local_port}:{}:{target_port}",
+        forward_host(target_host)
+    ));
+    args.push("--".into());
+    args.push(params.host.trim().to_string());
+    args
+}
+
+fn ssh_program() -> PathBuf {
+    if cfg!(windows) {
+        PathBuf::from("ssh.exe")
+    } else {
+        PathBuf::from("ssh")
+    }
+}
+
+fn free_port() -> Result<u16, DbError> {
+    let listener = StdListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
+        .map_err(|error| tunnel_error(format!("no free local port ({error}).")))?;
+    listener
+        .local_addr()
+        .map(|address| address.port())
+        .map_err(|error| tunnel_error(error.to_string()))
+}
+
+fn secret_dir() -> PathBuf {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_dir())
+        .unwrap_or_else(std::env::temp_dir)
+        .join("cryo-ssh")
+}
+
+fn write_secret(secret: &str) -> Result<PathBuf, DbError> {
+    let dir = secret_dir();
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder
+        .create(&dir)
+        .map_err(|error| tunnel_error(format!("cannot prepare the password file ({error}).")))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+    }
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_nanos())
+        .unwrap_or_default();
+    let name = format!(
+        "{}-{nanos:x}-{}",
+        std::process::id(),
+        NEXT_SECRET.fetch_add(1, Ordering::Relaxed)
+    );
+    let path = dir.join(name);
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options
+        .open(&path)
+        .map_err(|error| tunnel_error(format!("cannot write the password file ({error}).")))?;
+    file.write_all(secret.as_bytes())
+        .map_err(|error| tunnel_error(error.to_string()))?;
+    Ok(path)
+}
+
+pub fn parse_openssh_version(text: &str) -> Option<(u32, u32)> {
+    let rest = text.trim().strip_prefix("OpenSSH_")?;
+    let rest = rest
+        .split(|ch: char| ch == ',' || ch.is_whitespace())
+        .next()?;
+    let (major, minor) = rest.split_once('.')?;
+    let minor: String = minor.chars().take_while(char::is_ascii_digit).collect();
+    Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+async fn version_warning() -> Option<String> {
+    let output = Command::new(ssh_program()).arg("-V").output().await.ok()?;
+    let text = String::from_utf8_lossy(&output.stderr).to_string();
+    match parse_openssh_version(&text) {
+        Some(version) if version < SAFE_OPENSSH => Some(format!(
+            "{} is older than OpenSSH 9.9p2, which fixed known client vulnerabilities (CVE-2025-26465, CVE-2025-26466). Update OpenSSH.",
+            text.trim()
+        )),
+        _ => None,
+    }
+}
+
+pub fn explain_failure(stderr: &str) -> String {
+    let lower = stderr.to_ascii_lowercase();
+    if lower.contains("remote host identification has changed")
+        || lower.contains("host key for") && lower.contains("has changed")
+    {
+        return String::from(
+            "the server's host key changed since the last connection. This can mean someone is intercepting the connection. If the server was really reinstalled, remove its old entry from ~/.ssh/known_hosts and try again.",
+        );
+    }
+    if lower.contains("host key verification failed") {
+        return String::from(
+            "the server's host key could not be verified against ~/.ssh/known_hosts.",
+        );
+    }
+    if lower.contains("permission denied") {
+        return String::from("authentication failed. Check the SSH user, password or key.");
+    }
+    if lower.contains("could not resolve hostname") {
+        return String::from("could not resolve the SSH host.");
+    }
+    if lower.contains("connection refused") {
+        return String::from("the SSH server refused the connection. Check the host and port.");
+    }
+    if lower.contains("connection timed out") || lower.contains("operation timed out") {
+        return String::from("the SSH server did not answer in time.");
+    }
+    if lower.contains("bad permissions") || lower.contains("unprotected private key") {
+        return String::from(
+            "the private key file is readable by other users. Restrict it with chmod 600.",
+        );
+    }
+    if lower.contains("address already in use") {
+        return String::from("the local port is busy.");
+    }
+    let line = stderr
+        .lines()
+        .map(str::trim)
+        .rev()
+        .find(|line| !line.is_empty() && !line.starts_with("Warning: Permanently added"))
+        .unwrap_or("ssh exited without an error message.");
+    line.to_string()
+}
+
+pub async fn open(
+    params: &SshParams,
+    target_host: &str,
+    target_port: u16,
+    connect_timeout: Duration,
+) -> Result<Tunnel, DbError> {
+    validate(params, target_host)?;
+    let warning = version_warning().await;
+    let local_port = free_port()?;
+    let args = ssh_arguments(
+        params,
+        local_port,
+        target_host,
+        target_port,
+        connect_timeout,
+    );
+    let secret_file = match params.secret.as_deref().filter(|secret| !secret.is_empty()) {
+        Some(secret) if params.auth != SshAuth::Agent => Some(write_secret(secret)?),
+        _ => None,
+    };
+    let mut command = Command::new(ssh_program());
+    command
+        .args(&args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true)
+        .env("LC_ALL", "C");
+    if let Some(path) = secret_file.as_ref() {
+        let exe = askpass_program()?;
+        command
+            .env("SSH_ASKPASS", exe)
+            .env("SSH_ASKPASS_REQUIRE", "force")
+            .env(ASKPASS_ENV, path);
+    } else {
+        command
+            .env_remove("SSH_ASKPASS")
+            .env("SSH_ASKPASS_REQUIRE", "never");
+    }
+    #[cfg(target_os = "linux")]
+    unsafe {
+        command.pre_exec(|| {
+            libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM);
+            Ok(())
+        });
+    }
+    let child = match command.spawn() {
+        Ok(child) => child,
+        Err(error) => {
+            if let Some(path) = secret_file.as_ref() {
+                let _ = std::fs::remove_file(path);
+            }
+            return Err(tunnel_error(format!(
+                "could not start ssh ({error}). Install the OpenSSH client."
+            )));
+        }
+    };
+    let mut tunnel = Tunnel {
+        child,
+        secret_file,
+        local_port,
+        warning,
+    };
+    let deadline =
+        Instant::now() + connect_timeout.max(Duration::from_secs(5)) + Duration::from_secs(5);
+    loop {
+        if let Some(status) = tunnel
+            .child
+            .try_wait()
+            .map_err(|error| tunnel_error(error.to_string()))?
+        {
+            let mut stderr = String::new();
+            if let Some(mut pipe) = tunnel.child.stderr.take() {
+                let mut buffer = vec![0u8; STDERR_LIMIT];
+                let read = pipe.read(&mut buffer).await.unwrap_or(0);
+                stderr = String::from_utf8_lossy(&buffer[..read]).to_string();
+            }
+            if stderr.trim().is_empty() {
+                stderr = format!("ssh exited with {status}.");
+            }
+            return Err(tunnel_error(explain_failure(&stderr)));
+        }
+        if TcpStream::connect((Ipv4Addr::LOCALHOST, local_port))
+            .await
+            .is_ok()
+        {
+            if let Some(path) = tunnel.secret_file.take() {
+                let _ = std::fs::remove_file(path);
+            }
+            return Ok(tunnel);
+        }
+        if Instant::now() >= deadline {
+            return Err(tunnel_error("timed out while opening the tunnel."));
+        }
+        tokio::time::sleep(PROBE_INTERVAL).await;
+    }
+}
+
+fn prompt_wants_secret(prompt: &str) -> bool {
+    let lower = prompt.to_ascii_lowercase();
+    if lower.contains("yes/no")
+        || lower.contains("fingerprint")
+        || lower.contains("continue connecting")
+        || lower.contains("host key")
+        || lower.contains("authenticity")
+    {
+        return false;
+    }
+    lower.contains("password") || lower.contains("passphrase")
+}
+
+fn secret_file_is_private(path: &Path) -> bool {
+    let Ok(metadata) = std::fs::symlink_metadata(path) else {
+        return false;
+    };
+    if !metadata.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if metadata.uid() != unsafe { libc::getuid() } || metadata.mode() & 0o077 != 0 {
+            return false;
+        }
+    }
+    path.parent() == Some(secret_dir().as_path())
+}
+
+pub fn askpass_main() -> Option<i32> {
+    let path = std::env::var_os(ASKPASS_ENV)?;
+    let path = PathBuf::from(path);
+    let prompt = std::env::args().nth(1).unwrap_or_default();
+    if !prompt_wants_secret(&prompt) || !secret_file_is_private(&path) {
+        return Some(1);
+    }
+    let Ok(secret) = std::fs::read_to_string(&path) else {
+        return Some(1);
+    };
+    let mut stdout = std::io::stdout();
+    if stdout.write_all(secret.as_bytes()).is_err() || stdout.write_all(b"\n").is_err() {
+        return Some(1);
+    }
+    Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn params() -> SshParams {
+        SshParams {
+            host: String::from("bastion.example.com"),
+            port: 22,
+            user: String::from("deploy"),
+            auth: SshAuth::Agent,
+            ..SshParams::default()
+        }
+    }
+
+    #[test]
+    fn rejects_option_injection() {
+        let mut bad = params();
+        bad.host = String::from("-oProxyCommand=touch /tmp/pwned");
+        assert!(validate(&bad, "db").is_err());
+        let mut bad = params();
+        bad.user = String::from("-oProxyCommand=x");
+        assert!(validate(&bad, "db").is_err());
+        let mut bad = params();
+        bad.jump_host = Some(String::from("ok.example.com,-oProxyCommand=x"));
+        assert!(validate(&bad, "db").is_err());
+        assert!(validate(&params(), "-oFoo=bar").is_err());
+        assert!(validate(&params(), "db host").is_err());
+        assert!(validate(&params(), "db.internal").is_ok());
+    }
+
+    #[test]
+    fn builds_hardened_arguments() {
+        let args = ssh_arguments(&params(), 40000, "10.0.0.5", 5432, Duration::from_secs(10));
+        let joined = args.join(" ");
+        assert!(joined.contains("StrictHostKeyChecking=accept-new"));
+        assert!(joined.contains("VerifyHostKeyDNS=no"));
+        assert!(joined.contains("ForwardAgent=no"));
+        assert!(joined.contains("ControlPath=none"));
+        assert!(joined.contains("BatchMode=yes"));
+        assert!(joined.contains("-L 127.0.0.1:40000:10.0.0.5:5432"));
+        assert_eq!(args[args.len() - 2], "--");
+        assert_eq!(args.last().map(String::as_str), Some("bastion.example.com"));
+        let ipv6 = ssh_arguments(&params(), 1, "::1", 5432, Duration::from_secs(10));
+        assert!(ipv6.iter().any(|arg| arg == "127.0.0.1:1:[::1]:5432"));
+    }
+
+    #[test]
+    fn askpass_never_answers_host_key_questions() {
+        assert!(!prompt_wants_secret(
+            "Are you sure you want to continue connecting (yes/no/[fingerprint])?"
+        ));
+        assert!(!prompt_wants_secret(
+            "Host key fingerprint is SHA256:abc. Password?"
+        ));
+        assert!(prompt_wants_secret("deploy@bastion's password: "));
+        assert!(prompt_wants_secret(
+            "Enter passphrase for key '/home/u/.ssh/id_ed25519': "
+        ));
+    }
+
+    #[test]
+    fn reads_openssh_versions() {
+        assert_eq!(
+            parse_openssh_version("OpenSSH_10.6p1, OpenSSL 3.6.5"),
+            Some((10, 6))
+        );
+        assert_eq!(parse_openssh_version("OpenSSH_9.9p2 Debian"), Some((9, 9)));
+        assert_eq!(parse_openssh_version("OpenSSH_8.4p1"), Some((8, 4)));
+        assert!(parse_openssh_version("PuTTY").is_none());
+    }
+
+    #[test]
+    fn explains_changed_host_keys() {
+        let message = explain_failure(
+            "@@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@@\nHost key verification failed.",
+        );
+        assert!(message.contains("intercepting"));
+    }
+}

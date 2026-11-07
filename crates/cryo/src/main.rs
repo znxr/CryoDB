@@ -7,6 +7,9 @@ use assets::Assets;
 use gpui::Application;
 
 fn main() {
+    if let Some(code) = session::db::tunnel::askpass_main() {
+        std::process::exit(code);
+    }
     Application::new().with_assets(Assets).run(|cx| {
         if let Err(error) = cx.text_system().add_fonts(Assets::fonts()) {
             eprintln!("cryo: failed to load the bundled fonts: {error:#}");

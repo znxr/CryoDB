@@ -116,7 +116,8 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Confirm before running destructive statements (DROP, TRUNCATE, UPDATE/DELETE without WHERE) when "Confirm destructive statements" is on, and before any write on Production; grid saves on Production take a second click
 - [x] Run the connection's startup SQL on every pooled connection; apply the time zone, MySQL charset and query timeout from the connection options
 - [x] Apply the keepalive interval (ping idle connections; reconnect automatically when the setting is on)
-- [ ] SSH tunnels (password, key file, ssh-agent, jump host); today connecting with SSH on fails with "not supported yet"
+- [x] SSH tunnels through the system OpenSSH client (password, key file with passphrase, ssh-agent, jump host): host keys checked against known_hosts (new hosts trusted on first use, changed keys refused), hardened options, no option injection, askpass never answers host-key prompts, secrets in a 0600 file removed right after use, tunnel killed with Cryo, automatic reconnect
+- [ ] SSH tunnels: TLS verify-full through a tunnel (the certificate is checked against 127.0.0.1)
 - [ ] Authentication methods other than user/password shown in the form: Kerberos/GSSAPI, LDAP, cloud/IAM tokens, Windows (SQL Server), client certificate auth
 
 ### Daily use (CryoDB parity)
@@ -149,11 +150,11 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [ ] Editor: word wrap
 - [x] Results: max cell characters
 - [x] Connections: reconnect automatically, read-only by default, confirm destructive default for new connections
-- [ ] Connections: use SSH agent (needs SSH tunnels)
+- [x] Connections: use SSH agent
 
 ### Release
 
-- [ ] Updater: decide where releases are published (the repo is private; a public releases repo or a token), sign releases, check and install updates from the app
+- [ ] Updater (only once Cryo is declared finished): move the project into github.com/znxr/cryodb, reuse CryoDB's release/tag method and ship as 2.0.0 so CryoDB users update to Cryo; sign releases, check and install updates from the app
 
 ## Later
 

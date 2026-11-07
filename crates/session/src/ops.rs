@@ -49,6 +49,7 @@ struct Connected {
 struct ConnectPlan {
     params: ConnectParams,
     wants_password: bool,
+    wants_ssh_secret: bool,
     demo_path: Option<PathBuf>,
 }
 
@@ -84,8 +85,15 @@ async fn establish(
     let ConnectPlan {
         mut params,
         wants_password,
+        wants_ssh_secret,
         demo_path,
     } = plan;
+    if wants_ssh_secret
+        && let Some(ssh) = params.ssh.as_mut()
+        && ssh.secret.is_none()
+    {
+        ssh.secret = storage.secret(&SecretKey::Ssh(id.0)).ok().flatten();
+    }
     if let Some(path) = demo_path {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent).map_err(|error| DbError::Other(error.to_string()))?;
@@ -241,8 +249,14 @@ impl Session {
         demo: bool,
         cx: &Context<Self>,
     ) -> Result<ConnectPlan, SessionError> {
-        let params = connect_params(profile, read_only, Self::default_connect_timeout(cx))?;
+        let mut params = connect_params(profile, read_only, Self::default_connect_timeout(cx))?;
+        if let Some(ssh) = params.ssh.as_mut() {
+            ssh.use_agent = cx
+                .try_global::<settings::Settings>()
+                .is_none_or(|settings| settings.connections.use_ssh_agent);
+        }
         Ok(ConnectPlan {
+            wants_ssh_secret: !demo && params.ssh.is_some(),
             wants_password: !demo && needs_password(profile) && params.password.is_none(),
             demo_path: demo.then(|| PathBuf::from(profile.file.trim())),
             params,
@@ -253,6 +267,7 @@ impl Session {
         &self,
         profile: ConnectionProfile,
         password: Option<String>,
+        ssh_secret: Option<String>,
         saved: Option<ConnectionId>,
         cx: &mut Context<Self>,
     ) -> Task<Result<ConnectionTest, SessionError>> {
@@ -269,6 +284,16 @@ impl Session {
                 plan.wants_password = false;
             }
             None => plan.wants_password &= saved.is_some(),
+        }
+        match (
+            plan.params.ssh.as_mut(),
+            ssh_secret.filter(|secret| !secret.is_empty()),
+        ) {
+            (Some(ssh), Some(secret)) => {
+                ssh.secret = Some(secret);
+                plan.wants_ssh_secret = false;
+            }
+            _ => plan.wants_ssh_secret &= saved.is_some(),
         }
         let storage = self.storage.clone();
         let receiver = runtime::spawn_result(async move {
@@ -296,7 +321,8 @@ impl Session {
         read_only_override: Option<bool>,
         cx: &mut Context<Self>,
     ) -> Task<Result<(), SessionError>> {
-        self.connect_with_password(id, read_only_override, None, cx)
+        let (password, ssh_secret) = self.transient_secrets.get(&id).cloned().unwrap_or_default();
+        self.connect_with_secrets(id, read_only_override, password, ssh_secret, cx)
     }
 
     pub fn connect_with_password(
@@ -306,6 +332,28 @@ impl Session {
         password: Option<String>,
         cx: &mut Context<Self>,
     ) -> Task<Result<(), SessionError>> {
+        self.connect_with_secrets(id, read_only_override, password, None, cx)
+    }
+
+    pub fn connect_with_secrets(
+        &mut self,
+        id: ConnectionId,
+        read_only_override: Option<bool>,
+        password: Option<String>,
+        ssh_secret: Option<String>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(), SessionError>> {
+        let password = password.filter(|secret| !secret.is_empty());
+        let ssh_secret = ssh_secret.filter(|secret| !secret.is_empty());
+        if password.is_some() || ssh_secret.is_some() {
+            let entry = self.transient_secrets.entry(id).or_default();
+            if password.is_some() {
+                entry.0 = password.clone();
+            }
+            if ssh_secret.is_some() {
+                entry.1 = ssh_secret.clone();
+            }
+        }
         let Some(connection) = self.connection(id) else {
             return Task::ready(Err(SessionError::UnknownConnection(id)));
         };
@@ -320,6 +368,12 @@ impl Session {
                 if let Some(password) = password.filter(|password| !password.is_empty()) {
                     plan.params.password = Some(password);
                     plan.wants_password = false;
+                }
+                if let (Some(ssh), Some(secret)) = (
+                    plan.params.ssh.as_mut(),
+                    ssh_secret.filter(|secret| !secret.is_empty()),
+                ) {
+                    ssh.secret = Some(secret);
                 }
                 plan
             });
@@ -422,6 +476,7 @@ impl Session {
                     Err(error) => (Vec::new(), Some(error)),
                 };
                 let read_only = client.is_read_only();
+                let tunnel_warning = client.tunnel_warning().map(str::to_string);
                 let database = client.default_database().map(Arc::from);
                 let endpoint = client.endpoint().to_string();
                 if let Some(previous) = self.clients.insert(id, client) {
@@ -448,6 +503,9 @@ impl Session {
                     Some(elapsed),
                     cx,
                 );
+                if let Some(warning) = tunnel_warning {
+                    self.log(Some(id), ConsoleLevel::Warning, warning, None, cx);
+                }
                 if let Some(error) = catalog_error {
                     self.log(
                         Some(id),

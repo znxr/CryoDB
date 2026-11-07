@@ -4,6 +4,15 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 pub const SECRET_SERVICE: &str = "cryo";
 
+pub fn service_for_dir(dir: &std::path::Path) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in dir.to_string_lossy().as_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{SECRET_SERVICE}-{hash:016x}")
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SecretKey {
     Connection(u32),
@@ -129,6 +138,7 @@ impl SecretBackend for MemoryBackend {
 }
 
 pub(crate) struct Secrets {
+    service: String,
     backend: Arc<dyn SecretBackend>,
     session: MemoryBackend,
     degraded: Mutex<Option<String>>,
@@ -136,7 +146,12 @@ pub(crate) struct Secrets {
 
 impl Secrets {
     pub(crate) fn new(backend: Arc<dyn SecretBackend>) -> Self {
+        Self::with_service(SECRET_SERVICE, backend)
+    }
+
+    pub(crate) fn with_service(service: &str, backend: Arc<dyn SecretBackend>) -> Self {
         Self {
+            service: service.to_string(),
             backend,
             session: MemoryBackend::default(),
             degraded: Mutex::new(None),
@@ -165,11 +180,11 @@ impl Secrets {
 
     pub(crate) fn get(&self, key: &SecretKey) -> Result<Option<String>, SecretError> {
         let account = key.account();
-        if let Some(secret) = self.session.read(SECRET_SERVICE, &account)? {
+        if let Some(secret) = self.session.read(&self.service, &account)? {
             return Ok(Some(secret));
         }
         self.backend
-            .read(SECRET_SERVICE, &account)
+            .read(&self.service, &account)
             .inspect_err(|error| self.note(error))
     }
 
@@ -180,20 +195,20 @@ impl Secrets {
     ) -> Result<Option<SecretLocation>, SecretError> {
         let account = key.account();
         let Some(secret) = secret.filter(|secret| !secret.is_empty()) else {
-            self.session.delete(SECRET_SERVICE, &account)?;
+            self.session.delete(&self.service, &account)?;
             self.backend
-                .delete(SECRET_SERVICE, &account)
+                .delete(&self.service, &account)
                 .inspect_err(|error| self.note(error))?;
             return Ok(None);
         };
-        match self.backend.write(SECRET_SERVICE, &account, secret) {
+        match self.backend.write(&self.service, &account, secret) {
             Ok(()) => {
-                self.session.delete(SECRET_SERVICE, &account)?;
+                self.session.delete(&self.service, &account)?;
                 Ok(Some(SecretLocation::Keyring))
             }
             Err(SecretError::Unavailable(reason)) => {
                 self.note(&SecretError::Unavailable(reason.clone()));
-                self.session.write(SECRET_SERVICE, &account, secret)?;
+                self.session.write(&self.service, &account, secret)?;
                 Ok(Some(SecretLocation::Session { reason }))
             }
             Err(error) => Err(error),

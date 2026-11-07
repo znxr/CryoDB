@@ -66,10 +66,13 @@ impl ConnectScreen {
         let password = (!self.form.save_password)
             .then(|| self.password_value(cx))
             .flatten();
+        let ssh_secret = (!self.form.save_password)
+            .then(|| self.ssh_secret_value(cx))
+            .flatten();
         self.pending = Some(Pending::Connect(id));
         cx.notify();
         let task = self.session.update(cx, |session, cx| {
-            session.connect_with_password(id, read_only, password, cx)
+            session.connect_with_secrets(id, read_only, password, ssh_secret, cx)
         });
         self.task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
@@ -109,11 +112,12 @@ impl ConnectScreen {
         }
         let profile = self.connection_profile(cx);
         let password = self.password_value(cx);
+        let ssh_secret = self.ssh_secret_value(cx);
         let saved = self.selected;
         self.pending = Some(Pending::Test);
         cx.notify();
         let task = self.session.update(cx, |session, cx| {
-            session.test_connection(profile, password, saved, cx)
+            session.test_connection(profile, password, ssh_secret, saved, cx)
         });
         self.task = Some(cx.spawn_in(window, async move |this, cx| {
             let result = task.await;
@@ -169,9 +173,17 @@ impl ConnectScreen {
             Some(String::new())
         };
         let selected = self.selected;
+        let ssh_secret = self
+            .ssh_secret_value(cx)
+            .filter(|_| self.form.save_password);
         let id = self.session.update(cx, |session, cx| {
             session.save_connection(selected, profile, password, cx)
         })?;
+        if ssh_secret.is_some() {
+            self.session
+                .read(cx)
+                .store_ssh_secret(id, ssh_secret.as_deref());
+        }
         self.selected = Some(id);
         let profile = self.profile(cx);
         ConnectStore::save_profile(id, profile, cx);

@@ -1149,5 +1149,6 @@
  "now": "ahora",
  "{} min ago": "hace {} min",
  "{} h ago": "hace {} h",
- "{} days ago": "hace {} días"
+ "{} days ago": "hace {} días",
+ "Uses the OpenSSH client installed on this computer. The first connection saves the server's fingerprint in ~/.ssh/known_hosts; Cryo refuses to connect if it changes later.": "Usa el cliente OpenSSH instalado en esta computadora. La primera conexión guarda la huella del servidor en ~/.ssh/known_hosts; Cryo se niega a conectar si cambia después."
 }

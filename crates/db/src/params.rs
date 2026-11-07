@@ -57,6 +57,7 @@ pub struct ConnectParams {
     pub options: Vec<(String, String)>,
     pub startup_sql: Option<String>,
     pub timezone: Option<String>,
+    pub ssh: Option<crate::tunnel::SshParams>,
 }
 
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -82,6 +83,7 @@ impl ConnectParams {
             options: Vec::new(),
             startup_sql: None,
             timezone: None,
+            ssh: None,
         }
     }
 
@@ -172,6 +174,7 @@ impl fmt::Debug for ConnectParams {
             .field("options", &self.options)
             .field("startup_sql", &self.startup_sql)
             .field("timezone", &self.timezone)
+            .field("ssh", &self.ssh)
             .finish()
     }
 }

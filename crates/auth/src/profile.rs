@@ -171,6 +171,18 @@ impl ConnectScreen {
         profile
     }
 
+    pub(crate) fn ssh_secret_value(&self, cx: &App) -> Option<String> {
+        if self.is_file() || !self.form.ssh {
+            return None;
+        }
+        let field = match self.form.ssh_auth {
+            SshAuth::Password => Field::SshPassword,
+            SshAuth::Key => Field::SshPassphrase,
+            SshAuth::Agent => return None,
+        };
+        Some(self.text(field, cx)).filter(|secret| !secret.is_empty())
+    }
+
     pub(crate) fn password_value(&self, cx: &App) -> Option<String> {
         (!self.is_file() && self.form.auth.uses_secret())
             .then(|| self.text(Field::Password, cx))

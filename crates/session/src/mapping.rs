@@ -1,4 +1,3 @@
-use i18n::t;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use db::{ConnectParams, SslMode as DbSslMode};
@@ -177,11 +176,6 @@ pub fn connect_params(
             profile.driver.name()
         )));
     }
-    if profile.ssh.enabled {
-        return Err(SessionError::Unsupported(String::from(t(
-            "SSH tunnels are not supported yet. Turn off the SSH tunnel to connect directly.",
-        ))));
-    }
     let mut params = if !profile.url.trim().is_empty() && !profile.is_file_based() {
         let mut params = ConnectParams::from_url(profile.url.trim())?;
         params.driver = profile.driver;
@@ -231,6 +225,23 @@ pub fn connect_params(
             .filter(|(key, _)| !key.trim().is_empty())
             .cloned(),
     );
+    if profile.ssh.enabled && !profile.is_file_based() {
+        params.ssh = Some(db::tunnel::SshParams {
+            host: profile.ssh.host.trim().to_string(),
+            port: profile.ssh.port,
+            user: profile.ssh.user.trim().to_string(),
+            auth: match profile.ssh.auth {
+                domain::SshAuthKind::Password => db::tunnel::SshAuth::Password,
+                domain::SshAuthKind::Key => db::tunnel::SshAuth::Key,
+                domain::SshAuthKind::Agent => db::tunnel::SshAuth::Agent,
+            },
+            key_path: optional_path(&profile.ssh.key_path),
+            jump_host: profile.ssh.jump_host.as_deref().and_then(non_empty),
+            secret: None,
+            use_agent: true,
+            known_hosts_file: None,
+        });
+    }
     params.startup_sql = profile.options.startup_sql.as_deref().and_then(non_empty);
     params.timezone = profile
         .options
@@ -401,10 +412,12 @@ mod tests {
         assert_eq!(params.connect_timeout, Duration::from_secs(3));
 
         profile.ssh.enabled = true;
-        assert!(matches!(
-            connect_params(&profile, false, Duration::from_secs(1)),
-            Err(SessionError::Unsupported(_))
-        ));
+        profile.ssh.host = String::from("bastion");
+        let tunneled = connect_params(&profile, false, Duration::from_secs(1)).unwrap();
+        assert_eq!(
+            tunneled.ssh.as_ref().map(|ssh| ssh.host.as_str()),
+            Some("bastion")
+        );
 
         let oracle = ConnectionProfile::new("o", DriverKind::Oracle);
         assert_eq!(

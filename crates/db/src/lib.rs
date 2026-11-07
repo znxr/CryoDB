@@ -18,6 +18,7 @@ mod session;
 pub mod sql;
 mod structure;
 mod transaction;
+pub mod tunnel;
 mod types;
 mod url;
 mod version;

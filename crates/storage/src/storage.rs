@@ -76,7 +76,15 @@ pub(crate) type Decoder<T> = fn(Value) -> Result<Decoded<T>, String>;
 impl Storage {
     pub fn open() -> Result<Self, StorageError> {
         let dir = config_dir().ok_or(StorageError::NoConfigDir)?;
-        let storage = Self::at(dir);
+        let custom =
+            std::env::var_os(crate::paths::CONFIG_DIR_ENV).is_some_and(|value| !value.is_empty());
+        let mut storage = Self::at(dir.clone());
+        if custom && let Some(inner) = Arc::get_mut(&mut storage.inner) {
+            inner.secrets = Secrets::with_service(
+                &crate::secrets::service_for_dir(&dir),
+                Arc::new(KeyringBackend),
+            );
+        }
         storage.ensure_dir()?;
         Ok(storage)
     }

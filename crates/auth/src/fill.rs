@@ -238,7 +238,7 @@ impl ConnectScreen {
         if !drivers::methods(driver).contains(&self.form.method) {
             self.form.method = Method::HostPort;
         }
-        if !drivers::auth_methods(driver).contains(&self.form.auth) {
+        if drivers::is_file(previous) || !drivers::auth_methods(driver).contains(&self.form.auth) {
             self.form.auth = drivers::auth_methods(driver)[0];
         }
         self.form.ssl_mode = drivers::default_ssl_mode(driver);
