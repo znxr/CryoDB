@@ -32,11 +32,20 @@ impl QueryItem {
         );
     }
 
+    pub(crate) fn scroll_to_cursor(&self) {
+        let row = crate::code_view::visual_row(
+            &self.document.lines,
+            self.wrap.cols.get(),
+            self.document.cursor,
+        );
+        self.scroll.scroll_to_item(row);
+    }
+
     pub(crate) fn cursor_moved(&mut self, cx: &mut Context<Self>) {
         self.pristine = false;
         self.clear_ghost();
         self.refresh_completion(cx);
-        self.scroll.scroll_to_item(self.document.cursor.line);
+        self.scroll_to_cursor();
         cx.notify();
     }
 
@@ -45,7 +54,7 @@ impl QueryItem {
         self.confirm_run = None;
         self.refresh_completion(cx);
         self.schedule_ghost(cx);
-        self.scroll.scroll_to_item(self.document.cursor.line);
+        self.scroll_to_cursor();
         cx.emit(ItemEvent::UpdateTab);
         cx.notify();
     }

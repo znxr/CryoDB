@@ -1,4 +1,4 @@
-use std::{ops::Range, rc::Rc};
+use std::{cell::Cell, ops::Range, rc::Rc};
 
 use actions::editor::{Copy, Cut, Paste, SelectAll};
 use gpui::{
@@ -48,14 +48,86 @@ pub(crate) struct CodeView {
     ghost: Option<SharedString>,
     line_numbers: bool,
     active_line: bool,
+    wrap: Option<WrapState>,
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Default)]
+pub(crate) struct WrapState {
+    pub width: Rc<Cell<Pixels>>,
+    pub cols: Rc<Cell<usize>>,
+}
+
+pub(crate) fn chunks(text: &str, cols: usize) -> Vec<(usize, usize)> {
+    let chars: Vec<char> = text.chars().collect();
+    let length = chars.len();
+    if cols == 0 || length <= cols {
+        return vec![(0, length)];
+    }
+    let mut parts = Vec::new();
+    let mut start = 0;
+    while length - start > cols {
+        let limit = start + cols;
+        let end = (start + cols / 2..limit)
+            .rev()
+            .find(|ix| chars[*ix].is_whitespace())
+            .map_or(limit, |ix| ix + 1);
+        parts.push((start, end));
+        start = end;
+    }
+    parts.push((start, length));
+    parts
+}
+
+pub(crate) fn visual_row(lines: &[HighlightedLine], cols: usize, cursor: Cursor) -> usize {
+    if cols == 0 {
+        return cursor.line;
+    }
+    let before: usize = lines
+        .iter()
+        .take(cursor.line)
+        .map(|line| chunks(&line.text, cols).len())
+        .sum();
+    let parts = lines
+        .get(cursor.line)
+        .map_or_else(|| vec![(0, 0)], |line| chunks(&line.text, cols));
+    let last = parts.len() - 1;
+    let within = parts
+        .iter()
+        .position(|(_, end)| cursor.column < *end)
+        .unwrap_or(last)
+        .min(last);
+    before + within
+}
+
+fn byte_at(text: &str, column: usize) -> usize {
+    text.char_indices()
+        .nth(column)
+        .map_or(text.len(), |(index, _)| index)
+}
+
+fn chunk_line(line: &HighlightedLine, from: usize, to: usize) -> HighlightedLine {
+    let (start, end) = (byte_at(&line.text, from), byte_at(&line.text, to));
+    HighlightedLine {
+        text: SharedString::from(line.text[start..end].to_string()),
+        tokens: line
+            .tokens
+            .iter()
+            .filter_map(|(range, kind)| {
+                let a = range.start.max(start);
+                let b = range.end.min(end);
+                (a < b).then(|| (a - start..b - start, *kind))
+            })
+            .collect(),
+    }
+}
+
+#[derive(Clone)]
 struct Geometry {
     bounds: Bounds<Pixels>,
     gutter: Pixels,
     char_width: Pixels,
     line_height: Pixels,
+    rows: Rc<Vec<(usize, usize, usize)>>,
 }
 
 impl Geometry {
@@ -63,7 +135,7 @@ impl Geometry {
         let offset = scroll.offset();
         let y = point.y - self.bounds.origin.y - offset.y - TOP_PADDING;
         let x = point.x - self.bounds.origin.x - offset.x - self.gutter - TEXT_INSET;
-        let line = if y <= px(0.) {
+        let row = if y <= px(0.) {
             0
         } else {
             (y / self.line_height).floor() as usize
@@ -73,7 +145,17 @@ impl Geometry {
         } else {
             (x / self.char_width).round() as usize
         };
-        Cursor { line, column }
+        match self.rows.get(row).or(self.rows.last()) {
+            Some((line, start, end)) if row < self.rows.len() => Cursor {
+                line: *line,
+                column: (start + column).min(*end),
+            },
+            Some((line, _, end)) => Cursor {
+                line: *line + row.saturating_sub(self.rows.len() - 1),
+                column: column.max(*end),
+            },
+            None => Cursor { line: row, column },
+        }
     }
 }
 
@@ -96,22 +178,26 @@ fn mouse_layer(
     item: WeakEntity<QueryItem>,
     focus: FocusHandle,
     scroll: ScrollHandle,
-    gutter: Pixels,
-    char_width: Pixels,
-    line_height: Pixels,
+    layout: Geometry,
+    wrap: Option<WrapState>,
 ) -> impl IntoElement {
     canvas(
         |bounds, window, _| (bounds, window.insert_hitbox(bounds, HitboxBehavior::Normal)),
-        move |_, (bounds, hitbox): (Bounds<Pixels>, Hitbox), window, _| {
-            let geometry = Geometry {
-                bounds,
-                gutter,
-                char_width,
-                line_height,
-            };
+        move |_, (bounds, hitbox): (Bounds<Pixels>, Hitbox), window, cx| {
+            if let Some(wrap) = wrap.as_ref()
+                && wrap.width.get() != bounds.size.width
+            {
+                wrap.width.set(bounds.size.width);
+                let item = item.clone();
+                cx.defer(move |cx| {
+                    item.update(cx, |_, cx| cx.notify()).ok();
+                });
+            }
+            let geometry = Geometry { bounds, ..layout };
             window.on_mouse_event({
                 let item = item.clone();
                 let scroll = scroll.clone();
+                let geometry = geometry.clone();
                 move |event: &MouseDownEvent, phase, window, cx| {
                     if phase != DispatchPhase::Bubble || !hitbox.is_hovered(window) {
                         return;
@@ -178,7 +264,13 @@ impl CodeView {
             ghost: None,
             line_numbers: true,
             active_line: true,
+            wrap: None,
         }
+    }
+
+    pub fn wrap(mut self, wrap: Option<WrapState>) -> Self {
+        self.wrap = wrap;
+        self
     }
 
     pub fn line_numbers(mut self, show: bool) -> Self {
@@ -310,7 +402,6 @@ impl RenderOnce for CodeView {
         } else {
             colors.editor_cursor.opacity(0.35)
         };
-        let column_offset = char_width * cursor.column as f32;
         let selection = self.selection;
         let ghost = self.ghost.clone().filter(|_| focused);
         let flash = self.flash.clone();
@@ -323,29 +414,69 @@ impl RenderOnce for CodeView {
         let line_numbers = self.line_numbers;
         let highlight_active = self.active_line;
 
-        let rows = self
-            .lines
-            .iter()
+        let cols = self.wrap.as_ref().and_then(|wrap| {
+            let width = wrap.width.get();
+            (width > px(0.)).then(|| {
+                ((width - gutter - TEXT_INSET - px(24.)) / char_width)
+                    .floor()
+                    .max(16.) as usize
+            })
+        });
+        if let Some(wrap) = self.wrap.as_ref() {
+            wrap.cols.set(cols.unwrap_or(0));
+        }
+        let mut row_map: Vec<(usize, usize, usize)> = Vec::with_capacity(self.lines.len());
+        let mut cursor_row = cursor.line;
+        let mut cursor_start = 0usize;
+        let mut pieces: Vec<(usize, usize, usize, bool)> = Vec::with_capacity(self.lines.len());
+        for (ix, line) in self.lines.iter().enumerate() {
+            let parts = chunks(&line.text, cols.unwrap_or(0));
+            let count = parts.len();
+            for (part, (from, to)) in parts.into_iter().enumerate() {
+                let last = part + 1 == count;
+                if ix == cursor.line && cursor.column >= from && (cursor.column < to || last) {
+                    cursor_row = row_map.len();
+                    cursor_start = from;
+                }
+                row_map.push((ix, from, to));
+                pieces.push((ix, from, to, last));
+            }
+        }
+        let column_offset = char_width * cursor.column.saturating_sub(cursor_start) as f32;
+        let rows = pieces
+            .into_iter()
             .enumerate()
-            .map(|(ix, line)| {
+            .map(|(row, (ix, from, to, last))| {
+                let line = &self.lines[ix];
+                let first = from == 0;
                 let active = ix == cursor.line;
+                let cursor_here = row == cursor_row;
                 let flashing = flash.as_ref().is_some_and(|range| range.contains(&ix));
-                let text = styled_line(line, &syntax);
-                let highlight = selected_columns(selection, ix, line.text.chars().count()).map(
-                    |(from, to, continues)| {
-                        let extra = if continues { char_width } else { px(0.) };
-                        div()
-                            .absolute()
-                            .top_0()
-                            .left(char_width * from as f32)
-                            .w(char_width * (to - from) as f32 + extra)
-                            .h(line_height)
-                            .bg(colors.selection)
-                    },
-                );
-
+                let piece = if cols.is_some() {
+                    chunk_line(line, from, to)
+                } else {
+                    line.clone()
+                };
+                let text = styled_line(&piece, &syntax);
+                let highlight = selected_columns(selection, ix, line.text.chars().count())
+                    .and_then(|(start, end, continues)| {
+                        let a = start.max(from);
+                        let b = end.min(to);
+                        let tail = continues && last;
+                        let spill = end > to && !last;
+                        (a < b || (tail && start <= to) || (spill && a <= to)).then(|| {
+                            let extra = if tail { char_width } else { px(0.) };
+                            div()
+                                .absolute()
+                                .top_0()
+                                .left(char_width * (a - from) as f32)
+                                .w(char_width * b.saturating_sub(a) as f32 + extra)
+                                .h(line_height)
+                                .bg(colors.selection)
+                        })
+                    });
                 h_flex()
-                    .id(("code-line", ix))
+                    .id(("code-line", row))
                     .h(line_height)
                     .w_full()
                     .flex_none()
@@ -365,7 +496,7 @@ impl RenderOnce for CodeView {
                             } else {
                                 colors.editor_line_number
                             })
-                            .when(line_numbers, |this| {
+                            .when(line_numbers && first, |this| {
                                 this.child(SharedString::from((ix + 1).to_string()))
                             }),
                     )
@@ -378,7 +509,7 @@ impl RenderOnce for CodeView {
                                 .text_color(syntax.identifier)
                                 .children(highlight)
                                 .child(text)
-                                .when(active, |this| {
+                                .when(cursor_here, |this| {
                                     this.child(
                                         div()
                                             .absolute()
@@ -389,7 +520,7 @@ impl RenderOnce for CodeView {
                                             .bg(cursor_color),
                                     )
                                 })
-                                .when_some(ghost.clone().filter(|_| active), |this, ghost| {
+                                .when_some(ghost.clone().filter(|_| cursor_here), |this, ghost| {
                                     let mut lines = ghost.lines();
                                     let first = lines.next().unwrap_or("").to_string();
                                     let more = lines.count();
@@ -423,7 +554,7 @@ impl RenderOnce for CodeView {
             .collect::<Vec<_>>();
 
         let popover = self.completion.filter(|_| focused).map(|completion| {
-            let top = TOP_PADDING + line_height * (cursor.line + 1) as f32;
+            let top = TOP_PADDING + line_height * (cursor_row + 1) as f32;
             let left = gutter + TEXT_INSET + column_offset;
             render_completion(completion, self.item.clone(), top, left, cx)
         });
@@ -462,9 +593,14 @@ impl RenderOnce for CodeView {
                 self.item.clone(),
                 self.focus.clone(),
                 self.scroll.clone(),
-                gutter,
-                char_width,
-                line_height,
+                Geometry {
+                    bounds: Bounds::default(),
+                    gutter,
+                    char_width,
+                    line_height,
+                    rows: Rc::new(row_map),
+                },
+                self.wrap.clone(),
             ))
             .child(
                 div()
@@ -478,5 +614,58 @@ impl RenderOnce for CodeView {
                     .children(rows)
                     .children(popover),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn line(text: &str) -> HighlightedLine {
+        HighlightedLine {
+            text: SharedString::from(text.to_string()),
+            tokens: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn splits_lines_into_columns() {
+        assert_eq!(chunks("abcde", 0), vec![(0, 5)]);
+        assert_eq!(chunks("abcde", 10), vec![(0, 5)]);
+        assert_eq!(
+            chunks("abcdefghijklmnopqrstuvwxy", 10),
+            vec![(0, 10), (10, 20), (20, 25)]
+        );
+        assert_eq!(chunks("", 10), vec![(0, 0)]);
+        assert_eq!(
+            chunks("SELECT name, email FROM users", 12),
+            vec![(0, 7), (7, 19), (19, 29)]
+        );
+    }
+
+    #[test]
+    fn maps_cursors_to_visual_rows() {
+        let lines = [line("abcdefghijklmnopqrstuvwxy"), line("short"), line("")];
+        let at = |line, column| Cursor { line, column };
+        assert_eq!(visual_row(&lines, 0, at(1, 2)), 1);
+        assert_eq!(visual_row(&lines, 10, at(0, 3)), 0);
+        assert_eq!(visual_row(&lines, 10, at(0, 12)), 1);
+        assert_eq!(visual_row(&lines, 10, at(0, 25)), 2);
+        assert_eq!(visual_row(&lines, 10, at(1, 0)), 3);
+        assert_eq!(visual_row(&lines, 10, at(2, 0)), 4);
+    }
+
+    #[test]
+    fn slices_highlight_tokens() {
+        let mut source = line("SELECT name FROM t");
+        source.tokens = vec![
+            (0..6, syntax::TokenKind::Keyword),
+            (12..16, syntax::TokenKind::Keyword),
+        ];
+        let piece = chunk_line(&source, 4, 14);
+        assert_eq!(piece.text.as_ref(), "CT name FR");
+        assert_eq!(piece.tokens.len(), 2);
+        assert_eq!(piece.tokens[0].0, 0..2);
+        assert_eq!(piece.tokens[1].0, 8..10);
     }
 }

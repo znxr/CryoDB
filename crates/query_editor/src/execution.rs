@@ -468,7 +468,7 @@ impl QueryItem {
     fn reveal_offset(&mut self, offset: usize, cx: &mut Context<Self>) {
         self.document.move_to_offset(offset);
         self.completion = None;
-        self.scroll.scroll_to_item(self.document.cursor.line);
+        self.scroll_to_cursor();
         cx.notify();
     }
 

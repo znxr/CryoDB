@@ -148,7 +148,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 ### Settings that are stored but have no effect
 
 - [x] Editor: tab size, line numbers, highlight active line, format on run, autocomplete, uppercase keywords
-- [ ] Editor: word wrap
+- [x] Editor: word wrap (breaks at spaces, works with clicks, selection, cursor and completions)
 - [x] Results: max cell characters
 - [x] Connections: reconnect automatically, read-only by default, confirm destructive default for new connections
 - [x] Connections: use SSH agent

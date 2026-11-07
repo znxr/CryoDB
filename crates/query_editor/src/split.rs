@@ -126,6 +126,9 @@ impl QueryItem {
         let run_label = self.run_label(cx);
         let has_selection = self.document.has_selection();
         let editor = crate::editor_settings(cx);
+        if !editor.word_wrap {
+            self.wrap.cols.set(0);
+        }
         let code = CodeView::new(
             weak.clone(),
             self.focus_handle.clone(),
@@ -137,6 +140,7 @@ impl QueryItem {
         .ghost(self.ghost_text())
         .flash(self.flash.clone())
         .completion(self.completion.as_ref().map(CompletionView::new))
+        .wrap(editor.word_wrap.then(|| self.wrap.clone()))
         .line_numbers(editor.line_numbers)
         .active_line(editor.highlight_active_line);
         div()
