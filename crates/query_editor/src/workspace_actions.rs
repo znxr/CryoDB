@@ -1,7 +1,7 @@
 use actions::{
     query::{
         CancelQuery, CommitTransaction, ExplainQuery, FormatQuery, RollbackTransaction, RunAll,
-        RunQuery, SaveQuery, ToggleResults,
+        RunQuery, RunQueryReadOnly, SaveQuery, ToggleResults,
     },
     workspace::{NewQuery, OpenRelated, OpenSql, OpenTable, SemanticSearchDatabase},
 };
@@ -36,6 +36,9 @@ pub fn init(cx: &mut App) {
             })
             .register_action(|workspace, _: &RunQuery, _, cx| {
                 with_active(workspace, cx, |item, cx| item.run(cx))
+            })
+            .register_action(|workspace, _: &RunQueryReadOnly, _, cx| {
+                with_active(workspace, cx, |item, cx| item.run_read_only(cx))
             })
             .register_action(|workspace, _: &RunAll, _, cx| {
                 with_active(workspace, cx, |item, cx| item.run_all(cx))

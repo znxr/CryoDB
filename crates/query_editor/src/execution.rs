@@ -171,6 +171,11 @@ impl QueryItem {
         self.run_scope(RunScope::Current, cx);
     }
 
+    pub fn run_read_only(&mut self, cx: &mut Context<Self>) {
+        self.read_only_run = true;
+        self.run_scope(RunScope::Current, cx);
+    }
+
     pub fn run_all(&mut self, cx: &mut Context<Self>) {
         self.run_scope(RunScope::All, cx);
     }
@@ -184,6 +189,7 @@ impl QueryItem {
     }
 
     fn start_run(&mut self, scope: RunScope, confirmed: bool, cx: &mut Context<Self>) {
+        let read_only = std::mem::take(&mut self.read_only_run);
         self.confirm_run = None;
         self.fix = None;
         self.last_failure = None;
@@ -216,12 +222,18 @@ impl QueryItem {
         };
         if session.client(id).is_none() {
             self.pending_run = session.is_connecting(id).then_some(scope);
+            self.read_only_run = read_only && self.pending_run.is_some();
             self.show_not_connected(None, cx);
             return;
         }
-        let options = ExecuteOptions::default().with_row_limit(Some(row_limit(connection)));
+        let options = ExecuteOptions {
+            read_only,
+            ..ExecuteOptions::default()
+        }
+        .with_row_limit(Some(row_limit(connection)));
         let sql = self.document.doc.text[target.range.clone()].to_string();
         if !confirmed
+            && !read_only
             && let Some((risks, production)) =
                 crate::guard::needs_confirmation(connection, language, &sql)
         {
@@ -237,7 +249,7 @@ impl QueryItem {
         }
         let base = target.range.start;
         let cancel = CancelToken::new();
-        let execute = if self.manual_transactions(cx) {
+        let execute = if !read_only && self.manual_transactions(cx) {
             self.execute_in_transaction(id, sql, options, cancel.clone(), cx)
         } else {
             let execute = self.session.update(cx, |session, cx| {

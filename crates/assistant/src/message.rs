@@ -131,7 +131,7 @@ impl AssistantPanel {
                     open_sql(
                         connection,
                         SharedString::from(code.to_string()),
-                        false,
+                        crate::parts::SqlRun::No,
                         zoomed,
                         window,
                         cx,

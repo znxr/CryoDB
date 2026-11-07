@@ -582,7 +582,11 @@ impl Render for AssistantPanel {
                 crate::parts::open_sql(
                     draft.connection,
                     draft.sql.into(),
-                    draft.run,
+                    if draft.run {
+                        crate::parts::SqlRun::ReadOnly
+                    } else {
+                        crate::parts::SqlRun::No
+                    },
                     zoomed,
                     window,
                     cx,

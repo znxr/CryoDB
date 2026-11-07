@@ -2,6 +2,7 @@ gpui::actions!(
     query,
     [
         RunQuery,
+        RunQueryReadOnly,
         RunAll,
         CancelQuery,
         ExplainQuery,
