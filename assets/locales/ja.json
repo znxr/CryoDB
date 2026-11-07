@@ -1216,5 +1216,7 @@
  "{} of {} statements": "{} / {} 件のステートメント",
  "New folder {}": "新しいフォルダー {}",
  "{} of {} queries": "{} / {} 件のクエリ",
- "{} · roles": "{} · ロール"
+ "{} · roles": "{} · ロール",
+ "AI completions with a local CLI": "ローカル CLI による AI 補完",
+ "Also suggest completions when Cryo AI runs through a local CLI agent. CLI agents are slower, so suggestions wait a little longer.": "Cryo AI がローカル CLI エージェントで動作しているときも補完を提案します。CLI エージェントは遅いため、提案まで少し長く待ちます。"
 }

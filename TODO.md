@@ -131,7 +131,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Rebind keyboard shortcuts in Settings › Keyboard (record, remove, reset; saved in keymap.json; menus and buttons show the live keys)
 - [x] Separate Cryo AI chat state per connection (drafts, streaming replies, activity)
 - [x] AI inline completions: accept word by word (Ctrl+Right), reuse the last answer when retyping
-- [ ] AI inline completions with local CLI providers
+- [x] AI inline completions with local CLI providers (opt-in in Settings › Editor); Fix with AI also works with CLI providers
 - [x] Semantic search across the whole database (every vector column with matching dimensions, PostgreSQL/MySQL/MariaDB/DuckDB)
 - [x] Translate the main dynamic messages (query results, row counts, relative times, status bar, notifications) and the Results, Messages and Plan tabs
 - [x] Translate the dynamic messages in the explorer, transfer, compare, table structure, console, history, saved queries and roles

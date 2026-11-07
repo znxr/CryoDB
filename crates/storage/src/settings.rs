@@ -70,6 +70,7 @@ pub struct EditorSection {
     pub format_on_run: bool,
     pub autocomplete: bool,
     pub ai_completions: bool,
+    pub cli_completions: bool,
     pub uppercase_keywords: bool,
 }
 
@@ -84,6 +85,7 @@ impl Default for EditorSection {
             format_on_run: false,
             autocomplete: true,
             ai_completions: false,
+            cli_completions: false,
             uppercase_keywords: true,
         }
     }

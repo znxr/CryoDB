@@ -10,6 +10,7 @@ use ui::prelude::*;
 use crate::QueryItem;
 
 const IDLE: Duration = Duration::from_millis(700);
+const CLI_IDLE: Duration = Duration::from_millis(1_500);
 const BEFORE_CHARS: usize = 3_000;
 const AFTER_CHARS: usize = 600;
 const SCHEMA_CHARS: usize = 4_000;
@@ -203,7 +204,8 @@ impl QueryItem {
         }
         AiStore::global(cx).is_some_and(|store| {
             let store = store.read(cx);
-            store.is_ready() && store.provider() != Provider::LocalCli
+            store.is_ready()
+                && (store.provider() != Provider::LocalCli || settings.editor.cli_completions)
         })
     }
 
@@ -251,8 +253,13 @@ impl QueryItem {
         );
         let before_owned = before.to_string();
         let generation = self.ghost.generation;
+        let idle = if store.read(cx).provider() == Provider::LocalCli {
+            CLI_IDLE
+        } else {
+            IDLE
+        };
         self.ghost.task = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(IDLE).await;
+            cx.background_executor().timer(idle).await;
             let still = this
                 .update(cx, |this, _| this.ghost.generation == generation)
                 .unwrap_or(false);

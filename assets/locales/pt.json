@@ -1216,5 +1216,7 @@
  "{} of {} statements": "{} de {} instruções",
  "New folder {}": "Nova pasta {}",
  "{} of {} queries": "{} de {} consultas",
- "{} · roles": "{} · funções"
+ "{} · roles": "{} · funções",
+ "AI completions with a local CLI": "Autocompletar com IA via CLI local",
+ "Also suggest completions when Cryo AI runs through a local CLI agent. CLI agents are slower, so suggestions wait a little longer.": "Também sugere complementos quando o Cryo AI usa um agente CLI local. Agentes CLI são mais lentos, então as sugestões esperam um pouco mais."
 }

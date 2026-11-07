@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use ai::{Provider, SchemaColumn, SchemaTable, SqlFix, SqlFixRequest};
+use ai::{SchemaColumn, SchemaTable, SqlFix, SqlFixRequest};
 use domain::{ObjectKind, QueryLanguage, SchemaObject};
 use gpui::Task;
 use settings::{AiStore, Settings};
@@ -67,10 +67,7 @@ impl QueryItem {
         if !matches!(self.language(cx), QueryLanguage::Sql | QueryLanguage::Cql) {
             return false;
         }
-        AiStore::global(cx).is_some_and(|store| {
-            let store = store.read(cx);
-            store.is_ready() && store.provider() != Provider::LocalCli
-        })
+        AiStore::global(cx).is_some_and(|store| store.read(cx).is_ready())
     }
 
     pub(crate) fn start_fix(&mut self, cx: &mut Context<Self>) {

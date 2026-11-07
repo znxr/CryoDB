@@ -1216,5 +1216,7 @@
  "{} of {} statements": "{} из {} запросов",
  "New folder {}": "Новая папка {}",
  "{} of {} queries": "{} из {} запросов",
- "{} · roles": "{} · роли"
+ "{} · roles": "{} · роли",
+ "AI completions with a local CLI": "ИИ-автодополнение через локальный CLI",
+ "Also suggest completions when Cryo AI runs through a local CLI agent. CLI agents are slower, so suggestions wait a little longer.": "Предлагать дополнения и при работе Cryo AI через локальный CLI-агент. CLI-агенты медленнее, поэтому подсказки появляются чуть позже."
 }

@@ -131,6 +131,15 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         )
         .reset(|s| s.editor.ai_completions = EditorSettings::default().ai_completions),
         SettingRow::new(
+            "editor.cli_completions",
+            t("AI completions with a local CLI"),
+            t("Also suggest completions when Cryo AI runs through a local CLI agent. CLI agents are slower, so suggestions wait a little longer."),
+            switch("cli-completions", editor.cli_completions, |s| {
+                s.editor.cli_completions = !s.editor.cli_completions
+            }),
+        )
+        .reset(|s| s.editor.cli_completions = EditorSettings::default().cli_completions),
+        SettingRow::new(
             "editor.uppercase_keywords",
             t("Uppercase keywords"),
             t("Write SQL keywords in capitals when formatting."),
