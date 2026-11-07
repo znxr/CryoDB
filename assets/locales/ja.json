@@ -1099,5 +1099,6 @@
  "Result": "結果",
  "Messages": "メッセージ",
  "Plan": "プラン",
- "rows": "行"
+ "rows": "行",
+ "Open referenced row in": "参照先の行を開く:"
 }

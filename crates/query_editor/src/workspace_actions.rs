@@ -3,7 +3,7 @@ use actions::{
         CancelQuery, CommitTransaction, ExplainQuery, FormatQuery, RollbackTransaction, RunAll,
         RunQuery, SaveQuery, ToggleResults,
     },
-    workspace::{NewQuery, OpenSql, OpenTable},
+    workspace::{NewQuery, OpenRelated, OpenSql, OpenTable},
 };
 use std::time::Duration;
 
@@ -27,6 +27,9 @@ pub fn init(cx: &mut App) {
             })
             .register_action(|workspace, action: &OpenSql, window, cx| {
                 open_sql(workspace, action, window, cx)
+            })
+            .register_action(|workspace, action: &OpenRelated, window, cx| {
+                open_related(workspace, action, window, cx)
             })
             .register_action(|workspace, _: &RunQuery, _, cx| {
                 with_active(workspace, cx, |item, cx| item.run(cx))
@@ -133,6 +136,26 @@ fn open_sql(
         let mut item = QueryItem::new(DocumentKind::Query, title, connection, sql, None, true, cx);
         item.pristine = true;
         item
+    });
+    workspace.add_item(item, window, cx);
+}
+
+fn open_related(
+    workspace: &mut Workspace,
+    action: &OpenRelated,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let title = action.title.to_string();
+    let sql = action.sql.to_string();
+    let connection = action.connection;
+    let item = cx.new(|cx| {
+        cx.spawn(async move |this, cx| {
+            this.update(cx, |item: &mut QueryItem, cx| item.run_all(cx))
+                .ok();
+        })
+        .detach();
+        QueryItem::new(DocumentKind::Query, title, connection, sql, None, false, cx)
     });
     workspace.add_item(item, window, cx);
 }

@@ -96,6 +96,14 @@ pub struct OpenSql {
 
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = workspace, no_json)]
+pub struct OpenRelated {
+    pub connection: ConnectionId,
+    pub title: SharedString,
+    pub sql: SharedString,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
 pub struct ActivateConnection {
     pub connection: ConnectionId,
 }

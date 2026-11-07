@@ -46,6 +46,14 @@ pub(crate) struct EditSource {
     pub editable: Vec<bool>,
     pub nullable: Vec<bool>,
     pub vectors: Vec<bool>,
+    pub references: Vec<Option<ForeignTarget>>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct ForeignTarget {
+    pub schema: String,
+    pub table: Arc<str>,
+    pub column: Arc<str>,
 }
 
 impl EditSource {
@@ -320,6 +328,33 @@ fn build_source(
             })
         })
         .collect();
+    let references = columns
+        .iter()
+        .map(|column| {
+            structure
+                .foreign_keys
+                .iter()
+                .find(|fk| {
+                    fk.columns.len() == 1
+                        && fk.references_columns.len() == 1
+                        && fk.columns[0].eq_ignore_ascii_case(&column.name)
+                })
+                .map(|fk| {
+                    let (schema, name) = match fk.references_table.split_once('.') {
+                        Some((schema, name)) => (schema.to_string(), Arc::from(name)),
+                        None => (
+                            table.schema.clone().unwrap_or_default(),
+                            fk.references_table.clone(),
+                        ),
+                    };
+                    ForeignTarget {
+                        schema,
+                        table: name,
+                        column: fk.references_columns[0].clone(),
+                    }
+                })
+        })
+        .collect();
     Editing::Ready(Arc::new(EditSource {
         connection,
         driver,
@@ -329,6 +364,7 @@ fn build_source(
         editable,
         nullable,
         vectors,
+        references,
     }))
 }
 
@@ -1110,6 +1146,34 @@ impl ResultsView {
                 .map(|statement| format!("{statement};"))
                 .collect::<Vec<_>>()
                 .join("\n")
+        })
+    }
+
+    pub(crate) fn follow_target(&self, column: usize) -> Option<(Arc<EditSource>, ForeignTarget)> {
+        let source = self.ready_source()?;
+        let target = source.references.get(column)?.clone()?;
+        Some((source, target))
+    }
+
+    pub(crate) fn foreign_key_action(
+        &self,
+        row: usize,
+        column: usize,
+    ) -> Option<actions::workspace::OpenRelated> {
+        let (source, target) = self.follow_target(column)?;
+        let value = self.result.as_ref()?.value(row, column);
+        if matches!(value, Value::Null) {
+            return None;
+        }
+        let literal = session::value_literal(source.driver, &value);
+        let table =
+            session::sql_text::qualified_ident(source.driver, &target.schema, &target.table);
+        let column_name = session::sql_text::quote_ident(source.driver, &target.column);
+        let sql = format!("SELECT *\nFROM {table}\nWHERE {column_name} = {literal};");
+        Some(actions::workspace::OpenRelated {
+            connection: source.connection,
+            title: SharedString::from(format!("{}.sql", target.table)),
+            sql: SharedString::from(sql),
         })
     }
 

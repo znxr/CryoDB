@@ -184,6 +184,34 @@ pub(crate) fn cell_menu(
         } else {
             menu
         };
+        let follow = entity
+            .read(cx)
+            .follow_target(column)
+            .filter(|_| info.value.is_some())
+            .map(|(_, target)| target);
+        let menu = match follow {
+            Some(target) => {
+                let follow_view = view.clone();
+                menu.separator().entry(
+                    format!(
+                        "{} {}.{}",
+                        t("Open referenced row in"),
+                        target.table,
+                        target.column
+                    ),
+                    Some(IconName::Link),
+                    move |window, cx| {
+                        let action = follow_view
+                            .upgrade()
+                            .and_then(|view| view.read(cx).foreign_key_action(data_row, column));
+                        if let Some(action) = action {
+                            window.dispatch_action(Box::new(action), cx);
+                        }
+                    },
+                )
+            }
+            None => menu,
+        };
         let menu = menu
             .separator()
             .entry(
