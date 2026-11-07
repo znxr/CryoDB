@@ -207,3 +207,20 @@ mod tests {
         assert_eq!(relation_container(&objects, "missing", None), None);
     }
 }
+
+fn find_column_type(objects: &[SchemaObject], column: &str) -> Option<Arc<str>> {
+    objects.iter().find_map(|object| {
+        if object.kind == ObjectKind::Column && object.name.eq_ignore_ascii_case(column) {
+            object.detail.clone()
+        } else {
+            find_column_type(&object.children, column)
+        }
+    })
+}
+
+impl Session {
+    pub fn catalog_column_type(&self, id: ConnectionId, column: &str) -> Option<Arc<str>> {
+        let connection = self.connection(id)?;
+        find_column_type(&connection.objects, column)
+    }
+}

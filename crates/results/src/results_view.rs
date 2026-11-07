@@ -105,6 +105,7 @@ pub struct ResultsView {
     pub(crate) filters: Vec<FilterChip>,
     pub(crate) filter_bar: bool,
     pub(crate) match_any: bool,
+    pub(crate) vector_columns: Vec<bool>,
     pub(crate) next_filter: usize,
     pub(crate) page: usize,
     pub(crate) page_size: Option<usize>,
@@ -147,6 +148,7 @@ impl ResultsView {
             filters: Vec::new(),
             filter_bar: false,
             match_any: false,
+            vector_columns: Vec::new(),
             next_filter: 1,
             page: 0,
             page_size: Some(DEFAULT_PAGE_SIZE),
@@ -193,6 +195,7 @@ impl ResultsView {
         self.detect_paging(cx);
         self.refilter(cx);
         self.detect_editing(cx);
+        self.refresh_vector_columns(cx);
     }
 
     pub fn show_notice(

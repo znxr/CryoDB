@@ -20,6 +20,7 @@ mod selection;
 mod selection_ops;
 mod server_pages;
 mod toolbar;
+mod vectors;
 
 pub use clipboard::copy_to_clipboard;
 pub use editing::ResultsEvent;

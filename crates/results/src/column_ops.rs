@@ -18,6 +18,7 @@ pub(crate) enum RowFormat {
 
 pub(crate) struct CellInfo {
     pub data: usize,
+    pub data_row: usize,
     pub row: usize,
     pub column: SharedString,
     pub value: Option<SharedString>,
@@ -59,6 +60,7 @@ impl ResultsView {
         let value = format::plain(result.value(data_row, data));
         Some(CellInfo {
             data,
+            data_row,
             row: self.absolute_row(data_row),
             column: SharedString::from(column.name.to_string()),
             value: value.map(SharedString::from),

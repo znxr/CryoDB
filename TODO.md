@@ -80,7 +80,7 @@ of the new design for real. No design feature is dropped.
 - [x] Export result as CSV, TSV, JSON, XLSX, SQL INSERT, Markdown
 - [x] Compare a table with the same table on another connection (tab: schema diff, changed rows, rows on one side, sync SQL for the target)
 - [x] Data transfer: copy tables between connections (any SQL engine to any, creates tables with mapped types, empties first, chunked with progress and cancel), export tables to a .sql file, run a .sql file on a connection
-- [ ] Vector columns display and inspector, "Find similar rows"
+- [x] Vector columns display (pgvector, MariaDB VECTOR, MySQL), inspector (norm, range, chart, copy) and "Find similar rows" (cosine distance per engine)
 - [ ] Semantic search with embeddings (OpenAI, Voyage, Ollama)
 - [x] PostgreSQL roles management (tab: list, create, edit only what changed, memberships, session defaults, comment, drop with confirm, masked password preview)
 - [x] DDL viewer for the current table (explorer "View DDL")

@@ -11,6 +11,7 @@ pub(crate) enum CellTone {
     BoolTrue,
     BoolFalse,
     Badge,
+    Vector,
 }
 
 pub(crate) struct Cell {

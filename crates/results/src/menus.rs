@@ -141,6 +141,16 @@ pub(crate) fn cell_menu(
         };
         let exclude_value = value.clone();
         let filter_column = view.clone();
+        let data_row = info.data_row;
+        let (vector, similar) = {
+            let view = entity.read(cx);
+            (
+                view.can_inspect(data_row, column, cx),
+                view.can_find_similar(data_row, column, cx),
+            )
+        };
+        let inspect_view = view.clone();
+        let similar_view = view.clone();
         let menu = menu
             .header(format!("{} · row {}", info.column, thousands(info.row + 1)))
             .item(
@@ -149,7 +159,32 @@ pub(crate) fn cell_menu(
                     .key("Ctrl C")
                     .on_click(act(&view, |this, cx| this.copy_selection(cx))),
             );
-        let menu = copy_formats(menu, &view, row)
+        let menu = copy_formats(menu, &view, row);
+        let menu = if vector {
+            menu.separator()
+                .entry(
+                    "Inspect vector…",
+                    Some(IconName::BarChart),
+                    move |window, cx| {
+                        if let Some(view) = inspect_view.upgrade() {
+                            crate::vectors::inspect_vector(&view, data_row, column, window, cx);
+                        }
+                    },
+                )
+                .item(
+                    ContextMenuItem::new("Find similar rows")
+                        .icon(IconName::Search)
+                        .disabled(!similar)
+                        .on_click(move |window, cx| {
+                            if let Some(view) = similar_view.upgrade() {
+                                crate::vectors::find_similar(&view, data_row, column, window, cx);
+                            }
+                        }),
+                )
+        } else {
+            menu
+        };
+        let menu = menu
             .separator()
             .entry(
                 "Filter by this value",

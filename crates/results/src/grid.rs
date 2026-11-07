@@ -357,6 +357,7 @@ impl ResultsView {
                                     CellTone::Number => syntax.number,
                                     CellTone::Muted => colors.text_muted,
                                     CellTone::Json => syntax.string,
+                                    CellTone::Vector => syntax.number,
                                     CellTone::BoolTrue => colors.success,
                                     CellTone::BoolFalse => colors.text_muted,
                                     CellTone::Text | CellTone::Badge => colors.text,

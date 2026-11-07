@@ -45,6 +45,7 @@ pub(crate) struct EditSource {
     pub key: Vec<usize>,
     pub editable: Vec<bool>,
     pub nullable: Vec<bool>,
+    pub vectors: Vec<bool>,
 }
 
 impl EditSource {
@@ -307,6 +308,17 @@ fn build_source(
         .iter()
         .map(|column| definition(&column.name).is_some_and(|definition| definition.nullable))
         .collect();
+    let vectors = columns
+        .iter()
+        .map(|column| {
+            definition(&column.name).is_some_and(|definition| {
+                definition
+                    .data_type
+                    .to_ascii_lowercase()
+                    .starts_with("vector")
+            })
+        })
+        .collect();
     Editing::Ready(Arc::new(EditSource {
         connection,
         driver,
@@ -315,6 +327,7 @@ fn build_source(
         key,
         editable,
         nullable,
+        vectors,
     }))
 }
 
@@ -1266,6 +1279,7 @@ impl ResultsView {
         self.retain_filters();
         self.detect_paging(cx);
         self.refilter(cx);
+        self.refresh_vector_columns(cx);
         self.page = page.min(self.page_count() - 1);
         cx.notify();
     }
@@ -1442,6 +1456,17 @@ impl ResultsView {
                 true,
             ),
             Some(input) => (format::cell(column, input.value(column)), true),
+            None if self.is_vector(data_col) => match crate::vectors::parse_vector(&original) {
+                Some(values) => (
+                    format::Cell {
+                        text: SharedString::from(crate::vectors::vector_label(&values)),
+                        tone: format::CellTone::Vector,
+                        align_right: false,
+                    },
+                    false,
+                ),
+                None => (format::cell(column, original), false),
+            },
             None => (format::cell(column, original), false),
         }
     }
