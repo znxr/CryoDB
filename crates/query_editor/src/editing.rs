@@ -34,6 +34,7 @@ impl QueryItem {
 
     pub(crate) fn cursor_moved(&mut self, cx: &mut Context<Self>) {
         self.pristine = false;
+        self.clear_ghost();
         self.refresh_completion(cx);
         self.scroll.scroll_to_item(self.document.cursor.line);
         cx.notify();
@@ -42,6 +43,7 @@ impl QueryItem {
     pub(crate) fn edited(&mut self, cx: &mut Context<Self>) {
         self.pristine = false;
         self.refresh_completion(cx);
+        self.schedule_ghost(cx);
         self.scroll.scroll_to_item(self.document.cursor.line);
         cx.emit(ItemEvent::UpdateTab);
         cx.notify();
@@ -179,6 +181,13 @@ impl QueryItem {
                 cx.notify();
             }
             "enter" | "tab" if completing => self.pick_completion(None, cx),
+            "tab" if !extend && self.ghost_text().is_some() => {
+                self.accept_ghost(cx);
+            }
+            "escape" if self.ghost_text().is_some() => {
+                self.clear_ghost();
+                cx.notify();
+            }
             "escape" if completing => {
                 self.completion = None;
                 cx.notify();

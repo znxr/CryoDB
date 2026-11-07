@@ -45,6 +45,7 @@ pub(crate) struct CodeView {
     selection: Option<(Cursor, Cursor)>,
     flash: Option<Range<usize>>,
     completion: Option<CompletionView>,
+    ghost: Option<SharedString>,
 }
 
 #[derive(Clone, Copy)]
@@ -169,7 +170,13 @@ impl CodeView {
             selection: None,
             flash: None,
             completion: None,
+            ghost: None,
         }
+    }
+
+    pub fn ghost(mut self, ghost: Option<SharedString>) -> Self {
+        self.ghost = ghost;
+        self
     }
 
     pub fn selection(mut self, selection: Option<(Cursor, Cursor)>) -> Self {
@@ -288,6 +295,7 @@ impl RenderOnce for CodeView {
         };
         let column_offset = char_width * cursor.column as f32;
         let selection = self.selection;
+        let ghost = self.ghost.clone().filter(|_| focused);
         let flash = self.flash.clone();
         let flash_color = colors.accent.opacity(0.14);
 
@@ -351,6 +359,34 @@ impl RenderOnce for CodeView {
                                             .w(px(2.))
                                             .h(line_height * 0.8)
                                             .bg(cursor_color),
+                                    )
+                                })
+                                .when_some(ghost.clone().filter(|_| active), |this, ghost| {
+                                    let mut lines = ghost.lines();
+                                    let first = lines.next().unwrap_or("").to_string();
+                                    let more = lines.count();
+                                    this.child(
+                                        h_flex()
+                                            .absolute()
+                                            .top_0()
+                                            .left(column_offset + px(2.))
+                                            .h(line_height)
+                                            .gap_2()
+                                            .text_color(colors.text_placeholder)
+                                            .child(first)
+                                            .child(
+                                                div()
+                                                    .px_1()
+                                                    .rounded_sm()
+                                                    .bg(colors.element)
+                                                    .text_size(rems_from_px(10.))
+                                                    .text_color(colors.text_muted)
+                                                    .child(if more > 0 {
+                                                        format!("Tab · +{more} lines")
+                                                    } else {
+                                                        String::from("Tab")
+                                                    }),
+                                            ),
                                     )
                                 }),
                         ),

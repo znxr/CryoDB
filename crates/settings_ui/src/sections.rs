@@ -122,6 +122,15 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         )
         .reset(|s| s.editor.autocomplete = EditorSettings::default().autocomplete),
         SettingRow::new(
+            "editor.ai_completions",
+            "AI completions",
+            "Cryo AI suggests the rest of the statement after a short pause. Tab accepts, Escape dismisses. Sends the SQL around the cursor and table names to your provider.",
+            switch("ai-completions", editor.ai_completions, |s| {
+                s.editor.ai_completions = !s.editor.ai_completions
+            }),
+        )
+        .reset(|s| s.editor.ai_completions = EditorSettings::default().ai_completions),
+        SettingRow::new(
             "editor.uppercase_keywords",
             "Uppercase keywords",
             "Write SQL keywords in capitals when formatting.",

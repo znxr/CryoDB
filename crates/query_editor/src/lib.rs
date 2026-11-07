@@ -1,3 +1,4 @@
+mod ai_complete;
 mod code_view;
 mod completion;
 mod document;

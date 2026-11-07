@@ -66,6 +66,7 @@ impl From<&Settings> for StoredSettings {
                 word_wrap: editor.word_wrap,
                 format_on_run: editor.format_on_run,
                 autocomplete: editor.autocomplete,
+                ai_completions: editor.ai_completions,
                 uppercase_keywords: editor.uppercase_keywords,
             },
             results: ResultsSection {
@@ -138,6 +139,7 @@ impl From<StoredSettings> for Settings {
                 word_wrap: editor.word_wrap,
                 format_on_run: editor.format_on_run,
                 autocomplete: editor.autocomplete,
+                ai_completions: editor.ai_completions,
                 uppercase_keywords: editor.uppercase_keywords,
             },
             results: ResultsSettings {

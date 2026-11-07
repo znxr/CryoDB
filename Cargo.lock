@@ -5520,11 +5520,14 @@ name = "query_editor"
 version = "0.1.0"
 dependencies = [
  "actions",
+ "ai",
  "domain",
  "domain_ui",
  "gpui",
  "results",
+ "runtime",
  "session",
+ "settings",
  "syntax",
  "theme",
  "ui",

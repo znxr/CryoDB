@@ -122,6 +122,7 @@ impl QueryItem {
             self.scroll.clone(),
         )
         .selection(self.document.selection())
+        .ghost(self.ghost_text())
         .flash(self.flash.clone())
         .completion(self.completion.as_ref().map(CompletionView::new));
         div()
