@@ -43,6 +43,9 @@ pub struct WorkspaceState {
     pub collapsed_panels: BTreeSet<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub window: Option<WindowState>,
+    pub onboarded: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_version: Option<String>,
 }
 
 impl WorkspaceState {

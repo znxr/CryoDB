@@ -24,6 +24,8 @@ actions!(
         FocusSavedQueries,
         SignOut,
         Quit,
+        ShowWhatsNew,
+        ShowWelcome,
     ]
 );
 

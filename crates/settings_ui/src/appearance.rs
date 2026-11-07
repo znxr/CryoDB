@@ -110,7 +110,7 @@ fn base_rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
     ]
 }
 
-fn theme_cards(current: &SharedString, cx: &App) -> Div {
+pub fn theme_cards(current: &SharedString, cx: &App) -> Div {
     h_flex()
         .flex_wrap()
         .gap_3()
@@ -244,7 +244,7 @@ fn preview(p: ThemePreview) -> Div {
         )
 }
 
-fn accent_swatches(current: Accent, cx: &App) -> Div {
+pub fn accent_swatches(current: Accent, cx: &App) -> Div {
     let appearance = cx.theme().appearance;
     h_flex().gap_4().children(
         Accent::ALL

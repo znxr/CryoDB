@@ -47,6 +47,7 @@ domain_ui = { path = "crates/domain_ui" }
 explorer = { path = "crates/explorer" }
 history_panel = { path = "crates/history_panel" }
 notifications = { path = "crates/notifications" }
+onboarding = { path = "crates/onboarding" }
 query_editor = { path = "crates/query_editor" }
 results = { path = "crates/results" }
 roles = { path = "crates/roles" }

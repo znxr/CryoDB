@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes to Cryo are documented here.
+
+This file is compiled into the app and shown in the "What's new" window after an
+update, so every release needs a section. Write for people using Cryo, not for
+the commit log.
+
+## [0.1.0] - 2026-11-07
+
+### Added
+
+- PostgreSQL, MySQL, MariaDB, SQLite, CockroachDB, SQL Server, ClickHouse, DuckDB, MongoDB, Redis and Cassandra connections, with read-only sessions and a "Connect read-only" option on every connection.
+- Edit cells, insert, duplicate and delete rows, then save everything in one transaction. Undo and redo your pending changes.
+- Large results load page by page from the server. Sorting and filters run on the server too, with any/all matching and raw SQL conditions.
+- Compare a table with the same table on another connection and open the SQL that makes them match.
+- Copy tables between connections, even between different engines, export tables to a .sql file and run a .sql file.
+- Schema diagram for a whole schema with automatic layout, saved positions, a minimap and SVG export.
+- Alter column type, nullability and default from the table structure, and turn triggers on and off.
+- Manage PostgreSQL roles: privileges, memberships, session defaults and passwords.
+- Vector columns show their values, open in an inspector and can find similar rows. Semantic search finds rows by meaning with an embeddings model.
+- Cryo AI works with Anthropic, OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM, any OpenAI-compatible server and local CLIs like Claude Code and Codex. It can draft or run read-only SQL, open tables and learn from your feedback.
+- Inline AI completions in the SQL editor (turn them on in Settings › Editor).
+- Glass appearance on Omarchy.

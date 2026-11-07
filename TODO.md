@@ -100,7 +100,7 @@ of the new design for real. No design feature is dropped.
   auto layout (related tables grouped in layers), drag tables with saved positions,
   find a table, double-click/menu to open data or structure, export SVG
   - [ ] Areas, notes, editing (tables, columns, composite FKs), PNG export, AI diagram agent
-- [ ] Onboarding (appearance, language) and release notes after updates
+- [x] Onboarding on first run (theme, accent, density, add a connection or import from CryoDB) and "What's new" after updates from CHANGELOG.md (also in the command palette); language picker waits for translations
 - [ ] Translations: Spanish, Portuguese, Russian, Japanese
 - [x] Per-section settings reset; folder rename for saved queries
 - [ ] Updater (signed releases)

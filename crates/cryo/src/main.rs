@@ -37,6 +37,7 @@ fn main() {
         transfer::init(cx);
         roles::init(cx);
         schema_diagram::init(cx);
+        onboarding::init(cx);
         notifications::init(cx);
         assistant::init(cx);
 

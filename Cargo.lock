@@ -1746,6 +1746,7 @@ dependencies = [
  "gpui",
  "history_panel",
  "notifications",
+ "onboarding",
  "query_editor",
  "roles",
  "saved_queries",
@@ -5007,6 +5008,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "920b5474a5128a9f0232df5a0ffc50aaa5b077b29b8b06ab0131985ac82793ed"
 dependencies = [
  "cc",
+]
+
+[[package]]
+name = "onboarding"
+version = "0.1.0"
+dependencies = [
+ "actions",
+ "domain",
+ "gpui",
+ "session",
+ "settings",
+ "settings_ui",
+ "theme",
+ "ui",
+ "workspace",
 ]
 
 [[package]]

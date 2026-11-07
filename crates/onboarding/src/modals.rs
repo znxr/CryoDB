@@ -1,0 +1,437 @@
+use actions::workspace::NewConnection;
+use domain::NotificationLevel;
+use gpui::{DismissEvent, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Task, img};
+use session::Session;
+use settings::{Density, Settings};
+use ui::{SegmentedControl, prelude::*};
+
+use crate::changelog::Release;
+
+const WIDTH: f32 = 720.;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Step {
+    Welcome,
+    Appearance,
+    Start,
+}
+
+pub struct Welcome {
+    step: Step,
+    importing: bool,
+    imported: Option<SharedString>,
+    task: Option<Task<()>>,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<DismissEvent> for Welcome {}
+
+impl Focusable for Welcome {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl Welcome {
+    pub fn new(cx: &mut Context<Self>) -> Self {
+        Self {
+            step: Step::Welcome,
+            importing: false,
+            imported: None,
+            task: None,
+            focus_handle: cx.focus_handle(),
+        }
+    }
+
+    fn finish(&mut self, cx: &mut Context<Self>) {
+        crate::mark_seen(cx);
+        cx.emit(DismissEvent);
+    }
+
+    fn import(&mut self, cx: &mut Context<Self>) {
+        if self.importing {
+            return;
+        }
+        self.importing = true;
+        cx.notify();
+        let task = Session::global(cx).update(cx, |session, cx| session.import_from_cryodb(cx));
+        self.task = Some(cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.importing = false;
+                this.imported = Some(match result {
+                    Ok(report) => format!(
+                        "Imported {} connections, {} saved queries and {} history entries.",
+                        report.connections_added, report.saved_queries_added, report.history_added
+                    )
+                    .into(),
+                    Err(error) => {
+                        session::notify(
+                            cx,
+                            NotificationLevel::Error,
+                            "Couldn't import from CryoDB",
+                            error.to_string(),
+                        );
+                        "The import failed. See notifications for details.".into()
+                    }
+                });
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn body(&self, cx: &mut Context<Self>) -> AnyElement {
+        match self.step {
+            Step::Welcome => v_flex()
+                .items_center()
+                .gap_3()
+                .py_6()
+                .child(img("images/logo.png").size(rems_from_px(84.)))
+                .child(Label::new("Welcome to Cryo").size(LabelSize::Large).medium())
+                .child(
+                    div()
+                        .max_w(rems_from_px(460.))
+                        .text_center()
+                        .text_color(cx.theme().colors.text_muted)
+                        .child(
+                            "A fast database client for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server and more, with Cryo AI built in. Two quick choices and you are ready.",
+                        ),
+                )
+                .into_any_element(),
+            Step::Appearance => {
+                let settings = Settings::get(cx).appearance.clone();
+                let density = match settings.density {
+                    Density::Compact => 0,
+                    Density::Comfortable => 1,
+                };
+                v_flex()
+                    .gap_4()
+                    .child(Label::new("Pick a look").size(LabelSize::Large).medium())
+                    .child(settings_ui::theme_cards(&settings.theme, cx))
+                    .child(
+                        h_flex()
+                            .gap_6()
+                            .flex_wrap()
+                            .child(
+                                v_flex()
+                                    .gap_1p5()
+                                    .child(Label::new("Accent").size(LabelSize::Small).color(Color::Muted))
+                                    .child(settings_ui::accent_swatches(settings.accent, cx)),
+                            )
+                            .child(
+                                v_flex()
+                                    .gap_1p5()
+                                    .child(Label::new("Density").size(LabelSize::Small).color(Color::Muted))
+                                    .child(
+                                        SegmentedControl::new("welcome-density")
+                                            .option("Compact", None)
+                                            .option("Comfortable", None)
+                                            .selected(density)
+                                            .on_select(|index, _, cx| {
+                                                Settings::update(cx, |settings| {
+                                                    settings.appearance.density = if index == 0 {
+                                                        Density::Compact
+                                                    } else {
+                                                        Density::Comfortable
+                                                    }
+                                                })
+                                            }),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        Label::new("You can change all of this later in Settings › Appearance.")
+                            .size(LabelSize::XSmall)
+                            .color(Color::Placeholder),
+                    )
+                    .into_any_element()
+            }
+            Step::Start => {
+                let cryodb = session::Session::cryodb_source().is_some();
+                v_flex()
+                    .gap_3()
+                    .child(Label::new("Get started").size(LabelSize::Large).medium())
+                    .child(start_card(
+                        "welcome-new",
+                        IconName::Plug,
+                        "Add a connection",
+                        "Host, socket, URL or a database file. Passwords stay in your system keyring.",
+                        cx.listener(|this, _, window, cx| {
+                            this.finish(cx);
+                            window.dispatch_action(Box::new(NewConnection), cx);
+                        }),
+                        cx,
+                    ))
+                    .when(cryodb, |this| {
+                        this.child(start_card(
+                            "welcome-import",
+                            IconName::Download,
+                            if self.importing {
+                                "Importing from CryoDB…"
+                            } else {
+                                "Import from CryoDB"
+                            },
+                            self.imported.clone().unwrap_or_else(|| {
+                                "Bring your CryoDB connections, saved queries and history. Nothing in CryoDB changes.".into()
+                            }),
+                            cx.listener(|this, _, _, cx| this.import(cx)),
+                            cx,
+                        ))
+                    })
+                    .into_any_element()
+            }
+        }
+    }
+}
+
+fn start_card(
+    id: &'static str,
+    icon: IconName,
+    title: impl Into<SharedString>,
+    detail: impl Into<SharedString>,
+    on_click: impl Fn(&gpui::ClickEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> impl IntoElement {
+    let colors = cx.theme().colors;
+    h_flex()
+        .id(id)
+        .w_full()
+        .p_3()
+        .gap_3()
+        .rounded_lg()
+        .border_1()
+        .border_color(colors.border)
+        .cursor_pointer()
+        .hover(|this| {
+            this.bg(colors.element_hover)
+                .border_color(colors.border_focused)
+        })
+        .on_click(on_click)
+        .child(
+            div()
+                .p_2()
+                .rounded_md()
+                .bg(colors.accent_muted)
+                .child(Icon::new(icon).color(Color::Accent)),
+        )
+        .child(
+            v_flex()
+                .flex_1()
+                .min_w_0()
+                .gap_0p5()
+                .child(Label::new(title.into()).medium())
+                .child(
+                    div()
+                        .text_sm()
+                        .text_color(colors.text_muted)
+                        .child(detail.into()),
+                ),
+        )
+}
+
+impl Render for Welcome {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        let body = self.body(cx);
+        let step = self.step;
+        let dots = [Step::Welcome, Step::Appearance, Step::Start].map(|candidate| {
+            div().size(px(6.)).rounded_full().bg(if candidate == step {
+                colors.accent
+            } else {
+                colors.border
+            })
+        });
+        v_flex()
+            .id("welcome")
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    this.finish(cx);
+                }
+            }))
+            .w(px(WIDTH))
+            .max_w_full()
+            .rounded_xl()
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.elevated)
+            .shadow_lg()
+            .overflow_hidden()
+            .child(div().px_6().pt_6().pb_4().child(body))
+            .child(
+                h_flex()
+                    .px_6()
+                    .py_3()
+                    .gap_2()
+                    .border_t_1()
+                    .border_color(colors.border_variant)
+                    .child(h_flex().gap_1p5().children(dots))
+                    .child(div().flex_1())
+                    .child(
+                        Button::new("welcome-skip", "Skip")
+                            .style(ButtonStyle::Ghost)
+                            .size(ButtonSize::Compact)
+                            .on_click(cx.listener(|this, _, _, cx| this.finish(cx))),
+                    )
+                    .when(step != Step::Welcome, |this| {
+                        this.child(
+                            Button::new("welcome-back", "Back")
+                                .style(ButtonStyle::Ghost)
+                                .size(ButtonSize::Compact)
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.step = match this.step {
+                                        Step::Start => Step::Appearance,
+                                        _ => Step::Welcome,
+                                    };
+                                    cx.notify();
+                                })),
+                        )
+                    })
+                    .child(
+                        Button::new(
+                            "welcome-next",
+                            if step == Step::Start {
+                                "Done"
+                            } else {
+                                "Continue"
+                            },
+                        )
+                        .style(ButtonStyle::Filled)
+                        .size(ButtonSize::Compact)
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            match this.step {
+                                Step::Welcome => this.step = Step::Appearance,
+                                Step::Appearance => this.step = Step::Start,
+                                Step::Start => return this.finish(cx),
+                            }
+                            cx.notify();
+                        })),
+                    ),
+            )
+    }
+}
+
+pub struct WhatsNew {
+    release: Release,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<DismissEvent> for WhatsNew {}
+
+impl Focusable for WhatsNew {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+impl WhatsNew {
+    pub fn new(release: Release, cx: &mut Context<Self>) -> Self {
+        Self {
+            release,
+            focus_handle: cx.focus_handle(),
+        }
+    }
+}
+
+impl Render for WhatsNew {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        let sections = self.release.sections.iter().map(|(title, items)| {
+            v_flex()
+                .gap_1p5()
+                .child(
+                    Label::new(title.clone())
+                        .size(LabelSize::Small)
+                        .medium()
+                        .color(Color::Accent),
+                )
+                .children(items.iter().map(|item| {
+                    h_flex()
+                        .items_start()
+                        .gap_2()
+                        .child(
+                            div()
+                                .mt(px(7.))
+                                .size(px(4.))
+                                .flex_none()
+                                .rounded_full()
+                                .bg(colors.text_muted),
+                        )
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .text_sm()
+                                .text_color(colors.text)
+                                .child(item.clone()),
+                        )
+                }))
+        });
+        v_flex()
+            .id("whats-new")
+            .track_focus(&self.focus_handle)
+            .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "escape" | "enter") {
+                    cx.stop_propagation();
+                    cx.emit(DismissEvent);
+                }
+            }))
+            .w(px(WIDTH))
+            .max_w_full()
+            .max_h(rems_from_px(640.))
+            .rounded_xl()
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.elevated)
+            .shadow_lg()
+            .overflow_hidden()
+            .child(
+                h_flex()
+                    .px_6()
+                    .pt_5()
+                    .pb_3()
+                    .gap_3()
+                    .child(img("images/logo.png").size(rems_from_px(36.)))
+                    .child(
+                        v_flex()
+                            .child(
+                                Label::new(format!("What's new in Cryo {}", self.release.version))
+                                    .size(LabelSize::Large)
+                                    .medium(),
+                            )
+                            .child(
+                                Label::new(self.release.date.clone())
+                                    .size(LabelSize::XSmall)
+                                    .color(Color::Muted),
+                            ),
+                    ),
+            )
+            .child(
+                v_flex()
+                    .id("whats-new-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px_6()
+                    .pb_4()
+                    .gap_4()
+                    .children(sections),
+            )
+            .child(
+                h_flex()
+                    .px_6()
+                    .py_3()
+                    .border_t_1()
+                    .border_color(colors.border_variant)
+                    .child(div().flex_1())
+                    .child(
+                        Button::new("whats-new-ok", "Got it")
+                            .style(ButtonStyle::Filled)
+                            .size(ButtonSize::Compact)
+                            .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),
+                    ),
+            )
+    }
+}

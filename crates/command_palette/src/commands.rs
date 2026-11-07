@@ -170,6 +170,18 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::CloseAllItems),
     },
     CommandSpec {
+        title: "What's new in Cryo",
+        icon: IconName::Sparkles,
+        keywords: "release notes changelog version update news",
+        build: || Box::new(ws::ShowWhatsNew),
+    },
+    CommandSpec {
+        title: "Welcome tour",
+        icon: IconName::Info,
+        keywords: "onboarding getting started theme import cryodb",
+        build: || Box::new(ws::ShowWelcome),
+    },
+    CommandSpec {
         title: "Quit Cryo",
         icon: IconName::Power,
         keywords: "exit close app",
