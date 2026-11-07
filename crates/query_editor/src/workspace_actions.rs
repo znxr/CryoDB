@@ -1,10 +1,11 @@
 use actions::{
     query::{
         CancelQuery, CommitTransaction, ExplainQuery, FormatQuery, RollbackTransaction, RunAll,
-        RunQuery, RunQueryReadOnly, SaveQuery, ToggleResults,
+        RunQuery, SaveQuery, ToggleResults,
     },
     workspace::{
-        NewQuery, OpenReferencedRow, OpenRelated, OpenSql, OpenTable, SemanticSearchDatabase,
+        InsertSql, NewQuery, OpenReferencedRow, OpenRelated, OpenSql, OpenTable,
+        SemanticSearchDatabase,
     },
 };
 use std::time::Duration;
@@ -33,6 +34,9 @@ pub fn init(cx: &mut App) {
             .register_action(|_, action: &SemanticSearchDatabase, window, cx| {
                 crate::semantic::open(action.connection, window, cx)
             })
+            .register_action(|workspace, action: &InsertSql, window, cx| {
+                insert_sql(workspace, action, window, cx)
+            })
             .register_action(|workspace, action: &OpenReferencedRow, window, cx| {
                 open_referenced_row(workspace, action, window, cx)
             })
@@ -41,9 +45,6 @@ pub fn init(cx: &mut App) {
             })
             .register_action(|workspace, _: &RunQuery, _, cx| {
                 with_active(workspace, cx, |item, cx| item.run(cx))
-            })
-            .register_action(|workspace, _: &RunQueryReadOnly, _, cx| {
-                with_active(workspace, cx, |item, cx| item.run_read_only(cx))
             })
             .register_action(|workspace, _: &RunAll, _, cx| {
                 with_active(workspace, cx, |item, cx| item.run_all(cx))
@@ -149,6 +150,31 @@ fn open_sql(
         item
     });
     workspace.add_item(item, window, cx);
+}
+
+fn insert_sql(
+    workspace: &mut Workspace,
+    action: &InsertSql,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    match workspace.active_item_as::<QueryItem>() {
+        Some(item) => {
+            let sql = action.sql.to_string();
+            item.update(cx, |item, cx| item.insert_text(&sql, cx));
+            window.focus(&gpui::Focusable::focus_handle(item.read(cx), cx));
+        }
+        None => open_sql(
+            workspace,
+            &OpenSql {
+                connection: action.connection,
+                title: SharedString::from(t("Cryo AI query")),
+                sql: action.sql.clone(),
+            },
+            window,
+            cx,
+        ),
+    }
 }
 
 fn open_referenced_row(

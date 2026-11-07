@@ -147,6 +147,15 @@ impl QueryItem {
         self.edited(cx);
     }
 
+    pub fn insert_text(&mut self, text: &str, cx: &mut Context<Self>) {
+        if text.is_empty() {
+            return;
+        }
+        self.completion = None;
+        self.document.insert(text);
+        self.edited(cx);
+    }
+
     pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
         let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) else {
             return;

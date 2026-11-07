@@ -28,7 +28,6 @@ pub struct QueryItem {
     pub(crate) scroll: ScrollHandle,
     pub(crate) running: Option<Running>,
     pub(crate) pending_run: Option<RunScope>,
-    pub(crate) read_only_run: bool,
     pub(crate) confirm_run: Option<crate::guard::ConfirmRun>,
     pub(crate) wrap: crate::code_view::WrapState,
     pub(crate) last_failure: Option<crate::ai_fix::FailedRun>,
@@ -100,7 +99,6 @@ impl QueryItem {
             scroll: ScrollHandle::new(),
             running: None,
             pending_run: None,
-            read_only_run: false,
             confirm_run: None,
             wrap: Default::default(),
             last_failure: None,
@@ -199,7 +197,6 @@ impl QueryItem {
             self.results
                 .update(cx, |results, cx| results.set_connection(None, cx));
             self.pending_run = None;
-            self.read_only_run = false;
             self.confirm_run = None;
             self.databases = None;
             self.refresh_databases(cx);

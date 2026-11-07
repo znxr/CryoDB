@@ -127,7 +127,6 @@ pub struct AssistantPanel {
     pub(crate) storage: Storage,
     pub(crate) feedback: crate::feedback::FeedbackMemory,
     pub(crate) title_tasks: HashMap<u32, Task<()>>,
-    pub(crate) pending_draft: Option<crate::agent::SqlDraft>,
     user_scrolled: Rc<Cell<bool>>,
     settle: Option<Task<()>>,
     next_id: u32,
@@ -231,7 +230,6 @@ impl AssistantPanel {
             feedback: crate::feedback::FeedbackMemory::load(&storage),
             storage,
             title_tasks: HashMap::new(),
-            pending_draft: None,
             user_scrolled,
             settle: None,
             next_id: next_id + 100,
@@ -576,23 +574,6 @@ impl Panel for AssistantPanel {
 
 impl Render for AssistantPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if let Some(draft) = self.pending_draft.take() {
-            let zoomed = self.snapshot.zoomed;
-            window.defer(cx, move |window, cx| {
-                crate::parts::open_sql(
-                    draft.connection,
-                    draft.sql.into(),
-                    if draft.run {
-                        crate::parts::SqlRun::ReadOnly
-                    } else {
-                        crate::parts::SqlRun::No
-                    },
-                    zoomed,
-                    window,
-                    cx,
-                );
-            });
-        }
         if !self.is_enabled(cx) {
             return self.render_disabled(cx).into_any_element();
         }

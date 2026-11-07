@@ -2,8 +2,8 @@ use std::rc::Rc;
 
 use actions::{
     assistant::ToggleAssistantFullscreen,
-    query::{RunQuery, RunQueryReadOnly},
-    workspace::{OpenSettings, OpenSql},
+    query::RunQuery,
+    workspace::{InsertSql, OpenSettings, OpenSql},
 };
 use domain::{ConnectionId, QueryLanguage, ToolOutput, ToolStatus};
 use gpui::{Action, Stateful, WeakEntity};
@@ -134,17 +134,10 @@ pub(crate) struct PartCx {
     pub zoomed: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum SqlRun {
-    No,
-    Yes,
-    ReadOnly,
-}
-
 pub(crate) fn open_sql(
     connection: Option<ConnectionId>,
     sql: SharedString,
-    run: SqlRun,
+    run: bool,
     zoomed: bool,
     window: &mut Window,
     cx: &mut App,
@@ -160,11 +153,22 @@ pub(crate) fn open_sql(
         }),
         cx,
     );
-    match run {
-        SqlRun::No => {}
-        SqlRun::Yes => window.dispatch_action(RunQuery.boxed_clone(), cx),
-        SqlRun::ReadOnly => window.dispatch_action(RunQueryReadOnly.boxed_clone(), cx),
+    if run {
+        window.dispatch_action(RunQuery.boxed_clone(), cx);
     }
+}
+
+pub(crate) fn insert_into_editor(
+    connection: Option<ConnectionId>,
+    sql: SharedString,
+    zoomed: bool,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    if zoomed {
+        window.dispatch_action(ToggleAssistantFullscreen.boxed_clone(), cx);
+    }
+    window.dispatch_action(Box::new(InsertSql { connection, sql }), cx);
 }
 
 pub(crate) fn render_part(part: &Part, ix: usize, pcx: &PartCx, cx: &App) -> AnyElement {
@@ -248,6 +252,7 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
     let connection = pcx.connection;
     let zoomed = pcx.zoomed;
     let menu_sql = sql.clone();
+    let editor_sql = sql.clone();
 
     v_flex()
         .id(part_id("code-card", pcx, ix))
@@ -261,20 +266,26 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
             let copy_sql = menu_sql.clone();
             let open = menu_sql.clone();
             let run = menu_sql.clone();
+            let insert = menu_sql.clone();
             let menu = menu
                 .entry(t("Copy code"), Some(IconName::Copy), move |_, cx| {
                     copy(copy_sql.to_string(), cx)
                 })
+                .entry(
+                    t("Insert into editor"),
+                    Some(IconName::CornerDownLeft),
+                    move |window, cx| {
+                        insert_into_editor(connection, insert.clone(), zoomed, window, cx)
+                    },
+                )
                 .entry(OPEN_IN_EDITOR, Some(OPEN_ICON), move |window, cx| {
-                    open_sql(connection, open.clone(), SqlRun::No, zoomed, window, cx)
+                    open_sql(connection, open.clone(), false, zoomed, window, cx)
                 });
             if runnable {
                 menu.entry(
                     t("Run in editor"),
                     Some(IconName::Play),
-                    move |window, cx| {
-                        open_sql(connection, run.clone(), SqlRun::Yes, zoomed, window, cx)
-                    },
+                    move |window, cx| open_sql(connection, run.clone(), true, zoomed, window, cx),
                 )
             } else {
                 menu
@@ -306,20 +317,23 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                         .on_click(move |_, _, cx| copy(copy_text.to_string(), cx)),
                 )
                 .child(
+                    Button::new(part_id("code-insert", pcx, ix), t("Insert"))
+                        .icon(IconName::CornerDownLeft)
+                        .style(ButtonStyle::Ghost)
+                        .size(ButtonSize::Compact)
+                        .tooltip(t("Insert at the cursor of the active editor"))
+                        .on_click(move |_, window, cx| {
+                            insert_into_editor(connection, editor_sql.clone(), zoomed, window, cx)
+                        }),
+                )
+                .child(
                     Button::new(part_id("code-open", pcx, ix), t("Open"))
                         .icon(OPEN_ICON)
                         .style(ButtonStyle::Ghost)
                         .size(ButtonSize::Compact)
                         .tooltip(t("Open in a new editor tab"))
                         .on_click(move |_, window, cx| {
-                            open_sql(
-                                connection,
-                                insert_sql.clone(),
-                                SqlRun::No,
-                                zoomed,
-                                window,
-                                cx,
-                            )
+                            open_sql(connection, insert_sql.clone(), false, zoomed, window, cx)
                         }),
                 )
                 .when(runnable, |this| {
@@ -330,14 +344,7 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                             .size(ButtonSize::Compact)
                             .tooltip(t("Open in a new editor tab and run"))
                             .on_click(move |_, window, cx| {
-                                open_sql(
-                                    connection,
-                                    run_sql.clone(),
-                                    SqlRun::Yes,
-                                    zoomed,
-                                    window,
-                                    cx,
-                                )
+                                open_sql(connection, run_sql.clone(), true, zoomed, window, cx)
                             }),
                     )
                 }),
@@ -689,7 +696,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                 Some(sql) => {
                     menu.separator()
                         .entry(OPEN_IN_EDITOR, Some(OPEN_ICON), move |window, cx| {
-                            open_sql(connection, sql.clone(), SqlRun::No, zoomed, window, cx)
+                            open_sql(connection, sql.clone(), false, zoomed, window, cx)
                         })
                 }
                 None => menu,

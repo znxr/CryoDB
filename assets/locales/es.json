@@ -612,7 +612,6 @@
  "Open source licenses": "Licencias de código abierto",
  "Open structure": "Abrir estructura",
  "Open sync SQL": "Abrir SQL de sincronización",
- "Opens and runs when it only reads": "Se abre y se ejecuta cuando solo lee",
  "Optional": "Opcional",
  "Optional · used as guidance in future answers": "Opcional · se usa como guía en respuestas futuras",
  "Options": "Opciones",
@@ -736,7 +735,6 @@
  "Run command": "Ejecutar comando",
  "Run file": "Ejecutar archivo",
  "Run in editor": "Ejecutar en el editor",
- "Run read-only": "Ejecutar en solo lectura",
  "Run selection": "Ejecutar selección",
  "Run statement": "Ejecutar sentencia",
  "Run the query": "Ejecutar la consulta",
@@ -750,10 +748,6 @@
  "SQL Server keeps defaults in named constraints. Drop the existing default constraint in SQL first.": "SQL Server guarda los valores predeterminados en restricciones con nombre. Primero elimina con SQL la restricción predeterminada existente.",
  "SQL condition": "Condición SQL",
  "SQL condition…": "Condición SQL…",
- "SQL in replies": "SQL en las respuestas",
- "SQL: auto-run": "SQL: ejecución automática",
- "SQL: draft": "SQL: borrador",
- "SQL: reply": "SQL: respuesta",
  "SQLite can't change a column in place. Recreate the table with the new definition.": "SQLite no puede modificar una columna directamente. Vuelve a crear la tabla con la nueva definición.",
  "SSH host": "Host SSH",
  "SSH password": "Contraseña SSH",
@@ -1254,5 +1248,7 @@
  "Forget all": "Olvidar todo",
  "Saved diagram layouts and views": "Disposiciones y vistas de diagramas guardadas",
  "Table positions, named views, notes and hidden tables of schema diagrams.": "Posiciones de tablas, vistas con nombre, notas y tablas ocultas de los diagramas.",
- "Open referenced row": "Abrir fila referenciada"
+ "Open referenced row": "Abrir fila referenciada",
+ "Insert into editor": "Insertar en el editor",
+ "Insert at the cursor of the active editor": "Insertar en el cursor del editor activo"
 }

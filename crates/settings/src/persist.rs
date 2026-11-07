@@ -95,7 +95,6 @@ impl From<&Settings> for StoredSettings {
                 share_rows: assistant.share_rows,
                 temperature: assistant.temperature,
                 learn_from_feedback: assistant.learn_from_feedback,
-                chat_mode: assistant.chat_mode.slug().to_string(),
             },
         }
     }
@@ -173,7 +172,6 @@ impl From<StoredSettings> for Settings {
                 share_schema: assistant.share_schema,
                 share_rows: assistant.share_rows,
                 learn_from_feedback: assistant.learn_from_feedback,
-                chat_mode: crate::ChatMode::from_slug(&assistant.chat_mode),
                 temperature: if assistant.temperature.is_finite() {
                     assistant.temperature.clamp(0.0, 2.0)
                 } else {

@@ -612,7 +612,6 @@
  "Open source licenses": "Licenças de código aberto",
  "Open structure": "Abrir estrutura",
  "Open sync SQL": "Abrir SQL de sincronização",
- "Opens and runs when it only reads": "Abre e executa quando apenas lê",
  "Optional": "Opcional",
  "Optional · used as guidance in future answers": "Opcional · usado como orientação em respostas futuras",
  "Options": "Opções",
@@ -736,7 +735,6 @@
  "Run command": "Executar comando",
  "Run file": "Executar arquivo",
  "Run in editor": "Executar no editor",
- "Run read-only": "Executar somente leitura",
  "Run selection": "Executar seleção",
  "Run statement": "Executar instrução",
  "Run the query": "Executar a consulta",
@@ -750,10 +748,6 @@
  "SQL Server keeps defaults in named constraints. Drop the existing default constraint in SQL first.": "O SQL Server mantém os valores padrão em restrições nomeadas. Exclua primeiro a restrição DEFAULT existente via SQL.",
  "SQL condition": "Condição SQL",
  "SQL condition…": "Condição SQL…",
- "SQL in replies": "SQL nas respostas",
- "SQL: auto-run": "SQL: executar automaticamente",
- "SQL: draft": "SQL: rascunho",
- "SQL: reply": "SQL: resposta",
  "SQLite can't change a column in place. Recreate the table with the new definition.": "O SQLite não consegue alterar uma coluna diretamente. Recrie a tabela com a nova definição.",
  "SSH host": "Host SSH",
  "SSH password": "Senha SSH",
@@ -1254,5 +1248,7 @@
  "Forget all": "Esquecer tudo",
  "Saved diagram layouts and views": "Layouts e visões de diagramas salvos",
  "Table positions, named views, notes and hidden tables of schema diagrams.": "Posições das tabelas, visões nomeadas, notas e tabelas ocultas dos diagramas.",
- "Open referenced row": "Abrir linha referenciada"
+ "Open referenced row": "Abrir linha referenciada",
+ "Insert into editor": "Inserir no editor",
+ "Insert at the cursor of the active editor": "Inserir no cursor do editor ativo"
 }

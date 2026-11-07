@@ -612,7 +612,6 @@
  "Open source licenses": "Лицензии открытого ПО",
  "Open structure": "Открыть структуру",
  "Open sync SQL": "Открыть SQL синхронизации",
- "Opens and runs when it only reads": "Открывается и выполняется, если только читает данные",
  "Optional": "Необязательно",
  "Optional · used as guidance in future answers": "Необязательно · учитывается в будущих ответах",
  "Options": "Параметры",
@@ -736,7 +735,6 @@
  "Run command": "Выполнить команду",
  "Run file": "Выполнить файл",
  "Run in editor": "Выполнить в редакторе",
- "Run read-only": "Выполнить только для чтения",
  "Run selection": "Выполнить выделенное",
  "Run statement": "Выполнить оператор",
  "Run the query": "Выполнить запрос",
@@ -750,10 +748,6 @@
  "SQL Server keeps defaults in named constraints. Drop the existing default constraint in SQL first.": "SQL Server хранит значения по умолчанию в именованных ограничениях. Сначала удалите существующее ограничение DEFAULT с помощью SQL.",
  "SQL condition": "Условие SQL",
  "SQL condition…": "Условие SQL…",
- "SQL in replies": "SQL в ответах",
- "SQL: auto-run": "SQL: автозапуск",
- "SQL: draft": "SQL: черновик",
- "SQL: reply": "SQL: ответ",
  "SQLite can't change a column in place. Recreate the table with the new definition.": "SQLite не может изменить столбец на месте. Пересоздайте таблицу с новым определением.",
  "SSH host": "SSH-хост",
  "SSH password": "Пароль SSH",
@@ -1254,5 +1248,7 @@
  "Forget all": "Забыть всё",
  "Saved diagram layouts and views": "Сохранённые раскладки и виды диаграмм",
  "Table positions, named views, notes and hidden tables of schema diagrams.": "Положение таблиц, именованные виды, заметки и скрытые таблицы диаграмм.",
- "Open referenced row": "Открыть связанную строку"
+ "Open referenced row": "Открыть связанную строку",
+ "Insert into editor": "Вставить в редактор",
+ "Insert at the cursor of the active editor": "Вставить в позицию курсора активного редактора"
 }

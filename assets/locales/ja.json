@@ -612,7 +612,6 @@
  "Open source licenses": "オープンソースライセンス",
  "Open structure": "構造を開く",
  "Open sync SQL": "同期 SQL を開く",
- "Opens and runs when it only reads": "読み取りのみの場合は開いて実行",
  "Optional": "任意",
  "Optional · used as guidance in future answers": "任意 · 今後の回答の参考として使用されます",
  "Options": "オプション",
@@ -736,7 +735,6 @@
  "Run command": "コマンドを実行",
  "Run file": "ファイルを実行",
  "Run in editor": "エディターで実行",
- "Run read-only": "読み取り専用で実行",
  "Run selection": "選択範囲を実行",
  "Run statement": "ステートメントを実行",
  "Run the query": "クエリを実行",
@@ -750,10 +748,6 @@
  "SQL Server keeps defaults in named constraints. Drop the existing default constraint in SQL first.": "SQL Server ではデフォルト値を名前付き制約として保持します。先に SQL で既存のデフォルト制約を削除してください。",
  "SQL condition": "SQL 条件",
  "SQL condition…": "SQL 条件…",
- "SQL in replies": "回答内の SQL",
- "SQL: auto-run": "SQL: 自動実行",
- "SQL: draft": "SQL: 下書き",
- "SQL: reply": "SQL: 回答内",
  "SQLite can't change a column in place. Recreate the table with the new definition.": "SQLite では列をその場で変更できません。新しい定義でテーブルを再作成してください。",
  "SSH host": "SSH ホスト",
  "SSH password": "SSH パスワード",
@@ -1254,5 +1248,7 @@
  "Forget all": "すべて削除",
  "Saved diagram layouts and views": "保存したダイアグラムのレイアウトとビュー",
  "Table positions, named views, notes and hidden tables of schema diagrams.": "スキーマダイアグラムのテーブル位置、名前付きビュー、メモ、非表示テーブル。",
- "Open referenced row": "参照先の行を開く"
+ "Open referenced row": "参照先の行を開く",
+ "Insert into editor": "エディターに挿入",
+ "Insert at the cursor of the active editor": "アクティブなエディターのカーソル位置に挿入"
 }

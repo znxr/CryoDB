@@ -16,7 +16,7 @@ use domain::{
 use futures::StreamExt;
 use query_editor::QueryItem;
 use session::Session;
-use settings::{AiStore, ChatMode, Settings};
+use settings::{AiStore, Settings};
 use ui::prelude::*;
 
 use crate::{
@@ -729,73 +729,6 @@ impl AssistantPanel {
         cx.notify();
     }
 
-    fn draft_for(
-        &self,
-        message: &crate::thread::Message,
-        cx: &App,
-    ) -> Option<(SqlDraft, &'static str)> {
-        let mode = Settings::get(cx).assistant.chat_mode;
-        if mode == ChatMode::Ask {
-            return None;
-        }
-        let editor_tools = ["open_in_editor", "run_query", "open_table"];
-        if message.parts.iter().any(
-            |part| matches!(part, Part::Tool(tool) if editor_tools.contains(&&*tool.call.tool)),
-        ) {
-            return None;
-        }
-        let sql = message.parts.iter().rev().find_map(|part| match part {
-            Part::Code(code) if is_sql_block(&code.language) => Some(code.code.trim().to_string()),
-            _ => None,
-        })?;
-        if sql.is_empty() {
-            return None;
-        }
-        let connection = self.sql_connection();
-        let read_only_connection = connection
-            .and_then(|id| {
-                Session::global(cx)
-                    .read(cx)
-                    .connection(id)
-                    .map(|c| c.read_only)
-            })
-            .unwrap_or(false);
-        let reads = ai::is_read_only_sql(&sql);
-        if read_only_connection && !reads {
-            return Some((
-                SqlDraft {
-                    connection,
-                    sql,
-                    run: false,
-                },
-                t(
-                    "This connection is read-only, so the statement was put in the editor but not run.",
-                ),
-            ));
-        }
-        let (run, note) = match mode {
-            ChatMode::RunReadOnly if reads => (
-                true,
-                t("Read-only, so it was opened in the editor and run."),
-            ),
-            ChatMode::RunReadOnly => (
-                false,
-                t(
-                    "Not read-only, so it was put in the editor instead of run. Review it and run it yourself.",
-                ),
-            ),
-            _ => (false, t("Put in the editor. It was not run.")),
-        };
-        Some((
-            SqlDraft {
-                connection,
-                sql,
-                run,
-            },
-            note,
-        ))
-    }
-
     pub(crate) fn finish_run(
         &mut self,
         thread_id: u32,
@@ -849,28 +782,6 @@ impl AssistantPanel {
                     t("The model returned an empty answer."),
                     ErrorKind::Retry,
                 ));
-            }
-        }
-        if !stopped && stop != Some(StopReason::MaxTokens) {
-            let draft = self
-                .threads
-                .iter()
-                .find(|thread| thread.id == thread_id)
-                .and_then(|thread| {
-                    thread
-                        .messages
-                        .iter()
-                        .find(|message| message.id == message_id)
-                })
-                .filter(|message| !message.has_error())
-                .and_then(|message| self.draft_for(message, cx));
-            if let Some((draft, note)) = draft {
-                if let Some(message) = self.message_mut(thread_id, message_id) {
-                    message
-                        .parts
-                        .push(Part::text(Arc::from(format!("_{note}_"))));
-                }
-                self.pending_draft = Some(draft);
             }
         }
         let mut title_request = None;
@@ -1059,6 +970,32 @@ impl AssistantPanel {
     }
 }
 
+fn app_facts(cx: &App) -> String {
+    let folder = session::storage::config_dir()
+        .map(|dir| dir.display().to_string())
+        .unwrap_or_else(|| String::from("(unknown)"));
+    let (provider, model) = AiStore::global(cx)
+        .map(|store| {
+            let store = store.read(cx);
+            (
+                store.provider().label().to_string(),
+                store.model().to_string(),
+            )
+        })
+        .unwrap_or_default();
+    let settings = Settings::get(cx);
+    format!(
+        "Facts about this install: Cryo {version}; configuration folder {folder}; chats are in {folder}/conversations; Cryo AI provider {provider}{model}; interface language {language}.",
+        version = env!("CARGO_PKG_VERSION"),
+        model = if model.is_empty() {
+            String::new()
+        } else {
+            format!(", model {model}")
+        },
+        language = settings.appearance.resolved_language(),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1111,52 +1048,4 @@ mod tests {
         assert_eq!(history[2].content.len(), 2);
         assert!(history[3].starts_user_turn());
     }
-}
-
-#[derive(Clone, Debug)]
-pub(crate) struct SqlDraft {
-    pub connection: Option<ConnectionId>,
-    pub sql: String,
-    pub run: bool,
-}
-
-fn is_sql_block(language: &str) -> bool {
-    matches!(
-        language.trim().to_ascii_lowercase().as_str(),
-        "sql"
-            | "postgres"
-            | "postgresql"
-            | "pgsql"
-            | "mysql"
-            | "mariadb"
-            | "sqlite"
-            | "tsql"
-            | "plsql"
-    )
-}
-
-fn app_facts(cx: &App) -> String {
-    let folder = session::storage::config_dir()
-        .map(|dir| dir.display().to_string())
-        .unwrap_or_else(|| String::from("(unknown)"));
-    let (provider, model) = AiStore::global(cx)
-        .map(|store| {
-            let store = store.read(cx);
-            (
-                store.provider().label().to_string(),
-                store.model().to_string(),
-            )
-        })
-        .unwrap_or_default();
-    let settings = Settings::get(cx);
-    format!(
-        "Facts about this install: Cryo {version}; configuration folder {folder}; chats are in {folder}/conversations; Cryo AI provider {provider}{model}; interface language {language}.",
-        version = env!("CARGO_PKG_VERSION"),
-        model = if model.is_empty() {
-            String::new()
-        } else {
-            format!(", model {model}")
-        },
-        language = settings.appearance.resolved_language(),
-    )
 }

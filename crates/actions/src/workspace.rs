@@ -96,6 +96,13 @@ pub struct OpenSql {
 
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = workspace, no_json)]
+pub struct InsertSql {
+    pub connection: Option<ConnectionId>,
+    pub sql: SharedString,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
 pub struct SemanticSearchDatabase {
     pub connection: ConnectionId,
 }
