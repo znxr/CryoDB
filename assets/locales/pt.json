@@ -1245,5 +1245,13 @@
  "Rename column…": "Renomear coluna…",
  "Add foreign key…": "Adicionar chave estrangeira…",
  "Drop foreign key": "Excluir chave estrangeira",
- "Drop column": "Excluir coluna"
+ "Drop column": "Excluir coluna",
+ "Removed connection": "Conexão removida",
+ "all schemas": "todos os esquemas",
+ "Couldn't update the saved diagrams": "Não foi possível atualizar os diagramas salvos",
+ "No saved diagram layouts yet.": "Ainda não há diagramas salvos.",
+ "Forget this layout, its notes and hidden tables": "Esquecer este layout, suas notas e tabelas ocultas",
+ "Forget all": "Esquecer tudo",
+ "Saved diagram layouts and views": "Layouts e visões de diagramas salvos",
+ "Table positions, named views, notes and hidden tables of schema diagrams.": "Posições das tabelas, visões nomeadas, notas e tabelas ocultas dos diagramas."
 }

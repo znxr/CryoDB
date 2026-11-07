@@ -1245,5 +1245,13 @@
  "Rename column…": "列名を変更…",
  "Add foreign key…": "外部キーを追加…",
  "Drop foreign key": "外部キーを削除",
- "Drop column": "列を削除"
+ "Drop column": "列を削除",
+ "Removed connection": "削除された接続",
+ "all schemas": "すべてのスキーマ",
+ "Couldn't update the saved diagrams": "保存したダイアグラムを更新できませんでした",
+ "No saved diagram layouts yet.": "保存されたダイアグラムはまだありません。",
+ "Forget this layout, its notes and hidden tables": "このレイアウトとメモ、非表示テーブルを削除",
+ "Forget all": "すべて削除",
+ "Saved diagram layouts and views": "保存したダイアグラムのレイアウトとビュー",
+ "Table positions, named views, notes and hidden tables of schema diagrams.": "スキーマダイアグラムのテーブル位置、名前付きビュー、メモ、非表示テーブル。"
 }

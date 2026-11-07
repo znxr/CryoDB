@@ -274,23 +274,145 @@ fn connections(connections: &ConnectionSettings, inputs: &[Entity<TextInput>]) -
     ]
 }
 
+type DiagramDocs = std::collections::BTreeMap<String, serde_json::Value>;
+
+fn diagram_entries(cx: &App) -> Vec<(String, String)> {
+    let session = session::Session::global(cx);
+    let session = session.read(cx);
+    let storage = session.storage();
+    let mut keys: Vec<String> = storage
+        .load_diagrams::<DiagramDocs>()
+        .value
+        .into_keys()
+        .chain(
+            storage
+                .load_diagram_notes::<DiagramDocs>()
+                .value
+                .into_keys(),
+        )
+        .collect();
+    keys.sort();
+    keys.dedup();
+    keys.into_iter()
+        .map(|key| {
+            let (base, view) = match key.split_once('#') {
+                Some((base, view)) => (base.to_string(), Some(view.to_string())),
+                None => (key.clone(), None),
+            };
+            let (connection, schema) = base.split_once(':').unwrap_or((base.as_str(), ""));
+            let name = connection
+                .parse::<u32>()
+                .ok()
+                .and_then(|id| session.connection(domain::ConnectionId(id)))
+                .map_or_else(
+                    || String::from(t("Removed connection")),
+                    |found| found.name.to_string(),
+                );
+            let schema = if schema.is_empty() {
+                t("all schemas")
+            } else {
+                schema
+            };
+            let view = view.unwrap_or_else(|| String::from(t("Default")));
+            (key.clone(), format!("{name} · {schema} · {view}"))
+        })
+        .collect()
+}
+
+fn forget_diagram(key: Option<&str>, cx: &mut App) {
+    let storage = session::Session::global(cx).read(cx).storage().clone();
+    let mut layouts = storage.load_diagrams::<DiagramDocs>().value;
+    let mut notes = storage.load_diagram_notes::<DiagramDocs>().value;
+    match key {
+        Some(key) => {
+            layouts.remove(key);
+            notes.remove(key);
+        }
+        None => {
+            layouts.clear();
+            notes.clear();
+        }
+    }
+    if let Err(error) = storage
+        .save_diagrams(&layouts)
+        .and_then(|()| storage.save_diagram_notes(&notes))
+    {
+        session::notify(
+            cx,
+            domain::NotificationLevel::Warning,
+            t("Couldn't update the saved diagrams"),
+            error.to_string(),
+        );
+    }
+    cx.refresh_windows();
+}
+
+fn diagram_list(cx: &App) -> AnyElement {
+    let entries = diagram_entries(cx);
+    if entries.is_empty() {
+        return Label::new(t("No saved diagram layouts yet."))
+            .size(LabelSize::Small)
+            .color(Color::Muted)
+            .into_any_element();
+    }
+    v_flex()
+        .w_full()
+        .gap_1()
+        .children(entries.into_iter().enumerate().map(|(ix, (key, label))| {
+            h_flex()
+                .w_full()
+                .gap_2()
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(Label::new(label).size(LabelSize::Small).truncate()),
+                )
+                .child(
+                    IconButton::new(("forget-diagram", ix), IconName::Trash)
+                        .size(ButtonSize::Compact)
+                        .tooltip(t("Forget this layout, its notes and hidden tables"))
+                        .on_click(move |_, _, cx| forget_diagram(Some(&key), cx)),
+                )
+        }))
+        .child(
+            h_flex().pt_1().child(
+                Button::new("forget-all-diagrams", t("Forget all"))
+                    .icon(IconName::Trash)
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Outlined)
+                    .on_click(|_, _, cx| forget_diagram(None, cx)),
+            ),
+        )
+        .into_any_element()
+}
+
 fn privacy(cx: &App) -> Vec<SettingRow> {
     let empty = session::HistoryStore::global(cx)
         .read(cx)
         .entries()
         .is_empty();
-    vec![SettingRow::new(
-        "privacy.query_history",
-        t("Query history"),
-        t("Statements you run are kept on this machine only."),
-        Button::new("clear-history", t("Clear history"))
-            .icon(IconName::Trash)
-            .size(ButtonSize::Compact)
-            .style(ButtonStyle::Outlined)
-            .disabled(empty)
-            .on_click(|_, _, cx| {
-                let history = session::HistoryStore::global(cx);
-                history.update(cx, |history, cx| history.clear(cx));
-            }),
-    )]
+    vec![
+        SettingRow::new(
+            "privacy.diagrams",
+            t("Saved diagram layouts and views"),
+            t("Table positions, named views, notes and hidden tables of schema diagrams."),
+            diagram_list(cx),
+        )
+        .stacked(),
+        SettingRow::new(
+            "privacy.query_history",
+            t("Query history"),
+            t("Statements you run are kept on this machine only."),
+            Button::new("clear-history", t("Clear history"))
+                .icon(IconName::Trash)
+                .size(ButtonSize::Compact)
+                .style(ButtonStyle::Outlined)
+                .disabled(empty)
+                .on_click(|_, _, cx| {
+                    let history = session::HistoryStore::global(cx);
+                    history.update(cx, |history, cx| history.clear(cx));
+                }),
+        ),
+    ]
 }

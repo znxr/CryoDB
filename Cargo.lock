@@ -6776,6 +6776,7 @@ dependencies = [
  "gpui",
  "i18n",
  "serde",
+ "serde_json",
  "session",
  "settings",
  "theme",

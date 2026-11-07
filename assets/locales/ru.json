@@ -1245,5 +1245,13 @@
  "Rename column…": "Переименовать столбец…",
  "Add foreign key…": "Добавить внешний ключ…",
  "Drop foreign key": "Удалить внешний ключ",
- "Drop column": "Удалить столбец"
+ "Drop column": "Удалить столбец",
+ "Removed connection": "Удалённое подключение",
+ "all schemas": "все схемы",
+ "Couldn't update the saved diagrams": "Не удалось обновить сохранённые диаграммы",
+ "No saved diagram layouts yet.": "Сохранённых диаграмм пока нет.",
+ "Forget this layout, its notes and hidden tables": "Забыть эту раскладку, её заметки и скрытые таблицы",
+ "Forget all": "Забыть всё",
+ "Saved diagram layouts and views": "Сохранённые раскладки и виды диаграмм",
+ "Table positions, named views, notes and hidden tables of schema diagrams.": "Положение таблиц, именованные виды, заметки и скрытые таблицы диаграмм."
 }

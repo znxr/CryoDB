@@ -146,7 +146,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [ ] Investigate SQLite "no such column" right after ALTER TABLE when the next statement runs on another pooled connection
 - [x] Areas with colours and notes (drag, resize, retitle, recolor, delete; saved per diagram; included in SVG/PNG export)
 - [x] Saved diagram views by name (own positions, notes and hidden tables)
-- [ ] List saved diagram views in Settings
+- [x] List saved diagram layouts and views in Settings › Privacy (forget one or all)
 - [x] PNG export, fit to selection, search tables and columns with next/previous
 - [x] One-to-one vs many-to-one relations, constraint names on lines, unique/index markers on columns
 - [ ] AI diagram agent (focus, arrange, areas, notes, schema changes queued for review)
