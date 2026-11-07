@@ -95,13 +95,15 @@ of the new design for real. No design feature is dropped.
   - [x] Locked down: empty temp working dir, built-in tools off, user hooks/settings and session history skipped
   - [x] Cryo database tools over a private loopback MCP server (random token URL) with Cryo's approvals and policies (Claude, Codex)
   - [x] CryoDB `local-cli` configs import into the new provider
-  - [ ] Live check of Codex once its usage limit resets; JSON streaming for OpenCode/Cursor/Qwen/Copilot (plain text today)
+  - [x] JSON streaming for OpenCode (verified), Qwen (stream-json), Cursor (stream-json with partial output) and Copilot (JSONL events)
+  - [ ] Live check of Codex, Cursor and Copilot once they are signed in
 - [x] Schema diagram: ER canvas per schema or connection, crow's foot, pan/zoom, minimap,
   auto layout (related tables grouped in layers), drag tables with saved positions,
   find a table, double-click/menu to open data or structure, export SVG
   - [ ] Areas, notes, editing (tables, columns, composite FKs), PNG export, AI diagram agent
 - [x] Onboarding on first run (theme, accent, density, add a connection or import from CryoDB) and "What's new" after updates from CHANGELOG.md (also in the command palette); language picker waits for translations
-- [ ] Translations: Spanish, Portuguese, Russian, Japanese
+- [x] Translations: Spanish, Portuguese, Russian, Japanese (Settings › Appearance › Language, System default; ~1,080 interface strings)
+  - [ ] Dynamic messages built with format! (row counts, relative times) are still English
 - [x] Per-section settings reset; folder rename for saved queries
 - [ ] Updater (signed releases)
 

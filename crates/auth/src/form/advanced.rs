@@ -9,7 +9,7 @@ const KEY_WIDTH: Pixels = px(180.);
 
 pub(crate) fn parameter_count(count: usize) -> SharedString {
     match count {
-        0 => SharedString::new_static("None"),
+        0 => SharedString::new_static(t("None")),
         1 => SharedString::new_static("1 parameter"),
         count => format!("{count} parameters").into(),
     }
@@ -47,7 +47,7 @@ impl ConnectScreen {
                     .child(v_flex().flex_1().min_w_0().child(row.value.clone()))
                     .child(
                         IconButton::new(("connect-param-remove", ix), IconName::Trash)
-                            .tooltip("Remove parameter")
+                            .tooltip(t("Remove parameter"))
                             .on_click(cx.listener(move |this, _, _, cx| this.remove_param(ix, cx))),
                     )
                     .into_any_element()
@@ -63,8 +63,13 @@ impl ConnectScreen {
                         .pb_0p5()
                         .border_b_1()
                         .border_color(colors.border_variant)
-                        .child(div().w(KEY_WIDTH).flex_none().child(label("Parameter", cx)))
-                        .child(div().flex_1().child(label("Value", cx)))
+                        .child(
+                            div()
+                                .w(KEY_WIDTH)
+                                .flex_none()
+                                .child(label(t("Parameter"), cx)),
+                        )
+                        .child(div().flex_1().child(label(t("Value"), cx)))
                         .child(div().w(ButtonSize::Default.height()).flex_none()),
                 )
             })
@@ -72,7 +77,7 @@ impl ConnectScreen {
             .when(empty, |this| {
                 this.child(note(
                     IconName::Wrench,
-                    "No driver parameters. The driver uses its defaults.",
+                    t("No driver parameters. The driver uses its defaults."),
                     cx,
                 ))
             })
@@ -81,7 +86,7 @@ impl ConnectScreen {
                     .pt_1()
                     .justify_between()
                     .child(
-                        Button::new("connect-param-add", "Add parameter")
+                        Button::new("connect-param-add", t("Add parameter"))
                             .icon(IconName::Plus)
                             .style(ButtonStyle::Ghost)
                             .size(ButtonSize::Compact)

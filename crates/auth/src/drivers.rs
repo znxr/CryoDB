@@ -1,4 +1,5 @@
 use domain::{ConnectionField, DriverKind, Environment, QueryLanguage};
+use ui::t;
 
 use crate::model::{AuthMethod, Method};
 
@@ -159,17 +160,17 @@ pub(crate) fn startup_placeholder(driver: DriverKind) -> &'static str {
         DriverKind::Oracle => "ALTER SESSION SET NLS_DATE_FORMAT = 'YYYY-MM-DD';",
         DriverKind::ClickHouse => "SET max_threads = 8;",
         DriverKind::Sqlite => "PRAGMA foreign_keys = ON;",
-        DriverKind::DuckDb => "INSTALL httpfs; LOAD httpfs;",
+        DriverKind::DuckDb => t("INSTALL httpfs; LOAD httpfs;"),
         DriverKind::MongoDb => "db.runCommand({ ping: 1 })",
-        DriverKind::Redis => "CLIENT SETNAME cryo",
+        DriverKind::Redis => t("CLIENT SETNAME cryo"),
         DriverKind::Cassandra => "CONSISTENCY LOCAL_QUORUM;",
     }
 }
 
 pub(crate) fn startup_label(driver: DriverKind) -> &'static str {
     match driver.info().language {
-        QueryLanguage::Sql => "Startup SQL",
-        QueryLanguage::Cql => "Startup CQL",
-        QueryLanguage::MongoQuery | QueryLanguage::RedisCommands => "Startup commands",
+        QueryLanguage::Sql => t("Startup SQL"),
+        QueryLanguage::Cql => t("Startup CQL"),
+        QueryLanguage::MongoQuery | QueryLanguage::RedisCommands => t("Startup commands"),
     }
 }

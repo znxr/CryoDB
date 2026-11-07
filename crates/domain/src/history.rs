@@ -10,11 +10,11 @@ pub enum ExecutionStatus {
 }
 
 impl ExecutionStatus {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Success => "Success",
-            Self::Failed => "Failed",
-            Self::Cancelled => "Cancelled",
+            Self::Success => i18n::t("Success"),
+            Self::Failed => i18n::t("Failed"),
+            Self::Cancelled => i18n::t("Cancelled"),
         }
     }
 }
@@ -30,12 +30,12 @@ pub enum HistoryDay {
 impl HistoryDay {
     pub const ALL: [Self; 4] = [Self::Today, Self::Yesterday, Self::ThisWeek, Self::Older];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Today => "Today",
-            Self::Yesterday => "Yesterday",
-            Self::ThisWeek => "Earlier this week",
-            Self::Older => "Older",
+            Self::Today => i18n::t("Today"),
+            Self::Yesterday => i18n::t("Yesterday"),
+            Self::ThisWeek => i18n::t("Earlier this week"),
+            Self::Older => i18n::t("Older"),
         }
     }
 }

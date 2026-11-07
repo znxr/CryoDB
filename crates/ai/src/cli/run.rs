@@ -145,18 +145,39 @@ fn arguments(
             }
         }
         CliAgent::OpenCode => {
-            push(&mut args, &["run"]);
+            push(&mut args, &["run", "--format", "json"]);
             if !model.is_empty() {
                 push(&mut args, &["-m", model]);
             }
         }
-        CliAgent::Cursor | CliAgent::Copilot => {
-            push(&mut args, &["-p"]);
+        CliAgent::Cursor => {
+            push(
+                &mut args,
+                &[
+                    "-p",
+                    "--output-format",
+                    "stream-json",
+                    "--stream-partial-output",
+                ],
+            );
+            if !model.is_empty() {
+                push(&mut args, &["--model", model]);
+            }
+        }
+        CliAgent::Copilot => {
+            push(
+                &mut args,
+                &["--output-format", "json", "-s", "--stream", "on"],
+            );
             if !model.is_empty() {
                 push(&mut args, &["--model", model]);
             }
         }
         CliAgent::Qwen => {
+            push(
+                &mut args,
+                &["-o", "stream-json", "--include-partial-messages"],
+            );
             if !model.is_empty() {
                 push(&mut args, &["-m", model]);
             }
@@ -255,6 +276,9 @@ async fn run_in(
     let input = prompt(agent, &driver.system, &driver.messages, bridge.is_some());
     let mut args = arguments(agent, driver, bridge.as_ref().map(Bridge::url), dir);
     if agent != CliAgent::Codex && agent != CliAgent::Claude {
+        if agent == CliAgent::Copilot {
+            args.push(String::from("-p"));
+        }
         args.push(input.clone());
     }
     let mut process = Command::new(&binary);

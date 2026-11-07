@@ -1,5 +1,6 @@
 use domain::NotificationLevel;
 use session::Notification;
+use ui::t;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Filter {
@@ -12,11 +13,11 @@ pub(crate) enum Filter {
 impl Filter {
     pub(crate) const ALL: [Filter; 3] = [Filter::All, Filter::Unread, Filter::Errors];
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Filter::All => "All",
             Filter::Unread => "Unread",
-            Filter::Errors => "Errors",
+            Filter::Errors => t("Errors"),
         }
     }
 

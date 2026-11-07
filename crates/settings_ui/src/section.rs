@@ -1,4 +1,5 @@
 use ui::IconName;
+use ui::t;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum Section {
@@ -27,14 +28,14 @@ impl Section {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Section::Appearance => "Appearance",
-            Section::Editor => "Editor",
-            Section::Results => "Results",
-            Section::Connections => "Connections",
-            Section::Assistant => "Cryo AI",
-            Section::Keyboard => "Keyboard shortcuts",
-            Section::Privacy => "Privacy",
-            Section::About => "About",
+            Section::Appearance => t("Appearance"),
+            Section::Editor => t("Editor"),
+            Section::Results => t("Results"),
+            Section::Connections => t("Connections"),
+            Section::Assistant => t("Cryo AI"),
+            Section::Keyboard => t("Keyboard shortcuts"),
+            Section::Privacy => t("Privacy"),
+            Section::About => t("About"),
         }
     }
 
@@ -66,14 +67,14 @@ impl Section {
 
     pub(crate) fn description(self) -> &'static str {
         match self {
-            Section::Appearance => "Theme, accent, font sizes and density.",
-            Section::Editor => "Query editor behaviour.",
-            Section::Results => "Paging and formatting of result grids.",
-            Section::Connections => "Defaults for every driver.",
-            Section::Assistant => "Provider, model and what Cryo AI can see and do.",
-            Section::Keyboard => "Bindings in the active keymap.",
-            Section::Privacy => "Data Cryo keeps on this machine.",
-            Section::About => "Version, build and licenses.",
+            Section::Appearance => t("Theme, accent, font sizes and density."),
+            Section::Editor => t("Query editor behaviour."),
+            Section::Results => t("Paging and formatting of result grids."),
+            Section::Connections => t("Defaults for every driver."),
+            Section::Assistant => t("Provider, model and what Cryo AI can see and do."),
+            Section::Keyboard => t("Bindings in the active keymap."),
+            Section::Privacy => t("Data Cryo keeps on this machine."),
+            Section::About => t("Version, build and licenses."),
         }
     }
 

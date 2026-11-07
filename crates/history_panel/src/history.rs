@@ -46,7 +46,7 @@ impl HistoryPanel {
         let session = Session::global(cx);
         let input = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Filter statements, errors, connections…")
+                .placeholder(t("Filter statements, errors, connections…"))
                 .icon(IconName::ListFilter)
                 .compact()
         });
@@ -182,7 +182,7 @@ impl HistoryPanel {
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let all_collapsed = self.collapsed.len() == HistoryDay::ALL.len();
         let count = self.store.read(cx).entries().len();
-        SectionHeader::new("HISTORY")
+        SectionHeader::new(t("HISTORY"))
             .action(
                 IconButton::new(
                     "history-collapse-all",
@@ -194,9 +194,9 @@ impl HistoryPanel {
                 )
                 .size(ButtonSize::Compact)
                 .tooltip(if all_collapsed {
-                    "Expand all days"
+                    t("Expand all days")
                 } else {
-                    "Collapse all days"
+                    t("Collapse all days")
                 })
                 .on_click(
                     cx.listener(move |this, _, _, cx| this.set_all_collapsed(!all_collapsed, cx)),
@@ -206,14 +206,14 @@ impl HistoryPanel {
                 IconButton::new("history-reset", IconName::RotateCcw)
                     .size(ButtonSize::Compact)
                     .disabled(!self.filters.is_active())
-                    .tooltip("Reset filters")
+                    .tooltip(t("Reset filters"))
                     .on_click(cx.listener(|this, _, _, cx| this.reset_filters(cx))),
             )
             .action(
                 IconButton::new("history-clear", IconName::Trash)
                     .size(ButtonSize::Compact)
                     .disabled(count == 0)
-                    .tooltip("Clear history")
+                    .tooltip(t("Clear history"))
                     .on_click(move |event, window, cx| {
                         ui::deploy_context_menu(event.position(), window, cx, move |menu, _, _| {
                             clear_menu(menu, count)
@@ -233,13 +233,13 @@ impl HistoryPanel {
             .filters
             .connection
             .and_then(|id| session.connection(id))
-            .map_or(SharedString::from("All connections"), |connection| {
+            .map_or(SharedString::from(t("All connections")), |connection| {
                 SharedString::from(&connection.name)
             });
         let weak = cx.entity().downgrade();
         let all = {
             let weak = weak.clone();
-            SelectOption::new("All connections")
+            SelectOption::new(t("All connections"))
                 .icon(IconName::Database)
                 .selected(self.filters.connection.is_none())
                 .on_select(move |_, cx| {
@@ -307,13 +307,13 @@ impl HistoryPanel {
         if self.rows.is_empty() {
             let (title, description) = if self.store.read(cx).entries().is_empty() {
                 (
-                    "No history yet",
-                    "Statements you run appear here, newest first.",
+                    t("No history yet"),
+                    t("Statements you run appear here, newest first."),
                 )
             } else {
                 (
-                    "No matching statements",
-                    "Try another filter or reset the status and connection.",
+                    t("No matching statements"),
+                    t("Try another filter or reset the status and connection."),
                 )
             };
             return div()

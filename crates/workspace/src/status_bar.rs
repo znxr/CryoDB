@@ -110,7 +110,7 @@ impl Workspace {
             )
             .child(CountBadge::new(unread))
             .tooltip(Tooltip::with_key(
-                "Notifications",
+                t("Notifications"),
                 ui::action_key(&ToggleNotifications, cx),
             ))
             .on_click(|_, window, cx| window.dispatch_action(ToggleNotifications.boxed_clone(), cx))

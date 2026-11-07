@@ -40,6 +40,7 @@ pub struct AppearanceSection {
     pub show_status_bar: bool,
     pub glass: bool,
     pub glass_opacity: f32,
+    pub language: String,
 }
 
 impl Default for AppearanceSection {
@@ -52,6 +53,7 @@ impl Default for AppearanceSection {
             density: "comfortable".into(),
             glass: false,
             glass_opacity: 0.82,
+            language: "system".into(),
             show_status_bar: true,
         }
     }

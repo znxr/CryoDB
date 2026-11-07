@@ -22,11 +22,11 @@ pub(crate) enum Mode {
 impl Mode {
     pub const ALL: [Mode; 3] = [Self::Copy, Self::Export, Self::Import];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Copy => "Copy to connection",
             Self::Export => "Export to SQL file",
-            Self::Import => "Import SQL file",
+            Self::Import => t("Import SQL file"),
         }
     }
 }
@@ -104,7 +104,7 @@ impl TransferItem {
             TextInput::new(cx)
                 .mono()
                 .compact()
-                .placeholder("Same as source")
+                .placeholder(t("Same as source"))
         });
         let mut this = Self {
             mode: Mode::Copy,
@@ -284,10 +284,10 @@ impl TransferItem {
                 row.status,
                 TableStatus::Running { .. } | TableStatus::Waiting
             ) {
-                row.status = TableStatus::Failed("Cancelled".into());
+                row.status = TableStatus::Failed(t("Cancelled").into());
             }
         }
-        self.phase = Phase::Failed("Cancelled".into());
+        self.phase = Phase::Failed(t("Cancelled").into());
         cx.emit(ItemEvent::UpdateTab);
         cx.notify();
     }
@@ -303,9 +303,9 @@ impl TransferItem {
 impl Item for TransferItem {
     fn tab_content(&self, _cx: &App) -> TabContent {
         TabContent::new(match self.mode {
-            Mode::Copy => "Transfer data",
-            Mode::Export => "Export SQL",
-            Mode::Import => "Import SQL",
+            Mode::Copy => t("Transfer data"),
+            Mode::Export => t("Export SQL"),
+            Mode::Import => t("Import SQL"),
         })
         .icon(IconName::ArrowLeftRight, Color::Accent)
     }
@@ -322,7 +322,7 @@ impl Item for TransferItem {
             Phase::Failed(label) => Some(ItemState::new(label.clone()).color(Color::Danger)),
         };
         ItemStatus {
-            language: Some(SharedString::from("Transfer")),
+            language: Some(SharedString::from(t("Transfer"))),
             state,
             ..ItemStatus::default()
         }

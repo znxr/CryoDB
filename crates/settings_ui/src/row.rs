@@ -92,13 +92,13 @@ impl SettingRow {
                 let menu = menu.header(label);
                 let menu = match reset {
                     Some(reset) => menu.entry(
-                        "Reset to default",
+                        t("Reset to default"),
                         Some(IconName::RotateCcw),
                         move |_, cx| Settings::update(cx, reset),
                     ),
                     None => menu,
                 };
-                menu.entry("Copy setting ID", Some(IconName::Copy), move |_, cx| {
+                menu.entry(t("Copy setting ID"), Some(IconName::Copy), move |_, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(key.to_string()))
                 })
             })

@@ -35,7 +35,7 @@ pub(crate) fn render(
                     h_flex()
                         .gap_2()
                         .child(Icon::new(IconName::Settings).color(Color::Muted))
-                        .child(Label::new("Settings").size(LabelSize::Large).semibold()),
+                        .child(Label::new(t("Settings")).size(LabelSize::Large).semibold()),
                 )
                 .child(search.clone()),
         )

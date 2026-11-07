@@ -97,7 +97,7 @@ impl QueryItem {
                             .rev()
                             .find_map(StatementOutcome::rows)
                             .map(|rows| rows.shared())
-                            .ok_or_else(|| String::from("The statement returned no rows."))
+                            .ok_or_else(|| String::from(t("The statement returned no rows.")))
                     });
                 item.results.update(cx, |results, cx| match loaded {
                     Ok(rows) => results.replace_rows(rows, cx),
@@ -129,7 +129,7 @@ impl QueryItem {
         session::notify(
             cx,
             NotificationLevel::Warning,
-            "Unsaved changes in the results",
+            t("Unsaved changes in the results"),
             format!(
                 "{} · Save or discard {} before running again.",
                 self.document.doc.title,

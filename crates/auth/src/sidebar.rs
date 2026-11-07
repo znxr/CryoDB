@@ -38,13 +38,13 @@ fn row_menu(
     let star = weak.clone();
     let copy = weak.clone();
     menu.header(name)
-        .entry("Connect", Some(IconName::Plug), move |window, cx| {
+        .entry(t("Connect"), Some(IconName::Plug), move |window, cx| {
             connect
                 .update(cx, |this, cx| this.connect_to(id, None, window, cx))
                 .ok();
         })
         .entry(
-            "Connect read-only",
+            t("Connect read-only"),
             Some(IconName::Lock),
             move |window, cx| {
                 connect_read_only
@@ -53,7 +53,7 @@ fn row_menu(
             },
         )
         .item(
-            ContextMenuItem::new("Favorite")
+            ContextMenuItem::new(t("Favorite"))
                 .icon(IconName::Star)
                 .checked(starred)
                 .on_click(move |_, cx| {
@@ -61,17 +61,21 @@ fn row_menu(
                 }),
         )
         .separator()
-        .entry("Duplicate", Some(IconName::Copy), move |window, cx| {
+        .entry(t("Duplicate"), Some(IconName::Copy), move |window, cx| {
             duplicate
                 .update(cx, |this, cx| this.duplicate(id, window, cx))
                 .ok();
         })
-        .entry("Copy connection URL", Some(IconName::Link), move |_, cx| {
-            copy.update(cx, |this, cx| this.copy_url(id, cx)).ok();
-        })
+        .entry(
+            t("Copy connection URL"),
+            Some(IconName::Link),
+            move |_, cx| {
+                copy.update(cx, |this, cx| this.copy_url(id, cx)).ok();
+            },
+        )
         .separator()
         .item(
-            ContextMenuItem::new("Remove connection")
+            ContextMenuItem::new(t("Remove connection"))
                 .icon(IconName::Trash)
                 .danger()
                 .on_click(move |window, cx| {
@@ -116,7 +120,7 @@ impl ConnectScreen {
                 status: connection.status,
                 last_used: store
                     .last_used(connection.id)
-                    .unwrap_or_else(|| SharedString::new_static("Never")),
+                    .unwrap_or_else(|| SharedString::new_static(t("Never"))),
                 starred,
             };
             if starred {
@@ -164,9 +168,9 @@ impl ConnectScreen {
                         Color::IconMuted
                     })
                     .tooltip(if starred {
-                        "Remove from favorites"
+                        t("Remove from favorites")
                     } else {
-                        "Add to favorites"
+                        t("Add to favorites")
                     })
                     .on_click(cx.listener(move |this, _, _, cx| {
                         cx.stop_propagation();
@@ -311,7 +315,7 @@ impl ConnectScreen {
             .border_t_1()
             .border_color(colors.border_variant)
             .child(
-                Button::new("connect-new", "New connection")
+                Button::new("connect-new", t("New connection"))
                     .icon(IconName::Plus)
                     .full_width()
                     .tooltip("Ctrl N")
@@ -324,12 +328,12 @@ impl ConnectScreen {
         let (favorites, recent) = self.entries(cx);
         let empty = favorites.is_empty() && recent.is_empty();
         let favorites = self.render_group(
-            "FAVORITES",
+            t("FAVORITES"),
             favorites,
-            Some("Star a connection to pin it here."),
+            Some(t("Star a connection to pin it here.")),
             cx,
         );
-        let recent = self.render_group("RECENT", recent, None, cx);
+        let recent = self.render_group(t("RECENT"), recent, None, cx);
         let filtering = !self.query.is_empty();
         let search_width = self.sidebar_width()
             - SIDEBAR_PADDING * 2.
@@ -350,7 +354,7 @@ impl ConnectScreen {
                     .flex_none()
                     .p(SIDEBAR_PADDING)
                     .gap_3()
-                    .child(Label::new("Connections").size(LabelSize::Large).semibold())
+                    .child(Label::new(t("Connections")).size(LabelSize::Large).semibold())
                     .child(
                         h_flex()
                             .w_full()
@@ -365,7 +369,7 @@ impl ConnectScreen {
                                 this.child(
                                     IconButton::new("connect-search-clear", IconName::Close)
                                         .size(ButtonSize::Compact)
-                                        .tooltip_with_key("Clear search", "Esc")
+                                        .tooltip_with_key(t("Clear search"), "Esc")
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.search.update(cx, |input, cx| input.clear(cx))
                                         })),
@@ -385,8 +389,8 @@ impl ConnectScreen {
                     .when(empty && filtering, |this| {
                         this.child(div().p_4().child(EmptyState::new(
                             IconName::Search,
-                            "No matching connections",
-                            "Search by name, host, driver or environment. Press Escape to clear.",
+                            t("No matching connections"),
+                            t("Search by name, host, driver or environment. Press Escape to clear."),
                         )))
                     }),
             )

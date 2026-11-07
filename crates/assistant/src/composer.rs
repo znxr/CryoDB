@@ -27,7 +27,7 @@ fn more_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) -> 
     let attach = panel.clone();
     let menu = menu
         .entry(
-            "Attach files…",
+            t("Attach files…"),
             Some(IconName::Paperclip),
             move |_, cx| {
                 attach.update(cx, |this, cx| this.attach_files(cx)).ok();
@@ -39,7 +39,7 @@ fn more_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) -> 
         .is_none_or(|entity| entity.read(cx).mode == Mode::Ask);
     if ask {
         return menu.item(
-            ContextMenuItem::new("Tools are only used in Agent mode")
+            ContextMenuItem::new(t("Tools are only used in Agent mode"))
                 .icon(IconName::Wrench)
                 .disabled(true),
         );
@@ -54,7 +54,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
     let enabled = entity.read(cx).enabled_tools.clone();
     let menu = catalog()
         .iter()
-        .fold(menu.header("Tools").min_width(px(420.)), |menu, tool| {
+        .fold(menu.header(t("Tools")).min_width(px(420.)), |menu, tool| {
             let panel = panel.clone();
             let name = tool.name;
             menu.item(
@@ -79,7 +79,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
     let defaults = panel.clone();
     menu.separator()
         .entry(
-            "Enable all tools",
+            t("Enable all tools"),
             Some(IconName::CheckCircle),
             move |_, cx| {
                 all.update(cx, |this, cx| {
@@ -90,7 +90,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
             },
         )
         .entry(
-            "Reset to defaults",
+            t("Reset to defaults"),
             Some(IconName::RotateCcw),
             move |_, cx| {
                 defaults
@@ -106,7 +106,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
 fn sql_mode_menu(menu: ContextMenu, cx: &App) -> ContextMenu {
     let current = Settings::get(cx).assistant.chat_mode;
     ChatMode::ALL.into_iter().fold(
-        menu.header("SQL in replies").min_width(px(440.)),
+        menu.header(t("SQL in replies")).min_width(px(440.)),
         |menu, mode| {
             menu.item(
                 ContextMenuItem::new(mode.label())
@@ -151,9 +151,9 @@ fn sql_mode_button(id: &'static str, compact: bool, cx: &App) -> AnyElement {
         Button::new(
             id,
             match mode {
-                ChatMode::Ask => "SQL: reply",
-                ChatMode::Draft => "SQL: draft",
-                ChatMode::RunReadOnly => "SQL: auto-run",
+                ChatMode::Ask => t("SQL: reply"),
+                ChatMode::Draft => t("SQL: draft"),
+                ChatMode::RunReadOnly => t("SQL: auto-run"),
             },
         )
         .icon(sql_mode_icon(mode))
@@ -176,14 +176,14 @@ impl AssistantPanel {
             let empty = weak
                 .upgrade()
                 .is_none_or(|entity| entity.read(cx).composer.read(cx).is_empty());
-            menu.entry("Paste", None, move |window, cx| {
+            menu.entry(t("Paste"), None, move |window, cx| {
                 paste
                     .update(cx, |this, cx| this.focus_composer(window, cx))
                     .ok();
                 window.dispatch_action(Box::new(input_actions::Paste), cx);
             })
             .item(
-                ContextMenuItem::new("Clear")
+                ContextMenuItem::new(t("Clear"))
                     .icon(IconName::Close)
                     .disabled(empty)
                     .on_click(move |_, cx| {
@@ -204,7 +204,7 @@ impl AssistantPanel {
             IconButton::new("assistant-stop", IconName::Stop)
                 .style(ButtonStyle::Subtle)
                 .icon_color(Color::Danger)
-                .tooltip("Stop generating")
+                .tooltip(t("Stop generating"))
                 .on_click(move |_, _, cx| {
                     weak.update(cx, |this, cx| this.stop(cx)).ok();
                 })
@@ -215,9 +215,9 @@ impl AssistantPanel {
                 .disabled(empty || !ready)
                 .tooltip_with_key(
                     if ready {
-                        "Send"
+                        t("Send")
                     } else {
-                        "Set up a model in Settings first"
+                        t("Set up a model in Settings first")
                     },
                     "Enter",
                 )
@@ -230,17 +230,19 @@ impl AssistantPanel {
     fn policy(&self, cx: &App) -> (IconName, &'static str) {
         let assistant = &Settings::get(cx).assistant;
         if !self.is_ready(cx) {
-            return (IconName::Plug, "Set up a model in Settings");
+            return (IconName::Plug, t("Set up a model in Settings"));
         }
         match self.mode {
-            Mode::Ask => (IconName::MessageSquare, "Ask mode doesn't call tools"),
+            Mode::Ask => (IconName::MessageSquare, t("Ask mode doesn't call tools")),
             Mode::Agent if !assistant.allow_tools => {
-                (IconName::Wrench, "Tools are turned off in Settings")
+                (IconName::Wrench, t("Tools are turned off in Settings"))
             }
-            Mode::Agent if self.enabled_tools.is_empty() => (IconName::Wrench, "No tools enabled"),
+            Mode::Agent if self.enabled_tools.is_empty() => {
+                (IconName::Wrench, t("No tools enabled"))
+            }
             Mode::Agent if !assistant.require_approval_for_writes => (
                 IconName::AlertTriangle,
-                "Writes run without approval except on production",
+                t("Writes run without approval except on production"),
             ),
             Mode::Agent
                 if self
@@ -248,9 +250,9 @@ impl AssistantPanel {
                     .iter()
                     .any(|name| tool_info(name).is_some_and(|tool| tool.requires_approval)) =>
             {
-                (IconName::Shield, "Write tools wait for your approval")
+                (IconName::Shield, t("Write tools wait for your approval"))
             }
-            Mode::Agent => (IconName::Shield, "Read-only tools"),
+            Mode::Agent => (IconName::Shield, t("Read-only tools")),
         }
     }
 
@@ -260,7 +262,7 @@ impl AssistantPanel {
         let hint = (!motion.resting_at(0.)).then(|| {
             motion.animate(
                 "assistant-composer-hint",
-                div().flex_none().child("Shift Enter for a new line"),
+                div().flex_none().child(t("Shift Enter for a new line")),
                 |this, progress| this.opacity(progress),
             )
         });
@@ -292,8 +294,8 @@ impl AssistantPanel {
         let tool_count = self.enabled_tools.len();
         let mode_weak = weak.clone();
         let mode = SegmentedControl::new("assistant-mode")
-            .option("Ask", Some(IconName::MessageSquare))
-            .option("Agent", Some(IconName::Bot))
+            .option(t("Ask"), Some(IconName::MessageSquare))
+            .option(t("Agent"), Some(IconName::Bot))
             .selected(match self.mode {
                 Mode::Ask => 0,
                 Mode::Agent => 1,
@@ -315,9 +317,9 @@ impl AssistantPanel {
             .size(ButtonSize::Compact)
             .disabled(self.mode == Mode::Ask)
             .tooltip(if self.mode == Mode::Ask {
-                "Tools are only used in Agent mode"
+                t("Tools are only used in Agent mode")
             } else {
-                "Choose which tools Cryo AI may call"
+                t("Choose which tools Cryo AI may call")
             })
             .on_click(move |event, window, cx| {
                 let panel = tools_weak.clone();
@@ -332,7 +334,7 @@ impl AssistantPanel {
         let attach_weak = weak.clone();
         let attach = IconButton::new("assistant-attach", IconName::Paperclip)
             .size(ButtonSize::Compact)
-            .tooltip("Attach files")
+            .tooltip(t("Attach files"))
             .on_click(move |_, _, cx| {
                 attach_weak
                     .update(cx, |this, cx| this.attach_files(cx))
@@ -390,8 +392,8 @@ impl AssistantPanel {
         .size(ButtonSize::Compact)
         .style(ButtonStyle::Ghost)
         .tooltip(match self.mode {
-            Mode::Ask => "Switch to Agent mode",
-            Mode::Agent => "Switch to Ask mode",
+            Mode::Ask => t("Switch to Agent mode"),
+            Mode::Agent => t("Switch to Ask mode"),
         })
         .on_click(move |_, _, cx| {
             mode_weak
@@ -409,7 +411,7 @@ impl AssistantPanel {
         let more = IconButton::new("assistant-compact-more", IconName::Ellipsis)
             .size(ButtonSize::Compact)
             .style(ButtonStyle::Ghost)
-            .tooltip("Tools and attachments")
+            .tooltip(t("Tools and attachments"))
             .on_click(move |event, window, cx| {
                 let panel = more_weak.clone();
                 deploy_context_menu(
@@ -491,9 +493,9 @@ impl AssistantPanel {
                     }),
             )
             .child(if unseen {
-                "New messages"
+                t("New messages")
             } else {
-                "Scroll to end"
+                t("Scroll to end")
             })
             .when(interactive, |this| {
                 this.cursor_pointer()

@@ -189,7 +189,7 @@ impl ConnectScreen {
 
     pub(crate) fn browse(&self, id: &'static str, field: Field) -> Button {
         let input = self.input(field).clone();
-        Button::new(id, "Browse…")
+        Button::new(id, t("Browse…"))
             .icon(IconName::FolderOpen)
             .on_click(move |_, window, cx| {
                 let paths = cx.prompt_for_paths(PathPromptOptions {

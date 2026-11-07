@@ -293,8 +293,8 @@ impl ResultsView {
             session::notify(
                 cx,
                 NotificationLevel::Warning,
-                "Unsaved changes in the results",
-                "Save or discard them before loading another page.",
+                t("Unsaved changes in the results"),
+                t("Save or discard them before loading another page."),
             );
             return;
         }
@@ -378,7 +378,7 @@ impl ResultsView {
         session::notify(
             cx,
             NotificationLevel::Error,
-            "Could not load the rows",
+            t("Could not load the rows"),
             message,
         );
         cx.notify();
@@ -447,7 +447,7 @@ impl ResultsView {
                 IconButton::new("server-page-first", IconName::ArrowLeft)
                     .size(ButtonSize::Compact)
                     .disabled(!has_prev || server.loading)
-                    .tooltip("First page · Ctrl Alt Home")
+                    .tooltip(t("First page · Ctrl Alt Home"))
                     .on_click(
                         cx.listener(move |this, _, _, cx| this.load_server_page(0, limit, cx)),
                     ),
@@ -456,7 +456,7 @@ impl ResultsView {
                 IconButton::new("server-page-prev", IconName::ChevronLeft)
                     .size(ButtonSize::Compact)
                     .disabled(!has_prev || server.loading)
-                    .tooltip("Previous page · Ctrl ←")
+                    .tooltip(t("Previous page · Ctrl ←"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.load_server_page(offset.saturating_sub(limit), limit, cx)
                     })),
@@ -476,7 +476,7 @@ impl ResultsView {
                 IconButton::new("server-page-next", IconName::ChevronRight)
                     .size(ButtonSize::Compact)
                     .disabled(!has_next || server.loading)
-                    .tooltip("Next page · Ctrl →")
+                    .tooltip(t("Next page · Ctrl →"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.load_server_page(offset + limit, limit, cx)
                     })),
@@ -485,7 +485,7 @@ impl ResultsView {
                 IconButton::new("server-page-last", IconName::ArrowRight)
                     .size(ButtonSize::Compact)
                     .disabled(last_offset.is_none_or(|last| last <= offset) || server.loading)
-                    .tooltip("Last page · Ctrl Alt End")
+                    .tooltip(t("Last page · Ctrl Alt End"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if let Some(last) = last_offset {
                             this.load_server_page(last, limit, cx)

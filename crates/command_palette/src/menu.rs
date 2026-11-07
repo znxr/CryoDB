@@ -55,11 +55,11 @@ pub(crate) fn entry_menu(
     let primary = pick(palette, entry, entry.action.clone());
     let menu = menu.header(entry.title.clone());
     let menu = match &entry.kind {
-        EntryKind::Command => menu.entry("Run command", Some(IconName::Play), primary),
+        EntryKind::Command => menu.entry(t("Run command"), Some(IconName::Play), primary),
         EntryKind::Connection { id, url } => menu
-            .entry("Activate connection", Some(IconName::Plug), primary)
+            .entry(t("Activate connection"), Some(IconName::Plug), primary)
             .entry(
-                "New query on connection",
+                t("New query on connection"),
                 Some(IconName::FilePlus),
                 pick(
                     palette,
@@ -68,9 +68,13 @@ pub(crate) fn entry_menu(
                 ),
             )
             .separator()
-            .entry("Copy name", Some(IconName::Copy), copy(entry.title.clone()))
             .entry(
-                "Copy connection URL",
+                t("Copy name"),
+                Some(IconName::Copy),
+                copy(entry.title.clone()),
+            )
+            .entry(
+                t("Copy connection URL"),
                 Some(IconName::Copy),
                 copy(url.to_string()),
             ),
@@ -79,9 +83,9 @@ pub(crate) fn entry_menu(
             name,
             path,
         } => menu
-            .entry("Open data", Some(IconName::Table), primary)
+            .entry(t("Open data"), Some(IconName::Table), primary)
             .entry(
-                "Open structure",
+                t("Open structure"),
                 Some(IconName::Table2),
                 pick(
                     palette,
@@ -93,7 +97,7 @@ pub(crate) fn entry_menu(
                 ),
             )
             .entry(
-                "Query in new tab",
+                t("Query in new tab"),
                 Some(IconName::FilePlus),
                 pick(
                     palette,
@@ -106,25 +110,29 @@ pub(crate) fn entry_menu(
                 ),
             )
             .separator()
-            .entry("Copy name", Some(IconName::Copy), copy(name.clone()))
+            .entry(t("Copy name"), Some(IconName::Copy), copy(name.clone()))
             .entry(
-                "Copy full path",
+                t("Copy full path"),
                 Some(IconName::Copy),
                 copy(format!("{path} / {name}")),
             ),
         EntryKind::Saved { sql } => menu
-            .entry("Open in editor", Some(IconName::FileCode), primary)
+            .entry(t("Open in editor"), Some(IconName::FileCode), primary)
             .separator()
-            .entry("Copy SQL", Some(IconName::Copy), copy(sql.to_string()))
-            .entry("Copy name", Some(IconName::Copy), copy(entry.title.clone())),
+            .entry(t("Copy SQL"), Some(IconName::Copy), copy(sql.to_string()))
+            .entry(
+                t("Copy name"),
+                Some(IconName::Copy),
+                copy(entry.title.clone()),
+            ),
         EntryKind::History { id, sql } => {
             let id = *id;
             let palette = palette.clone();
-            menu.entry("Open in editor", Some(IconName::FileCode), primary)
-                .entry("Copy SQL", Some(IconName::Copy), copy(sql.to_string()))
+            menu.entry(t("Open in editor"), Some(IconName::FileCode), primary)
+                .entry(t("Copy SQL"), Some(IconName::Copy), copy(sql.to_string()))
                 .separator()
                 .item(
-                    ContextMenuItem::new("Delete from history")
+                    ContextMenuItem::new(t("Delete from history"))
                         .icon(IconName::Trash)
                         .danger()
                         .on_click(move |_, cx| {
@@ -137,12 +145,15 @@ pub(crate) fn entry_menu(
     if entry.section == Section::Recent {
         let palette = palette.clone();
         let key = entry.key.clone();
-        menu.separator()
-            .entry("Remove from recent", Some(IconName::Close), move |_, cx| {
+        menu.separator().entry(
+            t("Remove from recent"),
+            Some(IconName::Close),
+            move |_, cx| {
                 palette
                     .update(cx, |this, cx| this.remove_recent(key.clone(), cx))
                     .ok();
-            })
+            },
+        )
     } else {
         menu
     }
@@ -165,7 +176,7 @@ pub(crate) fn header_menu(
                     .ok();
             },
         ),
-        None => menu.entry("Clear recent", Some(IconName::Trash), move |_, cx| {
+        None => menu.entry(t("Clear recent"), Some(IconName::Trash), move |_, cx| {
             recent::clear(cx);
             palette.update(cx, |this, cx| this.refresh(cx)).ok();
         }),

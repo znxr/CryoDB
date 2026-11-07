@@ -111,7 +111,7 @@ impl CommandPalette {
         let palette = cx.entity().downgrade();
         let action = match (section, more) {
             (Section::Recent, _) => Some(
-                Button::new("palette-clear-recent", "Clear")
+                Button::new("palette-clear-recent", t("Clear"))
                     .style(ButtonStyle::Ghost)
                     .size(ButtonSize::Compact)
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -122,7 +122,7 @@ impl CommandPalette {
             (_, Some(mode)) => Some(
                 Button::new(
                     SharedString::from(format!("palette-more-{}", section.title())),
-                    "Show all",
+                    t("Show all"),
                 )
                 .end_icon(IconName::ArrowRight)
                 .style(ButtonStyle::Ghost)
@@ -260,7 +260,7 @@ impl CommandPalette {
             SharedString::from(format!("No results for \u{201c}{}\u{201d}", self.query))
         };
         let action = if self.mode != Mode::All {
-            Button::new("palette-search-all", "Search everything")
+            Button::new("palette-search-all", t("Search everything"))
                 .icon(IconName::Search)
                 .style(ButtonStyle::Outlined)
                 .size(ButtonSize::Compact)
@@ -268,7 +268,7 @@ impl CommandPalette {
                     this.set_mode(Mode::All, window, cx)
                 }))
         } else {
-            Button::new("palette-clear-query", "Clear search")
+            Button::new("palette-clear-query", t("Clear search"))
                 .icon(IconName::Close)
                 .style(ButtonStyle::Outlined)
                 .size(ButtonSize::Compact)

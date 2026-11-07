@@ -1,3 +1,4 @@
+use i18n::t;
 use std::{path::PathBuf, sync::Arc, time::Duration};
 
 use db::{ConnectParams, SslMode as DbSslMode};
@@ -164,9 +165,9 @@ pub fn connect_params(
         )));
     }
     if profile.ssh.enabled {
-        return Err(SessionError::Unsupported(String::from(
+        return Err(SessionError::Unsupported(String::from(t(
             "SSH tunnels are not supported yet. Turn off the SSH tunnel to connect directly.",
-        )));
+        ))));
     }
     let mut params = if !profile.url.trim().is_empty() && !profile.is_file_based() {
         let mut params = ConnectParams::from_url(profile.url.trim())?;

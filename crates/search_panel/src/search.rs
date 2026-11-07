@@ -84,7 +84,7 @@ impl SearchPanel {
         let saved = SavedQueryStore::global(cx);
         let input = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Search tables, columns, saved queries…")
+                .placeholder(t("Search tables, columns, saved queries…"))
                 .icon(IconName::Search)
                 .compact()
         });
@@ -358,9 +358,9 @@ impl SearchPanel {
                 let toggle = weak.clone();
                 let menu = menu.header(menu_label.clone()).entry(
                     if collapsed {
-                        "Expand group"
+                        t("Expand group")
                     } else {
-                        "Collapse group"
+                        t("Collapse group")
                     },
                     Some(if collapsed {
                         IconName::ChevronDown
@@ -377,7 +377,7 @@ impl SearchPanel {
                     GroupKey::Connection(id) => {
                         let only = weak.clone();
                         menu.entry(
-                            "Search only this connection",
+                            t("Search only this connection"),
                             Some(IconName::ListFilter),
                             move |_, cx| {
                                 only.update(cx, |this, cx| this.set_connection(Some(id), cx))
@@ -388,7 +388,7 @@ impl SearchPanel {
                     GroupKey::Saved => {
                         let hide = weak.clone();
                         menu.entry(
-                            "Hide saved queries",
+                            t("Hide saved queries"),
                             Some(IconName::EyeOff),
                             move |_, cx| {
                                 hide.update(cx, |this, cx| this.toggle_scope(Scope::Saved, cx))
@@ -402,19 +402,19 @@ impl SearchPanel {
     }
 
     fn render_header(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        SectionHeader::new("SEARCH CATALOG")
+        SectionHeader::new(t("SEARCH CATALOG"))
             .action(
                 IconButton::new("search-reset", IconName::RotateCcw)
                     .size(ButtonSize::Compact)
                     .disabled(self.filters.is_default())
-                    .tooltip("Reset filters")
+                    .tooltip(t("Reset filters"))
                     .on_click(cx.listener(|this, _, _, cx| this.reset_filters(cx))),
             )
             .action(
                 IconButton::new("search-clear-recent", IconName::Trash)
                     .size(ButtonSize::Compact)
                     .disabled(self.recent.is_empty())
-                    .tooltip("Clear recent searches")
+                    .tooltip(t("Clear recent searches"))
                     .on_click(cx.listener(|this, _, _, cx| this.clear_recent(cx))),
             )
     }
@@ -425,13 +425,13 @@ impl SearchPanel {
             .filters
             .connection
             .and_then(|id| session.connection(id))
-            .map_or(SharedString::from("All connections"), |connection| {
+            .map_or(SharedString::from(t("All connections")), |connection| {
                 SharedString::from(&connection.name)
             });
         let weak = cx.entity().downgrade();
         let all = {
             let weak = weak.clone();
-            SelectOption::new("All connections")
+            SelectOption::new(t("All connections"))
                 .icon(IconName::Database)
                 .selected(self.filters.connection.is_none())
                 .on_select(move |_, cx| {
@@ -479,7 +479,7 @@ impl SearchPanel {
                                 only.update(cx, |this, cx| this.only_scope(scope, cx)).ok();
                             },
                         )
-                        .entry("All scopes", Some(IconName::RotateCcw), move |_, cx| {
+                        .entry(t("All scopes"), Some(IconName::RotateCcw), move |_, cx| {
                             all.update(cx, |this, cx| this.all_scopes(cx)).ok();
                         })
                 })
@@ -522,18 +522,28 @@ impl SearchPanel {
                     let run_text = menu_text.clone();
                     let remove_text = menu_text.clone();
                     menu.header(menu_text.clone())
-                        .entry("Search again", Some(IconName::Search), move |window, cx| {
-                            run.update(cx, |this, cx| this.set_query(run_text.clone(), window, cx))
-                                .ok();
-                        })
-                        .entry("Remove from recent", Some(IconName::Close), move |_, cx| {
-                            remove
-                                .update(cx, |this, cx| {
-                                    this.recent.retain(|recent| recent != &remove_text);
-                                    cx.notify();
+                        .entry(
+                            t("Search again"),
+                            Some(IconName::Search),
+                            move |window, cx| {
+                                run.update(cx, |this, cx| {
+                                    this.set_query(run_text.clone(), window, cx)
                                 })
                                 .ok();
-                        })
+                            },
+                        )
+                        .entry(
+                            t("Remove from recent"),
+                            Some(IconName::Close),
+                            move |_, cx| {
+                                remove
+                                    .update(cx, |this, cx| {
+                                        this.recent.retain(|recent| recent != &remove_text);
+                                        cx.notify();
+                                    })
+                                    .ok();
+                            },
+                        )
                 })
         });
 
@@ -574,7 +584,7 @@ impl SearchPanel {
             .when(!self.recent.is_empty(), |this| {
                 this.child(
                     div().px_2().pt_1().pb_1().child(
-                        Label::new("RECENT SEARCHES")
+                        Label::new(t("RECENT SEARCHES"))
                             .size(LabelSize::XSmall)
                             .semibold()
                             .color(Color::Placeholder),
@@ -584,7 +594,7 @@ impl SearchPanel {
             })
             .child(
                 div().px_2().pt_3().pb_1().child(
-                    Label::new("TIPS")
+                    Label::new(t("TIPS"))
                         .size(LabelSize::XSmall)
                         .semibold()
                         .color(Color::Placeholder),
@@ -606,7 +616,11 @@ impl SearchPanel {
             return div()
                 .flex_1()
                 .p_4()
-                .child(EmptyState::new(IconName::Search, "No matches", description))
+                .child(EmptyState::new(
+                    IconName::Search,
+                    t("No matches"),
+                    description,
+                ))
                 .into_any_element();
         }
         uniform_list(

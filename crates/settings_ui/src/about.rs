@@ -32,9 +32,9 @@ pub(crate) fn matches(query: &str) -> bool {
 
 fn build_profile() -> &'static str {
     if cfg!(debug_assertions) {
-        "Debug"
+        t("Debug")
     } else {
-        "Release"
+        t("Release")
     }
 }
 
@@ -53,12 +53,12 @@ pub(crate) fn render(cx: &mut Context<SettingsItem>) -> Div {
                 .flex_1()
                 .min_w_0()
                 .gap_1()
-                .child(Label::new("Cryo").size(LabelSize::Title).semibold())
+                .child(Label::new(t("Cryo")).size(LabelSize::Title).semibold())
                 .child(
                     div()
                         .text_size(LabelSize::Small.px())
                         .text_color(colors.text_muted)
-                        .child("Multi-driver database client."),
+                        .child(t("Multi-driver database client.")),
                 ),
         );
 
@@ -69,13 +69,13 @@ pub(crate) fn render(cx: &mut Context<SettingsItem>) -> Div {
         .bg(colors.surface)
         .border_1()
         .border_color(colors.border_variant)
-        .child(KeyValueRow::new("Version", VERSION).mono())
-        .child(KeyValueRow::new("Build", build_profile()))
+        .child(KeyValueRow::new(t("Version"), VERSION).mono())
+        .child(KeyValueRow::new(t("Build"), build_profile()))
         .child(KeyValueRow::new("gpui", GPUI_VERSION).mono())
-        .child(KeyValueRow::new("Platform", platform()).mono());
+        .child(KeyValueRow::new(t("Platform"), platform()).mono());
 
     let copy = h_flex().child(
-        Button::new("copy-version-info", "Copy version info")
+        Button::new("copy-version-info", t("Copy version info"))
             .icon(IconName::Copy)
             .size(ButtonSize::Compact)
             .style(ButtonStyle::Outlined)
@@ -91,7 +91,7 @@ pub(crate) fn render(cx: &mut Context<SettingsItem>) -> Div {
 
     let licenses = v_flex()
         .gap_2()
-        .child(Label::new("Open source licenses").medium())
+        .child(Label::new(t("Open source licenses")).medium())
         .child(
             v_flex()
                 .rounded_md()

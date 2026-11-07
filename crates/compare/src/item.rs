@@ -100,7 +100,7 @@ fn split(name: &str) -> (String, String) {
 }
 
 fn closed() -> String {
-    String::from("Cryo closed the comparison")
+    String::from(t("Cryo closed the comparison"))
 }
 
 fn first_rows(outcomes: Vec<StatementOutcome>) -> Result<Arc<dyn ResultSet>, String> {
@@ -113,7 +113,7 @@ fn first_rows(outcomes: Vec<StatementOutcome>) -> Result<Arc<dyn ResultSet>, Str
         .iter()
         .find_map(StatementOutcome::rows)
         .map(|rows| rows.clone() as Arc<dyn ResultSet>)
-        .ok_or_else(|| String::from("The query returned no rows"))
+        .ok_or_else(|| String::from(t("The query returned no rows")))
 }
 
 impl TableCompareItem {
@@ -227,14 +227,14 @@ impl TableCompareItem {
             return;
         }
         let (Some(source), Some(target)) = (self.source.connection, self.target.connection) else {
-            self.phase = Phase::Failed("Choose a target connection".into());
+            self.phase = Phase::Failed(t("Choose a target connection").into());
             cx.notify();
             return;
         };
         let source_name = self.source.input.read(cx).text().trim().to_string();
         let target_name = self.target.input.read(cx).text().trim().to_string();
         if source_name.is_empty() || target_name.is_empty() {
-            self.phase = Phase::Failed("Enter both table names".into());
+            self.phase = Phase::Failed(t("Enter both table names").into());
             cx.notify();
             return;
         }
@@ -242,7 +242,7 @@ impl TableCompareItem {
         let cancel = Arc::new(AtomicBool::new(false));
         self.cancel = cancel.clone();
         self.report = None;
-        self.phase = Phase::Running("Connecting…".into());
+        self.phase = Phase::Running(t("Connecting…").into());
         cx.emit(ItemEvent::UpdateTab);
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| {
@@ -304,7 +304,7 @@ async fn ensure_connected(id: ConnectionId, cx: &mut AsyncApp) -> Result<(), Str
             let session = Session::global(cx);
             let status = session.read(cx).connection(id).map(|c| c.status);
             match status {
-                None => Some(Err(String::from("The connection was removed"))),
+                None => Some(Err(String::from(t("The connection was removed")))),
                 Some(ConnectionStatus::Connected) => None,
                 Some(_) => Some(Ok(
                     session.update(cx, |session, cx| session.connect(id, None, cx))
@@ -342,7 +342,7 @@ async fn resolve(
             ))
         })
         .map_err(|_| closed())?
-        .ok_or_else(|| String::from("The connection was removed"))?;
+        .ok_or_else(|| String::from(t("The connection was removed")))?;
     progress(this, &format!("Reading {label} structure…"), cx);
     let structure = cx
         .update(|cx| {
@@ -398,7 +398,7 @@ async fn compare(
     ensure_connected(target_id, cx).await?;
     let (source, source_structure) = resolve(&this, source_id, &source_name, cx).await?;
     let (target, target_structure) = resolve(&this, target_id, &target_name, cx).await?;
-    progress(&this, "Comparing…", cx);
+    progress(&this, t("Comparing…"), cx);
     let schema = schema_diff(&source_structure.columns, &target_structure.columns);
     let key: Vec<Arc<str>> = source_structure
         .columns
@@ -411,7 +411,7 @@ async fn compare(
         .background_executor()
         .spawn(async move { data_diff(source_rows.as_ref(), target_rows.as_ref(), &key, &cancel) })
         .await
-        .ok_or_else(|| String::from("Cancelled"))?;
+        .ok_or_else(|| String::from(t("Cancelled")))?;
     Ok(Report {
         source,
         target,
@@ -440,21 +440,21 @@ impl Item for TableCompareItem {
         let state = match &self.phase {
             Phase::Running(label) => Some(ItemState::busy(label.clone())),
             Phase::Failed(error) => Some(
-                ItemState::new("Failed")
+                ItemState::new(t("Failed"))
                     .color(Color::Danger)
                     .detail(error.clone()),
             ),
             Phase::Done => self.report.as_ref().map(|report| {
                 if report.diff.is_identical() && report.schema.is_empty() {
-                    ItemState::new("Identical").color(Color::Success)
+                    ItemState::new(t("Identical")).color(Color::Success)
                 } else {
-                    ItemState::new("Differences").color(Color::Warning)
+                    ItemState::new(t("Differences")).color(Color::Warning)
                 }
             }),
             Phase::Idle => None,
         };
         ItemStatus {
-            language: Some(SharedString::from("Compare")),
+            language: Some(SharedString::from(t("Compare"))),
             state,
             ..ItemStatus::default()
         }

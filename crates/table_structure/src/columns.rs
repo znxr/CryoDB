@@ -49,13 +49,13 @@ impl TableStructureItem {
 
         let header = header_row(cx)
             .child(header_cell("#", Some(POSITION)))
-            .child(header_cell("NAME", Some(NAME)))
-            .child(header_cell("TYPE", Some(TYPE)))
-            .child(header_cell("NULL", Some(NULLABLE)))
-            .child(header_cell("DEFAULT", Some(DEFAULT)))
-            .child(header_cell("KEYS", Some(KEYS)))
-            .child(header_cell("REFERENCES", Some(REFERENCES)))
-            .child(header_cell("COMMENT", None));
+            .child(header_cell(t("NAME"), Some(NAME)))
+            .child(header_cell(t("TYPE"), Some(TYPE)))
+            .child(header_cell(t("NULL"), Some(NULLABLE)))
+            .child(header_cell(t("DEFAULT"), Some(DEFAULT)))
+            .child(header_cell(t("KEYS"), Some(KEYS)))
+            .child(header_cell(t("REFERENCES"), Some(REFERENCES)))
+            .child(header_cell(t("COMMENT"), None));
 
         let rows = structure.columns.iter().enumerate().map(|(ix, column)| {
             let selected = self.selected_column == Some(ix);
@@ -128,8 +128,12 @@ impl TableStructureItem {
                 move |menu: ContextMenu, _: &mut Window, _: &mut Context<ContextMenu>| {
                     let menu = menu
                         .header(name.clone())
-                        .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
-                        .entry("Copy definition", Some(IconName::Code), copier(def.clone()));
+                        .entry(t("Copy name"), Some(IconName::Copy), copier(name.clone()))
+                        .entry(
+                            t("Copy definition"),
+                            Some(IconName::Code),
+                            copier(def.clone()),
+                        );
                     let menu = match fk_target.clone() {
                         Some((target, _)) => menu.action(
                             format!("Open {target} structure"),
@@ -149,7 +153,7 @@ impl TableStructureItem {
                     let menu = menu.separator();
                     let menu = if alterable {
                         menu.entry(
-                            "Alter column…",
+                            t("Alter column…"),
                             Some(IconName::Settings),
                             move |window, cx| {
                                 alter
@@ -161,7 +165,7 @@ impl TableStructureItem {
                         menu
                     };
                     menu.action(
-                        "Add index…",
+                        t("Add index…"),
                         Some(IconName::Zap),
                         draft(
                             connection,
@@ -170,7 +174,7 @@ impl TableStructureItem {
                         ),
                     )
                     .action(
-                        "Rename…",
+                        t("Rename…"),
                         Some(IconName::Pencil),
                         draft(
                             connection,
@@ -179,7 +183,7 @@ impl TableStructureItem {
                         ),
                     )
                     .item(
-                        ContextMenuItem::new("Drop column…")
+                        ContextMenuItem::new(t("Drop column…"))
                             .icon(IconName::Trash)
                             .danger()
                             .action(draft(
@@ -291,7 +295,7 @@ impl TableStructureItem {
                         .border_color(colors.border_variant)
                         .bg(colors.surface)
                         .child(
-                            Button::new("add-column", "Add column…")
+                            Button::new("add-column", t("Add column…"))
                                 .icon(IconName::Plus)
                                 .size(ButtonSize::Compact)
                                 .style(ButtonStyle::Ghost)

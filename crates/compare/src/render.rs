@@ -102,7 +102,7 @@ impl TableCompareItem {
     fn endpoint_picker(&self, side: Side, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let endpoint = self.endpoint(side).clone();
         let label = Self::connection_label(endpoint.connection, cx)
-            .unwrap_or_else(|| SharedString::from("Choose connection"));
+            .unwrap_or_else(|| SharedString::from(t("Choose connection")));
         let weak = cx.entity().downgrade();
         let options = Self::sql_connections(cx)
             .into_iter()
@@ -120,8 +120,8 @@ impl TableCompareItem {
             .gap_1p5()
             .child(
                 Label::new(match side {
-                    Side::Source => "Source",
-                    Side::Target => "Target",
+                    Side::Source => t("Source"),
+                    Side::Target => t("Target"),
                 })
                 .size(LabelSize::Small)
                 .color(Color::Muted),
@@ -162,20 +162,20 @@ impl TableCompareItem {
             .child(
                 IconButton::new("compare-swap", IconName::ArrowLeftRight)
                     .size(ButtonSize::Compact)
-                    .tooltip("Swap source and target")
+                    .tooltip(t("Swap source and target"))
                     .disabled(running)
                     .on_click(cx.listener(|this, _, _, cx| this.swap(cx))),
             )
             .child(target)
             .child(div().flex_1())
             .child(if running {
-                Button::new("compare-cancel", "Cancel")
+                Button::new("compare-cancel", t("Cancel"))
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
                     .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
                     .into_any_element()
             } else {
-                Button::new("compare-run", "Compare")
+                Button::new("compare-run", t("Compare"))
                     .icon(IconName::GitCompare)
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Filled)
@@ -192,20 +192,20 @@ impl TableCompareItem {
         let colors = cx.theme().colors;
         let diff = &report.diff;
         let views = [
-            (View::Changed, "Changed", diff.changed_total, diff.keyed),
+            (View::Changed, t("Changed"), diff.changed_total, diff.keyed),
             (
                 View::OnlySource,
-                "Only in source",
+                t("Only in source"),
                 diff.only_source_total,
                 true,
             ),
             (
                 View::OnlyTarget,
-                "Only in target",
+                t("Only in target"),
                 diff.only_target_total,
                 true,
             ),
-            (View::Schema, "Schema", report.schema.len(), true),
+            (View::Schema, t("Schema"), report.schema.len(), true),
         ];
         let visible: Vec<_> = views.iter().filter(|(_, _, _, shown)| *shown).collect();
         let selected = visible
@@ -244,9 +244,9 @@ impl TableCompareItem {
                 thousands(crate::item::MAX_ROWS)
             ))
         } else if !diff.keyed {
-            Some(String::from(
+            Some(String::from(t(
                 "No primary key: rows were matched on every shared column",
-            ))
+            )))
         } else {
             None
         };
@@ -281,7 +281,7 @@ impl TableCompareItem {
                     )
                     .child(div().flex_1())
                     .child(
-                        Button::new("compare-sync", "Open sync SQL")
+                        Button::new("compare-sync", t("Open sync SQL"))
                             .icon(IconName::FileCode)
                             .size(ButtonSize::Compact)
                             .style(ButtonStyle::Outlined)
@@ -292,7 +292,7 @@ impl TableCompareItem {
                                     thousands(DETAIL_ROWS)
                                 )
                             } else {
-                                String::from("Statements that make the target match the source, opened in an editor tab for the target. Nothing runs until you run it.")
+                                String::from(t("Statements that make the target match the source, opened in an editor tab for the target. Nothing runs until you run it."))
                             })
                             .on_click(move |_, window, cx| {
                                 let sql = sync_report.sync_statements().join("\n");
@@ -474,8 +474,8 @@ impl TableCompareItem {
                     .p_6()
                     .child(EmptyState::new(
                         IconName::GitCompare,
-                        "Compare two tables",
-                        "Pick the target connection and table, then Compare. Cryo matches rows by primary key and shows changed rows, rows on one side only, and column differences.",
+                        t("Compare two tables"),
+                        t("Pick the target connection and table, then Compare. Cryo matches rows by primary key and shows changed rows, rows on one side only, and column differences."),
                     ))
                     .into_any_element();
             }
@@ -495,7 +495,7 @@ impl TableCompareItem {
                     .p_6()
                     .child(EmptyState::new(
                         IconName::AlertTriangle,
-                        "Couldn't compare",
+                        t("Couldn't compare"),
                         error.clone(),
                     ))
                     .into_any_element();
@@ -513,12 +513,12 @@ impl TableCompareItem {
                 .p_6()
                 .child(EmptyState::new(
                     IconName::CheckCircle,
-                    "Nothing here",
+                    t("Nothing here"),
                     match self.view {
-                        View::Schema => "Both tables have the same columns.",
-                        View::Changed => "No row differs between the two tables.",
-                        View::OnlySource => "Every source row exists in the target.",
-                        View::OnlyTarget => "Every target row exists in the source.",
+                        View::Schema => t("Both tables have the same columns."),
+                        View::Changed => t("No row differs between the two tables."),
+                        View::OnlySource => t("Every source row exists in the target."),
+                        View::OnlyTarget => t("Every target row exists in the source."),
                     },
                 ))
                 .into_any_element()

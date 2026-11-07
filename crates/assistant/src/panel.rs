@@ -146,13 +146,13 @@ impl AssistantPanel {
         let storage = Session::global(cx).read(cx).storage().clone();
         let composer = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Ask Cryo AI about your data…")
+                .placeholder(t("Ask Cryo AI about your data…"))
                 .multiline(6)
                 .borderless()
         });
         let search = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Search chats…")
+                .placeholder(t("Search chats…"))
                 .icon(IconName::Search)
                 .compact()
         });

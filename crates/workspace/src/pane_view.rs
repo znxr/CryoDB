@@ -10,24 +10,24 @@ use crate::{TabContent, Workspace};
 
 fn empty_shortcuts() -> [(&'static str, IconName, Box<dyn Action>); 5] {
     [
-        ("New query", IconName::FilePlus, NewQuery.boxed_clone()),
+        (t("New query"), IconName::FilePlus, NewQuery.boxed_clone()),
         (
-            "New connection",
+            t("New connection"),
             IconName::Plug,
             NewConnection.boxed_clone(),
         ),
         (
-            "Command palette",
+            t("Command palette"),
             IconName::Command,
             ToggleCommandPalette.boxed_clone(),
         ),
         (
-            "Toggle sidebar",
+            t("Toggle sidebar"),
             IconName::PanelLeft,
             ToggleLeftDock.boxed_clone(),
         ),
         (
-            "Ask Cryo AI",
+            t("Ask Cryo AI"),
             IconName::Sparkles,
             ToggleAssistant.boxed_clone(),
         ),
@@ -43,7 +43,7 @@ fn tab_menu(
 ) -> ContextMenu {
     let rename = workspace.clone();
     let menu = if renamable {
-        menu.entry("Rename…", Some(IconName::Pencil), move |window, cx| {
+        menu.entry(t("Rename…"), Some(IconName::Pencil), move |window, cx| {
             rename
                 .update(cx, |workspace, cx| {
                     workspace.start_rename(item_id, window, cx)
@@ -58,34 +58,34 @@ fn tab_menu(
     let close_others = workspace.clone();
     let close_right = workspace.clone();
     let close_all = workspace;
-    menu.entry("Close", Some(IconName::Close), move |window, cx| {
+    menu.entry(t("Close"), Some(IconName::Close), move |window, cx| {
         close
             .update(cx, |workspace, cx| {
                 workspace.close_item(item_id, window, cx)
             })
             .ok();
     })
-    .entry("Close others", None, move |window, cx| {
+    .entry(t("Close others"), None, move |window, cx| {
         close_others
             .update(cx, |workspace, cx| {
                 workspace.close_other_items(item_id, window, cx)
             })
             .ok();
     })
-    .entry("Close to the right", None, move |window, cx| {
+    .entry(t("Close to the right"), None, move |window, cx| {
         close_right
             .update(cx, |workspace, cx| {
                 workspace.close_items_to_the_right(item_id, window, cx)
             })
             .ok();
     })
-    .entry("Close all", None, move |window, cx| {
+    .entry(t("Close all"), None, move |window, cx| {
         close_all
             .update(cx, |workspace, cx| workspace.close_all_items(window, cx))
             .ok();
     })
     .separator()
-    .entry("Copy title", Some(IconName::Copy), move |_, cx| {
+    .entry(t("Copy title"), Some(IconName::Copy), move |_, cx| {
         cx.write_to_clipboard(ClipboardItem::new_string(label.to_string()))
     })
 }
@@ -152,11 +152,11 @@ impl Workspace {
             .border_r_1()
             .border_color(colors.border_variant)
             .child(
-                Button::new("pane-back-to-connections", "Connections")
+                Button::new("pane-back-to-connections", t("Connections"))
                     .icon(IconName::ArrowLeft)
                     .style(ButtonStyle::Ghost)
                     .size(ButtonSize::Compact)
-                    .tooltip("Back to the connect screen")
+                    .tooltip(t("Back to the connect screen"))
                     .on_click(cx.listener(|this, _, window, cx| this.show_gate(window, cx))),
             )
     }
@@ -209,7 +209,7 @@ impl Workspace {
                     h_flex().flex_none().h_full().px_1().child(
                         IconButton::new("pane-new-query", IconName::Plus)
                             .size(ButtonSize::Compact)
-                            .tooltip_with_action("New query", &NewQuery, cx)
+                            .tooltip_with_action(t("New query"), &NewQuery, cx)
                             .on_click(|_, window, cx| {
                                 window.dispatch_action(NewQuery.boxed_clone(), cx)
                             }),
@@ -262,9 +262,13 @@ impl Workspace {
                     .items_center()
                     .gap_1()
                     .child(img_logo())
-                    .child(Label::new("No open tabs").size(LabelSize::Large).semibold())
                     .child(
-                        Label::new("Open a table from the explorer or start something new.")
+                        Label::new(t("No open tabs"))
+                            .size(LabelSize::Large)
+                            .semibold(),
+                    )
+                    .child(
+                        Label::new(t("Open a table from the explorer or start something new."))
                             .size(LabelSize::Small)
                             .color(Color::Muted),
                     ),

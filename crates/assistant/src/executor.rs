@@ -3,6 +3,7 @@ use futures::{
     channel::{mpsc, oneshot},
     future::BoxFuture,
 };
+use ui::t;
 
 pub(crate) struct ToolRequest {
     pub call: ToolInvocation,
@@ -33,11 +34,11 @@ impl ToolExecutor for ChannelExecutor {
         let sent = self.sender.unbounded_send(ToolRequest { call, reply });
         Box::pin(async move {
             if sent.is_err() {
-                return ToolResult::error("The assistant panel was closed.");
+                return ToolResult::error(t("The assistant panel was closed."));
             }
             response
                 .await
-                .unwrap_or_else(|_| ToolResult::error("The tool was interrupted."))
+                .unwrap_or_else(|_| ToolResult::error(t("The tool was interrupted.")))
         })
     }
 

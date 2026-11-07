@@ -53,7 +53,7 @@ impl ConnectScreen {
                 Field::Datacenter,
                 "datacenter1",
             ),
-            (drivers::has_app_name(driver), Field::AppName, "Cryo"),
+            (drivers::has_app_name(driver), Field::AppName, t("Cryo")),
         ];
         for (applies, field, value) in extras {
             if applies && self.text(field, cx).is_empty() {

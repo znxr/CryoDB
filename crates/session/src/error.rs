@@ -1,3 +1,4 @@
+use i18n::t;
 use std::{error::Error, fmt};
 
 use db::DbError;
@@ -38,12 +39,12 @@ impl SessionError {
 impl fmt::Display for SessionError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownConnection(_) => f.write_str("The connection no longer exists."),
-            Self::NotConnected(_) => f.write_str("The connection is not open. Connect first."),
+            Self::UnknownConnection(_) => f.write_str(t("The connection no longer exists.")),
+            Self::NotConnected(_) => f.write_str(t("The connection is not open. Connect first.")),
             Self::Unsupported(message) | Self::Storage(message) => f.write_str(message),
             Self::Db(error) => fmt::Display::fmt(error, f),
-            Self::Cancelled => f.write_str("Cancelled."),
-            Self::Closed => f.write_str("Cryo is shutting down."),
+            Self::Cancelled => f.write_str(t("Cancelled.")),
+            Self::Closed => f.write_str(t("Cryo is shutting down.")),
         }
     }
 }

@@ -40,13 +40,13 @@ impl StructureTab {
 
     fn label(self) -> &'static str {
         match self {
-            Self::Columns => "Columns",
-            Self::Indexes => "Indexes",
-            Self::ForeignKeys => "Foreign keys",
-            Self::Constraints => "Constraints",
-            Self::Triggers => "Triggers",
+            Self::Columns => t("Columns"),
+            Self::Indexes => t("Indexes"),
+            Self::ForeignKeys => t("Foreign keys"),
+            Self::Constraints => t("Constraints"),
+            Self::Triggers => t("Triggers"),
             Self::Ddl => "DDL",
-            Self::Stats => "Stats",
+            Self::Stats => t("Stats"),
         }
     }
 
@@ -211,7 +211,7 @@ impl TableStructureItem {
             .read(cx)
             .connection(self.connection)
             .map(|connection| SharedString::from(connection.name.to_string()))
-            .unwrap_or_else(|| SharedString::from("Unknown connection"))
+            .unwrap_or_else(|| SharedString::from(t("Unknown connection")))
     }
 
     pub(crate) fn driver(&self, cx: &App) -> Option<DriverKind> {
@@ -516,11 +516,11 @@ impl TableStructureItem {
         match self.error.clone() {
             Some(message) if !self.refreshing => EmptyState::new(
                 IconName::AlertTriangle,
-                "Could not load the structure",
+                t("Could not load the structure"),
                 message,
             )
             .action(
-                Button::new("structure-retry", "Retry")
+                Button::new("structure-retry", t("Retry"))
                     .icon(IconName::Refresh)
                     .size(ButtonSize::Compact)
                     .on_click(cx.listener(|this, _: &gpui::ClickEvent, _, cx| this.refresh(cx))),
@@ -533,7 +533,7 @@ impl TableStructureItem {
                 .gap_2()
                 .child(Spinner::new().size(IconSize::Small).id("structure-loading"))
                 .child(
-                    Label::new("Loading structure…")
+                    Label::new(t("Loading structure…"))
                         .size(LabelSize::Small)
                         .color(Color::Muted),
                 )
@@ -578,7 +578,7 @@ impl Item for TableStructureItem {
 
     fn status(&self, _cx: &App) -> ItemStatus {
         ItemStatus {
-            language: Some(SharedString::from("Structure")),
+            language: Some(SharedString::from(t("Structure"))),
             rows: Some(self.structure.columns.len()),
             selection: self
                 .selected_column

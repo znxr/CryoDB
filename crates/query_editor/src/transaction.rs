@@ -25,9 +25,9 @@ pub(crate) enum EndReason {
 impl EndReason {
     fn detail(self) -> &'static str {
         match self {
-            Self::Disconnected => "The connection closed",
-            Self::TargetChanged => "The tab switched to another connection",
-            Self::Reset => "The connection was reset after a cancelled or failed statement",
+            Self::Disconnected => t("The connection closed"),
+            Self::TargetChanged => t("The tab switched to another connection"),
+            Self::Reset => t("The connection was reset after a cancelled or failed statement"),
         }
     }
 }
@@ -74,17 +74,17 @@ impl QueryItem {
             return Some(unsupported_reason(connection.driver));
         }
         if connection.read_only {
-            return Some(String::from(
+            return Some(String::from(t(
                 "Read-only connections run each statement in its own read-only transaction.",
-            ));
+            )));
         }
         if self.transaction_open {
-            return Some(String::from(
+            return Some(String::from(t(
                 "Commit or roll back the open transaction first.",
-            ));
+            )));
         }
         if self.running.is_some() || self.transaction_busy.is_some() {
-            return Some(String::from("Wait for the running statement to finish."));
+            return Some(String::from(t("Wait for the running statement to finish.")));
         }
         None
     }
@@ -243,7 +243,7 @@ impl QueryItem {
                 session::notify(
                     cx,
                     NotificationLevel::Success,
-                    "Transaction committed",
+                    t("Transaction committed"),
                     format!("{title} · Changes are now visible to other sessions."),
                 );
             }
@@ -252,7 +252,7 @@ impl QueryItem {
                 session::notify(
                     cx,
                     NotificationLevel::Info,
-                    "Transaction rolled back",
+                    t("Transaction rolled back"),
                     format!("{title} · Uncommitted changes were discarded."),
                 );
             }
@@ -263,8 +263,8 @@ impl QueryItem {
                     self.transaction_open = false;
                 }
                 let title = match step {
-                    TransactionStep::Commit => "Commit failed",
-                    _ => "Rollback failed",
+                    TransactionStep::Commit => t("Commit failed"),
+                    _ => t("Rollback failed"),
                 };
                 let detail = if lost {
                     format!("{error} The transaction is no longer open.")
@@ -290,7 +290,7 @@ impl QueryItem {
             session::notify(
                 cx,
                 NotificationLevel::Warning,
-                "Transaction rolled back",
+                t("Transaction rolled back"),
                 format!(
                     "{title} · {}. Uncommitted changes were rolled back.",
                     reason.detail()
@@ -309,7 +309,7 @@ impl QueryItem {
             session::notify(
                 cx,
                 NotificationLevel::Warning,
-                "Transaction rolled back",
+                t("Transaction rolled back"),
                 format!(
                     "{} was closed with an open transaction. Uncommitted changes were rolled back.",
                     self.document.doc.title

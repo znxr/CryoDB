@@ -4,6 +4,7 @@ pub use gpui::{
     IntoElement, ParentElement, Pixels, Point, Rems, Render, RenderOnce, SharedString, Stateful,
     Styled, Window, div, px, relative, rems,
 };
+pub use i18n::t;
 pub use theme::ActiveTheme;
 
 pub use crate::{

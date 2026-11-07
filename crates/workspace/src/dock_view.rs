@@ -14,8 +14,12 @@ impl Workspace {
         let width = dock.width(cx);
         let content = match dock.active_panel() {
             Some(panel) => panel.to_any().into_any_element(),
-            None => EmptyState::new(IconName::PanelLeft, "No panels", "Nothing is docked here.")
-                .into_any_element(),
+            None => EmptyState::new(
+                IconName::PanelLeft,
+                t("No panels"),
+                t("Nothing is docked here."),
+            )
+            .into_any_element(),
         };
 
         v_flex()

@@ -143,8 +143,8 @@ impl ConnectScreen {
     pub(crate) fn render_general(&self, cx: &mut Context<Self>) -> AnyElement {
         v_flex()
             .gap_4()
-            .child(control("Group", self.render_group_select(cx), cx))
-            .child(control("Color", self.render_colors(cx), cx))
+            .child(control(t("Group"), self.render_group_select(cx), cx))
+            .child(control(t("Color"), self.render_colors(cx), cx))
             .into_any_element()
     }
 }

@@ -204,8 +204,8 @@ fn render_completion(
 ) -> impl IntoElement + use<> {
     let colors = cx.theme().colors;
     let (icon, title) = match completion.kind {
-        CompletionKind::Table => (IconName::Table, "Tables"),
-        CompletionKind::Column => (IconName::Columns, "Columns"),
+        CompletionKind::Table => (IconName::Table, t("Tables")),
+        CompletionKind::Column => (IconName::Columns, t("Columns")),
     };
     let rows = completion
         .items

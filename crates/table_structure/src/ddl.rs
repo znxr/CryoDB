@@ -37,7 +37,7 @@ impl TableStructureItem {
                     )
                     .child(div().flex_1())
                     .child(
-                        Button::new("ddl-open", "Open in editor")
+                        Button::new("ddl-open", t("Open in editor"))
                             .icon(IconName::FilePlus)
                             .size(ButtonSize::Compact)
                             .on_click({
@@ -46,7 +46,7 @@ impl TableStructureItem {
                             }),
                     )
                     .child(
-                        Button::new("ddl-copy", "Copy")
+                        Button::new("ddl-copy", t("Copy"))
                             .icon(IconName::Copy)
                             .size(ButtonSize::Compact)
                             .on_click({
@@ -55,7 +55,7 @@ impl TableStructureItem {
                             }),
                     )
                     .child(
-                        Button::new("ddl-save", "Save…")
+                        Button::new("ddl-save", t("Save…"))
                             .icon(IconName::Download)
                             .size(ButtonSize::Compact)
                             .on_click({
@@ -74,9 +74,9 @@ impl TableStructureItem {
                     .p_4()
                     .context_menu(move |menu, _, _| {
                         menu.header("DDL")
-                            .entry("Copy", Some(IconName::Copy), copier(ddl.clone()))
+                            .entry(t("Copy"), Some(IconName::Copy), copier(ddl.clone()))
                             .action(
-                                "Open in editor",
+                                t("Open in editor"),
                                 Some(IconName::FilePlus),
                                 open.boxed_clone(),
                             )

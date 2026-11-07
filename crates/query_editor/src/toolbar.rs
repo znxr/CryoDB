@@ -28,7 +28,7 @@ fn target_menu(
         .read(cx)
         .connections()
         .iter()
-        .fold(menu.header("Run against"), |menu, connection| {
+        .fold(menu.header(t("Run against")), |menu, connection| {
             let id = connection.id;
             let item = item.clone();
             let session = session.clone();
@@ -56,7 +56,7 @@ fn more_menu(menu: ContextMenu, item: WeakEntity<QueryItem>, title: SharedString
     let close = item;
     menu.header(title)
         .entry(
-            "Duplicate tab",
+            t("Duplicate tab"),
             Some(IconName::FilePlus),
             move |window, cx| {
                 duplicate
@@ -65,18 +65,18 @@ fn more_menu(menu: ContextMenu, item: WeakEntity<QueryItem>, title: SharedString
             },
         )
         .entry(
-            "Export to file…",
+            t("Export to file…"),
             Some(IconName::Download),
             move |_, cx| {
                 export.update(cx, |item, cx| item.export(cx)).ok();
             },
         )
-        .entry("Copy all", Some(IconName::Copy), move |_, cx| {
+        .entry(t("Copy all"), Some(IconName::Copy), move |_, cx| {
             copy.update(cx, |item, cx| item.copy_all(cx)).ok();
         })
         .separator()
         .item(
-            ContextMenuItem::new("Close tab")
+            ContextMenuItem::new(t("Close tab"))
                 .icon(IconName::Close)
                 .key("Ctrl W")
                 .on_click(move |_, cx| {
@@ -153,7 +153,7 @@ impl QueryItem {
             })
             .collect::<Vec<_>>();
         let label = current.as_ref().map_or_else(
-            || SharedString::new_static("Choose database"),
+            || SharedString::new_static(t("Choose database")),
             SharedString::from,
         );
         Some(
@@ -161,7 +161,7 @@ impl QueryItem {
                 .icon(IconName::Database)
                 .placeholder(current.is_none())
                 .disabled(options.is_empty())
-                .tooltip("Database used by this connection")
+                .tooltip(t("Database used by this connection"))
                 .options(options)
                 .into_any_element(),
         )
@@ -171,7 +171,7 @@ impl QueryItem {
         let colors = cx.theme().colors;
         if let Some(running) = self.running.as_ref() {
             let label = if running.is_cancelling() {
-                String::from("Cancelling…")
+                String::from(t("Cancelling…"))
             } else {
                 format!("Running… {}", duration_label(running.elapsed()))
             };
@@ -199,9 +199,9 @@ impl QueryItem {
         }
         let label = self.run_label(cx);
         let tooltip = match label {
-            "Run selection" => "Run the selected text",
-            "Run statement" => "Run the statement under the cursor",
-            _ => "Run the query",
+            "Run selection" => t("Run the selected text"),
+            "Run statement" => t("Run the statement under the cursor"),
+            _ => t("Run the query"),
         };
         Button::new("toolbar-run", label)
             .icon(IconName::Play)
@@ -218,9 +218,9 @@ impl QueryItem {
         let on = self.effective_auto_commit(cx);
         let tooltip = blocker.clone().unwrap_or_else(|| {
             String::from(if on {
-                "Each statement commits on its own. Turn off to run this tab in a transaction."
+                t("Each statement commits on its own. Turn off to run this tab in a transaction.")
             } else {
-                "Statements run in a transaction until you commit or roll back."
+                t("Statements run in a transaction until you commit or roll back.")
             })
         });
         let disabled = blocker.is_some();
@@ -231,7 +231,7 @@ impl QueryItem {
             .tooltip(Tooltip::text(tooltip))
             .child(
                 Switch::new("toolbar-autocommit-switch", on)
-                    .label("Auto-commit")
+                    .label(t("Auto-commit"))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !disabled {
                             this.toggle_auto_commit(cx);
@@ -270,25 +270,25 @@ impl QueryItem {
                                 .color(Color::Warning),
                         )
                         .child(
-                            Label::new("Transaction open")
+                            Label::new(t("Transaction open"))
                                 .size(LabelSize::Small)
                                 .color(Color::Warning),
                         ),
                 )
                 .child(
-                    Button::new("toolbar-commit", "Commit")
+                    Button::new("toolbar-commit", t("Commit"))
                         .icon(IconName::Check)
                         .style(ButtonStyle::Ghost)
                         .disabled(!enabled)
-                        .tooltip("Commit the open transaction")
+                        .tooltip(t("Commit the open transaction"))
                         .on_click(dispatch(CommitTransaction)),
                 )
                 .child(
-                    Button::new("toolbar-rollback", "Rollback")
+                    Button::new("toolbar-rollback", t("Rollback"))
                         .icon(IconName::RotateCcw)
                         .style(ButtonStyle::Ghost)
                         .disabled(!enabled)
-                        .tooltip("Discard the changes made in this transaction")
+                        .tooltip(t("Discard the changes made in this transaction"))
                         .on_click(dispatch(RollbackTransaction)),
                 )
                 .into_any_element(),
@@ -323,33 +323,33 @@ impl QueryItem {
             .child(
                 IconButton::new("toolbar-run-all", IconName::PlayCircle)
                     .disabled(running || !has_statement)
-                    .tooltip_with_action("Run all", &RunAll, cx)
+                    .tooltip_with_action(t("Run all"), &RunAll, cx)
                     .on_click(dispatch(RunAll)),
             )
             .child(
                 IconButton::new("toolbar-stop", IconName::Stop)
                     .disabled(!running)
                     .icon_color(if running { Color::Danger } else { Color::Muted })
-                    .tooltip_with_action("Cancel query", &CancelQuery, cx)
+                    .tooltip_with_action(t("Cancel query"), &CancelQuery, cx)
                     .on_click(dispatch(CancelQuery)),
             )
             .child(div().mx_1().h(px(18.)).child(Divider::vertical().strong()))
             .child(
-                Button::new("toolbar-explain", "Explain")
+                Button::new("toolbar-explain", t("Explain"))
                     .icon(IconName::Zap)
                     .style(ButtonStyle::Ghost)
                     .disabled(!has_statement)
                     .on_click(dispatch(ExplainQuery)),
             )
             .child(
-                Button::new("toolbar-format", "Format")
+                Button::new("toolbar-format", t("Format"))
                     .icon(IconName::Wand)
                     .style(ButtonStyle::Ghost)
                     .disabled(!can_format)
                     .tooltip(if can_format {
-                        "Format statement"
+                        t("Format statement")
                     } else {
-                        "Formatting supports SQL and CQL"
+                        t("Formatting supports SQL and CQL")
                     })
                     .on_click(dispatch(FormatQuery)),
             )
@@ -361,17 +361,17 @@ impl QueryItem {
             .child(
                 IconButton::new("toolbar-results", IconName::PanelBottom)
                     .selected(results_open)
-                    .tooltip_with_action("Toggle results", &ToggleResults, cx)
+                    .tooltip_with_action(t("Toggle results"), &ToggleResults, cx)
                     .on_click(dispatch(ToggleResults)),
             )
             .child(
                 IconButton::new("toolbar-save", IconName::Save)
-                    .tooltip_with_action("Save query", &SaveQuery, cx)
+                    .tooltip_with_action(t("Save query"), &SaveQuery, cx)
                     .on_click(dispatch(SaveQuery)),
             )
             .child(
                 IconButton::new("toolbar-more", IconName::Ellipsis)
-                    .tooltip("More actions")
+                    .tooltip(t("More actions"))
                     .on_click({
                         let weak = weak.clone();
                         let title = title.clone();

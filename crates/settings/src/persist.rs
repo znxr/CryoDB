@@ -57,6 +57,7 @@ impl From<&Settings> for StoredSettings {
                 show_status_bar: appearance.show_status_bar,
                 glass: appearance.glass,
                 glass_opacity: appearance.glass_opacity,
+                language: appearance.language.to_string(),
             },
             editor: EditorSection {
                 font_family: editor.font_family.to_string(),
@@ -126,6 +127,7 @@ impl From<StoredSettings> for Settings {
                 } else {
                     defaults.appearance.glass_opacity
                 },
+                language: non_empty_or(appearance.language, defaults.appearance.language),
             },
             editor: EditorSettings {
                 font_family: non_empty_or(editor.font_family, defaults.editor.font_family),

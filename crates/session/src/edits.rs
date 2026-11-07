@@ -1,3 +1,4 @@
+use i18n::t;
 use std::time::{Duration, Instant};
 
 use db::{CancelToken, DbError, ExecuteOptions};
@@ -31,15 +32,15 @@ pub enum NotEditable {
 impl NotEditable {
     pub fn message(self) -> &'static str {
         match self {
-            Self::NotSelect => "Only SELECT results from a single table can be edited.",
-            Self::MultipleStatements => "Run a single SELECT to edit its rows.",
+            Self::NotSelect => t("Only SELECT results from a single table can be edited."),
+            Self::MultipleStatements => t("Run a single SELECT to edit its rows."),
             Self::Distinct => "DISTINCT results cannot be edited.",
             Self::Expressions => {
-                "Select plain columns (no expressions or aliases) to edit the rows."
+                t("Select plain columns (no expressions or aliases) to edit the rows.")
             }
-            Self::Joins => "Results that join several tables cannot be edited.",
-            Self::Grouped => "Grouped or combined results cannot be edited.",
-            Self::Subquery => "Results from subqueries or functions cannot be edited.",
+            Self::Joins => t("Results that join several tables cannot be edited."),
+            Self::Grouped => t("Grouped or combined results cannot be edited."),
+            Self::Subquery => t("Results from subqueries or functions cannot be edited."),
         }
     }
 }
@@ -624,9 +625,9 @@ impl Session {
             return Task::ready(Err(SessionError::UnknownConnection(id)));
         };
         if connection.read_only {
-            return Task::ready(Err(SessionError::Unsupported(String::from(
+            return Task::ready(Err(SessionError::Unsupported(String::from(t(
                 "This connection is read-only.",
-            ))));
+            )))));
         }
         let options = edit_options(
             connection.driver,

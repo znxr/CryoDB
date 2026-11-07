@@ -55,11 +55,11 @@ impl ResultsView {
                     .hover(|style| style.bg(colors.element_hover))
                     .context_menu(move |menu, _, _| {
                         let (line, all) = (line.clone(), all.clone());
-                        menu.entry("Copy message", Some(IconName::Copy), move |_, cx| {
+                        menu.entry(t("Copy message"), Some(IconName::Copy), move |_, cx| {
                             copy_to_clipboard(cx, line.to_string());
                         })
                         .entry(
-                            "Copy all messages",
+                            t("Copy all messages"),
                             Some(IconName::Copy),
                             move |_, cx| {
                                 copy_to_clipboard(cx, all.clone());

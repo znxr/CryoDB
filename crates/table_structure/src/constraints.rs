@@ -25,7 +25,7 @@ pub(crate) fn constraint_actions(
     name: &str,
 ) -> ContextMenu {
     menu.action(
-        "Validate…",
+        t("Validate…"),
         Some(IconName::CheckCircle),
         draft(
             connection,
@@ -35,7 +35,7 @@ pub(crate) fn constraint_actions(
     )
     .separator()
     .item(
-        ContextMenuItem::new("Drop constraint…")
+        ContextMenuItem::new(t("Drop constraint…"))
             .icon(IconName::Trash)
             .danger()
             .action(draft(
@@ -52,8 +52,8 @@ impl TableStructureItem {
         if structure.constraints.is_empty() {
             return EmptyState::new(
                 IconName::Shield,
-                "No constraints",
-                "This table has no check, unique or exclusion constraints.",
+                t("No constraints"),
+                t("This table has no check, unique or exclusion constraints."),
             )
             .into_any_element();
         }
@@ -63,9 +63,9 @@ impl TableStructureItem {
         let sql = self.is_sql(cx);
 
         let header = header_row(cx)
-            .child(header_cell("KIND", Some(KIND)))
-            .child(header_cell("NAME", Some(NAME)))
-            .child(header_cell("DEFINITION", None));
+            .child(header_cell(t("KIND"), Some(KIND)))
+            .child(header_cell(t("NAME"), Some(NAME)))
+            .child(header_cell(t("DEFINITION"), None));
 
         let rows = structure
             .constraints
@@ -82,9 +82,9 @@ impl TableStructureItem {
                     move |menu: ContextMenu, _: &mut Window, _: &mut Context<ContextMenu>| {
                         let menu = menu
                             .header(name.clone())
-                            .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
+                            .entry(t("Copy name"), Some(IconName::Copy), copier(name.clone()))
                             .entry(
-                                "Copy definition",
+                                t("Copy definition"),
                                 Some(IconName::Code),
                                 copier(definition.clone()),
                             );

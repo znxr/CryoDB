@@ -1,4 +1,5 @@
 use std::{cmp::Ordering, rc::Rc, sync::Arc};
+use ui::t;
 
 use domain::{Connection, DriverKind, SavedQuery};
 use gpui::SharedString;
@@ -31,10 +32,10 @@ pub(crate) enum Sort {
 impl Sort {
     pub const ALL: [Self; 2] = [Self::Name, Self::Updated];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Name => "Name",
-            Self::Updated => "Updated",
+            Self::Updated => t("Updated"),
         }
     }
 
@@ -96,7 +97,7 @@ pub(crate) enum SectionKey {
 impl SectionKey {
     pub fn label(&self) -> SharedString {
         match self {
-            Self::Starred => SharedString::from("Starred"),
+            Self::Starred => SharedString::from(t("Starred")),
             Self::Folder(folder) => SharedString::from(folder),
         }
     }
@@ -195,7 +196,7 @@ pub(crate) fn build(
             .and_then(|id| connections.iter().find(|connection| connection.id == id));
         Row::Query(Rc::new(QueryRow {
             query: query.clone(),
-            connection_name: connection.map_or(SharedString::from("Any connection"), |c| {
+            connection_name: connection.map_or(SharedString::from(t("Any connection")), |c| {
                 SharedString::from(&c.name)
             }),
             driver: connection.map(|c| c.driver),

@@ -37,7 +37,7 @@ impl FilterEditor {
         let placeholder = if chip.is_sql() {
             "status = 'paid' AND total > 100"
         } else {
-            "Value (% and _ are wildcards with contains)"
+            t("Value (% and _ are wildcards with contains)")
         };
         let input = cx.new(|cx| {
             TextInput::new(cx)
@@ -82,7 +82,7 @@ impl Render for FilterEditor {
         let takes_value = self.op.takes_value();
         let sql = self.op == FilterOp::Sql;
         let title = if sql {
-            "SQL condition".to_string()
+            t("SQL condition").to_string()
         } else {
             format!("Filter · {}", self.column)
         };
@@ -128,17 +128,17 @@ impl Render for FilterEditor {
                                 .justify_between()
                                 .child(
                                     Label::new(if sql {
-                                        "Runs as a WHERE condition on the server"
+                                        t("Runs as a WHERE condition on the server")
                                     } else if takes_value {
-                                        "Enter apply · Esc cancel"
+                                        t("Enter apply · Esc cancel")
                                     } else {
-                                        "No value needed · Enter apply"
+                                        t("No value needed · Enter apply")
                                     })
                                     .size(LabelSize::XSmall)
                                     .color(Color::Placeholder),
                                 )
                                 .child(
-                                    Button::new("filter-apply", "Apply")
+                                    Button::new("filter-apply", t("Apply"))
                                         .size(ButtonSize::Compact)
                                         .style(ButtonStyle::Filled)
                                         .on_click(cx.listener(|this, _, _, cx| this.apply(cx))),

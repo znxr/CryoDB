@@ -1,4 +1,5 @@
 use domain::{DriverKind, ResultSet, Value};
+use i18n::t;
 
 use crate::{edits::string_literal, sql_text::quote_ident};
 
@@ -193,10 +194,10 @@ pub fn role_sql(
 ) -> Result<Vec<String>, String> {
     let name = role.name.trim();
     if name.is_empty() {
-        return Err("The role needs a name".into());
+        return Err(t("The role needs a name").into());
     }
     if role.connection_limit < -1 {
-        return Err("The connection limit is -1 (no limit) or more".into());
+        return Err(t("The connection limit is -1 (no limit) or more").into());
     }
     let driver = DriverKind::Postgres;
     let quoted = quote_ident(driver, name);

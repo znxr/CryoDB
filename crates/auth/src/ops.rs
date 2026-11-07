@@ -56,7 +56,7 @@ impl ConnectScreen {
             Err(error) => {
                 self.result = Some(TestResult {
                     ok: false,
-                    title: "Couldn't save the connection".into(),
+                    title: t("Couldn't save the connection").into(),
                     detail: error.to_string().into(),
                 });
                 cx.notify();
@@ -92,7 +92,7 @@ impl ConnectScreen {
                         );
                         this.result = Some(TestResult {
                             ok: false,
-                            title: "Connection failed".into(),
+                            title: t("Connection failed").into(),
                             detail: error.to_string().into(),
                         });
                     }
@@ -122,7 +122,7 @@ impl ConnectScreen {
                 this.result = Some(match result {
                     Ok(test) => TestResult {
                         ok: true,
-                        title: "Connection OK".into(),
+                        title: t("Connection OK").into(),
                         detail: format!(
                             "{} · {} ms round trip",
                             test.version,
@@ -132,7 +132,7 @@ impl ConnectScreen {
                     },
                     Err(error) => TestResult {
                         ok: false,
-                        title: "Connection failed".into(),
+                        title: t("Connection failed").into(),
                         detail: error.to_string().into(),
                     },
                 });
@@ -149,12 +149,12 @@ impl ConnectScreen {
         self.result = Some(match self.commit(cx) {
             Ok(_) => TestResult {
                 ok: true,
-                title: "Saved".into(),
-                detail: "Saved without connecting.".into(),
+                title: t("Saved").into(),
+                detail: t("Saved without connecting.").into(),
             },
             Err(error) => TestResult {
                 ok: false,
-                title: "Couldn't save the connection".into(),
+                title: t("Couldn't save the connection").into(),
                 detail: error.to_string().into(),
             },
         });

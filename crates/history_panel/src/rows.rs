@@ -1,4 +1,5 @@
 use std::rc::Rc;
+use ui::t;
 
 use domain::{Connection, ConnectionId, DriverKind, ExecutionStatus, HistoryDay, HistoryEntry};
 use gpui::SharedString;
@@ -17,11 +18,11 @@ pub(crate) enum StatusFilter {
 impl StatusFilter {
     pub const ALL: [Self; 3] = [Self::All, Self::Success, Self::Failed];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::All => "All",
-            Self::Success => "Success",
-            Self::Failed => "Failed",
+            Self::All => t("All"),
+            Self::Success => t("Success"),
+            Self::Failed => t("Failed"),
         }
     }
 
@@ -145,7 +146,7 @@ pub(crate) fn build(
         let mut count = 0;
         for entry in entries.iter().filter(|entry| entry.day == day) {
             let connection = connections.iter().find(|c| c.id == entry.connection);
-            let name = connection.map_or("Unknown connection", |c| &*c.name);
+            let name = connection.map_or(t("Unknown connection"), |c| &*c.name);
             if !filters.status.accepts(entry.status)
                 || filters.connection.is_some_and(|id| id != entry.connection)
                 || !matches(entry, name, &filters.query)

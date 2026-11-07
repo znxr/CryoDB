@@ -11,8 +11,8 @@ fn options_menu(menu: ContextMenu, explorer: WeakEntity<Explorer>, cx: &App) -> 
     let options = &entity.read(cx).options;
     let (show_system, show_counts, sort) = (options.show_system, options.show_counts, options.sort);
 
-    let menu = menu.header("View options").item(
-        ContextMenuItem::new("Show system schemas")
+    let menu = menu.header(t("View options")).item(
+        ContextMenuItem::new(t("Show system schemas"))
             .icon(IconName::Shield)
             .checked(show_system)
             .on_click({
@@ -23,7 +23,7 @@ fn options_menu(menu: ContextMenu, explorer: WeakEntity<Explorer>, cx: &App) -> 
             }),
     );
     let menu = menu.item(
-        ContextMenuItem::new("Show row counts")
+        ContextMenuItem::new(t("Show row counts"))
             .icon(IconName::Hash)
             .checked(show_counts)
             .on_click({
@@ -33,8 +33,10 @@ fn options_menu(menu: ContextMenu, explorer: WeakEntity<Explorer>, cx: &App) -> 
                 }
             }),
     );
-    menu.separator()
-        .submenu("Sort by", Some(IconName::ListFilter), move |menu, _, _| {
+    menu.separator().submenu(
+        t("Sort by"),
+        Some(IconName::ListFilter),
+        move |menu, _, _| {
             SortMode::ALL.into_iter().fold(menu, |menu, mode| {
                 let explorer = explorer.clone();
                 menu.item(
@@ -45,7 +47,8 @@ fn options_menu(menu: ContextMenu, explorer: WeakEntity<Explorer>, cx: &App) -> 
                         }),
                 )
             })
-        })
+        },
+    )
 }
 
 impl Explorer {
@@ -65,18 +68,18 @@ impl Explorer {
         } else {
             IconButton::new("explorer-refresh", IconName::Refresh)
                 .size(ButtonSize::Compact)
-                .tooltip("Refresh catalog")
+                .tooltip(t("Refresh catalog"))
                 .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))
                 .into_any_element()
         };
         let weak = cx.entity().downgrade();
 
-        SectionHeader::new("CONNECTIONS")
+        SectionHeader::new(t("CONNECTIONS"))
             .action(refresh)
             .action(
                 IconButton::new("explorer-new", IconName::Plus)
                     .size(ButtonSize::Compact)
-                    .tooltip_with_action("New connection", &NewConnection, cx)
+                    .tooltip_with_action(t("New connection"), &NewConnection, cx)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(NewConnection.boxed_clone(), cx)
                     }),
@@ -84,13 +87,13 @@ impl Explorer {
             .action(
                 IconButton::new("explorer-collapse", IconName::Minimize2)
                     .size(ButtonSize::Compact)
-                    .tooltip("Collapse all")
+                    .tooltip(t("Collapse all"))
                     .on_click(cx.listener(|this, _, _, cx| this.collapse_all(cx))),
             )
             .action(
                 IconButton::new("explorer-options", IconName::Ellipsis)
                     .size(ButtonSize::Compact)
-                    .tooltip("View options")
+                    .tooltip(t("View options"))
                     .on_click(move |event, window, cx| {
                         let weak = weak.clone();
                         deploy_context_menu(event.position(), window, cx, move |menu, _, cx| {
@@ -113,7 +116,7 @@ impl Explorer {
                 this.child(
                     IconButton::new("explorer-filter-clear", IconName::Close)
                         .size(ButtonSize::Compact)
-                        .tooltip_with_key("Clear filter", "Esc")
+                        .tooltip_with_key(t("Clear filter"), "Esc")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.filter.update(cx, |input, cx| input.clear(cx))
                         })),

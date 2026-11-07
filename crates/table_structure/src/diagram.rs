@@ -473,7 +473,7 @@ impl TableStructureItem {
             .child(
                 IconButton::new("diagram-zoom-out", IconName::Minus)
                     .size(ButtonSize::Compact)
-                    .tooltip("Zoom out")
+                    .tooltip(t("Zoom out"))
                     .on_click(cx.listener(|this, _, _, cx| this.zoom_center(0.8, cx))),
             )
             .child(
@@ -487,13 +487,13 @@ impl TableStructureItem {
             .child(
                 IconButton::new("diagram-zoom-in", IconName::Plus)
                     .size(ButtonSize::Compact)
-                    .tooltip("Zoom in")
+                    .tooltip(t("Zoom in"))
                     .on_click(cx.listener(|this, _, _, cx| this.zoom_center(1.25, cx))),
             )
             .child(
                 IconButton::new("diagram-fit", IconName::Maximize)
                     .size(ButtonSize::Compact)
-                    .tooltip("Fit to view")
+                    .tooltip(t("Fit to view"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.diagram.fitted.set(false);
                         cx.notify();
@@ -501,9 +501,11 @@ impl TableStructureItem {
             );
 
         let hint = div().absolute().bottom_2().left_3().child(
-            Label::new("Drag to pan · Ctrl + scroll to zoom · Click a table to open it")
-                .size(LabelSize::XSmall)
-                .color(Color::Placeholder),
+            Label::new(t(
+                "Drag to pan · Ctrl + scroll to zoom · Click a table to open it",
+            ))
+            .size(LabelSize::XSmall)
+            .color(Color::Placeholder),
         );
 
         div()

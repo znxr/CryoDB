@@ -59,7 +59,7 @@ impl CommandPalette {
             commands::command_entries(window, previous_focus.as_ref()).into();
         let input = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Search commands, connections, tables, queries…")
+                .placeholder(t("Search commands, connections, tables, queries…"))
                 .icon(IconName::Search)
                 .borderless()
         });

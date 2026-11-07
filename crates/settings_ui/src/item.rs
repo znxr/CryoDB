@@ -52,7 +52,7 @@ impl SettingsItem {
         let settings = Settings::get(cx).clone();
         let search = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Search settings")
+                .placeholder(t("Search settings"))
                 .icon(IconName::Search)
                 .compact()
         });
@@ -199,7 +199,7 @@ impl SettingsItem {
             Err(message) => {
                 let current = field.current(Settings::get(cx));
                 input.update(cx, |input, cx| input.set_text(current, cx));
-                session::notify(cx, NotificationLevel::Warning, "Invalid value", message);
+                session::notify(cx, NotificationLevel::Warning, t("Invalid value"), message);
             }
         }
     }
@@ -319,7 +319,7 @@ impl SettingsItem {
                     div().flex_none().child(
                         Button::new(
                             SharedString::from(format!("reset-{}", section.key())),
-                            "Reset to defaults",
+                            t("Reset to defaults"),
                         )
                         .icon(IconName::RotateCcw)
                         .size(ButtonSize::Compact)
@@ -338,8 +338,8 @@ impl SettingsItem {
                 .flex_1()
                 .child(EmptyState::new(
                     IconName::Keyboard,
-                    "No shortcuts",
-                    "The active keymap has no bindings.",
+                    t("No shortcuts"),
+                    t("The active keymap has no bindings."),
                 ))
                 .into_any_element()
         } else {
@@ -420,9 +420,9 @@ impl SettingsItem {
                     }
                     SettingRow::new(
                         "about",
-                        "About Cryo",
-                        "Version, build and licenses.",
-                        Button::new("open-about", "Open")
+                        t("About Cryo"),
+                        t("Version, build and licenses."),
+                        Button::new("open-about", t("Open"))
                             .end_icon(IconName::ArrowRight)
                             .size(ButtonSize::Compact)
                             .style(ButtonStyle::Outlined)
@@ -459,7 +459,7 @@ impl SettingsItem {
                 .size_full()
                 .child(EmptyState::new(
                     IconName::Search,
-                    "No matching settings",
+                    t("No matching settings"),
                     format!("Nothing matches \u{201c}{}\u{201d}.", self.query),
                 ))
                 .into_any_element();
@@ -487,7 +487,7 @@ impl SettingsItem {
 
 impl Item for SettingsItem {
     fn tab_content(&self, _cx: &App) -> TabContent {
-        TabContent::new("Settings").icon(IconName::Settings, Color::Muted)
+        TabContent::new(t("Settings")).icon(IconName::Settings, Color::Muted)
     }
 
     fn dedup_key(&self, _cx: &App) -> Option<SharedString> {

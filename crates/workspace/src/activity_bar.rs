@@ -66,21 +66,21 @@ impl Workspace {
             .child(activity_action(
                 "activity-console",
                 IconName::Terminal,
-                "Console",
+                t("Console"),
                 &OpenConsole,
                 cx,
             ))
             .child(activity_action(
                 "activity-settings",
                 IconName::Settings,
-                "Settings",
+                t("Settings"),
                 &OpenSettings,
                 cx,
             ))
             .child(activity_action(
                 "activity-disconnect",
                 IconName::Unplug,
-                "Disconnect",
+                t("Disconnect"),
                 &SignOut,
                 cx,
             ))

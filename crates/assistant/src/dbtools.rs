@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use ui::t;
 
 use actions::{
     assistant::ToggleAssistantFullscreen,
@@ -142,7 +143,7 @@ fn value_text(value: &Value) -> Option<String> {
 }
 
 fn closed() -> String {
-    String::from("Cryo is closing.")
+    String::from(t("Cryo is closing."))
 }
 
 fn session(cx: &AsyncApp) -> Result<gpui::Entity<Session>, String> {
@@ -191,14 +192,14 @@ fn resolve(argument: Option<&str>, env: &ToolEnv, cx: &AsyncApp) -> Result<Targe
                     })?
             }
             None => env.connection.or(session.active_id()).ok_or_else(|| {
-                String::from(
+                String::from(t(
                     "No connection is active. Ask the user to open or connect to a database first.",
-                )
+                ))
             })?,
         };
         let connection = session
             .connection(id)
-            .ok_or_else(|| String::from("That connection no longer exists."))?;
+            .ok_or_else(|| String::from(t("That connection no longer exists.")))?;
         Ok(Target {
             id,
             driver: connection.driver,
@@ -300,9 +301,9 @@ fn outcome_run(outcomes: Vec<StatementOutcome>, share_rows: bool) -> ToolRun {
         return ToolRun::text(format!("{affected} {noun} affected."));
     }
     ToolRun::text(if total == 0 {
-        "Nothing to run."
+        t("Nothing to run.")
     } else {
-        "Done."
+        t("Done.")
     })
 }
 
@@ -387,7 +388,7 @@ async fn open_table(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> Resul
             );
         }
     })
-    .map_err(|_| String::from("The Cryo window is not available."))?;
+    .map_err(|_| String::from(t("The Cryo window is not available.")))?;
     Ok(ToolRun::text(if structure {
         format!("Opened the structure of `{name}` in a new tab.")
     } else {
@@ -426,14 +427,14 @@ fn open_in_editor(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> ToolRun
         .map(str::trim)
         .filter(|sql| !sql.is_empty())
     else {
-        return ToolRun::error("The sql argument is empty.");
+        return ToolRun::error(t("The sql argument is empty."));
     };
     let title = arguments
         .get("title")
         .and_then(Json::as_str)
         .map(str::trim)
         .filter(|title| !title.is_empty())
-        .unwrap_or("Cryo AI query")
+        .unwrap_or(t("Cryo AI query"))
         .to_string();
     let action = OpenSql {
         connection: env.connection,
@@ -454,7 +455,7 @@ fn open_in_editor(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> ToolRun
             ),
             output: Some(ToolOutput::Sql(Arc::from(sql))),
         },
-        Err(_) => ToolRun::error("The Cryo window is not available."),
+        Err(_) => ToolRun::error(t("The Cryo window is not available.")),
     }
 }
 
@@ -711,7 +712,7 @@ async fn list_tables(
                 "No tables in schema `{schema}`. Schemas with tables: {}.",
                 schemas.join(", ")
             ),
-            _ => String::from("The connection has no tables or views."),
+            _ => String::from(t("The connection has no tables or views.")),
         }));
     }
     let mut run = Grid::new(&["schema", "name", "kind", "rows"], rows).into_run(true);
@@ -883,9 +884,9 @@ async fn write_query(
 ) -> Result<ToolRun, String> {
     let target = connected(args.connection.as_deref(), env, cx).await?;
     if target.read_only {
-        return Err(String::from(
+        return Err(String::from(t(
             "This connection is read-only, so the statement was not run.",
-        ));
+        )));
     }
     let outcomes = execute(&target, args.sql.clone(), false, 100, true, env, cx).await?;
     Ok(outcome_run(outcomes, env.share_rows))
@@ -916,9 +917,9 @@ async fn create_index(
 ) -> Result<ToolRun, String> {
     let target = connected(args.connection.as_deref(), env, cx).await?;
     if target.read_only {
-        return Err(String::from(
+        return Err(String::from(t(
             "This connection is read-only, so the index was not created.",
-        ));
+        )));
     }
     let sql = index_sql(target.driver, &args);
     let outcomes = execute(&target, sql.clone(), false, 1, true, env, cx).await?;

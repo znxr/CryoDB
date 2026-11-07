@@ -7,12 +7,12 @@ pub enum NotificationLevel {
 }
 
 impl NotificationLevel {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Info => "Info",
-            Self::Success => "Success",
-            Self::Warning => "Warning",
-            Self::Error => "Error",
+            Self::Info => i18n::t("Info"),
+            Self::Success => i18n::t("Success"),
+            Self::Warning => i18n::t("Warning"),
+            Self::Error => i18n::t("Error"),
         }
     }
 }

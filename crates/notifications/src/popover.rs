@@ -26,10 +26,10 @@ pub(crate) enum Group {
 }
 
 impl Group {
-    pub(crate) const fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
             Group::New => "New",
-            Group::Earlier => "Earlier",
+            Group::Earlier => t("Earlier"),
         }
     }
 }

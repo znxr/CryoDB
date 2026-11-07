@@ -18,31 +18,33 @@ pub(crate) fn entry_menu(menu: ContextMenu, row: &Rc<EntryRow>) -> ContextMenu {
     let menu = menu
         .header(row.title())
         .action(
-            "Open in new tab",
+            t("Open in new tab"),
             Some(IconName::FilePlus),
             open_action(row),
         )
-        .entry("Run again", Some(IconName::Play), move |window, cx| {
+        .entry(t("Run again"), Some(IconName::Play), move |window, cx| {
             ops::run_again(&run, window, cx)
         })
         .separator()
-        .entry("Copy SQL", Some(IconName::Code), move |_, cx| {
+        .entry(t("Copy SQL"), Some(IconName::Code), move |_, cx| {
             copy_text(sql.clone(), cx)
         });
     let menu = match row.error.clone() {
-        Some(error) => menu.entry("Copy error", Some(IconName::AlertCircle), move |_, cx| {
-            copy_text(error.clone(), cx)
-        }),
+        Some(error) => menu.entry(
+            t("Copy error"),
+            Some(IconName::AlertCircle),
+            move |_, cx| copy_text(error.clone(), cx),
+        ),
         None => menu,
     };
     menu.entry(
-        "Save to saved queries",
+        t("Save to saved queries"),
         Some(IconName::Bookmark),
         move |_, cx| ops::save_to_saved(&save, cx),
     )
     .separator()
     .item(
-        ContextMenuItem::new("Delete from history")
+        ContextMenuItem::new(t("Delete from history"))
             .icon(IconName::Trash)
             .danger()
             .on_click(move |_, cx| ops::delete(id, cx)),
@@ -57,7 +59,11 @@ pub(crate) fn header_menu(
 ) -> ContextMenu {
     menu.header(day.label())
         .entry(
-            if collapsed { "Expand" } else { "Collapse" },
+            if collapsed {
+                t("Expand")
+            } else {
+                t("Collapse")
+            },
             Some(if collapsed {
                 IconName::ChevronDown
             } else {
@@ -82,7 +88,7 @@ pub(crate) fn clear_menu(menu: ContextMenu, count: usize) -> ContextMenu {
     } else {
         "statements"
     };
-    menu.header("Clear all history?").item(
+    menu.header(t("Clear all history?")).item(
         ContextMenuItem::new(format!("Delete {count} {statements}"))
             .icon(IconName::Trash)
             .danger()

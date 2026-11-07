@@ -1,3 +1,4 @@
+use i18n::t;
 use std::{
     fmt::Write,
     path::{Path, PathBuf},
@@ -28,16 +29,16 @@ pub fn database_path(config_dir: &Path) -> PathBuf {
 
 pub fn profiles(path: &Path) -> Vec<(ConnectionId, ConnectionProfile)> {
     let file = path.display().to_string();
-    let mut shop = ConnectionProfile::new("Demo shop", DriverKind::Sqlite);
+    let mut shop = ConnectionProfile::new(t("Demo shop"), DriverKind::Sqlite);
     shop.file = file.clone();
     shop.environment = Environment::Development;
-    shop.group = Some(String::from("Demo"));
+    shop.group = Some(String::from(t("Demo")));
     shop.tags = vec![String::from("demo")];
-    let mut replica = ConnectionProfile::new("Demo shop (read-only)", DriverKind::Sqlite);
+    let mut replica = ConnectionProfile::new(t("Demo shop (read-only)"), DriverKind::Sqlite);
     replica.file = file;
     replica.environment = Environment::Production;
     replica.read_only = true;
-    replica.group = Some(String::from("Demo"));
+    replica.group = Some(String::from(t("Demo")));
     replica.tags = vec![String::from("demo")];
     vec![
         (ConnectionId(DEMO_ID_BASE), shop),

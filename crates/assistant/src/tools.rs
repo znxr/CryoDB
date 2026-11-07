@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use ui::t;
 
 use ai::{DatabaseTool, ToolSpec};
 use domain::{AssistantTool, ToolCategory};
@@ -266,7 +267,7 @@ pub(crate) fn tool_title(name: &str, arguments: &Value) -> String {
     match name {
         "list_tables" => match text_arg(arguments, "schema") {
             Some(schema) => format!("List tables in {schema}"),
-            None => String::from("List tables"),
+            None => String::from(t("List tables")),
         },
         "describe_table" => format!("Describe {}", qualified(arguments)),
         "sample_rows" => {
@@ -298,16 +299,16 @@ pub(crate) fn tool_title(name: &str, arguments: &Value) -> String {
         }
         "use_database" => match text_arg(arguments, "database") {
             Some(database) => format!("Open database {database}"),
-            None => String::from("Open database"),
+            None => String::from(t("Open database")),
         },
         OPEN_TABLE => match text_arg(arguments, "view") {
             Some("structure") => format!("Open structure of {}", qualified(arguments)),
             _ => format!("Open {}", qualified(arguments)),
         },
-        DISCONNECT => String::from("Disconnect"),
+        DISCONNECT => String::from(t("Disconnect")),
         OPEN_IN_EDITOR => match text_arg(arguments, "title") {
             Some(title) => format!("Open “{title}” in the editor"),
-            None => String::from("Open SQL in the editor"),
+            None => String::from(t("Open SQL in the editor")),
         },
         other => tool_info(other).map_or_else(|| other.to_string(), |tool| tool.title.into()),
     }

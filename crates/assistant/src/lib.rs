@@ -18,6 +18,7 @@ mod thread;
 mod tools;
 
 pub use panel::AssistantPanel;
+use ui::t;
 
 use actions::{
     assistant::{FocusComposer, NewChat, ToggleAssistant, ToggleAssistantFullscreen},
@@ -78,8 +79,8 @@ fn ai_off(cx: &mut App) -> bool {
     session::notify(
         cx,
         domain::NotificationLevel::Info,
-        "Cryo AI is turned off",
-        "Turn it on in Settings › Cryo AI.",
+        t("Cryo AI is turned off"),
+        t("Turn it on in Settings › Cryo AI."),
     );
     true
 }

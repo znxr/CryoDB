@@ -1,4 +1,5 @@
 use std::{collections::HashMap, ops::Range};
+use ui::t;
 
 use actions::workspace::{OpenSavedQuery, OpenSql, OpenTable};
 use domain::{
@@ -28,13 +29,13 @@ impl Scope {
         Self::Saved,
     ];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Tables => "Tables",
             Self::Views => "Views",
             Self::Columns => "Columns",
             Self::Functions => "Functions",
-            Self::Saved => "Saved queries",
+            Self::Saved => t("Saved queries"),
         }
     }
 
@@ -290,7 +291,7 @@ pub(crate) fn build(
             results.groups += 1;
             results.rows.push(Row::Group {
                 key: GroupKey::Saved,
-                label: SharedString::from("Saved queries"),
+                label: SharedString::from(t("Saved queries")),
                 driver: None,
                 count: hits.len(),
                 collapsed: is_collapsed,

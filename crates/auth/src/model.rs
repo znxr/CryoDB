@@ -1,5 +1,6 @@
 use domain::{DriverKind, Environment};
 use gpui::SharedString;
+use ui::t;
 use ui::{Color, IconName, TextInput};
 
 use crate::drivers;
@@ -26,7 +27,7 @@ impl Section {
         Self::General,
     ];
 
-    pub(crate) const fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
             Self::Connection => "Connection method",
             Self::Authentication => "Authentication",
@@ -34,11 +35,11 @@ impl Section {
             Self::Ssh => "SSH tunnel",
             Self::Options => "Session & timeouts",
             Self::Advanced => "Driver parameters",
-            Self::General => "Group & color",
+            Self::General => t("Group & color"),
         }
     }
 
-    pub(crate) const fn icon(self) -> IconName {
+    pub(crate) fn icon(self) -> IconName {
         match self {
             Self::Connection => IconName::Server,
             Self::Authentication => IconName::Key,
@@ -50,7 +51,7 @@ impl Section {
         }
     }
 
-    pub(crate) const fn key(self) -> &'static str {
+    pub(crate) fn key(self) -> &'static str {
         match self {
             Self::Connection => "section-connection",
             Self::Authentication => "section-auth",
@@ -76,15 +77,15 @@ pub(crate) enum Method {
 }
 
 impl Method {
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::HostPort => "Host & port",
-            Self::Socket => "Socket",
-            Self::Url => "Connection URL",
+            Self::HostPort => t("Host & port"),
+            Self::Socket => t("Socket"),
+            Self::Url => t("Connection URL"),
         }
     }
 
-    pub(crate) const fn icon(self) -> IconName {
+    pub(crate) fn icon(self) -> IconName {
         match self {
             Self::HostPort => IconName::Server,
             Self::Socket => IconName::Plug,
@@ -107,61 +108,61 @@ pub(crate) enum AuthMethod {
 impl AuthMethod {
     pub(crate) fn label(self, driver: DriverKind) -> &'static str {
         match (self, driver) {
-            (Self::Password, DriverKind::SqlServer) => "SQL Server authentication",
-            (Self::Password, DriverKind::MongoDb) => "Username & password (SCRAM)",
-            (Self::Password, DriverKind::Redis) => "Password / ACL user",
-            (Self::Password, _) => "Username & password",
-            (Self::NoAuth, _) => "No authentication",
-            (Self::CloudToken, DriverKind::SqlServer) => "Microsoft Entra ID token",
+            (Self::Password, DriverKind::SqlServer) => t("SQL Server authentication"),
+            (Self::Password, DriverKind::MongoDb) => t("Username & password (SCRAM)"),
+            (Self::Password, DriverKind::Redis) => t("Password / ACL user"),
+            (Self::Password, _) => t("Username & password"),
+            (Self::NoAuth, _) => t("No authentication"),
+            (Self::CloudToken, DriverKind::SqlServer) => t("Microsoft Entra ID token"),
             (Self::CloudToken, DriverKind::MongoDb) => "AWS IAM",
-            (Self::CloudToken, _) => "IAM / cloud token",
-            (Self::Kerberos, _) => "Kerberos / GSSAPI",
-            (Self::Windows, _) => "Windows integrated",
+            (Self::CloudToken, _) => t("IAM / cloud token"),
+            (Self::Kerberos, _) => t("Kerberos / GSSAPI"),
+            (Self::Windows, _) => t("Windows integrated"),
             (Self::Ldap, _) => "LDAP",
-            (Self::Certificate, DriverKind::MongoDb) => "X.509 certificate",
-            (Self::Certificate, DriverKind::Oracle) => "Oracle Wallet",
-            (Self::Certificate, _) => "Client certificate",
+            (Self::Certificate, DriverKind::MongoDb) => t("X.509 certificate"),
+            (Self::Certificate, DriverKind::Oracle) => t("Oracle Wallet"),
+            (Self::Certificate, _) => t("Client certificate"),
         }
     }
 
-    pub(crate) const fn short(self) -> &'static str {
+    pub(crate) fn short(self) -> &'static str {
         match self {
             Self::Password => "Password",
             Self::NoAuth => "No auth",
             Self::CloudToken => "IAM token",
             Self::Kerberos => "Kerberos",
-            Self::Windows => "Windows",
+            Self::Windows => t("Windows"),
             Self::Ldap => "LDAP",
-            Self::Certificate => "Certificate",
+            Self::Certificate => t("Certificate"),
         }
     }
 
-    pub(crate) const fn uses_user(self) -> bool {
+    pub(crate) fn uses_user(self) -> bool {
         matches!(
             self,
             Self::Password | Self::CloudToken | Self::Kerberos | Self::Ldap
         )
     }
 
-    pub(crate) const fn uses_secret(self) -> bool {
+    pub(crate) fn uses_secret(self) -> bool {
         matches!(self, Self::Password | Self::CloudToken | Self::Ldap)
     }
 
-    pub(crate) const fn user_label(self) -> &'static str {
+    pub(crate) fn user_label(self) -> &'static str {
         match self {
-            Self::Kerberos => "Principal",
-            _ => "User",
+            Self::Kerberos => t("Principal"),
+            _ => t("User"),
         }
     }
 
-    pub(crate) const fn secret_label(self) -> &'static str {
+    pub(crate) fn secret_label(self) -> &'static str {
         match self {
-            Self::CloudToken => "Token",
-            _ => "Password",
+            Self::CloudToken => t("Token"),
+            _ => t("Password"),
         }
     }
 
-    pub(crate) const fn note(self) -> Option<&'static str> {
+    pub(crate) fn note(self) -> Option<&'static str> {
         match self {
             Self::Password | Self::Ldap => None,
             Self::NoAuth => {
@@ -174,9 +175,9 @@ impl AuthMethod {
                 Some("Uses the ticket in your Kerberos cache. Run kinit before connecting.")
             }
             Self::Windows => Some("Signs in as the current Windows account through SSPI."),
-            Self::Certificate => {
-                Some("Authenticates with the client certificate configured under SSL/TLS.")
-            }
+            Self::Certificate => Some(t(
+                "Authenticates with the client certificate configured under SSL/TLS.",
+            )),
         }
     }
 }
@@ -191,11 +192,11 @@ pub(crate) enum SshAuth {
 impl SshAuth {
     pub(crate) const ALL: [Self; 3] = [Self::Password, Self::Key, Self::Agent];
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Password => "Password",
             Self::Key => "Private key",
-            Self::Agent => "Agent",
+            Self::Agent => t("Agent"),
         }
     }
 }
@@ -222,7 +223,7 @@ impl ColorTag {
         Self::Gray,
     ];
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Self::None => "No color",
             Self::Red => "Red",
@@ -389,7 +390,10 @@ impl Field {
             Self::ReplicaSet => input.placeholder("rs0"),
             Self::Datacenter => input.placeholder("datacenter1"),
             Self::User => input.icon(IconName::User),
-            Self::Password => input.placeholder("Password").icon(IconName::Lock).masked(),
+            Self::Password => input
+                .placeholder(t("Password"))
+                .icon(IconName::Lock)
+                .masked(),
             Self::CaCert => input.placeholder("~/.postgresql/root.crt").mono(),
             Self::ClientCert => input.placeholder("~/.postgresql/client.crt").mono(),
             Self::ClientKey => input.placeholder("~/.postgresql/client.key").mono(),
@@ -397,16 +401,19 @@ impl Field {
             Self::SshPort => input.placeholder(DEFAULT_SSH_PORT).mono(),
             Self::SshUser => input.placeholder("ubuntu").icon(IconName::User),
             Self::SshPassword => input
-                .placeholder("SSH password")
+                .placeholder(t("SSH password"))
                 .icon(IconName::Lock)
                 .masked(),
             Self::SshKey => input.placeholder("~/.ssh/id_ed25519").mono(),
-            Self::SshPassphrase => input.placeholder("Optional").icon(IconName::Lock).masked(),
+            Self::SshPassphrase => input
+                .placeholder(t("Optional"))
+                .icon(IconName::Lock)
+                .masked(),
             Self::JumpHost => input.placeholder("user@jump.example.com:22").mono(),
             Self::ConnectTimeout | Self::QueryTimeout | Self::Keepalive => {
                 input.placeholder(timeout_default(self)).mono()
             }
-            Self::AppName => input.placeholder("Cryo"),
+            Self::AppName => input.placeholder(t("Cryo")),
             Self::StartupSql => return input.mono().multiline(4),
         };
         input.compact()

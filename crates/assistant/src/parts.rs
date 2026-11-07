@@ -148,7 +148,7 @@ pub(crate) fn open_sql(
     window.dispatch_action(
         Box::new(OpenSql {
             connection,
-            title: SharedString::from("Cryo AI query"),
+            title: SharedString::from(t("Cryo AI query")),
             sql,
         }),
         cx,
@@ -174,13 +174,13 @@ fn error_card(error: &ErrorPart, ix: usize, pcx: &PartCx, cx: &App) -> impl Into
     let retry = pcx.panel.clone();
     let copy_text = error.message.clone();
     let action = match error.kind {
-        ErrorKind::Settings => Button::new(part_id("error-settings", pcx, ix), "Open settings")
+        ErrorKind::Settings => Button::new(part_id("error-settings", pcx, ix), t("Open settings"))
             .icon(IconName::Settings)
             .style(ButtonStyle::Outlined)
             .size(ButtonSize::Compact)
             .on_click(|_, window, cx| window.dispatch_action(OpenSettings.boxed_clone(), cx))
             .into_any_element(),
-        ErrorKind::Retry => Button::new(part_id("error-retry", pcx, ix), "Retry")
+        ErrorKind::Retry => Button::new(part_id("error-retry", pcx, ix), t("Retry"))
             .icon(IconName::RotateCcw)
             .style(ButtonStyle::Outlined)
             .size(ButtonSize::Compact)
@@ -202,7 +202,7 @@ fn error_card(error: &ErrorPart, ix: usize, pcx: &PartCx, cx: &App) -> impl Into
         .bg(colors.danger.opacity(0.08))
         .context_menu(move |menu, _, _| {
             let text = copy_text.clone();
-            menu.entry("Copy error", Some(IconName::Copy), move |_, cx| {
+            menu.entry(t("Copy error"), Some(IconName::Copy), move |_, cx| {
                 copy(text.to_string(), cx)
             })
         })
@@ -253,16 +253,18 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
             let open = menu_sql.clone();
             let run = menu_sql.clone();
             let menu = menu
-                .entry("Copy code", Some(IconName::Copy), move |_, cx| {
+                .entry(t("Copy code"), Some(IconName::Copy), move |_, cx| {
                     copy(copy_sql.to_string(), cx)
                 })
                 .entry(OPEN_IN_EDITOR, Some(OPEN_ICON), move |window, cx| {
                     open_sql(connection, open.clone(), false, zoomed, window, cx)
                 });
             if runnable {
-                menu.entry("Run in editor", Some(IconName::Play), move |window, cx| {
-                    open_sql(connection, run.clone(), true, zoomed, window, cx)
-                })
+                menu.entry(
+                    t("Run in editor"),
+                    Some(IconName::Play),
+                    move |window, cx| open_sql(connection, run.clone(), true, zoomed, window, cx),
+                )
             } else {
                 menu
             }
@@ -289,26 +291,26 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                 .child(
                     IconButton::new(part_id("code-copy", pcx, ix), IconName::Copy)
                         .size(ButtonSize::Compact)
-                        .tooltip("Copy code")
+                        .tooltip(t("Copy code"))
                         .on_click(move |_, _, cx| copy(copy_text.to_string(), cx)),
                 )
                 .child(
-                    Button::new(part_id("code-open", pcx, ix), "Open")
+                    Button::new(part_id("code-open", pcx, ix), t("Open"))
                         .icon(OPEN_ICON)
                         .style(ButtonStyle::Ghost)
                         .size(ButtonSize::Compact)
-                        .tooltip("Open in a new editor tab")
+                        .tooltip(t("Open in a new editor tab"))
                         .on_click(move |_, window, cx| {
                             open_sql(connection, insert_sql.clone(), false, zoomed, window, cx)
                         }),
                 )
                 .when(runnable, |this| {
                     this.child(
-                        Button::new(part_id("code-run", pcx, ix), "Run")
+                        Button::new(part_id("code-run", pcx, ix), t("Run"))
                             .icon(IconName::Play)
                             .style(ButtonStyle::Subtle)
                             .size(ButtonSize::Compact)
-                            .tooltip("Open in a new editor tab and run")
+                            .tooltip(t("Open in a new editor tab and run"))
                             .on_click(move |_, window, cx| {
                                 open_sql(connection, run_sql.clone(), true, zoomed, window, cx)
                             }),
@@ -335,9 +337,9 @@ fn thinking_block(
     let message = pcx.message;
     let active = thinking.is_active();
     let label = match thinking.duration_ms {
-        _ if active => SharedString::from("Thinking…"),
+        _ if active => SharedString::from(t("Thinking…")),
         Some(ms) => SharedString::from(format!("Thought for {}", format_duration(ms))),
-        None => SharedString::from("Reasoning"),
+        None => SharedString::from(t("Reasoning")),
     };
     let expanded = thinking.expanded && !thinking.text.is_empty();
     let menu_text = thinking.text.clone();
@@ -383,7 +385,7 @@ fn thinking_block(
                     let text = menu_text.clone();
                     let panel = menu_panel.clone();
                     menu.entry(
-                        if expanded { "Collapse" } else { "Expand" },
+                        if expanded { t("Collapse") } else { t("Expand") },
                         Some(if expanded {
                             IconName::ChevronUp
                         } else {
@@ -396,7 +398,7 @@ fn thinking_block(
                         },
                     )
                     .entry(
-                        "Copy reasoning",
+                        t("Copy reasoning"),
                         Some(IconName::Copy),
                         move |_, cx| copy(text.to_string(), cx),
                     )
@@ -576,7 +578,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                     .child(approval_text(&tool.call.tool)),
             )
             .child(
-                Button::new(part_id("tool-reject", pcx, ix), "Reject")
+                Button::new(part_id("tool-reject", pcx, ix), t("Reject"))
                     .style(ButtonStyle::Outlined)
                     .size(ButtonSize::Compact)
                     .on_click(move |_, _, cx| {
@@ -588,7 +590,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                     }),
             )
             .child(
-                Button::new(part_id("tool-approve", pcx, ix), "Approve")
+                Button::new(part_id("tool-approve", pcx, ix), t("Approve"))
                     .icon(IconName::Check)
                     .style(ButtonStyle::Filled)
                     .size(ButtonSize::Compact)
@@ -610,7 +612,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
             .gap_1p5()
             .border_t_1()
             .border_color(colors.border_variant)
-            .child(section_label("Arguments"))
+            .child(section_label(t("Arguments")))
             .child(wrapped_code(
                 part_id("tool-args", pcx, ix),
                 tool.arguments.clone(),
@@ -618,7 +620,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                 cx,
             ))
             .when_some(tool.output.as_ref(), |this, output| {
-                this.child(section_label("Output"))
+                this.child(section_label(t("Output")))
                     .child(render_output(output, ix, pcx, cx))
             })
     });
@@ -635,9 +637,9 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
             let panel = menu_panel.clone();
             let arguments = menu_arguments.clone();
             let menu = menu
-                .header("Tool call")
+                .header(t("Tool call"))
                 .entry(
-                    if expanded { "Collapse" } else { "Expand" },
+                    if expanded { t("Collapse") } else { t("Expand") },
                     Some(if expanded {
                         IconName::ChevronUp
                     } else {
@@ -649,14 +651,14 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                             .ok();
                     },
                 )
-                .entry("Copy arguments", Some(IconName::Braces), move |_, cx| {
+                .entry(t("Copy arguments"), Some(IconName::Braces), move |_, cx| {
                     copy(arguments.to_string(), cx)
                 });
             let menu = match menu_output.clone() {
-                Some(output) => menu.entry("Copy output", Some(IconName::Copy), move |_, cx| {
+                Some(output) => menu.entry(t("Copy output"), Some(IconName::Copy), move |_, cx| {
                     copy(output.clone(), cx)
                 }),
-                None => menu.item(ContextMenuItem::new("Copy output").disabled(true)),
+                None => menu.item(ContextMenuItem::new(t("Copy output")).disabled(true)),
             };
             match menu_sql.clone() {
                 Some(sql) => {
@@ -675,9 +677,9 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
 
 fn approval_text(tool: &str) -> &'static str {
     match tool {
-        "create_index" => "Creates an index on the table. Approve to run it.",
+        "create_index" => t("Creates an index on the table. Approve to run it."),
         "explain_query" => "EXPLAIN ANALYZE executes the statement. Approve to run it.",
-        _ => "Changes the database. Review the SQL, then approve to run it.",
+        _ => t("Changes the database. Review the SQL, then approve to run it."),
     }
 }
 
@@ -761,14 +763,14 @@ fn mini_grid(table: Rc<TableView>, ix: usize, pcx: &PartCx, cx: &App) -> impl In
                     let csv = delimited(&menu_table.columns, &menu_table.rows, true);
                     let header = menu_table.columns.join(", ");
                     menu.header(format!("{} rows", menu_table.rows.len()))
-                        .entry("Copy as TSV", Some(IconName::Copy), move |_, cx| {
+                        .entry(t("Copy as TSV"), Some(IconName::Copy), move |_, cx| {
                             copy(tsv.clone(), cx)
                         })
-                        .entry("Copy as CSV", Some(IconName::FileText), move |_, cx| {
+                        .entry(t("Copy as CSV"), Some(IconName::FileText), move |_, cx| {
                             copy(csv.clone(), cx)
                         })
                         .entry(
-                            "Copy column names",
+                            t("Copy column names"),
                             Some(IconName::Columns),
                             move |_, cx| copy(header.clone(), cx),
                         )

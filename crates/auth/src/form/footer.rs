@@ -75,7 +75,7 @@ impl ConnectScreen {
                 h_flex()
                     .justify_between()
                     .child(
-                        Label::new("Connection URL")
+                        Label::new(t("Connection URL"))
                             .size(LabelSize::Small)
                             .medium()
                             .color(Color::Muted),
@@ -115,11 +115,11 @@ impl ConnectScreen {
                         )
                         .size(ButtonSize::Compact)
                         .tooltip(if self.url_copied {
-                            "Copied"
+                            t("Copied")
                         } else if masked {
-                            "Copy URL without password"
+                            t("Copy URL without password")
                         } else {
-                            "Copy URL"
+                            t("Copy URL")
                         })
                         .on_click(
                             cx.listener(move |this, _, _, cx| this.copy_preview_url(&copied, cx)),
@@ -164,9 +164,9 @@ impl ConnectScreen {
         let busy_state = self.pending.is_some();
         let test = match self.pending {
             Some(Pending::Test) => {
-                busy("connect-testing", "Testing…", false, cx).into_any_element()
+                busy("connect-testing", t("Testing…"), false, cx).into_any_element()
             }
-            _ => Button::new("connect-test", "Test connection")
+            _ => Button::new("connect-test", t("Test connection"))
                 .icon(IconName::Plug)
                 .style(ButtonStyle::Ghost)
                 .disabled(busy_state)
@@ -178,16 +178,16 @@ impl ConnectScreen {
             Some(Pending::Connect(_)) => h_flex()
                 .gap_2()
                 .child(
-                    Button::new("connect-cancel", "Cancel")
+                    Button::new("connect-cancel", t("Cancel"))
                         .style(ButtonStyle::Ghost)
                         .key_hint("Esc")
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.cancel_pending(cx);
                         })),
                 )
-                .child(busy("connect-connecting", "Connecting…", true, cx))
+                .child(busy("connect-connecting", t("Connecting…"), true, cx))
                 .into_any_element(),
-            _ => Button::new("connect-go", "Connect")
+            _ => Button::new("connect-go", t("Connect"))
                 .style(ButtonStyle::Filled)
                 .key_hint("Enter")
                 .disabled(busy_state)
@@ -206,7 +206,7 @@ impl ConnectScreen {
             .child(test)
             .child(h_flex().flex_1().min_w_0().children(self.render_result(cx)))
             .child(
-                Button::new("connect-save", "Save")
+                Button::new("connect-save", t("Save"))
                     .style(ButtonStyle::Ghost)
                     .disabled(busy_state)
                     .tooltip("Ctrl S")

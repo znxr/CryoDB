@@ -1,4 +1,5 @@
 use ui::IconName;
+use ui::t;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Mode {
@@ -13,7 +14,7 @@ impl Mode {
     pub(crate) const PREFIXED: [Mode; 4] =
         [Mode::Commands, Mode::Tables, Mode::Saved, Mode::History];
 
-    pub(crate) const fn prefix(self) -> &'static str {
+    pub(crate) fn prefix(self) -> &'static str {
         match self {
             Mode::All => "",
             Mode::Commands => ">",
@@ -23,13 +24,13 @@ impl Mode {
         }
     }
 
-    pub(crate) const fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Mode::All => "Everything",
             Mode::Commands => "Commands",
             Mode::Tables => "Tables & views",
-            Mode::Saved => "Saved queries",
-            Mode::History => "History",
+            Mode::Saved => t("Saved queries"),
+            Mode::History => t("History"),
         }
     }
 

@@ -31,11 +31,11 @@ impl AssistantPanel {
             .child(
                 EmptyState::new(
                     IconName::Sparkles,
-                    "Cryo AI is off",
-                    "Turn it on to chat about your schema, data and SQL.",
+                    t("Cryo AI is off"),
+                    t("Turn it on to chat about your schema, data and SQL."),
                 )
                 .action(
-                    Button::new("assistant-enable", "Turn on Cryo AI")
+                    Button::new("assistant-enable", t("Turn on Cryo AI"))
                         .icon(IconName::Power)
                         .style(ButtonStyle::Filled)
                         .size(ButtonSize::Compact)
@@ -51,9 +51,9 @@ impl AssistantPanel {
         let connection = self.sql_connection().and_then(|id| session.connection(id));
         let mut out = Vec::new();
         if self.snapshot.tab.is_some() && !self.context.hide_tab {
-            out.push(String::from(
+            out.push(String::from(t(
                 "Explain the SQL in my editor and how to make it faster",
-            ));
+            )));
         }
         match connection {
             Some(connection) => {
@@ -76,19 +76,19 @@ impl AssistantPanel {
                 if let Some(table) = largest {
                     out.push(format!("Describe {table} and show a few sample rows"));
                 }
-                out.push(String::from(
+                out.push(String::from(t(
                     "Which tables are the largest, and are any missing a primary key?",
-                ));
-                out.push(String::from(
+                )));
+                out.push(String::from(t(
                     "Find columns that look like foreign keys but have no index",
-                ));
+                )));
             }
             None => out.extend(
                 [
-                    "Write a query that finds duplicate emails in a users table",
-                    "When should I use EXISTS instead of a JOIN?",
-                    "How do I index a JSON column in PostgreSQL?",
-                    "Explain window functions with an example",
+                    t("Write a query that finds duplicate emails in a users table"),
+                    t("When should I use EXISTS instead of a JOIN?"),
+                    t("How do I index a JSON column in PostgreSQL?"),
+                    t("Explain window functions with an example"),
                 ]
                 .map(String::from),
             ),
@@ -101,7 +101,7 @@ impl AssistantPanel {
         let colors = cx.theme().colors;
         let message = AiStore::global(cx)
             .and_then(|store| store.read(cx).chat_config(0.0).err())
-            .unwrap_or_else(|| SharedString::from("Choose a provider and model in Settings."));
+            .unwrap_or_else(|| SharedString::from(t("Choose a provider and model in Settings.")));
         v_flex()
             .w_full()
             .max_w(SUGGESTIONS_WIDTH)
@@ -115,7 +115,7 @@ impl AssistantPanel {
                 h_flex()
                     .gap_2()
                     .child(Icon::new(IconName::Plug).size(IconSize::Small).color(Color::Accent))
-                    .child(Label::new("Connect a model").size(LabelSize::Small).semibold()),
+                    .child(Label::new(t("Connect a model")).size(LabelSize::Small).semibold()),
             )
             .child(
                 div()
@@ -129,9 +129,9 @@ impl AssistantPanel {
                     .text_size(rems_from_px(12.))
                     .line_height(rems_from_px(18.))
                     .text_color(colors.text_placeholder)
-                    .child("Cryo AI works with Anthropic, OpenAI, OpenRouter, Groq, local Ollama or LM Studio, and any OpenAI-compatible endpoint. Keys stay in the system keyring."),
+                    .child(t("Cryo AI works with Anthropic, OpenAI, OpenRouter, Groq, local Ollama or LM Studio, and any OpenAI-compatible endpoint. Keys stay in the system keyring.")),
             )
-            .child(h_flex().child(open_settings_button("assistant-setup", "Open AI settings")))
+            .child(h_flex().child(open_settings_button("assistant-setup", t("Open AI settings"))))
     }
 
     pub(crate) fn render_empty(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -140,12 +140,12 @@ impl AssistantPanel {
         let zoomed = self.snapshot.zoomed;
         let ready = self.is_ready(cx);
         let greeting = match (ready, self.connection_name(cx)) {
-            (false, _) => SharedString::from("Connect a model to start chatting."),
+            (false, _) => SharedString::from(t("Connect a model to start chatting.")),
             (true, Some(name)) => SharedString::from(format!(
                 "Ask about schema, data, performance or SQL on {name}."
             )),
             (true, None) => {
-                SharedString::from("Connect to a database to ask about its schema and data.")
+                SharedString::from(t("Connect to a database to ask about its schema and data."))
             }
         };
         let setup = (!ready).then(|| self.render_setup(cx));
@@ -209,12 +209,12 @@ impl AssistantPanel {
                         let copy_text = menu_text.clone();
                         let send_weak = menu_weak.clone();
                         let edit_weak = menu_weak.clone();
-                        menu.entry("Send", Some(IconName::Send), move |_, cx| {
+                        menu.entry(t("Send"), Some(IconName::Send), move |_, cx| {
                             let text = send.clone();
                             send_weak.update(cx, |this, cx| this.submit(text, cx)).ok();
                         })
                         .entry(
-                            "Edit before sending",
+                            t("Edit before sending"),
                             Some(IconName::Pencil),
                             move |window, cx| {
                                 let text = edit.to_string();
@@ -229,7 +229,7 @@ impl AssistantPanel {
                             },
                         )
                         .entry(
-                            "Copy prompt",
+                            t("Copy prompt"),
                             Some(IconName::Copy),
                             move |_, cx| copy(copy_text.to_string(), cx),
                         )
@@ -272,7 +272,7 @@ impl AssistantPanel {
                             .items_center()
                             .gap_1()
                             .child(
-                                Label::new("How can Cryo AI help?")
+                                Label::new(t("How can Cryo AI help?"))
                                     .size(if zoomed {
                                         LabelSize::Title
                                     } else {

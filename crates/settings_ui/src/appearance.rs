@@ -22,8 +22,8 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
         rows.push(
             SettingRow::new(
                 "appearance.glass",
-                "Glass",
-                "Let Omarchy's blur show through the window background. Text stays sharp.",
+                t("Glass"),
+                t("Let Omarchy's blur show through the window background. Text stays sharp."),
                 switch("glass", appearance.glass, |s| {
                     s.appearance.glass = !s.appearance.glass
                 }),
@@ -34,8 +34,8 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
             rows.push(
                 SettingRow::new(
                     "appearance.glass_opacity",
-                    "Glass strength",
-                    "How much of the desktop shows through.",
+                    t("Glass strength"),
+                    t("How much of the desktop shows through."),
                     segmented(
                         "glass-opacity",
                         GLASS_LEVELS,
@@ -52,29 +52,70 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
     rows
 }
 
+pub fn language_select(id: &'static str, settings: &Settings) -> Select {
+    let current = settings.appearance.language.clone();
+    let system = i18n::LANGUAGES[i18n::language_index(i18n::system_language())].name;
+    let label: SharedString = if current.is_empty() || current.as_ref() == "system" {
+        format!("{} ({system})", t("System")).into()
+    } else {
+        i18n::LANGUAGES[i18n::language_index(&current)].name.into()
+    };
+    let system_option = SelectOption::new(format!("{} ({system})", t("System")))
+        .selected(current.as_ref() == "system" || current.is_empty())
+        .on_select(|_, cx| {
+            Settings::update(cx, |s| {
+                s.appearance.language = SharedString::new_static("system")
+            })
+        });
+    Select::new(id, label)
+        .icon(IconName::Globe)
+        .size(ButtonSize::Compact)
+        .options(
+            std::iter::once(system_option).chain(i18n::LANGUAGES.into_iter().map(
+                move |language| {
+                    let selected = current.as_ref() == language.code;
+                    SelectOption::new(language.name)
+                        .selected(selected)
+                        .on_select(move |_, cx| {
+                            Settings::update(cx, |s| {
+                                s.appearance.language = SharedString::new_static(language.code)
+                            })
+                        })
+                },
+            )),
+        )
+}
+
 fn base_rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
     let appearance = &settings.appearance;
     vec![
         SettingRow::new(
+            "appearance.language",
+            t("Language"),
+            t("Language of menus, buttons and messages. Your data is never translated."),
+            language_select("settings-language", settings),
+        )
+        .reset(|s| s.appearance.language = AppearanceSettings::default().language),
+        SettingRow::new(
             "appearance.theme",
-            "Theme",
-            "Color scheme for every window.",
+            t("Theme"),
+            t("Color scheme for every window."),
             theme_cards(&appearance.theme, cx),
         )
         .stacked()
         .reset(|s| s.appearance.theme = AppearanceSettings::default().theme),
         SettingRow::new(
             "appearance.accent",
-            "Accent color",
-            "Focus rings, selections, primary buttons and the cursor.",
+            t("Accent color"),
+            t("Focus rings, selections, primary buttons and the cursor."),
             accent_swatches(appearance.accent, cx),
         )
         .stacked()
         .reset(|s| s.appearance.accent = AppearanceSettings::default().accent),
         SettingRow::new(
             "appearance.ui_font_size",
-            "UI font size",
-            "Text size for panels, menus and tabs.",
+            t("UI font size"),
+            t("Text size for panels, menus and tabs."),
             font_size_select("ui-font-size", appearance.ui_font_size, |s, size| {
                 s.appearance.ui_font_size = size
             }),
@@ -82,8 +123,8 @@ fn base_rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
         .reset(|s| s.appearance.ui_font_size = AppearanceSettings::default().ui_font_size),
         SettingRow::new(
             "appearance.mono_font_size",
-            "Editor font size",
-            "Text size for the SQL editor, result grids and code blocks.",
+            t("Editor font size"),
+            t("Text size for the SQL editor, result grids and code blocks."),
             font_size_select("mono-font-size", appearance.mono_font_size, |s, size| {
                 s.appearance.mono_font_size = size
             }),
@@ -91,8 +132,8 @@ fn base_rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
         .reset(|s| s.appearance.mono_font_size = AppearanceSettings::default().mono_font_size),
         SettingRow::new(
             "appearance.density",
-            "Density",
-            "Row height and padding in trees, lists and grids.",
+            t("Density"),
+            t("Row height and padding in trees, lists and grids."),
             segmented("density", DENSITIES, appearance.density, |s, density| {
                 s.appearance.density = density
             }),
@@ -100,8 +141,8 @@ fn base_rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
         .reset(|s| s.appearance.density = AppearanceSettings::default().density),
         SettingRow::new(
             "appearance.show_status_bar",
-            "Show status bar",
-            "Connection, cursor and notifications at the bottom of the window.",
+            t("Show status bar"),
+            t("Connection, cursor and notifications at the bottom of the window."),
             switch("show-status-bar", appearance.show_status_bar, |s| {
                 s.appearance.show_status_bar = !s.appearance.show_status_bar
             }),
@@ -124,8 +165,8 @@ fn theme_card(ix: usize, meta: ThemeMeta, selected: bool, cx: &App) -> Stateful<
     let colors = &cx.theme().colors;
     let name = meta.name.clone();
     let appearance = match meta.appearance {
-        Appearance::Dark => "Dark",
-        Appearance::Light => "Light",
+        Appearance::Dark => t("Dark"),
+        Appearance::Light => t("Light"),
     };
     v_flex()
         .id(("theme-card", ix))

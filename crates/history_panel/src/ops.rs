@@ -47,7 +47,7 @@ pub(crate) fn save_to_saved(row: &EntryRow, cx: &mut App) {
         tags: vec![Arc::from("history")],
         shared: false,
         starred: false,
-        owner: Arc::from("You"),
+        owner: Arc::from(t("You")),
         updated: Arc::from("now"),
         updated_at: session::now_unix(),
     };
@@ -55,7 +55,7 @@ pub(crate) fn save_to_saved(row: &EntryRow, cx: &mut App) {
     session::notify(
         cx,
         NotificationLevel::Success,
-        "Query saved",
+        t("Query saved"),
         format!("{name} · Saved queries › {}", session::DEFAULT_SAVED_FOLDER),
     );
 }

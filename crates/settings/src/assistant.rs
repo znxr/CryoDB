@@ -1,3 +1,4 @@
+use i18n::t;
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum ChatMode {
     #[default]
@@ -9,19 +10,19 @@ pub enum ChatMode {
 impl ChatMode {
     pub const ALL: [ChatMode; 3] = [Self::Ask, Self::Draft, Self::RunReadOnly];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Ask => "Keep in reply",
             Self::Draft => "Draft to editor",
-            Self::RunReadOnly => "Run read-only",
+            Self::RunReadOnly => t("Run read-only"),
         }
     }
 
-    pub const fn description(self) -> &'static str {
+    pub fn description(self) -> &'static str {
         match self {
             Self::Ask => "Open or run it from the code card",
             Self::Draft => "Opens in an editor tab, not run",
-            Self::RunReadOnly => "Opens and runs when it only reads",
+            Self::RunReadOnly => t("Opens and runs when it only reads"),
         }
     }
 

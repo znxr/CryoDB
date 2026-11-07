@@ -1,3 +1,4 @@
+use i18n::t;
 use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
@@ -70,7 +71,7 @@ pub fn relative_time(timestamp: i64, now: i64) -> Arc<str> {
         60..3_600 => format!("{} min ago", elapsed / 60),
         _ => match day_gap(timestamp, now) {
             Some(..=0) => format!("{} h ago", elapsed / 3_600),
-            Some(1) => String::from("Yesterday"),
+            Some(1) => String::from(t("Yesterday")),
             Some(gap) if gap < 7 => format!("{gap} days ago"),
             _ => match (local(timestamp), local(now)) {
                 (Some(then), Some(now)) if then.year() == now.year() => {

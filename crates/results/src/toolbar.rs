@@ -31,7 +31,7 @@ impl ResultsView {
             .when_some(statement, |this, statement| {
                 this.context_menu(move |menu, _, _| {
                     let statement = statement.clone();
-                    menu.entry("Copy statement", Some(IconName::Copy), move |_, cx| {
+                    menu.entry(t("Copy statement"), Some(IconName::Copy), move |_, cx| {
                         copy_to_clipboard(cx, statement.clone());
                     })
                 })
@@ -45,11 +45,11 @@ impl ResultsView {
                     .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
             }));
 
-        let export = Select::new("results-export", "Export")
+        let export = Select::new("results-export", t("Export"))
             .icon(IconName::Download)
             .size(ButtonSize::Compact)
             .disabled(self.exporting.is_some())
-            .tooltip("Save the rows as shown to a file")
+            .tooltip(t("Save the rows as shown to a file"))
             .options(ExportFormat::ALL.into_iter().map(|format| {
                 let view = weak.clone();
                 SelectOption::new(format.label())
@@ -116,7 +116,7 @@ impl ResultsView {
                             .icon(IconName::EyeOff)
                             .size(ButtonSize::Compact)
                             .style(ButtonStyle::Ghost)
-                            .tooltip("Show all columns")
+                            .tooltip(t("Show all columns"))
                             .on_click(cx.listener(|this, _, _, cx| this.show_all_columns(cx))),
                     )
                 })
@@ -124,7 +124,7 @@ impl ResultsView {
                     this.child(
                         IconButton::new("results-semantic", IconName::Sparkles)
                             .size(ButtonSize::Compact)
-                            .tooltip("Semantic search over the vector column")
+                            .tooltip(t("Semantic search over the vector column"))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.open_semantic_search(window, cx)
                             })),
@@ -137,7 +137,7 @@ impl ResultsView {
                             IconButton::new("results-filter", IconName::Filter)
                                 .size(ButtonSize::Compact)
                                 .selected(self.filter_bar)
-                                .tooltip("Filter rows")
+                                .tooltip(t("Filter rows"))
                                 .on_click(cx.listener(|this, _, _, cx| this.toggle_filter_bar(cx))),
                         )
                         .when(!self.filters.is_empty(), |this| {
@@ -148,7 +148,7 @@ impl ResultsView {
                     IconButton::new("results-copy", IconName::Copy)
                         .size(ButtonSize::Compact)
                         .disabled(self.selection.is_none())
-                        .tooltip_with_key("Copy selection", "Ctrl C")
+                        .tooltip_with_key(t("Copy selection"), "Ctrl C")
                         .on_click(cx.listener(|this, _, _, cx| this.copy_selection(cx))),
                 )
                 .child(export)
@@ -161,10 +161,10 @@ impl ResultsView {
         let colors = cx.theme().colors;
         let tooltip: SharedString = match self.read_only_reason() {
             Some(reason) => reason,
-            None if self.changes.is_empty() => SharedString::from(
+            None if self.changes.is_empty() => SharedString::from(t(
                 "Editable · Double-click, Enter or type to edit a cell. Delete marks rows, Ctrl S saves.",
-            ),
-            None => SharedString::from("Changes are kept here until you save or discard them"),
+            )),
+            None => SharedString::from(t("Changes are kept here until you save or discard them")),
         };
         let status = h_flex()
             .id("results-edit-status")
@@ -181,7 +181,7 @@ impl ResultsView {
         let ready = self.ready_source().is_some();
         let add = IconButton::new("results-add-row", IconName::Plus)
             .size(ButtonSize::Compact)
-            .tooltip_with_key("Add row", "Insert")
+            .tooltip_with_key(t("Add row"), t("Insert"))
             .on_click(cx.listener(|this, _, window, cx| this.add_row(window, cx)));
         let history = (self.can_undo() || self.can_redo()).then(|| {
             h_flex()
@@ -189,14 +189,14 @@ impl ResultsView {
                     IconButton::new("results-undo", IconName::Undo)
                         .size(ButtonSize::Compact)
                         .disabled(!self.can_undo())
-                        .tooltip_with_key("Undo change", "Ctrl Z")
+                        .tooltip_with_key(t("Undo change"), "Ctrl Z")
                         .on_click(cx.listener(|this, _, window, cx| this.undo(window, cx))),
                 )
                 .child(
                     IconButton::new("results-redo", IconName::Redo)
                         .size(ButtonSize::Compact)
                         .disabled(!self.can_redo())
-                        .tooltip_with_key("Redo change", "Ctrl Shift Z")
+                        .tooltip_with_key(t("Redo change"), "Ctrl Shift Z")
                         .on_click(cx.listener(|this, _, window, cx| this.redo(window, cx))),
                 )
         });
@@ -229,7 +229,7 @@ impl ResultsView {
                 .child(
                     IconButton::new("results-copy-changes", IconName::Code)
                         .size(ButtonSize::Compact)
-                        .tooltip("Copy the SQL these changes run")
+                        .tooltip(t("Copy the SQL these changes run"))
                         .on_click(move |_, _, cx| {
                             if let Some(sql) = sql.clone() {
                                 copy_to_clipboard(cx, sql);
@@ -237,19 +237,19 @@ impl ResultsView {
                         }),
                 )
                 .child(
-                    Button::new("results-discard", "Discard")
+                    Button::new("results-discard", t("Discard"))
                         .size(ButtonSize::Compact)
                         .style(ButtonStyle::Ghost)
                         .disabled(applying)
                         .on_click(cx.listener(|this, _, _, cx| this.discard_changes(cx))),
                 )
                 .child(
-                    Button::new("results-apply", "Save changes")
+                    Button::new("results-apply", t("Save changes"))
                         .icon(IconName::Check)
                         .size(ButtonSize::Compact)
                         .style(ButtonStyle::Filled)
                         .disabled(applying)
-                        .tooltip("Save to the database (Ctrl S)")
+                        .tooltip(t("Save to the database (Ctrl S)"))
                         .on_click(cx.listener(|this, _, _, cx| this.apply_changes(cx))),
                 )
                 .into_any_element(),

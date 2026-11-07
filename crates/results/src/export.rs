@@ -39,14 +39,14 @@ impl ExportFormat {
         Self::Markdown,
     ];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Csv => "CSV",
             Self::Tsv => "TSV",
             Self::Json => "JSON",
             Self::SqlInsert => "SQL INSERT",
             Self::Markdown => "Markdown",
-            Self::Xlsx => "Excel (XLSX)",
+            Self::Xlsx => t("Excel (XLSX)"),
         }
     }
 
@@ -92,7 +92,7 @@ async fn pick_path(name: &str, cx: &mut AsyncApp) -> Option<PathBuf> {
                 session::notify(
                     cx,
                     NotificationLevel::Error,
-                    "Export failed",
+                    t("Export failed"),
                     error.to_string(),
                 )
             })
@@ -111,12 +111,12 @@ fn report(cx: &mut App, written: io::Result<PathBuf>, rows: Option<usize>) {
                 Some(rows) => format!("{} rows written to {target}", thousands(rows)),
                 None => format!("Written to {target}"),
             };
-            session::notify(cx, NotificationLevel::Success, "Export finished", body);
+            session::notify(cx, NotificationLevel::Success, t("Export finished"), body);
         }
         Err(error) => session::notify(
             cx,
             NotificationLevel::Error,
-            "Export failed",
+            t("Export failed"),
             error.to_string(),
         ),
     }
@@ -273,7 +273,7 @@ fn workbook(result: &dyn ResultSet, cols: &[usize], rows: &RowView) -> Result<Wo
         if sheets > 1 {
             sheet.set_name(format!("Results {}", sheet_ix + 1))?;
         } else {
-            sheet.set_name("Results")?;
+            sheet.set_name(t("Results"))?;
         }
         write_sheet(sheet, result, cols, rows, range, &styles)?;
     }

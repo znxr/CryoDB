@@ -17,7 +17,7 @@ pub(crate) fn hit_menu(menu: ContextMenu, hit: &SearchHit, driver: DriverKind) -
     let menu = match table_target(hit) {
         Some((table, kind)) => menu
             .action(
-                "Open data",
+                t("Open data"),
                 Some(IconName::Table),
                 OpenTable {
                     connection,
@@ -27,7 +27,7 @@ pub(crate) fn hit_menu(menu: ContextMenu, hit: &SearchHit, driver: DriverKind) -
                 .boxed_clone(),
             )
             .action(
-                "View structure",
+                t("View structure"),
                 Some(IconName::Table2),
                 OpenStructure {
                     connection,
@@ -38,15 +38,15 @@ pub(crate) fn hit_menu(menu: ContextMenu, hit: &SearchHit, driver: DriverKind) -
             .separator(),
         None => match open_action(hit, driver) {
             Some(action) => menu
-                .action("Show definition", Some(IconName::Code), action)
+                .action(t("Show definition"), Some(IconName::Code), action)
                 .separator(),
             None => menu,
         },
     };
-    menu.entry("Copy name", Some(IconName::Copy), move |_, cx| {
+    menu.entry(t("Copy name"), Some(IconName::Copy), move |_, cx| {
         copy_text(name.clone(), cx)
     })
-    .entry("Copy path", Some(IconName::Link), move |_, cx| {
+    .entry(t("Copy path"), Some(IconName::Link), move |_, cx| {
         copy_text(path.clone(), cx)
     })
 }
@@ -55,17 +55,17 @@ pub(crate) fn saved_menu(menu: ContextMenu, hit: &SavedHit) -> ContextMenu {
     let name = hit.name.clone();
     let statement = hit.statement.clone();
     menu.header(hit.name.clone())
-        .action("Open", Some(IconName::FileCode), open_saved(hit))
+        .action(t("Open"), Some(IconName::FileCode), open_saved(hit))
         .action(
-            "Show in saved queries",
+            t("Show in saved queries"),
             Some(IconName::Bookmark),
             RevealSavedQuery { id: hit.id }.boxed_clone(),
         )
         .separator()
-        .entry("Copy SQL", Some(IconName::Code), move |_, cx| {
+        .entry(t("Copy SQL"), Some(IconName::Code), move |_, cx| {
             copy_text(statement.clone(), cx)
         })
-        .entry("Copy name", Some(IconName::Copy), move |_, cx| {
+        .entry(t("Copy name"), Some(IconName::Copy), move |_, cx| {
             copy_text(name.clone(), cx)
         })
 }

@@ -22,7 +22,7 @@ impl Workspace {
                     .flex_none()
                     .rounded_md(),
             )
-            .child(Label::new("Cryo").semibold())
+            .child(Label::new(t("Cryo")).semibold())
     }
 
     fn render_search(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -50,7 +50,7 @@ impl Workspace {
             )
             .child(
                 div().flex_1().min_w_0().overflow_hidden().child(
-                    Label::new("Go to a table, query or command…")
+                    Label::new(t("Go to a table, query or command…"))
                         .size(LabelSize::Small)
                         .color(Color::Placeholder)
                         .truncate(),
@@ -79,7 +79,7 @@ impl Workspace {
             .child(
                 IconButton::new("toggle-left-dock", IconName::PanelLeft)
                     .selected(sidebar_open)
-                    .tooltip_with_action("Toggle sidebar", &ToggleLeftDock, cx)
+                    .tooltip_with_action(t("Toggle sidebar"), &ToggleLeftDock, cx)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(ToggleLeftDock.boxed_clone(), cx)
                     }),
@@ -89,7 +89,7 @@ impl Workspace {
                     IconButton::new("toggle-assistant", IconName::Sparkles)
                         .selected(assistant_open)
                         .icon_color(Color::Default)
-                        .tooltip_with_action("Cryo AI", &ToggleAssistant, cx)
+                        .tooltip_with_action(t("Cryo AI"), &ToggleAssistant, cx)
                         .on_click(|_, window, cx| {
                             window.dispatch_action(ToggleAssistant.boxed_clone(), cx)
                         }),
@@ -98,7 +98,7 @@ impl Workspace {
             .when(gated, |this| {
                 this.child(
                     IconButton::new("title-open-settings", IconName::Settings)
-                        .tooltip_with_action("Settings", &OpenSettings, cx)
+                        .tooltip_with_action(t("Settings"), &OpenSettings, cx)
                         .on_click(|_, window, cx| {
                             window.dispatch_action(OpenSettings.boxed_clone(), cx)
                         }),

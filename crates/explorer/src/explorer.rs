@@ -47,7 +47,7 @@ impl Explorer {
         let expanded = tree::default_expanded(session.read(cx).connections());
         let filter = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Filter objects")
+                .placeholder(t("Filter objects"))
                 .icon(IconName::Search)
                 .compact()
         });
@@ -236,7 +236,7 @@ impl Explorer {
                     session::notify(
                         cx,
                         domain::NotificationLevel::Error,
-                        "Could not switch database",
+                        t("Could not switch database"),
                         error.to_string(),
                     )
                 })
@@ -340,7 +340,7 @@ impl Explorer {
                             ),
                             ConnectionStatus::Failed => this
                                 .child(
-                                    Button::new(("explorer-retry", id.0), "Retry")
+                                    Button::new(("explorer-retry", id.0), t("Retry"))
                                         .icon(IconName::RotateCcw)
                                         .size(ButtonSize::Compact)
                                         .style(ButtonStyle::Outlined)
@@ -383,13 +383,13 @@ impl Explorer {
         if self.rows.is_empty() {
             let (title, description) = if self.options.query.is_empty() {
                 (
-                    "No connections",
-                    "Add a connection to start browsing schemas.",
+                    t("No connections"),
+                    t("Add a connection to start browsing schemas."),
                 )
             } else {
                 (
-                    "No matching objects",
-                    "Try another name or press Escape to clear the filter.",
+                    t("No matching objects"),
+                    t("Try another name or press Escape to clear the filter."),
                 )
             };
             return div()

@@ -9,3 +9,4 @@ actions.workspace = true
 smallvec.workspace = true
 gpui.workspace = true
 theme.workspace = true
+i18n.workspace = true

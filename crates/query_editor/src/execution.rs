@@ -157,13 +157,13 @@ impl QueryItem {
             .run_target(RunScope::Current, cx)
             .map(|target| target.kind)
         {
-            Some(TargetKind::Selection) => "Run selection",
+            Some(TargetKind::Selection) => t("Run selection"),
             Some(TargetKind::Statement)
                 if statement_count(self.language(cx), &self.document.doc.text) > 1 =>
             {
-                "Run statement"
+                t("Run statement")
             }
-            _ => "Run",
+            _ => t("Run"),
         }
     }
 
@@ -287,7 +287,7 @@ impl QueryItem {
         self.results.update(cx, |results, cx| {
             results.show_notice(
                 IconName::Stop,
-                "Query cancelled",
+                t("Query cancelled"),
                 format!("Stopped after {}.", duration_label(wall)),
                 cx,
             );
@@ -332,7 +332,7 @@ impl QueryItem {
             .sum();
         let elapsed: Duration = outcomes.iter().map(|outcome| outcome.elapsed).sum();
         let title = match (affected, outcomes.len()) {
-            (0, 1) => String::from("Statement executed"),
+            (0, 1) => String::from(t("Statement executed")),
             (0, count) => format!("{count} statements executed"),
             (affected, _) => format!("{} affected", rows_label(affected)),
         };
@@ -382,7 +382,7 @@ impl QueryItem {
                 self.reveal_offset(offset, cx);
                 format!("Query failed at line {}", self.document.cursor.line + 1)
             }
-            None => String::from("Query failed"),
+            None => String::from(t("Query failed")),
         };
         self.results.update(cx, |results, cx| {
             results.show_notice(IconName::XCircle, title, message, cx);
@@ -400,8 +400,8 @@ impl QueryItem {
         self.results.update(cx, |results, cx| {
             results.show_notice(
                 IconName::AlertTriangle,
-                "Connection not found",
-                "This tab's connection was removed. Pick another one from the toolbar.",
+                t("Connection not found"),
+                t("This tab's connection was removed. Pick another one from the toolbar."),
                 cx,
             );
         });
@@ -428,12 +428,12 @@ impl QueryItem {
                 results.show_notice(
                     IconName::Loader,
                     format!("Connecting to {name}…"),
-                    "The query runs as soon as the connection is open.",
+                    t("The query runs as soon as the connection is open."),
                     cx,
                 );
                 return;
             }
-            let detail = reason.unwrap_or_else(|| String::from("Connect to run this query."));
+            let detail = reason.unwrap_or_else(|| String::from(t("Connect to run this query.")));
             results.show_notice(
                 IconName::Unplug,
                 format!("{name} is not connected"),
@@ -441,7 +441,7 @@ impl QueryItem {
                 cx,
             );
             results.set_notice_action(
-                "Connect",
+                t("Connect"),
                 IconName::Plug,
                 move |_, cx| {
                     weak.update(cx, |item, cx| item.connect_and_run(cx)).ok();

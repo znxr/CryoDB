@@ -5,7 +5,7 @@ use crate::{ResultsView, clipboard::copy_to_clipboard, format::thousands, rows::
 fn page_size_label(size: Option<usize>) -> String {
     match size {
         Some(size) => format!("{} / page", thousands(size)),
-        None => "All rows".to_owned(),
+        None => t("All rows").to_owned(),
     }
 }
 
@@ -24,7 +24,7 @@ impl ResultsView {
         let page_label = if let Some((label, _)) = server.as_ref() {
             label.clone()
         } else if range.is_empty() {
-            "No rows".to_owned()
+            t("No rows").to_owned()
         } else {
             let truncated = self
                 .result
@@ -71,7 +71,7 @@ impl ResultsView {
                     let clear = view.clone();
                     let all = view.clone();
                     menu.item(
-                        ContextMenuItem::new("Copy summary")
+                        ContextMenuItem::new(t("Copy summary"))
                             .icon(IconName::Copy)
                             .disabled(text.is_none())
                             .on_click(move |_, cx| {
@@ -80,11 +80,11 @@ impl ResultsView {
                                 }
                             }),
                     )
-                    .entry("Select all", Some(IconName::Table), move |_, cx| {
+                    .entry(t("Select all"), Some(IconName::Table), move |_, cx| {
                         all.update(cx, |this, cx| this.select_all(cx)).ok();
                     })
                     .entry(
-                        "Clear selection",
+                        t("Clear selection"),
                         Some(IconName::Close),
                         move |_, cx| {
                             clear.update(cx, |this, cx| this.clear_selection(cx)).ok();
@@ -106,7 +106,7 @@ impl ResultsView {
                 }),
             )
             .child(
-                Label::new(summary_text.unwrap_or_else(|| "No selection".into()))
+                Label::new(summary_text.unwrap_or_else(|| t("No selection").into()))
                     .size(LabelSize::Small)
                     .color(if has_summary {
                         Color::Default
@@ -144,7 +144,7 @@ impl ResultsView {
                             move |menu, _, _| {
                                 let clear = view.clone();
                                 menu.entry(
-                                    "Clear filters",
+                                    t("Clear filters"),
                                     Some(IconName::FilterX),
                                     move |_, cx| {
                                         clear.update(cx, |this, cx| this.clear_filters(cx)).ok();
@@ -186,14 +186,14 @@ impl ResultsView {
                 IconButton::new("page-first", IconName::ArrowLeft)
                     .size(ButtonSize::Compact)
                     .disabled(self.page == 0)
-                    .tooltip("First page · Ctrl Alt Home")
+                    .tooltip(t("First page · Ctrl Alt Home"))
                     .on_click(cx.listener(|this, _, _, cx| this.set_page(0, cx))),
             )
             .child(
                 IconButton::new("page-prev", IconName::ChevronLeft)
                     .size(ButtonSize::Compact)
                     .disabled(self.page == 0)
-                    .tooltip("Previous page · Ctrl ←")
+                    .tooltip(t("Previous page · Ctrl ←"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let page = this.page.saturating_sub(1);
                         this.set_page(page, cx)
@@ -213,7 +213,7 @@ impl ResultsView {
                 IconButton::new("page-next", IconName::ChevronRight)
                     .size(ButtonSize::Compact)
                     .disabled(self.page >= last_page)
-                    .tooltip("Next page · Ctrl →")
+                    .tooltip(t("Next page · Ctrl →"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let page = this.page + 1;
                         this.set_page(page, cx)
@@ -223,7 +223,7 @@ impl ResultsView {
                 IconButton::new("page-last", IconName::ArrowRight)
                     .size(ButtonSize::Compact)
                     .disabled(self.page >= last_page)
-                    .tooltip("Last page · Ctrl Alt End")
+                    .tooltip(t("Last page · Ctrl Alt End"))
                     .on_click(cx.listener(move |this, _, _, cx| this.set_page(last_page, cx))),
             );
 

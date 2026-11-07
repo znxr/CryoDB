@@ -11,7 +11,7 @@ use crate::{
 impl ConnectScreen {
     pub(crate) fn security_summary(&self) -> SharedString {
         if !self.form.ssl {
-            return SharedString::new_static("Off");
+            return SharedString::new_static(t("Off"));
         }
         let modes = drivers::ssl_modes(self.form.driver);
         let mode = modes.get(self.form.ssl_mode).copied().unwrap_or(modes[0]);
@@ -68,8 +68,8 @@ impl ConnectScreen {
                 this.errors.retain(|(field, _)| *field != Field::ClientCert);
                 cx.notify();
             })),
-            "Use SSL/TLS",
-            "Encrypt traffic between Cryo and the server.",
+            t("Use SSL/TLS"),
+            t("Encrypt traffic between Cryo and the server."),
             cx,
         );
         if !ssl {
@@ -81,16 +81,16 @@ impl ConnectScreen {
             .child(toggle)
             .child(
                 row()
-                    .child(control("SSL mode", self.render_ssl_mode(cx), cx))
+                    .child(control(t("SSL mode"), self.render_ssl_mode(cx), cx))
                     .child(fixed(
                         px(200.),
-                        control("Minimum TLS version", self.render_tls_version(cx), cx),
+                        control(t("Minimum TLS version"), self.render_tls_version(cx), cx),
                     )),
             )
             .when(sql_server, |this| {
                 this.child(
                     Checkbox::new("connect-trust-cert", self.form.trust_server_cert)
-                        .label("Trust server certificate (skip chain validation)")
+                        .label(t("Trust server certificate (skip chain validation)"))
                         .on_click(cx.listener(|this, _, _, cx| {
                             this.form.trust_server_cert = !this.form.trust_server_cert;
                             cx.notify();
@@ -98,19 +98,19 @@ impl ConnectScreen {
                 )
             })
             .child(self.field_with(
-                "CA certificate",
+                t("CA certificate"),
                 Field::CaCert,
                 self.browse("connect-browse-ca", Field::CaCert),
                 cx,
             ))
             .child(self.field_with(
-                "Client certificate",
+                t("Client certificate"),
                 Field::ClientCert,
                 self.browse("connect-browse-cert", Field::ClientCert),
                 cx,
             ))
             .child(self.field_with(
-                "Client key",
+                t("Client key"),
                 Field::ClientKey,
                 self.browse("connect-browse-key", Field::ClientKey),
                 cx,

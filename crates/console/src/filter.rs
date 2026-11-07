@@ -1,4 +1,5 @@
 use domain::ConsoleLevel;
+use ui::t;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub(crate) enum LevelFilter {
@@ -21,11 +22,11 @@ impl LevelFilter {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::All => "All",
-            Self::Queries => "Queries",
-            Self::Notices => "Notices",
-            Self::Warnings => "Warnings",
-            Self::Errors => "Errors",
+            Self::All => t("All"),
+            Self::Queries => t("Queries"),
+            Self::Notices => t("Notices"),
+            Self::Warnings => t("Warnings"),
+            Self::Errors => t("Errors"),
         }
     }
 

@@ -264,8 +264,8 @@ impl ResultsView {
         let Some(notice) = self.notice.as_ref() else {
             return EmptyState::new(
                 IconName::Table,
-                "No results yet",
-                "Run a query to see rows here.",
+                t("No results yet"),
+                t("Run a query to see rows here."),
             )
             .into_any_element();
         };

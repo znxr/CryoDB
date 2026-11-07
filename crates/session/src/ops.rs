@@ -1,3 +1,4 @@
+use i18n::t;
 use std::{
     future::Future,
     path::PathBuf,
@@ -464,7 +465,7 @@ impl Session {
                 self.log(
                     Some(id),
                     ConsoleLevel::Info,
-                    "Connection cancelled",
+                    t("Connection cancelled"),
                     None,
                     cx,
                 );
@@ -498,7 +499,7 @@ impl Session {
         self.log(
             Some(id),
             ConsoleLevel::Info,
-            "Connection cancelled",
+            t("Connection cancelled"),
             None,
             cx,
         );
@@ -523,7 +524,7 @@ impl Session {
         cx.emit(SessionEvent::CatalogLoaded(id));
         cx.notify();
         if was_open {
-            self.log(Some(id), ConsoleLevel::Info, "Disconnected", None, cx);
+            self.log(Some(id), ConsoleLevel::Info, t("Disconnected"), None, cx);
         }
         match client {
             Some(client) => {
@@ -581,7 +582,7 @@ impl Session {
                     this.log(
                         Some(id),
                         ConsoleLevel::Debug,
-                        "Schema refreshed",
+                        t("Schema refreshed"),
                         Some(started.elapsed()),
                         cx,
                     );
@@ -841,9 +842,13 @@ impl Session {
                         self.log(Some(id), level, notice.message.clone(), None, cx);
                     }
                     match outcome.error() {
-                        Some(error) if error.is_cancelled() => {
-                            self.log(Some(id), ConsoleLevel::Warning, "Query cancelled", None, cx)
-                        }
+                        Some(error) if error.is_cancelled() => self.log(
+                            Some(id),
+                            ConsoleLevel::Warning,
+                            t("Query cancelled"),
+                            None,
+                            cx,
+                        ),
                         Some(error) => {
                             self.log(Some(id), ConsoleLevel::Error, error.to_string(), None, cx)
                         }
@@ -872,7 +877,13 @@ impl Session {
                     self.log(Some(id), ConsoleLevel::Query, one_line(sql), None, cx);
                 }
                 if error.is_cancelled() {
-                    self.log(Some(id), ConsoleLevel::Warning, "Query cancelled", None, cx);
+                    self.log(
+                        Some(id),
+                        ConsoleLevel::Warning,
+                        t("Query cancelled"),
+                        None,
+                        cx,
+                    );
                 } else {
                     self.log(Some(id), ConsoleLevel::Error, error.to_string(), None, cx);
                 }
@@ -896,9 +907,9 @@ impl Session {
         cx: &mut Context<Self>,
     ) -> Task<Result<CryoDbImportReport, SessionError>> {
         let Some(source) = Self::cryodb_source() else {
-            return Task::ready(Err(SessionError::Unsupported(String::from(
+            return Task::ready(Err(SessionError::Unsupported(String::from(t(
                 "No CryoDB configuration was found on this computer.",
-            ))));
+            )))));
         };
         let storage = self.storage.clone();
         let import = cx.background_spawn(async move {

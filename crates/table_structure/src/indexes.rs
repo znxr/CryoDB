@@ -28,8 +28,8 @@ impl TableStructureItem {
         if structure.indexes.is_empty() {
             return EmptyState::new(
                 IconName::Zap,
-                "No indexes",
-                "Add one from a column's context menu.",
+                t("No indexes"),
+                t("Add one from a column's context menu."),
             )
             .into_any_element();
         }
@@ -47,12 +47,12 @@ impl TableStructureItem {
             .max(1);
 
         let header = header_row(cx)
-            .child(header_cell("NAME", Some(NAME)))
-            .child(header_cell("COLUMNS", Some(COLUMNS)))
-            .child(header_cell("FLAGS", Some(FLAGS)))
-            .child(header_cell("METHOD", Some(METHOD)))
-            .child(header_cell("SIZE", Some(SIZE)))
-            .child(header_cell("SCANS", None));
+            .child(header_cell(t("NAME"), Some(NAME)))
+            .child(header_cell(t("COLUMNS"), Some(COLUMNS)))
+            .child(header_cell(t("FLAGS"), Some(FLAGS)))
+            .child(header_cell(t("METHOD"), Some(METHOD)))
+            .child(header_cell(t("SIZE"), Some(SIZE)))
+            .child(header_cell(t("SCANS"), None));
 
         let rows = structure.indexes.iter().enumerate().map(|(ix, index)| {
             let name = SharedString::from(index.name.to_string());
@@ -77,14 +77,14 @@ impl TableStructureItem {
                 move |menu: ContextMenu, _: &mut Window, _: &mut Context<ContextMenu>| {
                     let menu = menu
                         .header(name.clone())
-                        .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
+                        .entry(t("Copy name"), Some(IconName::Copy), copier(name.clone()))
                         .entry(
-                            "Copy definition",
+                            t("Copy definition"),
                             Some(IconName::Code),
                             copier(statement.clone()),
                         )
                         .action(
-                            "Open in editor",
+                            t("Open in editor"),
                             Some(IconName::FilePlus),
                             draft(connection, format!("{name}.sql"), statement.clone()),
                         );
@@ -92,7 +92,7 @@ impl TableStructureItem {
                         return menu;
                     }
                     menu.action(
-                        "Reindex…",
+                        t("Reindex…"),
                         Some(IconName::RefreshCcw),
                         draft(
                             connection,
@@ -102,7 +102,7 @@ impl TableStructureItem {
                     )
                     .separator()
                     .item(
-                        ContextMenuItem::new("Drop index…")
+                        ContextMenuItem::new(t("Drop index…"))
                             .icon(IconName::Trash)
                             .danger()
                             .disabled(primary)

@@ -173,7 +173,7 @@ impl ResultsView {
             session::notify(
                 cx,
                 domain::NotificationLevel::Warning,
-                "Copy truncated",
+                t("Copy truncated"),
                 format!(
                     "Only the first {} of {} cells were copied.",
                     thousands(COPY_CAP),

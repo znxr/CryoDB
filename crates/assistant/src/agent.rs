@@ -169,11 +169,13 @@ impl AssistantPanel {
         if !self.is_ready(cx) {
             let message = AiStore::global(cx)
                 .and_then(|store| store.read(cx).chat_config(0.0).err())
-                .unwrap_or_else(|| SharedString::from("Set up a provider in Settings > Cryo AI."));
+                .unwrap_or_else(|| {
+                    SharedString::from(t("Set up a provider in Settings > Cryo AI."))
+                });
             session::notify(
                 cx,
                 NotificationLevel::Warning,
-                "Cryo AI is not set up",
+                t("Cryo AI is not set up"),
                 message,
             );
             return;
@@ -252,7 +254,7 @@ impl AssistantPanel {
                 self.fail_message(
                     thread_id,
                     message_id,
-                    "Cryo AI could not read its settings.".into(),
+                    t("Cryo AI could not read its settings.").into(),
                     ErrorKind::Settings,
                     cx,
                 );
@@ -276,7 +278,7 @@ impl AssistantPanel {
         let mut run = Run::new(thread_id, message_id);
         run.config = Some(config.clone());
         if !structures.is_empty() {
-            run.status = Some(SharedString::from("Reading attached tables…"));
+            run.status = Some(SharedString::from(t("Reading attached tables…")));
         }
         let prep = cx.spawn(async move |this, cx| {
             let mut described = Vec::new();
@@ -370,9 +372,9 @@ impl AssistantPanel {
             .any(|chip| chip.kind == ContextKind::Schema)
             && !share_catalog
         {
-            notes.push(String::from(
+            notes.push(String::from(t(
                 "The user asked you to consider the whole schema; call list_tables to read it.",
-            ));
+            )));
         }
         notes.extend(self.attachments());
         PromptContext {
@@ -646,7 +648,7 @@ impl AssistantPanel {
                     tool.call.status = ToolStatus::AwaitingApproval;
                     tool.expanded = true;
                 }
-                run.status = Some(SharedString::from("Waiting for your approval"));
+                run.status = Some(SharedString::from(t("Waiting for your approval")));
             }
             AgentEvent::ToolCallFinished {
                 id,
@@ -747,18 +749,23 @@ impl AssistantPanel {
                     sql,
                     run: false,
                 },
-                "This connection is read-only, so the statement was put in the editor but not run.",
+                t(
+                    "This connection is read-only, so the statement was put in the editor but not run.",
+                ),
             ));
         }
         let (run, note) = match mode {
-            ChatMode::RunReadOnly if reads => {
-                (true, "Read-only, so it was opened in the editor and run.")
-            }
+            ChatMode::RunReadOnly if reads => (
+                true,
+                t("Read-only, so it was opened in the editor and run."),
+            ),
             ChatMode::RunReadOnly => (
                 false,
-                "Not read-only, so it was put in the editor instead of run. Review it and run it yourself.",
+                t(
+                    "Not read-only, so it was put in the editor instead of run. Review it and run it yourself.",
+                ),
             ),
-            _ => (false, "Put in the editor. It was not run."),
+            _ => (false, t("Put in the editor. It was not run.")),
         };
         Some((
             SqlDraft {
@@ -798,24 +805,28 @@ impl AssistantPanel {
                 {
                     tool.finish(
                         ToolStatus::Failed,
-                        ToolOutput::Text(Arc::from(if stopped { "Cancelled" } else { "Not run" })),
+                        ToolOutput::Text(Arc::from(if stopped {
+                            t("Cancelled")
+                        } else {
+                            t("Not run")
+                        })),
                         None,
                     );
                 }
             }
             let note = match stop {
-                _ if stopped => Some("Stopped."),
-                Some(StopReason::MaxTokens) => Some(
+                _ if stopped => Some(t("Stopped.")),
+                Some(StopReason::MaxTokens) => Some(t(
                     "The reply reached the output token limit. Ask me to continue and I'll pick up where I stopped.",
-                ),
-                Some(StopReason::Refusal) => Some("The model declined to answer this request."),
+                )),
+                Some(StopReason::Refusal) => Some(t("The model declined to answer this request.")),
                 _ => None,
             };
             if let Some(note) = note {
                 message.parts.push(Part::text(Arc::from(note)));
             } else if message.parts.is_empty() {
                 message.parts.push(Part::error(
-                    "The model returned an empty answer.",
+                    t("The model returned an empty answer."),
                     ErrorKind::Retry,
                 ));
             }
@@ -935,7 +946,7 @@ impl AssistantPanel {
             return;
         }
         run.stopping = true;
-        run.status = Some(SharedString::from("Stopping…"));
+        run.status = Some(SharedString::from(t("Stopping…")));
         run.cancel.cancel();
         if let Some(handle) = &run.handle {
             handle.cancel();

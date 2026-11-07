@@ -35,13 +35,13 @@ pub(crate) fn item_menu(
     let menu = menu.header(notification.title.clone());
     let menu = if unread {
         menu.entry(
-            "Mark as read",
+            t("Mark as read"),
             Some(IconName::Check),
             with_popover(popover, move |this, cx| this.mark_read(id, cx)),
         )
     } else {
         menu.entry(
-            "Mark as unread",
+            t("Mark as unread"),
             Some(IconName::RotateCcw),
             with_popover(popover, move |this, cx| this.mark_unread(id, cx)),
         )
@@ -50,12 +50,12 @@ pub(crate) fn item_menu(
     let mute_source = source.clone();
     let dismiss_source = source.clone();
     menu.entry(
-        "Dismiss",
+        t("Dismiss"),
         Some(IconName::Close),
         with_popover(popover, move |this, cx| this.dismiss_item(id, cx)),
     )
     .separator()
-    .entry("Copy text", Some(IconName::Copy), move |_, cx| {
+    .entry(t("Copy text"), Some(IconName::Copy), move |_, cx| {
         copy_notification(&copied, cx)
     })
     .separator()
@@ -92,12 +92,12 @@ pub(crate) fn group_menu(
     let menu = menu.header(group.title());
     match group {
         Group::New => menu.entry(
-            "Mark all as read",
+            t("Mark all as read"),
             Some(IconName::Check),
             with_popover(popover, |this, cx| this.mark_all_read(cx)),
         ),
         Group::Earlier => menu.item(
-            ContextMenuItem::new("Clear earlier notifications")
+            ContextMenuItem::new(t("Clear earlier notifications"))
                 .icon(IconName::Trash)
                 .danger()
                 .on_click(with_popover(popover, |this, cx| this.clear_earlier(cx))),
@@ -113,15 +113,15 @@ pub(crate) fn header_menu(
     cx: &App,
 ) -> ContextMenu {
     let menu = menu
-        .header("Notifications")
+        .header(t("Notifications"))
         .item(
-            ContextMenuItem::new("Mark all as read")
+            ContextMenuItem::new(t("Mark all as read"))
                 .icon(IconName::Check)
                 .disabled(unread == 0)
                 .on_click(with_popover(popover, |this, cx| this.mark_all_read(cx))),
         )
         .item(
-            ContextMenuItem::new("Clear all")
+            ContextMenuItem::new(t("Clear all"))
                 .icon(IconName::Trash)
                 .danger()
                 .disabled(total == 0)
@@ -129,7 +129,7 @@ pub(crate) fn header_menu(
         );
     if state::muted_count(cx) > 0 {
         menu.entry(
-            "Unmute all sources",
+            t("Unmute all sources"),
             Some(IconName::Bell),
             with_popover(popover, |this, cx| this.unmute_all(cx)),
         )
@@ -152,7 +152,7 @@ pub(crate) fn toast_menu(
     let mute_toasts = toasts.clone();
     menu.header(notification.title.clone())
         .entry(
-            "Open in notification center",
+            t("Open in notification center"),
             Some(IconName::ExternalLink),
             move |window, cx| {
                 open_toasts.update(cx, |this, cx| this.remove(id, cx)).ok();
@@ -160,15 +160,15 @@ pub(crate) fn toast_menu(
                 popover::open(Some(id), window, cx);
             },
         )
-        .entry("Mark as read", Some(IconName::Check), move |_, cx| {
+        .entry(t("Mark as read"), Some(IconName::Check), move |_, cx| {
             state::mark_read(id, cx);
             read_toasts.update(cx, |this, cx| this.remove(id, cx)).ok();
         })
-        .entry("Close", Some(IconName::Close), move |_, cx| {
+        .entry(t("Close"), Some(IconName::Close), move |_, cx| {
             close_toasts.update(cx, |this, cx| this.remove(id, cx)).ok();
         })
         .separator()
-        .entry("Copy text", Some(IconName::Copy), move |_, cx| {
+        .entry(t("Copy text"), Some(IconName::Copy), move |_, cx| {
             copy_notification(&copied, cx)
         })
         .entry(

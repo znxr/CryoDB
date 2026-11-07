@@ -2126,6 +2126,9 @@ dependencies = [
 [[package]]
 name = "domain"
 version = "0.1.0"
+dependencies = [
+ "i18n",
+]
 
 [[package]]
 name = "domain_ui"
@@ -3569,6 +3572,13 @@ dependencies = [
  "tokio",
  "tower-service",
  "tracing",
+]
+
+[[package]]
+name = "i18n"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
@@ -6734,6 +6744,7 @@ dependencies = [
  "domain",
  "futures",
  "gpui",
+ "i18n",
  "runtime",
  "settings",
  "storage",
@@ -6745,6 +6756,7 @@ version = "0.1.0"
 dependencies = [
  "ai",
  "gpui",
+ "i18n",
  "runtime",
  "serde_json",
  "storage",
@@ -6759,6 +6771,7 @@ dependencies = [
  "ai",
  "domain",
  "gpui",
+ "i18n",
  "session",
  "settings",
  "theme",
@@ -8177,6 +8190,7 @@ version = "0.1.0"
 dependencies = [
  "actions",
  "gpui",
+ "i18n",
  "smallvec",
  "theme",
 ]

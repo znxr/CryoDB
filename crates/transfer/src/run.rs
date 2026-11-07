@@ -27,7 +27,7 @@ const IMPORT_GROUP: usize = 50;
 type Result<T> = std::result::Result<T, String>;
 
 fn closed() -> String {
-    String::from("Cryo closed the transfer")
+    String::from(t("Cryo closed the transfer"))
 }
 
 fn check(outcomes: &[StatementOutcome]) -> Result<()> {
@@ -42,7 +42,7 @@ async fn ensure_connected(id: ConnectionId, cx: &mut AsyncApp) -> Result<()> {
         .update(|cx| {
             let session = Session::global(cx);
             match session.read(cx).connection(id).map(|c| c.status) {
-                None => Some(Err(String::from("The connection was removed"))),
+                None => Some(Err(String::from(t("The connection was removed")))),
                 Some(ConnectionStatus::Connected) => None,
                 Some(_) => Some(Ok(
                     session.update(cx, |session, cx| session.connect(id, None, cx))
@@ -86,7 +86,7 @@ async fn rows(id: ConnectionId, sql: String, cx: &mut AsyncApp) -> Result<Arc<dy
         .iter()
         .find_map(StatementOutcome::rows)
         .map(|rows| rows.clone() as Arc<dyn ResultSet>)
-        .ok_or_else(|| String::from("The query returned no rows"))
+        .ok_or_else(|| String::from(t("The query returned no rows")))
 }
 
 async fn structure(id: ConnectionId, row: &TableRow, cx: &mut AsyncApp) -> Result<TableStructure> {
@@ -107,7 +107,7 @@ fn driver_of(id: ConnectionId, cx: &mut AsyncApp) -> Result<DriverKind> {
             .map(|connection| connection.driver)
     })
     .map_err(|_| closed())?
-    .ok_or_else(|| String::from("The connection was removed"))
+    .ok_or_else(|| String::from(t("The connection was removed")))
 }
 
 fn base_select(driver: DriverKind, row: &TableRow, structure: &TableStructure) -> String {
@@ -222,7 +222,7 @@ async fn copy_table(
     let mut prepared = false;
     loop {
         if cancel.load(Ordering::Relaxed) {
-            return Err("Cancelled".into());
+            return Err(t("Cancelled").into());
         }
         let chunk = rows(
             plan.source,
@@ -347,7 +347,7 @@ pub(crate) async fn run_export(
         let mut total = 0;
         for (ix, row) in &plan.tables {
             if cancel.load(Ordering::Relaxed) {
-                return Err(String::from("Cancelled"));
+                return Err(String::from(t("Cancelled")));
             }
             set_phase(
                 &this,
@@ -372,7 +372,7 @@ pub(crate) async fn run_export(
                 let mut offset = 0;
                 loop {
                     if cancel.load(Ordering::Relaxed) {
-                        return Err(String::from("Cancelled"));
+                        return Err(String::from(t("Cancelled")));
                     }
                     set_status(&this, *ix, TableStatus::Running { done, total: count }, cx);
                     let chunk = rows(
@@ -462,7 +462,7 @@ pub(crate) async fn run_import(
         let mut first_error = None;
         for (group, chunk) in statements.chunks(IMPORT_GROUP).enumerate() {
             if cancel.load(Ordering::Relaxed) {
-                return Err(String::from("Cancelled"));
+                return Err(String::from(t("Cancelled")));
             }
             let done = group * IMPORT_GROUP;
             this.update(cx, |this, cx| {
@@ -564,12 +564,12 @@ impl TransferItem {
 
     fn start_copy(&mut self, cx: &mut Context<Self>) {
         let (Some(source), Some(target)) = (self.source, self.target) else {
-            self.phase = Phase::Failed("Choose the source and target connections".into());
+            self.phase = Phase::Failed(t("Choose the source and target connections").into());
             cx.notify();
             return;
         };
         if self.selected_count() == 0 {
-            self.phase = Phase::Failed("Select at least one table".into());
+            self.phase = Phase::Failed(t("Select at least one table").into());
             cx.notify();
             return;
         }
@@ -583,7 +583,7 @@ impl TransferItem {
             tables: self.selected_tables(),
         };
         let cancel = self.fresh_cancel();
-        self.phase = Phase::Running("Connecting…".into());
+        self.phase = Phase::Running(t("Connecting…").into());
         cx.emit(workspace::ItemEvent::UpdateTab);
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| run_copy(this, plan, cancel, cx).await));
@@ -591,12 +591,12 @@ impl TransferItem {
 
     fn start_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(source) = self.source else {
-            self.phase = Phase::Failed("Choose the source connection".into());
+            self.phase = Phase::Failed(t("Choose the source connection").into());
             cx.notify();
             return;
         };
         if self.selected_count() == 0 || !(self.include_schema || self.include_rows) {
-            self.phase = Phase::Failed("Select tables and what to include".into());
+            self.phase = Phase::Failed(t("Select tables and what to include").into());
             cx.notify();
             return;
         }
@@ -623,7 +623,7 @@ impl TransferItem {
                     tables: this.selected_tables(),
                 };
                 let cancel = this.fresh_cancel();
-                this.phase = Phase::Running("Exporting…".into());
+                this.phase = Phase::Running(t("Exporting…").into());
                 cx.notify();
                 (plan, cancel)
             }) else {
@@ -660,7 +660,7 @@ impl TransferItem {
 
     fn start_import(&mut self, cx: &mut Context<Self>) {
         let (Some(target), Some(path)) = (self.target, self.import_file.clone()) else {
-            self.phase = Phase::Failed("Choose the target connection and a .sql file".into());
+            self.phase = Phase::Failed(t("Choose the target connection and a .sql file").into());
             cx.notify();
             return;
         };
@@ -671,7 +671,7 @@ impl TransferItem {
         };
         let cancel = self.fresh_cancel();
         self.import_progress = None;
-        self.phase = Phase::Running("Reading the file…".into());
+        self.phase = Phase::Running(t("Reading the file…").into());
         cx.emit(workspace::ItemEvent::UpdateTab);
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| run_import(this, plan, cancel, cx).await));

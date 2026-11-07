@@ -346,19 +346,23 @@ impl ResultsView {
                             .unwrap_or_default();
                         let (edit, remove) = (menu_view.clone(), menu_view.clone());
                         menu.entry(
-                            "Edit filter…",
+                            t("Edit filter…"),
                             Some(IconName::Pencil),
                             move |window, cx| {
                                 edit.update(cx, |this, cx| this.edit_filter(id, window, cx))
                                     .ok();
                             },
                         )
-                        .entry("Copy WHERE clause", Some(IconName::Copy), move |_, cx| {
-                            copy_to_clipboard(cx, where_clause.clone());
-                        })
+                        .entry(
+                            t("Copy WHERE clause"),
+                            Some(IconName::Copy),
+                            move |_, cx| {
+                                copy_to_clipboard(cx, where_clause.clone());
+                            },
+                        )
                         .separator()
                         .entry(
-                            "Remove filter",
+                            t("Remove filter"),
                             Some(IconName::Close),
                             move |_, cx| {
                                 remove
@@ -386,13 +390,13 @@ impl ResultsView {
 
         let sql_view = weak.clone();
         let sql_option = self.supports_sql_filters().then(|| {
-            SelectOption::new("SQL condition…").on_select(move |window, cx| {
+            SelectOption::new(t("SQL condition…")).on_select(move |window, cx| {
                 sql_view
                     .update(cx, |this, cx| this.add_sql_filter(window, cx))
                     .ok();
             })
         });
-        let add = Select::new("add-filter", "Add filter")
+        let add = Select::new("add-filter", t("Add filter"))
             .icon(IconName::Plus)
             .size(ButtonSize::Compact)
             .style(ButtonStyle::Ghost)
@@ -413,15 +417,18 @@ impl ResultsView {
 
         let combinator = (self.filters.len() > 1).then(|| {
             let any = self.match_any;
-            Button::new("filters-match", if any { "Match any" } else { "Match all" })
-                .size(ButtonSize::Compact)
-                .style(ButtonStyle::Outlined)
-                .tooltip(if any {
-                    "Rows matching at least one filter (OR). Click to require all."
-                } else {
-                    "Rows matching every filter (AND). Click to accept any."
-                })
-                .on_click(cx.listener(move |this, _, _, cx| this.set_match_any(!any, cx)))
+            Button::new(
+                "filters-match",
+                if any { t("Match any") } else { t("Match all") },
+            )
+            .size(ButtonSize::Compact)
+            .style(ButtonStyle::Outlined)
+            .tooltip(if any {
+                t("Rows matching at least one filter (OR). Click to require all.")
+            } else {
+                t("Rows matching every filter (AND). Click to accept any.")
+            })
+            .on_click(cx.listener(move |this, _, _, cx| this.set_match_any(!any, cx)))
         });
 
         let status = self.filtering.then(|| {
@@ -434,7 +441,7 @@ impl ResultsView {
                         .color(Color::Accent),
                 )
                 .child(
-                    Label::new("Filtering…")
+                    Label::new(t("Filtering…"))
                         .size(LabelSize::Small)
                         .color(Color::Accent),
                 )
@@ -458,7 +465,7 @@ impl ResultsView {
                     .color(Color::Muted),
             )
             .child(
-                Label::new("Where")
+                Label::new(t("Where"))
                     .size(LabelSize::Small)
                     .color(Color::Muted)
                     .mono(),
@@ -470,7 +477,7 @@ impl ResultsView {
             .children(status)
             .when(!self.filters.is_empty(), |this| {
                 this.child(
-                    Button::new("filters-clear", "Clear all")
+                    Button::new("filters-clear", t("Clear all"))
                         .size(ButtonSize::Compact)
                         .style(ButtonStyle::Ghost)
                         .on_click(cx.listener(|this, _, _, cx| this.clear_filters(cx))),

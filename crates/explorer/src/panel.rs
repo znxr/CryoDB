@@ -11,7 +11,7 @@ impl Panel for Explorer {
     }
 
     fn title(&self) -> SharedString {
-        SharedString::from("Explorer")
+        SharedString::from(t("Explorer"))
     }
 
     fn icon(&self) -> IconName {

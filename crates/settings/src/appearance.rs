@@ -13,9 +13,18 @@ pub struct AppearanceSettings {
     pub show_status_bar: bool,
     pub glass: bool,
     pub glass_opacity: f32,
+    pub language: SharedString,
 }
 
 impl AppearanceSettings {
+    pub fn resolved_language(&self) -> &'static str {
+        if self.language.is_empty() || self.language.as_ref() == "system" {
+            i18n::system_language()
+        } else {
+            i18n::LANGUAGES[i18n::language_index(&self.language)].code
+        }
+    }
+
     pub(crate) fn clamp_font_sizes(&mut self) {
         let min = f32::from(MIN_FONT_SIZE);
         let max = f32::from(MAX_FONT_SIZE);
@@ -35,6 +44,7 @@ impl Default for AppearanceSettings {
             show_status_bar: true,
             glass: false,
             glass_opacity: 0.82,
+            language: SharedString::new_static("system"),
         }
     }
 }

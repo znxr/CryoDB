@@ -81,7 +81,7 @@ impl ConnectScreen {
         let session = Session::global(cx);
         let search = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Search connections")
+                .placeholder(t("Search connections"))
                 .icon(IconName::Search)
                 .compact()
         });
@@ -91,7 +91,7 @@ impl ConnectScreen {
             .collect();
         let password_plain = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Password")
+                .placeholder(t("Password"))
                 .icon(IconName::Eye)
                 .compact()
         });

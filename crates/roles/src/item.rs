@@ -47,15 +47,15 @@ impl Field {
         match self {
             Field::Name => "role_name",
             Field::Limit => "-1 for no limit",
-            Field::ValidUntil => "Never expires",
-            Field::Password => "Leave empty to keep the current password",
+            Field::ValidUntil => t("Never expires"),
+            Field::Password => t("Leave empty to keep the current password"),
             Field::MemberOf => "readers, writers",
             Field::Members => "alice, bob",
             Field::SearchPath => "\"$user\", public",
             Field::StatementTimeout => "30s",
             Field::WorkMem => "64MB",
-            Field::SetRole => "Role to switch to on login",
-            Field::Comment => "What this role is for",
+            Field::SetRole => t("Role to switch to on login"),
+            Field::Comment => t("What this role is for"),
         }
     }
 
@@ -135,7 +135,7 @@ fn first_rows(outcomes: &[StatementOutcome]) -> Result<Arc<dyn ResultSet>, Strin
         .iter()
         .find_map(StatementOutcome::rows)
         .map(|rows| rows.clone() as Arc<dyn ResultSet>)
-        .ok_or_else(|| String::from("The roles query returned nothing"))
+        .ok_or_else(|| String::from(t("The roles query returned nothing")))
 }
 
 impl RolesItem {
@@ -178,7 +178,7 @@ impl RolesItem {
             TextInput::new(cx)
                 .compact()
                 .icon(IconName::Search)
-                .placeholder("Filter roles")
+                .placeholder(t("Filter roles"))
         });
         cx.subscribe(&search, |_, _, _: &TextInputEvent, cx| cx.notify())
             .detach();
@@ -225,7 +225,7 @@ impl RolesItem {
         } else {
             limit
                 .parse()
-                .map_err(|_| String::from("The connection limit must be a whole number"))?
+                .map_err(|_| String::from(t("The connection limit must be a whole number")))?
         };
         let mut role = self.flags.clone();
         role.name = self.text(Field::Name, cx);
@@ -383,9 +383,9 @@ impl RolesItem {
             Ok(statements) => {
                 let name = self.text(Field::Name, cx);
                 let done = if self.selected.is_some() {
-                    "Role updated"
+                    t("Role updated")
                 } else {
-                    "Role created"
+                    t("Role created")
                 };
                 self.run(statements, Some(name), done, cx);
             }
@@ -407,7 +407,7 @@ impl RolesItem {
         }
         self.confirm_drop = false;
         self.selected = None;
-        self.run(vec![drop_role_sql(&role.name)], None, "Role dropped", cx);
+        self.run(vec![drop_role_sql(&role.name)], None, t("Role dropped"), cx);
     }
 
     fn toggle_flag(&mut self, flag: Flag, cx: &mut Context<Self>) {
@@ -480,7 +480,7 @@ impl RolesItem {
             .border_color(colors.border_variant)
             .child(
                 v_flex().p_2().gap_2().child(self.search.clone()).child(
-                    Button::new("roles-new", "New role")
+                    Button::new("roles-new", t("New role"))
                         .icon(IconName::Plus)
                         .size(ButtonSize::Compact)
                         .style(ButtonStyle::Outlined)
@@ -545,7 +545,7 @@ impl RolesItem {
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_flag(flag, cx)))
         });
         let title = if creating {
-            SharedString::from("New role")
+            SharedString::from(t("New role"))
         } else {
             SharedString::from(
                 self.original()
@@ -571,9 +571,9 @@ impl RolesItem {
                             Button::new(
                                 "role-drop",
                                 if self.confirm_drop {
-                                    "Click again to drop"
+                                    t("Click again to drop")
                                 } else {
-                                    "Drop role"
+                                    t("Drop role")
                                 },
                             )
                             .icon(IconName::Trash)
@@ -588,27 +588,27 @@ impl RolesItem {
                 h_flex()
                     .gap_3()
                     .flex_wrap()
-                    .child(self.field_row("Name", Field::Name))
-                    .child(self.field_row("Password", Field::Password)),
+                    .child(self.field_row(t("Name"), Field::Name))
+                    .child(self.field_row(t("Password"), Field::Password)),
             )
-            .child(Self::section("Privileges"))
+            .child(Self::section(t("Privileges")))
             .child(h_flex().gap_x_5().gap_y_2().flex_wrap().children(switches))
             .child(
                 h_flex()
                     .gap_3()
                     .flex_wrap()
-                    .child(self.field_row("Connection limit", Field::Limit))
-                    .child(self.field_row("Valid until", Field::ValidUntil)),
+                    .child(self.field_row(t("Connection limit"), Field::Limit))
+                    .child(self.field_row(t("Valid until"), Field::ValidUntil)),
             )
-            .child(Self::section("Membership"))
+            .child(Self::section(t("Membership")))
             .child(
                 h_flex()
                     .gap_3()
                     .flex_wrap()
-                    .child(self.field_row("Member of", Field::MemberOf))
-                    .child(self.field_row("Members", Field::Members)),
+                    .child(self.field_row(t("Member of"), Field::MemberOf))
+                    .child(self.field_row(t("Members"), Field::Members)),
             )
-            .child(Self::section("Session defaults"))
+            .child(Self::section(t("Session defaults")))
             .child(
                 h_flex()
                     .gap_3()
@@ -618,7 +618,7 @@ impl RolesItem {
                     .child(self.field_row("work_mem", Field::WorkMem))
                     .child(self.field_row("role", Field::SetRole)),
             )
-            .child(h_flex().child(self.field_row("Comment", Field::Comment)))
+            .child(h_flex().child(self.field_row(t("Comment"), Field::Comment)))
             .child(
                 v_flex()
                     .w_full()
@@ -631,7 +631,7 @@ impl RolesItem {
                     .map(|this| {
                         if sql.is_empty() {
                             this.child(
-                                Label::new("No changes")
+                                Label::new(t("No changes"))
                                     .size(LabelSize::Small)
                                     .color(Color::Placeholder),
                             )
@@ -660,7 +660,7 @@ impl RolesItem {
                     .child(div().flex_1())
                     .when(!creating, |this| {
                         this.child(
-                            Button::new("role-revert", "Revert")
+                            Button::new("role-revert", t("Revert"))
                                 .size(ButtonSize::Compact)
                                 .style(ButtonStyle::Ghost)
                                 .disabled(self.running)
@@ -674,9 +674,9 @@ impl RolesItem {
                         Button::new(
                             "role-apply",
                             match (self.running, creating) {
-                                (true, _) => "Applying…",
-                                (false, true) => "Create role",
-                                (false, false) => "Apply changes",
+                                (true, _) => t("Applying…"),
+                                (false, true) => t("Create role"),
+                                (false, false) => t("Apply changes"),
                             },
                         )
                         .size(ButtonSize::Compact)
@@ -698,14 +698,14 @@ impl Render for RolesItem {
                 .items_center()
                 .gap_2()
                 .child(Spinner::new().id("roles-loading").size(IconSize::Small))
-                .child(Label::new("Loading roles…").color(Color::Muted))
+                .child(Label::new(t("Loading roles…")).color(Color::Muted))
                 .into_any_element()
         } else if self.roles.is_empty() && self.error.is_some() {
             div()
                 .p_6()
                 .child(EmptyState::new(
                     IconName::AlertTriangle,
-                    "Couldn't read the roles",
+                    t("Couldn't read the roles"),
                     self.error.clone().unwrap_or_default(),
                 ))
                 .into_any_element()
@@ -743,9 +743,9 @@ impl Item for RolesItem {
 
     fn status(&self, _cx: &App) -> ItemStatus {
         ItemStatus {
-            language: Some(SharedString::from("Roles")),
+            language: Some(SharedString::from(t("Roles"))),
             rows: Some(self.roles.len()),
-            state: self.running.then(|| ItemState::busy("Applying…")),
+            state: self.running.then(|| ItemState::busy(t("Applying…"))),
             ..ItemStatus::default()
         }
     }

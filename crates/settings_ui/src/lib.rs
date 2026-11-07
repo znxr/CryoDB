@@ -10,7 +10,7 @@ mod section;
 mod sections;
 mod shortcuts;
 
-pub use appearance::{accent_swatches, theme_cards};
+pub use appearance::{accent_swatches, language_select, theme_cards};
 pub use item::SettingsItem;
 
 use actions::{menu::Cancel, workspace::OpenSettings};

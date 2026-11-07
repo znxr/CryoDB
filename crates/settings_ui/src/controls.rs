@@ -40,7 +40,7 @@ pub(crate) fn select(
 ) -> Select {
     let missing = (!current.is_empty() && !options.contains(&current.as_ref())).then(|| {
         SelectOption::new(current.clone())
-            .detail("Not available")
+            .detail(t("Not available"))
             .selected(true)
     });
     Select::new(id, current.clone())
@@ -73,7 +73,7 @@ pub(crate) fn font_size_select(
             let size = f32::from(size);
             let option = SelectOption::new(font_size_label(size));
             let option = if size == default {
-                option.detail("Default")
+                option.detail(t("Default"))
             } else {
                 option
             };

@@ -17,14 +17,14 @@ pub(crate) enum Section {
 }
 
 impl Section {
-    pub(crate) const fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         match self {
-            Section::Recent => "Recent",
-            Section::Commands => "Commands",
-            Section::Connections => "Connections",
-            Section::Tables => "Tables & views",
-            Section::Saved => "Saved queries",
-            Section::History => "History",
+            Section::Recent => t("Recent"),
+            Section::Commands => t("Commands"),
+            Section::Connections => t("Connections"),
+            Section::Tables => t("Tables & views"),
+            Section::Saved => t("Saved queries"),
+            Section::History => t("History"),
         }
     }
 

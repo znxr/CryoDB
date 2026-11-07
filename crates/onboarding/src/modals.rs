@@ -69,10 +69,10 @@ impl Welcome {
                         session::notify(
                             cx,
                             NotificationLevel::Error,
-                            "Couldn't import from CryoDB",
+                            t("Couldn't import from CryoDB"),
                             error.to_string(),
                         );
-                        "The import failed. See notifications for details.".into()
+                        t("The import failed. See notifications for details.").into()
                     }
                 });
                 cx.notify();
@@ -88,14 +88,14 @@ impl Welcome {
                 .gap_3()
                 .py_6()
                 .child(img("images/logo.png").size(rems_from_px(84.)))
-                .child(Label::new("Welcome to Cryo").size(LabelSize::Large).medium())
+                .child(Label::new(t("Welcome to Cryo")).size(LabelSize::Large).medium())
                 .child(
                     div()
                         .max_w(rems_from_px(460.))
                         .text_center()
                         .text_color(cx.theme().colors.text_muted)
                         .child(
-                            "A fast database client for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server and more, with Cryo AI built in. Two quick choices and you are ready.",
+                            t("A fast database client for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server and more, with Cryo AI built in. Two quick choices and you are ready."),
                         ),
                 )
                 .into_any_element(),
@@ -107,7 +107,7 @@ impl Welcome {
                 };
                 v_flex()
                     .gap_4()
-                    .child(Label::new("Pick a look").size(LabelSize::Large).medium())
+                    .child(Label::new(t("Pick a look")).size(LabelSize::Large).medium())
                     .child(settings_ui::theme_cards(&settings.theme, cx))
                     .child(
                         h_flex()
@@ -116,17 +116,26 @@ impl Welcome {
                             .child(
                                 v_flex()
                                     .gap_1p5()
-                                    .child(Label::new("Accent").size(LabelSize::Small).color(Color::Muted))
+                                    .child(Label::new(t("Accent")).size(LabelSize::Small).color(Color::Muted))
                                     .child(settings_ui::accent_swatches(settings.accent, cx)),
                             )
                             .child(
                                 v_flex()
                                     .gap_1p5()
-                                    .child(Label::new("Density").size(LabelSize::Small).color(Color::Muted))
+                                    .child(Label::new(t("Language")).size(LabelSize::Small).color(Color::Muted))
+                                    .child(settings_ui::language_select(
+                                        "welcome-language",
+                                        Settings::get(cx),
+                                    )),
+                            )
+                            .child(
+                                v_flex()
+                                    .gap_1p5()
+                                    .child(Label::new(t("Density")).size(LabelSize::Small).color(Color::Muted))
                                     .child(
                                         SegmentedControl::new("welcome-density")
-                                            .option("Compact", None)
-                                            .option("Comfortable", None)
+                                            .option(t("Compact"), None)
+                                            .option(t("Comfortable"), None)
                                             .selected(density)
                                             .on_select(|index, _, cx| {
                                                 Settings::update(cx, |settings| {
@@ -141,7 +150,7 @@ impl Welcome {
                             ),
                     )
                     .child(
-                        Label::new("You can change all of this later in Settings › Appearance.")
+                        Label::new(t("You can change all of this later in Settings › Appearance."))
                             .size(LabelSize::XSmall)
                             .color(Color::Placeholder),
                     )
@@ -151,12 +160,12 @@ impl Welcome {
                 let cryodb = session::Session::cryodb_source().is_some();
                 v_flex()
                     .gap_3()
-                    .child(Label::new("Get started").size(LabelSize::Large).medium())
+                    .child(Label::new(t("Get started")).size(LabelSize::Large).medium())
                     .child(start_card(
                         "welcome-new",
                         IconName::Plug,
-                        "Add a connection",
-                        "Host, socket, URL or a database file. Passwords stay in your system keyring.",
+                        t("Add a connection"),
+                        t("Host, socket, URL or a database file. Passwords stay in your system keyring."),
                         cx.listener(|this, _, window, cx| {
                             this.finish(cx);
                             window.dispatch_action(Box::new(NewConnection), cx);
@@ -168,12 +177,12 @@ impl Welcome {
                             "welcome-import",
                             IconName::Download,
                             if self.importing {
-                                "Importing from CryoDB…"
+                                t("Importing from CryoDB…")
                             } else {
-                                "Import from CryoDB"
+                                t("Import from CryoDB")
                             },
                             self.imported.clone().unwrap_or_else(|| {
-                                "Bring your CryoDB connections, saved queries and history. Nothing in CryoDB changes.".into()
+                                t("Bring your CryoDB connections, saved queries and history. Nothing in CryoDB changes.").into()
                             }),
                             cx.listener(|this, _, _, cx| this.import(cx)),
                             cx,
@@ -270,14 +279,14 @@ impl Render for Welcome {
                     .child(h_flex().gap_1p5().children(dots))
                     .child(div().flex_1())
                     .child(
-                        Button::new("welcome-skip", "Skip")
+                        Button::new("welcome-skip", t("Skip"))
                             .style(ButtonStyle::Ghost)
                             .size(ButtonSize::Compact)
                             .on_click(cx.listener(|this, _, _, cx| this.finish(cx))),
                     )
                     .when(step != Step::Welcome, |this| {
                         this.child(
-                            Button::new("welcome-back", "Back")
+                            Button::new("welcome-back", t("Back"))
                                 .style(ButtonStyle::Ghost)
                                 .size(ButtonSize::Compact)
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -293,9 +302,9 @@ impl Render for Welcome {
                         Button::new(
                             "welcome-next",
                             if step == Step::Start {
-                                "Done"
+                                t("Done")
                             } else {
-                                "Continue"
+                                t("Continue")
                             },
                         )
                         .style(ButtonStyle::Filled)
@@ -427,7 +436,7 @@ impl Render for WhatsNew {
                     .border_color(colors.border_variant)
                     .child(div().flex_1())
                     .child(
-                        Button::new("whats-new-ok", "Got it")
+                        Button::new("whats-new-ok", t("Got it"))
                             .style(ButtonStyle::Filled)
                             .size(ButtonSize::Compact)
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(DismissEvent))),

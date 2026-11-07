@@ -15,11 +15,15 @@ fn kv(id: &'static str, key: &'static str, value: impl Into<SharedString>) -> St
         .context_menu(move |menu, _, _| {
             menu.header(key)
                 .entry(
-                    "Copy value",
+                    t("Copy value"),
                     Some(IconName::Copy),
                     copier(copy_value.clone()),
                 )
-                .entry("Copy row", Some(IconName::Copy), copier(copy_text.clone()))
+                .entry(
+                    t("Copy row"),
+                    Some(IconName::Copy),
+                    copier(copy_text.clone()),
+                )
         })
         .child(KeyValueRow::new(key, value).key_width(px(130.)).mono())
 }
@@ -62,8 +66,8 @@ impl TableStructureItem {
     fn maintenance_button(&self, kind: Maintenance, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let (id, label, icon) = match kind {
-            Maintenance::Vacuum => ("stats-vacuum", "Vacuum", IconName::Wand),
-            Maintenance::Analyze => ("stats-analyze", "Analyze", IconName::Activity),
+            Maintenance::Vacuum => ("stats-vacuum", t("Vacuum"), IconName::Wand),
+            Maintenance::Analyze => ("stats-analyze", t("Analyze"), IconName::Activity),
         };
         if self.maintenance == Some(kind) {
             return h_flex()
@@ -150,21 +154,21 @@ impl TableStructureItem {
                         card(cx)
                             .flex_1()
                             .min_w_0()
-                            .child(card_title("Tuples", IconName::Hash))
+                            .child(card_title(t("Tuples"), IconName::Hash))
                             .child(kv(
                                 "kv-rows",
-                                "Rows estimate",
+                                t("Rows estimate"),
                                 thousands(stats.rows_estimate),
                             ))
                             .when(tracked, |this| {
                                 this.child(kv(
                                     "kv-live",
-                                    "Live tuples",
+                                    t("Live tuples"),
                                     thousands(stats.live_tuples),
                                 ))
                                 .child(kv(
                                     "kv-dead",
-                                    "Dead tuples",
+                                    t("Dead tuples"),
                                     thousands(stats.dead_tuples),
                                 ))
                             }),
@@ -173,10 +177,10 @@ impl TableStructureItem {
                         card(cx)
                             .flex_1()
                             .min_w_0()
-                            .child(card_title("Access", IconName::Activity))
-                            .child(kv("kv-seq", "Sequential scans", thousands(stats.seq_scans)))
-                            .child(kv("kv-idx", "Index scans", thousands(stats.index_scans)))
-                            .child(kv("kv-idx-ratio", "Index usage", percent(index_ratio)))
+                            .child(card_title(t("Access"), IconName::Activity))
+                            .child(kv("kv-seq", t("Sequential scans"), thousands(stats.seq_scans)))
+                            .child(kv("kv-idx", t("Index scans"), thousands(stats.index_scans)))
+                            .child(kv("kv-idx-ratio", t("Index usage"), percent(index_ratio)))
                             .child(
                                 ProgressBar::new(index_ratio as f32)
                                     .color(Color::Accent)
@@ -187,10 +191,10 @@ impl TableStructureItem {
                         card(cx)
                             .flex_1()
                             .min_w_0()
-                            .child(card_title("Access", IconName::Activity))
+                            .child(card_title(t("Access"), IconName::Activity))
                             .child(
                                 Label::new(
-                                    "This database does not record how often tables and indexes are scanned.",
+                                    t("This database does not record how often tables and indexes are scanned."),
                                 )
                                 .size(LabelSize::Small)
                                 .color(Color::Muted),
@@ -203,7 +207,7 @@ impl TableStructureItem {
                     .child(
                         h_flex()
                             .w_full()
-                            .child(card_title("Size breakdown", IconName::HardDrive))
+                            .child(card_title(t("Size breakdown"), IconName::HardDrive))
                             .child(div().flex_1())
                             .child(
                                 Label::new(format!("{} total", stats.total_size))
@@ -214,13 +218,13 @@ impl TableStructureItem {
                     )
                     .child(stacked)
                     .child(size_bar(
-                        "Table",
+                        t("Table"),
                         &stats.table_size,
                         table / sum,
                         Color::Accent,
                     ))
                     .child(size_bar(
-                        "Indexes",
+                        t("Indexes"),
                         &stats.index_size,
                         index / sum,
                         Color::Info,
@@ -235,7 +239,7 @@ impl TableStructureItem {
                     }),
             )
             .when(tracked, |this| {
-                this.child(card(cx).child(card_title("Bloat", IconName::Gauge)).child(
+                this.child(card(cx).child(card_title(t("Bloat"), IconName::Gauge)).child(
                     h_flex()
                         .gap_3()
                         .child(
@@ -255,15 +259,15 @@ impl TableStructureItem {
             })
             .child(
                 card(cx)
-                    .child(card_title("Maintenance", IconName::Wrench))
+                    .child(card_title(t("Maintenance"), IconName::Wrench))
                     .child(kv(
                         "kv-vacuum",
-                        "Last vacuum",
+                        t("Last vacuum"),
                         stats.last_vacuum.to_string(),
                     ))
                     .child(kv(
                         "kv-analyze",
-                        "Last analyze",
+                        t("Last analyze"),
                         stats.last_analyze.to_string(),
                     ))
                     .child(h_flex().gap_2().pt_1().child(vacuum).child(analyze)),

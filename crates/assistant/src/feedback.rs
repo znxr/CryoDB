@@ -258,19 +258,19 @@ impl Render for FeedbackPrompt {
             }))
             .child(
                 Popover::new()
-                    .title("What should Cryo AI do differently?")
+                    .title(t("What should Cryo AI do differently?"))
                     .width(px(340.))
                     .child(
                         v_flex().gap_2().child(self.input.clone()).child(
                             h_flex()
                                 .justify_between()
                                 .child(
-                                    Label::new("Optional · used as guidance in future answers")
+                                    Label::new(t("Optional · used as guidance in future answers"))
                                         .size(LabelSize::XSmall)
                                         .color(Color::Placeholder),
                                 )
                                 .child(
-                                    Button::new("assistant-feedback-save", "Save")
+                                    Button::new("assistant-feedback-save", t("Save"))
                                         .size(ButtonSize::Compact)
                                         .style(ButtonStyle::Filled)
                                         .on_click(cx.listener(|this, _, _, cx| this.save(cx))),

@@ -12,9 +12,9 @@ type Apply = fn(&mut FormState, SharedString);
 impl ConnectScreen {
     pub(crate) fn options_summary(&self, cx: &App) -> SharedString {
         let mut parts: Vec<String> = vec![if self.form.auto_commit {
-            "Auto-commit".into()
+            t("Auto-commit").into()
         } else {
-            "Manual commit".into()
+            t("Manual commit").into()
         }];
         let timeout = self.text(Field::ConnectTimeout, cx);
         if !timeout.is_empty() {
@@ -62,8 +62,8 @@ impl ConnectScreen {
                         cx.notify();
                     },
                 )),
-                "Auto-commit",
-                "Commit each statement immediately. Turn off to manage transactions by hand.",
+                t("Auto-commit"),
+                t("Commit each statement immediately. Turn off to manage transactions by hand."),
                 cx,
             ))
             .child(toggle_row(
@@ -73,8 +73,8 @@ impl ConnectScreen {
                         cx.notify();
                     }),
                 ),
-                "Confirm destructive statements",
-                "Ask before DROP, TRUNCATE, or UPDATE and DELETE without a WHERE clause.",
+                t("Confirm destructive statements"),
+                t("Ask before DROP, TRUNCATE, or UPDATE and DELETE without a WHERE clause."),
                 cx,
             ))
     }
@@ -98,8 +98,8 @@ impl ConnectScreen {
             cx,
         );
         let mut selects = row()
-            .child(control("Default row limit", limits, cx))
-            .child(control("Timezone", timezone, cx));
+            .child(control(t("Default row limit"), limits, cx))
+            .child(control(t("Timezone"), timezone, cx));
         if drivers::has_charset(driver) {
             let charset = self.render_choice(
                 "connect-charset",
@@ -109,7 +109,7 @@ impl ConnectScreen {
                 |form, value| form.charset = value,
                 cx,
             );
-            selects = selects.child(control("Charset", charset, cx));
+            selects = selects.child(control(t("Charset"), charset, cx));
         }
         v_flex()
             .gap_4()
@@ -119,7 +119,7 @@ impl ConnectScreen {
             ))
             .child(selects)
             .when(drivers::has_app_name(driver), |this| {
-                this.child(self.field("Application name", Field::AppName, cx))
+                this.child(self.field(t("Application name"), Field::AppName, cx))
             })
             .child(
                 v_flex()

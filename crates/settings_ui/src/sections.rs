@@ -60,15 +60,15 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
     vec![
         SettingRow::new(
             "editor.font_family",
-            "Editor font",
-            "Monospace family for the editor and result grids.",
+            t("Editor font"),
+            t("Monospace family for the editor and result grids."),
             input(inputs, Field::FontFamily),
         )
         .reset(|s| s.editor.font_family = EditorSettings::default().font_family),
         SettingRow::new(
             "editor.tab_size",
-            "Tab size",
-            "Number of spaces inserted for a tab.",
+            t("Tab size"),
+            t("Number of spaces inserted for a tab."),
             segmented("tab-size", TAB_SIZES, editor.tab_size, |s, size| {
                 s.editor.tab_size = size
             }),
@@ -76,8 +76,8 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         .reset(|s| s.editor.tab_size = EditorSettings::default().tab_size),
         SettingRow::new(
             "editor.line_numbers",
-            "Line numbers",
-            "Show line numbers in the gutter.",
+            t("Line numbers"),
+            t("Show line numbers in the gutter."),
             switch("line-numbers", editor.line_numbers, |s| {
                 s.editor.line_numbers = !s.editor.line_numbers
             }),
@@ -85,8 +85,8 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         .reset(|s| s.editor.line_numbers = EditorSettings::default().line_numbers),
         SettingRow::new(
             "editor.highlight_active_line",
-            "Highlight active line",
-            "Tint the line that holds the cursor.",
+            t("Highlight active line"),
+            t("Tint the line that holds the cursor."),
             switch("highlight-active-line", editor.highlight_active_line, |s| {
                 s.editor.highlight_active_line = !s.editor.highlight_active_line
             }),
@@ -96,8 +96,8 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         }),
         SettingRow::new(
             "editor.word_wrap",
-            "Word wrap",
-            "Wrap long lines instead of scrolling horizontally.",
+            t("Word wrap"),
+            t("Wrap long lines instead of scrolling horizontally."),
             switch("word-wrap", editor.word_wrap, |s| {
                 s.editor.word_wrap = !s.editor.word_wrap
             }),
@@ -105,8 +105,8 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         .reset(|s| s.editor.word_wrap = EditorSettings::default().word_wrap),
         SettingRow::new(
             "editor.format_on_run",
-            "Format on run",
-            "Reformat the statement before it runs.",
+            t("Format on run"),
+            t("Reformat the statement before it runs."),
             switch("format-on-run", editor.format_on_run, |s| {
                 s.editor.format_on_run = !s.editor.format_on_run
             }),
@@ -114,8 +114,8 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         .reset(|s| s.editor.format_on_run = EditorSettings::default().format_on_run),
         SettingRow::new(
             "editor.autocomplete",
-            "Autocomplete",
-            "Suggest tables, columns and keywords while typing.",
+            t("Autocomplete"),
+            t("Suggest tables, columns and keywords while typing."),
             switch("autocomplete", editor.autocomplete, |s| {
                 s.editor.autocomplete = !s.editor.autocomplete
             }),
@@ -123,8 +123,8 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         .reset(|s| s.editor.autocomplete = EditorSettings::default().autocomplete),
         SettingRow::new(
             "editor.ai_completions",
-            "AI completions",
-            "Cryo AI suggests the rest of the statement after a short pause. Tab accepts, Escape dismisses. Sends the SQL around the cursor and table names to your provider.",
+            t("AI completions"),
+            t("Cryo AI suggests the rest of the statement after a short pause. Tab accepts, Escape dismisses. Sends the SQL around the cursor and table names to your provider."),
             switch("ai-completions", editor.ai_completions, |s| {
                 s.editor.ai_completions = !s.editor.ai_completions
             }),
@@ -132,8 +132,8 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
         .reset(|s| s.editor.ai_completions = EditorSettings::default().ai_completions),
         SettingRow::new(
             "editor.uppercase_keywords",
-            "Uppercase keywords",
-            "Write SQL keywords in capitals when formatting.",
+            t("Uppercase keywords"),
+            t("Write SQL keywords in capitals when formatting."),
             switch("uppercase-keywords", editor.uppercase_keywords, |s| {
                 s.editor.uppercase_keywords = !s.editor.uppercase_keywords
             }),
@@ -146,22 +146,22 @@ fn results(results: &ResultsSettings, inputs: &[Entity<TextInput>]) -> Vec<Setti
     vec![
         SettingRow::new(
             "results.page_size",
-            "Page size",
-            "Rows fetched per page.",
+            t("Page size"),
+            t("Rows fetched per page."),
             input(inputs, Field::PageSize),
         )
         .reset(|s| s.results.page_size = ResultsSettings::default().page_size),
         SettingRow::new(
             "results.null_display",
             "NULL display",
-            "Text shown in cells that hold NULL.",
+            t("Text shown in cells that hold NULL."),
             input(inputs, Field::NullDisplay),
         )
         .reset(|s| s.results.null_display = ResultsSettings::default().null_display),
         SettingRow::new(
             "results.date_format",
-            "Date format",
-            "How date and timestamp columns are shown.",
+            t("Date format"),
+            t("How date and timestamp columns are shown."),
             select(
                 "date-format",
                 IconName::Calendar,
@@ -173,8 +173,8 @@ fn results(results: &ResultsSettings, inputs: &[Entity<TextInput>]) -> Vec<Setti
         .reset(|s| s.results.date_format = ResultsSettings::default().date_format),
         SettingRow::new(
             "results.row_numbers",
-            "Row numbers",
-            "Show a numbered column on the left of result grids.",
+            t("Row numbers"),
+            t("Show a numbered column on the left of result grids."),
             switch("row-numbers", results.row_numbers, |s| {
                 s.results.row_numbers = !s.results.row_numbers
             }),
@@ -182,8 +182,8 @@ fn results(results: &ResultsSettings, inputs: &[Entity<TextInput>]) -> Vec<Setti
         .reset(|s| s.results.row_numbers = ResultsSettings::default().row_numbers),
         SettingRow::new(
             "results.zebra_rows",
-            "Zebra rows",
-            "Alternate row backgrounds.",
+            t("Zebra rows"),
+            t("Alternate row backgrounds."),
             switch("zebra-rows", results.zebra_rows, |s| {
                 s.results.zebra_rows = !s.results.zebra_rows
             }),
@@ -191,8 +191,8 @@ fn results(results: &ResultsSettings, inputs: &[Entity<TextInput>]) -> Vec<Setti
         .reset(|s| s.results.zebra_rows = ResultsSettings::default().zebra_rows),
         SettingRow::new(
             "results.max_cell_chars",
-            "Max cell characters",
-            "Longer values are cut off in the grid.",
+            t("Max cell characters"),
+            t("Longer values are cut off in the grid."),
             input(inputs, Field::MaxCellChars),
         )
         .reset(|s| s.results.max_cell_chars = ResultsSettings::default().max_cell_chars),
@@ -203,8 +203,8 @@ fn connections(connections: &ConnectionSettings, inputs: &[Entity<TextInput>]) -
     vec![
         SettingRow::new(
             "connections.connect_timeout_secs",
-            "Connect timeout",
-            "Seconds to wait for the server to answer.",
+            t("Connect timeout"),
+            t("Seconds to wait for the server to answer."),
             input(inputs, Field::ConnectTimeout),
         )
         .reset(|s| {
@@ -212,15 +212,15 @@ fn connections(connections: &ConnectionSettings, inputs: &[Entity<TextInput>]) -
         }),
         SettingRow::new(
             "connections.keepalive_secs",
-            "Keepalive interval",
-            "Seconds between keepalive pings, 0 to disable.",
+            t("Keepalive interval"),
+            t("Seconds between keepalive pings, 0 to disable."),
             input(inputs, Field::Keepalive),
         )
         .reset(|s| s.connections.keepalive_secs = ConnectionSettings::default().keepalive_secs),
         SettingRow::new(
             "connections.read_only_by_default",
-            "Read-only by default",
-            "New connections reject writes until you allow them.",
+            t("Read-only by default"),
+            t("New connections reject writes until you allow them."),
             switch("read-only", connections.read_only_by_default, |s| {
                 s.connections.read_only_by_default = !s.connections.read_only_by_default
             }),
@@ -230,8 +230,8 @@ fn connections(connections: &ConnectionSettings, inputs: &[Entity<TextInput>]) -
         }),
         SettingRow::new(
             "connections.confirm_destructive",
-            "Confirm destructive statements",
-            "Ask before running DROP, TRUNCATE, or DELETE and UPDATE without WHERE.",
+            t("Confirm destructive statements"),
+            t("Ask before running DROP, TRUNCATE, or DELETE and UPDATE without WHERE."),
             switch(
                 "confirm-destructive",
                 connections.confirm_destructive,
@@ -243,8 +243,8 @@ fn connections(connections: &ConnectionSettings, inputs: &[Entity<TextInput>]) -
         }),
         SettingRow::new(
             "connections.use_ssh_agent",
-            "Use SSH agent",
-            "Authenticate SSH tunnels with keys from the running agent.",
+            t("Use SSH agent"),
+            t("Authenticate SSH tunnels with keys from the running agent."),
             switch("ssh-agent", connections.use_ssh_agent, |s| {
                 s.connections.use_ssh_agent = !s.connections.use_ssh_agent
             }),
@@ -252,8 +252,8 @@ fn connections(connections: &ConnectionSettings, inputs: &[Entity<TextInput>]) -
         .reset(|s| s.connections.use_ssh_agent = ConnectionSettings::default().use_ssh_agent),
         SettingRow::new(
             "connections.reconnect_automatically",
-            "Reconnect automatically",
-            "Reconnect when the server drops the connection.",
+            t("Reconnect automatically"),
+            t("Reconnect when the server drops the connection."),
             switch("reconnect", connections.reconnect_automatically, |s| {
                 s.connections.reconnect_automatically = !s.connections.reconnect_automatically
             }),
@@ -272,9 +272,9 @@ fn privacy(cx: &App) -> Vec<SettingRow> {
         .is_empty();
     vec![SettingRow::new(
         "privacy.query_history",
-        "Query history",
-        "Statements you run are kept on this machine only.",
-        Button::new("clear-history", "Clear history")
+        t("Query history"),
+        t("Statements you run are kept on this machine only."),
+        Button::new("clear-history", t("Clear history"))
             .icon(IconName::Trash)
             .size(ButtonSize::Compact)
             .style(ButtonStyle::Outlined)

@@ -115,7 +115,7 @@ impl ConsoleItem {
             .or_else(|| session.connections().first());
         let label = current
             .map(|connection| SharedString::from(connection.name.to_string()))
-            .unwrap_or_else(|| SharedString::from("No connection"));
+            .unwrap_or_else(|| SharedString::from(t("No connection")));
         let current_id = current.map(|connection| connection.id);
         let options = session.connections().iter().map(|connection| {
             let weak = weak.clone();
@@ -166,7 +166,7 @@ impl ConsoleItem {
             } else {
                 IconButton::new("console-run", IconName::Play)
                     .size(ButtonSize::Compact)
-                    .tooltip_with_key("Run statement", "Enter")
+                    .tooltip_with_key(t("Run statement"), "Enter")
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit(cx)))
                     .into_any_element()
             })

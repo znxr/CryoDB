@@ -32,8 +32,8 @@ impl TableStructureItem {
         if structure.triggers.is_empty() {
             return EmptyState::new(
                 IconName::Workflow,
-                "No triggers",
-                "Nothing fires when rows in this table change.",
+                t("No triggers"),
+                t("Nothing fires when rows in this table change."),
             )
             .into_any_element();
         }
@@ -43,11 +43,11 @@ impl TableStructureItem {
         let weak = cx.entity().downgrade();
 
         let header = header_row(cx)
-            .child(header_cell("ON", Some(ENABLED)))
-            .child(header_cell("NAME", Some(NAME)))
-            .child(header_cell("TIMING", Some(TIMING)))
-            .child(header_cell("EVENTS", Some(EVENTS)))
-            .child(header_cell("FUNCTION", None));
+            .child(header_cell(t("ON"), Some(ENABLED)))
+            .child(header_cell(t("NAME"), Some(NAME)))
+            .child(header_cell(t("TIMING"), Some(TIMING)))
+            .child(header_cell(t("EVENTS"), Some(EVENTS)))
+            .child(header_cell(t("FUNCTION"), None));
 
         let rows = structure.triggers.iter().enumerate().map(|(ix, trigger)| {
             let name = SharedString::from(trigger.name.to_string());
@@ -66,9 +66,9 @@ impl TableStructureItem {
                         .header(name.clone())
                         .item(
                             ContextMenuItem::new(if enabled {
-                                "Disable trigger"
+                                t("Disable trigger")
                             } else {
-                                "Enable trigger"
+                                t("Enable trigger")
                             })
                             .icon(if enabled {
                                 IconName::Stop
@@ -80,14 +80,14 @@ impl TableStructureItem {
                                 weak.update(cx, |this, cx| this.toggle_trigger(ix, cx)).ok();
                             }),
                         )
-                        .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
+                        .entry(t("Copy name"), Some(IconName::Copy), copier(name.clone()))
                         .entry(
-                            "Copy definition",
+                            t("Copy definition"),
                             Some(IconName::Code),
                             copier(statement.clone()),
                         )
                         .action(
-                            "Open in editor",
+                            t("Open in editor"),
                             Some(IconName::FilePlus),
                             draft(connection, format!("{name}.sql"), statement.clone()),
                         );
@@ -95,7 +95,7 @@ impl TableStructureItem {
                         return menu;
                     }
                     menu.separator().item(
-                        ContextMenuItem::new("Drop trigger…")
+                        ContextMenuItem::new(t("Drop trigger…"))
                             .icon(IconName::Trash)
                             .danger()
                             .action(draft(

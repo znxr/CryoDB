@@ -41,7 +41,7 @@ impl ResultsView {
                         .color(Color::Disabled),
                 )
                 .child(
-                    Label::new("No rows match the current filters")
+                    Label::new(t("No rows match the current filters"))
                         .size(LabelSize::Small)
                         .color(Color::Muted),
                 )
@@ -586,9 +586,9 @@ impl ResultsView {
                                     .border_t_1()
                                     .border_color(colors.border_variant)
                                     .child(
-                                        Label::new(
+                                        Label::new(t(
                                             "Enter saves · Shift+Enter new line · Esc cancels",
-                                        )
+                                        ))
                                         .size(LabelSize::XSmall)
                                         .color(Color::Placeholder),
                                     ),

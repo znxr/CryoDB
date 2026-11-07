@@ -11,7 +11,7 @@ impl Panel for HistoryPanel {
     }
 
     fn title(&self) -> SharedString {
-        SharedString::from("History")
+        SharedString::from(t("History"))
     }
 
     fn icon(&self) -> IconName {

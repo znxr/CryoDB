@@ -28,8 +28,8 @@ impl TableStructureItem {
         if structure.foreign_keys.is_empty() {
             return EmptyState::new(
                 IconName::Link,
-                "No foreign keys",
-                "This table does not reference other tables.",
+                t("No foreign keys"),
+                t("This table does not reference other tables."),
             )
             .into_any_element();
         }
@@ -70,9 +70,9 @@ impl TableStructureItem {
                             .boxed_clone(),
                         )
                         .separator()
-                        .entry("Copy name", Some(IconName::Copy), copier(name.clone()))
+                        .entry(t("Copy name"), Some(IconName::Copy), copier(name.clone()))
                         .entry(
-                            "Copy definition",
+                            t("Copy definition"),
                             Some(IconName::Code),
                             copier(statement.clone()),
                         );
@@ -132,7 +132,7 @@ impl TableStructureItem {
                         .icon(IconName::ExternalLink)
                         .size(ButtonSize::Compact)
                         .style(ButtonStyle::Ghost)
-                        .tooltip("Open referenced structure")
+                        .tooltip(t("Open referenced structure"))
                         .on_click({
                             let target = target.clone();
                             move |_, window, cx| {
@@ -167,8 +167,8 @@ impl TableStructureItem {
                         |control, view| {
                             control.option(
                                 match view {
-                                    RelationsView::Diagram => "Diagram",
-                                    RelationsView::List => "List",
+                                    RelationsView::Diagram => t("Diagram"),
+                                    RelationsView::List => t("List"),
                                 },
                                 None,
                             )

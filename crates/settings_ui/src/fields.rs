@@ -1,4 +1,5 @@
 use std::ops::RangeInclusive;
+use ui::t;
 
 use gpui::SharedString;
 use settings::Settings;
@@ -35,21 +36,21 @@ impl Field {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Field::FontFamily => "Editor font",
-            Field::PageSize => "Page size",
+            Field::FontFamily => t("Editor font"),
+            Field::PageSize => t("Page size"),
             Field::NullDisplay => "NULL display",
-            Field::MaxCellChars => "Max cell characters",
-            Field::ConnectTimeout => "Connect timeout",
-            Field::Keepalive => "Keepalive interval",
+            Field::MaxCellChars => t("Max cell characters"),
+            Field::ConnectTimeout => t("Connect timeout"),
+            Field::Keepalive => t("Keepalive interval"),
         }
     }
 
     pub(crate) fn placeholder(self) -> &'static str {
         match self {
-            Field::FontFamily => "Font family",
-            Field::NullDisplay => "Text for NULL",
-            Field::PageSize | Field::MaxCellChars => "Number",
-            Field::ConnectTimeout | Field::Keepalive => "Seconds",
+            Field::FontFamily => t("Font family"),
+            Field::NullDisplay => t("Text for NULL"),
+            Field::PageSize | Field::MaxCellChars => t("Number"),
+            Field::ConnectTimeout | Field::Keepalive => t("Seconds"),
         }
     }
 
@@ -73,7 +74,7 @@ impl Field {
         match self {
             Field::FontFamily => {
                 if text.is_empty() {
-                    return Err("The editor font needs a family name.".into());
+                    return Err(t("The editor font needs a family name.").into());
                 }
                 settings.editor.font_family = SharedString::from(text.to_string());
             }

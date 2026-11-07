@@ -32,21 +32,21 @@ impl NotificationPopover {
                     );
                 }),
             )
-            .child(Label::new("Notifications").semibold())
+            .child(Label::new(t("Notifications")).semibold())
             .child(CountBadge::new(unread))
             .child(div().flex_1())
             .child(
                 IconButton::new("notifications-mark-all", IconName::Check)
                     .size(ButtonSize::Compact)
                     .disabled(unread == 0)
-                    .tooltip("Mark all as read")
+                    .tooltip(t("Mark all as read"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.mark_all_read(cx))),
             )
             .child(
                 IconButton::new("notifications-clear-all", IconName::Trash)
                     .size(ButtonSize::Compact)
                     .disabled(total == 0)
-                    .tooltip("Clear all")
+                    .tooltip(t("Clear all"))
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_all(cx))),
             )
             .into_any_element()
@@ -87,17 +87,17 @@ impl NotificationPopover {
     pub(crate) fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let (title, description) = match self.filter {
             Filter::All => (
-                "No notifications",
-                "Query, connection and Cryo AI alerts appear here.",
+                t("No notifications"),
+                t("Query, connection and Cryo AI alerts appear here."),
             ),
-            Filter::Unread => ("No unread notifications", ""),
+            Filter::Unread => (t("No unread notifications"), ""),
             Filter::Errors => (
-                "No errors",
-                "Failed queries and connection problems appear here.",
+                t("No errors"),
+                t("Failed queries and connection problems appear here."),
             ),
         };
         let show_all = (self.filter != Filter::All && self.counts.all > 0).then(|| {
-            Button::new("notifications-show-all", "Show all")
+            Button::new("notifications-show-all", t("Show all"))
                 .icon(IconName::List)
                 .style(ButtonStyle::Outlined)
                 .size(ButtonSize::Compact)
@@ -149,7 +149,7 @@ impl NotificationPopover {
                 )
                 .child(div().flex_1())
                 .child(
-                    Button::new("notifications-unmute-all", "Unmute all")
+                    Button::new("notifications-unmute-all", t("Unmute all"))
                         .style(ButtonStyle::Ghost)
                         .size(ButtonSize::Compact)
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.unmute_all(cx))),

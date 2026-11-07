@@ -34,10 +34,10 @@ impl ConnectScreen {
         let form = &self.form;
         if self.is_file() {
             if form.create_if_missing {
-                out.push(Summary::new(Section::Connection, "Create if missing"));
+                out.push(Summary::new(Section::Connection, t("Create if missing")));
             }
             if form.open_read_only {
-                out.push(Summary::new(Section::Connection, "File read-only"));
+                out.push(Summary::new(Section::Connection, t("File read-only")));
             }
         } else if form.method != Method::HostPort {
             out.push(Summary::new(Section::Connection, form.method.label()));
@@ -57,7 +57,7 @@ impl ConnectScreen {
             };
             out.push(Summary::new(Section::Authentication, form.auth.short()).color(color));
         } else if form.auth.uses_secret() && !form.save_password {
-            out.push(Summary::new(Section::Authentication, "Ask for password"));
+            out.push(Summary::new(Section::Authentication, t("Ask for password")));
         }
     }
 
@@ -74,12 +74,12 @@ impl ConnectScreen {
             form.environment,
             Environment::Production | Environment::Staging
         ) {
-            out.push(Summary::new(Section::Security, "SSL off").color(Color::Warning));
+            out.push(Summary::new(Section::Security, t("SSL off")).color(Color::Warning));
         }
         if form.ssh {
             let host = self.text(Field::SshHost, cx);
             let label = if host.is_empty() {
-                "SSH tunnel".to_string()
+                t("SSH tunnel").to_string()
             } else {
                 format!("SSH via {host}")
             };
@@ -90,15 +90,15 @@ impl ConnectScreen {
     fn option_chips(&self, defaults: &FormState, cx: &App, out: &mut Vec<Summary>) {
         let form = &self.form;
         if form.auto_commit != defaults.auto_commit {
-            out.push(Summary::new(Section::Options, "Manual commit"));
+            out.push(Summary::new(Section::Options, t("Manual commit")));
         }
         if form.confirm_destructive != defaults.confirm_destructive {
             out.push(Summary::new(
                 Section::Options,
                 if form.confirm_destructive {
-                    "Confirm writes"
+                    t("Confirm writes")
                 } else {
-                    "No write confirmation"
+                    t("No write confirmation")
                 },
             ));
         }
@@ -121,7 +121,7 @@ impl ConnectScreen {
             }
         }
         if !self.text(Field::StartupSql, cx).trim().is_empty() {
-            out.push(Summary::new(Section::Options, "Startup script"));
+            out.push(Summary::new(Section::Options, t("Startup script")));
         }
     }
 

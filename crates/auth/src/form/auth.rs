@@ -43,7 +43,7 @@ impl ConnectScreen {
 
     fn render_save_password(&self, cx: &mut Context<Self>) -> Checkbox {
         Checkbox::new("connect-save-password", self.form.save_password)
-            .label("Save password in keychain")
+            .label(t("Save password in keychain"))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.form.save_password = !this.form.save_password;
                 cx.notify();
@@ -54,7 +54,7 @@ impl ConnectScreen {
         let auth = self.form.auth;
         v_flex()
             .gap_4()
-            .child(control("Method", self.render_auth_select(cx), cx))
+            .child(control(t("Method"), self.render_auth_select(cx), cx))
             .when(auth.uses_secret(), |this| {
                 this.child(self.render_save_password(cx))
             })

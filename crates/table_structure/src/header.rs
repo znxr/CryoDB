@@ -52,10 +52,10 @@ impl TableStructureItem {
                 .border_1()
                 .border_color(colors.border)
                 .child(Spinner::new().size(IconSize::XSmall).id("refresh-spinner"))
-                .child(Label::new("Refreshing…").size(LabelSize::Small))
+                .child(Label::new(t("Refreshing…")).size(LabelSize::Small))
                 .into_any_element()
         } else {
-            Button::new("structure-refresh", "Refresh")
+            Button::new("structure-refresh", t("Refresh"))
                 .icon(IconName::Refresh)
                 .size(ButtonSize::Compact)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx)))
@@ -73,12 +73,12 @@ impl TableStructureItem {
                     let menu = menu
                         .header(qualified.clone())
                         .action(
-                            "Query in new tab",
+                            t("Query in new tab"),
                             Some(IconName::FilePlus),
                             draft(connection, format!("{table}.sql"), select.clone()),
                         )
                         .entry(
-                            "Copy qualified name",
+                            t("Copy qualified name"),
                             Some(IconName::Copy),
                             copier(qualified.clone()),
                         );
@@ -88,7 +88,7 @@ impl TableStructureItem {
                     let menu = menu.separator();
                     let menu = if table_kind == TableKind::Table {
                         menu.item(
-                            ContextMenuItem::new("Truncate table…")
+                            ContextMenuItem::new(t("Truncate table…"))
                                 .icon(IconName::Minus)
                                 .danger()
                                 .action(draft(
@@ -197,7 +197,7 @@ impl TableStructureItem {
                     .flex_none()
                     .gap_1()
                     .child(
-                        Button::new("structure-open-data", "Open data")
+                        Button::new("structure-open-data", t("Open data"))
                             .icon(IconName::Table)
                             .style(ButtonStyle::Filled)
                             .size(ButtonSize::Compact)
@@ -220,7 +220,7 @@ impl TableStructureItem {
                     .child(
                         IconButton::new("structure-more", IconName::Ellipsis)
                             .size(ButtonSize::Compact)
-                            .tooltip("More actions")
+                            .tooltip(t("More actions"))
                             .on_click(more_menu),
                     ),
             )

@@ -5,7 +5,7 @@ use crate::{connect_screen::ConnectScreen, state::ConnectStore};
 
 impl ConnectScreen {
     fn render_new_header(&self) -> AnyElement {
-        Label::new("New connection")
+        Label::new(t("New connection"))
             .size(LabelSize::Title)
             .semibold()
             .into_any_element()
@@ -34,9 +34,9 @@ impl ConnectScreen {
                 DriverMarkSize::XLarge,
             ))
             .tooltip(ui::Tooltip::text(if picker_open {
-                "Hide drivers"
+                t("Hide drivers")
             } else {
-                "Change driver"
+                t("Change driver")
             }))
             .on_click(cx.listener(|this, _, _, cx| {
                 this.picker_open = !this.picker_open;
@@ -84,7 +84,7 @@ impl ConnectScreen {
             .when(self.can_return, |this| {
                 this.child(
                     h_flex().child(
-                        Button::new("connect-back", "Back to workspace")
+                        Button::new("connect-back", t("Back to workspace"))
                             .icon(IconName::ArrowLeft)
                             .style(ButtonStyle::Ghost)
                             .size(ButtonSize::Compact)

@@ -131,7 +131,7 @@ fn connections(query: &str, cx: &App) -> Vec<PaletteEntry> {
             )?;
             let is_active = active == Some(connection.id);
             let hint = if is_active {
-                SharedString::new_static("Active")
+                SharedString::new_static(t("Active"))
             } else {
                 SharedString::new_static(connection.status.label())
             };
@@ -320,7 +320,7 @@ fn history(query: &str, cx: &App) -> Vec<PaletteEntry> {
         .filter_map(|entry| {
             let connection = session
                 .connection(entry.connection)
-                .map_or("Unknown connection", |connection| &connection.name);
+                .map_or(t("Unknown connection"), |connection| &connection.name);
             let title = first_line(&entry.statement);
             let highlight = match_fields(query, &title, &[&entry.statement, connection])?;
             Some(history_entry(entry, title, connection, highlight))

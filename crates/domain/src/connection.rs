@@ -21,12 +21,12 @@ impl Environment {
         Self::Local,
     ];
 
-    pub const fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
-            Self::Production => "Production",
-            Self::Staging => "Staging",
-            Self::Development => "Development",
-            Self::Local => "Local",
+            Self::Production => i18n::t("Production"),
+            Self::Staging => i18n::t("Staging"),
+            Self::Development => i18n::t("Development"),
+            Self::Local => i18n::t("Local"),
         }
     }
 
@@ -69,12 +69,12 @@ impl ConnectionStatus {
         matches!(self, Self::Connected)
     }
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::Connected => "Connected",
-            Self::Connecting => "Connecting",
-            Self::Disconnected => "Disconnected",
-            Self::Failed => "Connection failed",
+            Self::Connected => i18n::t("Connected"),
+            Self::Connecting => i18n::t("Connecting"),
+            Self::Disconnected => i18n::t("Disconnected"),
+            Self::Failed => i18n::t("Connection failed"),
         }
     }
 }

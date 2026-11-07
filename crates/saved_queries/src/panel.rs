@@ -11,7 +11,7 @@ impl Panel for SavedQueriesPanel {
     }
 
     fn title(&self) -> SharedString {
-        SharedString::from("Saved queries")
+        SharedString::from(t("Saved queries"))
     }
 
     fn icon(&self) -> IconName {

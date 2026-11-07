@@ -223,7 +223,7 @@ impl QueryItem {
                 tags: Vec::new(),
                 shared: false,
                 starred: false,
-                owner: Arc::from("You"),
+                owner: Arc::from(t("You")),
                 updated: Arc::from("now"),
                 updated_at: session::now_unix(),
             };
@@ -237,7 +237,7 @@ impl QueryItem {
             session::notify(
                 cx,
                 NotificationLevel::Success,
-                "Query saved",
+                t("Query saved"),
                 format!("{name} · Saved queries › {}", session::DEFAULT_SAVED_FOLDER),
             );
         }
@@ -308,16 +308,16 @@ impl Item for QueryItem {
                 .map(|language| SharedString::from(language.label())),
             state: if let Some(running) = self.running.as_ref() {
                 let label = if running.is_cancelling() {
-                    "Cancelling…"
+                    t("Cancelling…")
                 } else {
-                    "Running…"
+                    t("Running…")
                 };
                 Some(ItemState::busy(label).detail(format!(
                     "Running for {}.",
                     duration_label(running.elapsed())
                 )))
             } else if self.document.doc.dirty {
-                Some(ItemState::unsaved("Unsaved changes").detail("Press Ctrl S to save."))
+                Some(ItemState::unsaved(t("Unsaved changes")).detail(t("Press Ctrl S to save.")))
             } else {
                 None
             },

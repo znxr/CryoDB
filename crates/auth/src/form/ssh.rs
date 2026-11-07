@@ -9,12 +9,12 @@ use crate::{
 impl ConnectScreen {
     pub(crate) fn ssh_summary(&self, cx: &App) -> SharedString {
         if !self.form.ssh {
-            return SharedString::new_static("Off");
+            return SharedString::new_static(t("Off"));
         }
         let host = self.text(Field::SshHost, cx);
         let user = self.text(Field::SshUser, cx);
         match (user.is_empty(), host.is_empty()) {
-            (_, true) => SharedString::new_static("On"),
+            (_, true) => SharedString::new_static(t("On")),
             (true, false) => host.into(),
             (false, false) => format!("{user}@{host}").into(),
         }
@@ -41,7 +41,7 @@ impl ConnectScreen {
                 })
                 .ok();
             });
-        control("Authentication", h_flex().child(segments), cx)
+        control(t("Authentication"), h_flex().child(segments), cx)
     }
 
     pub(crate) fn render_ssh(&self, cx: &mut Context<Self>) -> AnyElement {
@@ -53,8 +53,8 @@ impl ConnectScreen {
                     .retain(|(field, _)| field.section() != Section::Ssh);
                 cx.notify();
             })),
-            "Connect via SSH",
-            "Open a tunnel to the database through a bastion host.",
+            t("Connect via SSH"),
+            t("Open a tunnel to the database through a bastion host."),
             cx,
         );
         if !ssh {
@@ -62,21 +62,21 @@ impl ConnectScreen {
         }
         let credentials = match self.form.ssh_auth {
             SshAuth::Password => self
-                .field("SSH password", Field::SshPassword, cx)
+                .field(t("SSH password"), Field::SshPassword, cx)
                 .into_any_element(),
             SshAuth::Key => v_flex()
                 .gap_4()
                 .child(self.field_with(
-                    "Private key",
+                    t("Private key"),
                     Field::SshKey,
                     self.browse("connect-browse-ssh-key", Field::SshKey),
                     cx,
                 ))
-                .child(self.field("Passphrase", Field::SshPassphrase, cx))
+                .child(self.field(t("Passphrase"), Field::SshPassphrase, cx))
                 .into_any_element(),
             SshAuth::Agent => note(
                 IconName::Key,
-                "Uses the identities loaded in ssh-agent ($SSH_AUTH_SOCK).",
+                t("Uses the identities loaded in ssh-agent ($SSH_AUTH_SOCK)."),
                 cx,
             )
             .into_any_element(),
@@ -86,25 +86,25 @@ impl ConnectScreen {
             .child(toggle)
             .child(
                 row()
-                    .child(self.field("SSH host", Field::SshHost, cx))
-                    .child(fixed(PORT_WIDTH, self.field("Port", Field::SshPort, cx))),
+                    .child(self.field(t("SSH host"), Field::SshHost, cx))
+                    .child(fixed(PORT_WIDTH, self.field(t("Port"), Field::SshPort, cx))),
             )
             .child(
                 row()
-                    .child(self.field("SSH user", Field::SshUser, cx))
+                    .child(self.field(t("SSH user"), Field::SshUser, cx))
                     .child(self.render_ssh_auth(cx)),
             )
             .child(credentials)
             .child(
                 Checkbox::new("connect-jump-host", self.form.jump_host)
-                    .label("Use jump host")
+                    .label(t("Use jump host"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.form.jump_host = !this.form.jump_host;
                         cx.notify();
                     })),
             )
             .when(self.form.jump_host, |this| {
-                this.child(self.field("Jump host", Field::JumpHost, cx))
+                this.child(self.field(t("Jump host"), Field::JumpHost, cx))
             })
             .into_any_element()
     }

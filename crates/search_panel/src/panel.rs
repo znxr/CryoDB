@@ -11,7 +11,7 @@ impl Panel for SearchPanel {
     }
 
     fn title(&self) -> SharedString {
-        SharedString::from("Search catalog")
+        SharedString::from(t("Search catalog"))
     }
 
     fn icon(&self) -> IconName {

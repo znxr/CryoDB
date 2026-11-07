@@ -1,4 +1,5 @@
 use domain::DriverKind;
+use ui::t;
 
 use crate::{drivers, model::Method};
 
@@ -149,13 +150,13 @@ fn split_host_port(hostport: &str) -> (&str, &str) {
 pub(crate) fn parse(text: &str, current: DriverKind) -> Result<Parsed, &'static str> {
     let text = text.trim();
     if text.is_empty() {
-        return Err("Paste a connection URL first.");
+        return Err(t("Paste a connection URL first."));
     }
     let (scheme, rest) = text
         .split_once("://")
-        .ok_or("Add a scheme, for example postgresql://")?;
+        .ok_or(t("Add a scheme, for example postgresql://"))?;
     let driver = scheme_driver(&scheme.to_lowercase(), current)
-        .ok_or("Cryo has no driver for this URL scheme.")?;
+        .ok_or(t("Cryo has no driver for this URL scheme."))?;
     let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
     let params = query
         .split('&')
@@ -175,7 +176,7 @@ pub(crate) fn parse(text: &str, current: DriverKind) -> Result<Parsed, &'static 
     };
     if drivers::is_file(driver) {
         if rest.is_empty() {
-            return Err("The URL has no database file path.");
+            return Err(t("The URL has no database file path."));
         }
         parsed.file = rest.to_string();
         return Ok(parsed);
@@ -185,14 +186,16 @@ pub(crate) fn parse(text: &str, current: DriverKind) -> Result<Parsed, &'static 
     let (user, password) = userinfo.split_once(':').unwrap_or((userinfo, ""));
     let (host, port) = split_host_port(hostport);
     if !port.is_empty() && port.parse::<u16>().is_err() {
-        return Err("The port in this URL is not a number between 1 and 65535.");
+        return Err(t(
+            "The port in this URL is not a number between 1 and 65535.",
+        ));
     }
     let has_socket = parsed
         .params
         .iter()
         .any(|(key, _)| key == "host" || key == "socket");
     if host.is_empty() && !has_socket {
-        return Err("The URL has no host name.");
+        return Err(t("The URL has no host name."));
     }
     parsed.user = user.to_string();
     parsed.password = password.to_string();

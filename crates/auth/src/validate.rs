@@ -98,46 +98,50 @@ impl ConnectScreen {
             };
         let form = self.form.clone();
         if self.is_file() {
-            require(&mut errors, Field::File, "Choose a database file.");
+            require(&mut errors, Field::File, t("Choose a database file."));
         } else {
             match form.method {
                 Method::HostPort => {
-                    require(&mut errors, Field::Host, "Enter a host name or IP address.");
+                    require(
+                        &mut errors,
+                        Field::Host,
+                        t("Enter a host name or IP address."),
+                    );
                     if !valid_port(&self.text(Field::Port, cx)) {
-                        errors.push((Field::Port, "Use a port between 1 and 65535.".into()));
+                        errors.push((Field::Port, t("Use a port between 1 and 65535.").into()));
                     }
                 }
                 Method::Socket => require(
                     &mut errors,
                     Field::Socket,
-                    "Enter the path to the server socket.",
+                    t("Enter the path to the server socket."),
                 ),
-                Method::Url => require(&mut errors, Field::Url, "Paste a connection URL."),
+                Method::Url => require(&mut errors, Field::Url, t("Paste a connection URL.")),
             }
             if form.auth.uses_user() && !user_less(form.driver) {
-                require(&mut errors, Field::User, "Enter a user name.");
+                require(&mut errors, Field::User, t("Enter a user name."));
             }
             if form.ssl && form.auth == AuthMethod::Certificate {
                 require(
                     &mut errors,
                     Field::ClientCert,
-                    "Certificate authentication needs a client certificate.",
+                    t("Certificate authentication needs a client certificate."),
                 );
             }
             if form.ssh {
-                require(&mut errors, Field::SshHost, "Enter the SSH host.");
+                require(&mut errors, Field::SshHost, t("Enter the SSH host."));
                 if !valid_port(&self.text(Field::SshPort, cx)) {
-                    errors.push((Field::SshPort, "Use a port between 1 and 65535.".into()));
+                    errors.push((Field::SshPort, t("Use a port between 1 and 65535.").into()));
                 }
-                require(&mut errors, Field::SshUser, "Enter the SSH user.");
+                require(&mut errors, Field::SshUser, t("Enter the SSH user."));
                 if form.ssh_auth == SshAuth::Key {
-                    require(&mut errors, Field::SshKey, "Choose a private key file.");
+                    require(&mut errors, Field::SshKey, t("Choose a private key file."));
                 }
                 if form.jump_host {
                     require(
                         &mut errors,
                         Field::JumpHost,
-                        "Enter the jump host, like user@host:22.",
+                        t("Enter the jump host, like user@host:22."),
                     );
                 }
             }
@@ -145,7 +149,7 @@ impl ConnectScreen {
         for (field, _, _) in TIMEOUTS {
             let text = self.text(field, cx);
             if !text.is_empty() && text.parse::<u32>().is_err() {
-                errors.push((field, "Use whole seconds.".into()));
+                errors.push((field, t("Use whole seconds.").into()));
             }
         }
         errors.sort_by_key(|(field, _)| Field::ALL.iter().position(|candidate| candidate == field));

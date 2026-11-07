@@ -32,41 +32,49 @@ fn editor_menu(
 ) -> ContextMenu {
     let menu = menu
         .item(
-            ContextMenuItem::new(if has_selection { "Cut" } else { "Cut line" })
-                .icon(IconName::Copy)
-                .key("Ctrl X")
-                .on_click(with_item(item, |item, cx| item.cut(cx))),
+            ContextMenuItem::new(if has_selection {
+                t("Cut")
+            } else {
+                t("Cut line")
+            })
+            .icon(IconName::Copy)
+            .key("Ctrl X")
+            .on_click(with_item(item, |item, cx| item.cut(cx))),
         )
         .item(
-            ContextMenuItem::new(if has_selection { "Copy" } else { "Copy line" })
-                .icon(IconName::Copy)
-                .key("Ctrl C")
-                .on_click(with_item(item, |item, cx| item.copy(cx))),
+            ContextMenuItem::new(if has_selection {
+                t("Copy")
+            } else {
+                t("Copy line")
+            })
+            .icon(IconName::Copy)
+            .key("Ctrl C")
+            .on_click(with_item(item, |item, cx| item.copy(cx))),
         )
         .item(
-            ContextMenuItem::new("Paste")
+            ContextMenuItem::new(t("Paste"))
                 .icon(IconName::FileText)
                 .key("Ctrl V")
                 .on_click(with_item(item, |item, cx| item.paste(cx))),
         )
         .item(
-            ContextMenuItem::new("Select all")
+            ContextMenuItem::new(t("Select all"))
                 .key("Ctrl A")
                 .on_click(with_item(item, |item, cx| item.select_all(cx))),
         )
         .separator()
         .entry(
-            "Toggle comment",
+            t("Toggle comment"),
             Some(IconName::Hash),
             with_item(item, |item, cx| item.toggle_comment(cx)),
         )
         .entry(
-            "Copy all",
+            t("Copy all"),
             Some(IconName::Copy),
             with_item(item, |item, cx| item.copy_all(cx)),
         )
         .separator()
-        .header("Insert snippet");
+        .header(t("Insert snippet"));
     let menu = SNIPPETS
         .iter()
         .enumerate()
@@ -77,14 +85,16 @@ fn editor_menu(
                 with_item(item, move |item, cx| item.insert_snippet(ix, cx)),
             )
         });
-    let menu = menu
-        .separator()
-        .action("Save query", Some(IconName::Save), SaveQuery.boxed_clone());
+    let menu = menu.separator().action(
+        t("Save query"),
+        Some(IconName::Save),
+        SaveQuery.boxed_clone(),
+    );
     if !ai {
         return menu;
     }
     menu.action(
-        "Ask Cryo AI",
+        t("Ask Cryo AI"),
         Some(IconName::Sparkles),
         FocusComposer.boxed_clone(),
     )
@@ -142,20 +152,20 @@ impl QueryItem {
                             .action(RunQuery.boxed_clone()),
                     )
                     .item(
-                        ContextMenuItem::new("Run all")
+                        ContextMenuItem::new(t("Run all"))
                             .icon(IconName::PlayCircle)
-                            .key("Ctrl Alt Enter")
+                            .key(t("Ctrl Alt Enter"))
                             .disabled(!has_statement)
                             .action(RunAll.boxed_clone()),
                     )
                     .item(
-                        ContextMenuItem::new("Explain")
+                        ContextMenuItem::new(t("Explain"))
                             .icon(IconName::Zap)
                             .disabled(!has_statement)
                             .action(ExplainQuery.boxed_clone()),
                     )
                     .item(
-                        ContextMenuItem::new("Format")
+                        ContextMenuItem::new(t("Format"))
                             .icon(IconName::Wand)
                             .disabled(!can_format)
                             .action(FormatQuery.boxed_clone()),

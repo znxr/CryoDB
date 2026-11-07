@@ -411,9 +411,9 @@ impl ResultsView {
             ))));
         }
         if connection.read_only {
-            return Resolved::Done(Editing::ReadOnly(SharedString::from(
+            return Resolved::Done(Editing::ReadOnly(SharedString::from(t(
                 "This connection is read-only.",
-            )));
+            ))));
         }
         let statement = self
             .edit_statement()
@@ -511,13 +511,15 @@ impl ResultsView {
     pub(crate) fn explain_read_only(&self, cx: &mut Context<Self>) {
         let reason = match &self.editing {
             Editing::ReadOnly(reason) => reason.clone(),
-            Editing::Checking => SharedString::from("Cryo is still reading the table structure."),
+            Editing::Checking => {
+                SharedString::from(t("Cryo is still reading the table structure."))
+            }
             Editing::Off | Editing::Ready(_) => return,
         };
         session::notify(
             cx,
             NotificationLevel::Info,
-            "These results are read-only",
+            t("These results are read-only"),
             reason,
         );
     }
@@ -1148,7 +1150,7 @@ impl ResultsView {
                 session::notify(
                     cx,
                     NotificationLevel::Error,
-                    "Changes were not saved",
+                    t("Changes were not saved"),
                     format!("{} · {error}", source.label),
                 );
                 let mut messages = self.messages.clone();
@@ -1188,9 +1190,9 @@ impl ResultsView {
             cx,
             NotificationLevel::Success,
             if in_transaction {
-                "Changes saved in the open transaction"
+                t("Changes saved in the open transaction")
             } else {
-                "Changes saved"
+                t("Changes saved")
             },
             body,
         );
@@ -1198,7 +1200,7 @@ impl ResultsView {
             session::notify(
                 cx,
                 NotificationLevel::Warning,
-                "Some rows were not found",
+                t("Some rows were not found"),
                 format!(
                     "{} matched no rows. They may have been changed or deleted since the query ran.",
                     if missed == 1 {
@@ -1418,7 +1420,7 @@ impl ResultsView {
                     Color::Warning,
                 ))
             }
-            Editing::ReadOnly(_) => Some((IconName::Lock, "Read-only".into(), Color::Muted)),
+            Editing::ReadOnly(_) => Some((IconName::Lock, t("Read-only").into(), Color::Muted)),
             Editing::Checking | Editing::Off => None,
         }
     }

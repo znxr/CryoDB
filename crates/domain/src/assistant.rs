@@ -9,10 +9,10 @@ pub enum ChatRole {
 }
 
 impl ChatRole {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::User => "You",
-            Self::Assistant => "Assistant",
+            Self::User => i18n::t("You"),
+            Self::Assistant => i18n::t("Assistant"),
         }
     }
 }
@@ -26,12 +26,12 @@ pub enum ToolStatus {
 }
 
 impl ToolStatus {
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
-            Self::AwaitingApproval => "Awaiting approval",
-            Self::Running => "Running",
-            Self::Succeeded => "Succeeded",
-            Self::Failed => "Failed",
+            Self::AwaitingApproval => i18n::t("Awaiting approval"),
+            Self::Running => i18n::t("Running"),
+            Self::Succeeded => i18n::t("Succeeded"),
+            Self::Failed => i18n::t("Failed"),
         }
     }
 }

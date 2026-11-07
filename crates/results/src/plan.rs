@@ -135,7 +135,7 @@ impl ResultsView {
                 )
             })
             .child(
-                Button::new("plan-rerun", "Re-run EXPLAIN")
+                Button::new("plan-rerun", t("Re-run EXPLAIN"))
                     .icon(IconName::RotateCcw)
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Outlined)
@@ -144,7 +144,7 @@ impl ResultsView {
             )
             .when_some(text, |this, text| {
                 this.child(
-                    Button::new("plan-copy", "Copy plan")
+                    Button::new("plan-copy", t("Copy plan"))
                         .icon(IconName::Copy)
                         .size(ButtonSize::Compact)
                         .style(ButtonStyle::Ghost)
@@ -176,7 +176,7 @@ impl ResultsView {
                     .gap_2()
                     .child(Spinner::new().id("plan-loading").size(IconSize::Small))
                     .child(
-                        Label::new("Running EXPLAIN…")
+                        Label::new(t("Running EXPLAIN…"))
                             .size(LabelSize::Small)
                             .color(Color::Muted),
                     )
@@ -185,8 +185,8 @@ impl ResultsView {
             _ => {
                 return EmptyState::new(
                     IconName::Zap,
-                    "No plan yet",
-                    "Explain a statement to see its query plan here.",
+                    t("No plan yet"),
+                    t("Explain a statement to see its query plan here."),
                 )
                 .into_any_element();
             }
@@ -208,11 +208,11 @@ impl ResultsView {
                     move |menu, _, _| {
                         let line = line.clone();
                         let text = text.clone();
-                        menu.entry("Copy line", Some(IconName::Copy), move |_, cx| {
+                        menu.entry(t("Copy line"), Some(IconName::Copy), move |_, cx| {
                             copy_to_clipboard(cx, line.trim().to_string())
                         })
                         .entry(
-                            "Copy plan",
+                            t("Copy plan"),
                             Some(IconName::Copy),
                             move |_, cx| copy_to_clipboard(cx, text.to_string()),
                         )

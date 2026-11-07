@@ -1,3 +1,4 @@
+use i18n::t;
 use std::{collections::HashMap, sync::Arc};
 
 use ai::{CliAgent, CliProbe, Provider, ReasoningEffort};
@@ -414,9 +415,9 @@ impl AiStore {
 
     pub fn chat_config(&self, temperature: f32) -> Result<ai::AiConfig, SharedString> {
         if !self.has_provider() {
-            return Err(SharedString::from(
+            return Err(SharedString::from(t(
                 "Choose an AI provider in Settings > Cryo AI.",
-            ));
+            )));
         }
         let mut config = self.config_for(self.provider());
         if !config.reasoning.is_enabled() {

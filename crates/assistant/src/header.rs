@@ -21,7 +21,7 @@ fn chat_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) -> 
         .and_then(|entity| entity.read(cx).active_thread().map(|thread| thread.id));
     let new_panel = panel.clone();
     menu.entry(
-        "New chat",
+        t("New chat"),
         Some(IconName::MessageSquarePlus),
         move |window, cx| {
             new_panel
@@ -31,7 +31,7 @@ fn chat_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) -> 
     )
     .separator()
     .item(
-        ContextMenuItem::new("Delete chat")
+        ContextMenuItem::new(t("Delete chat"))
             .icon(IconName::Trash)
             .danger()
             .disabled(active.is_none())
@@ -61,7 +61,7 @@ pub(crate) fn model_select(
         },
     );
     let label = if current.is_empty() {
-        SharedString::from("Choose model")
+        SharedString::from(t("Choose model"))
     } else {
         current.clone()
     };
@@ -71,7 +71,7 @@ pub(crate) fn model_select(
         .size(ButtonSize::Compact)
         .style(ButtonStyle::Ghost)
         .placeholder(current.is_empty())
-        .tooltip("Model")
+        .tooltip(t("Model"))
         .options(options.into_iter().map(|model| {
             let panel = panel.clone();
             let selected = model == current;
@@ -86,9 +86,9 @@ pub(crate) fn model_select(
         }))
         .option(
             SelectOption::new(if loading {
-                "Loading models…"
+                t("Loading models…")
             } else {
-                "Refresh model list"
+                t("Refresh model list")
             })
             .icon(IconName::RefreshCcw)
             .on_select(move |_, cx| {
@@ -98,7 +98,7 @@ pub(crate) fn model_select(
             }),
         )
         .option(
-            SelectOption::new("AI settings…")
+            SelectOption::new(t("AI settings…"))
                 .icon(IconName::Settings)
                 .on_select(|window, cx| window.dispatch_action(OpenSettings.boxed_clone(), cx)),
         )
@@ -112,7 +112,7 @@ impl AssistantPanel {
         let active = self.active_thread().map(|thread| thread.id);
         let title = self
             .active_thread()
-            .map_or(SharedString::from("New chat"), |thread| {
+            .map_or(SharedString::from(t("New chat")), |thread| {
                 thread.title.clone()
             });
 
@@ -121,7 +121,7 @@ impl AssistantPanel {
             .icon(IconName::MessageSquare)
             .size(ButtonSize::Compact)
             .style(ButtonStyle::Ghost)
-            .tooltip("Switch chat")
+            .tooltip(t("Switch chat"))
             .options(self.threads.iter().map(|thread| {
                 let weak = weak.clone();
                 let id = thread.id;
@@ -170,7 +170,7 @@ impl AssistantPanel {
             .child(
                 IconButton::new("assistant-new", IconName::MessageSquarePlus)
                     .size(ButtonSize::Compact)
-                    .tooltip("New chat")
+                    .tooltip(t("New chat"))
                     .on_click(move |_, window, cx| {
                         new_weak
                             .update(cx, |this, cx| this.new_chat(window, cx))
@@ -190,9 +190,9 @@ impl AssistantPanel {
                 .selected(zoomed)
                 .tooltip_with_action(
                     if zoomed {
-                        "Exit full screen"
+                        t("Exit full screen")
                     } else {
-                        "Full screen"
+                        t("Full screen")
                     },
                     &ToggleAssistantFullscreen,
                     cx,
@@ -204,7 +204,7 @@ impl AssistantPanel {
             .child(
                 IconButton::new("assistant-close", IconName::Close)
                     .size(ButtonSize::Compact)
-                    .tooltip_with_action("Close", &ToggleAssistant, cx)
+                    .tooltip_with_action(t("Close"), &ToggleAssistant, cx)
                     .on_click(|_, window, cx| {
                         window.dispatch_action(ToggleAssistant.boxed_clone(), cx)
                     }),
@@ -239,7 +239,7 @@ impl AssistantPanel {
             .border_b_1()
             .border_color(colors.border_variant)
             .child(
-                Label::new("Context")
+                Label::new(t("Context"))
                     .size(LabelSize::XSmall)
                     .color(Color::Placeholder),
             );
@@ -258,16 +258,16 @@ impl AssistantPanel {
                         let weak = menu_weak.clone();
                         menu.header(name.clone())
                             .action(
-                                "Reveal in explorer",
+                                t("Reveal in explorer"),
                                 Some(IconName::Database),
                                 Box::new(FocusExplorer),
                             )
-                            .entry("Copy name", Some(IconName::Copy), move |_, cx| {
+                            .entry(t("Copy name"), Some(IconName::Copy), move |_, cx| {
                                 copy(name.to_string(), cx)
                             })
                             .separator()
                             .entry(
-                                "Remove from context",
+                                t("Remove from context"),
                                 Some(IconName::Close),
                                 move |_, cx| {
                                     weak.update(cx, |this, cx| {
@@ -306,12 +306,12 @@ impl AssistantPanel {
                         let weak = menu_weak.clone();
                         let tab = menu_tab.clone();
                         menu.header(tab.clone())
-                            .entry("Copy name", Some(IconName::Copy), move |_, cx| {
+                            .entry(t("Copy name"), Some(IconName::Copy), move |_, cx| {
                                 copy(tab.to_string(), cx)
                             })
                             .separator()
                             .entry(
-                                "Remove from context",
+                                t("Remove from context"),
                                 Some(IconName::Close),
                                 move |_, cx| {
                                     weak.update(cx, |this, cx| {
@@ -351,7 +351,7 @@ impl AssistantPanel {
                         let menu = menu.header(label.clone());
                         let menu = match (kind, sql_connection) {
                             (ContextKind::Table, Some(connection)) => menu.action(
-                                "Open structure",
+                                t("Open structure"),
                                 Some(IconName::Table2),
                                 Box::new(OpenStructure {
                                     connection,
@@ -360,12 +360,12 @@ impl AssistantPanel {
                             ),
                             _ => menu,
                         };
-                        menu.entry("Copy name", Some(IconName::Copy), move |_, cx| {
+                        menu.entry(t("Copy name"), Some(IconName::Copy), move |_, cx| {
                             copy(label.to_string(), cx)
                         })
                         .separator()
                         .entry(
-                            "Remove from context",
+                            t("Remove from context"),
                             Some(IconName::Close),
                             move |_, cx| {
                                 weak.update(cx, |this, cx| {
@@ -409,7 +409,7 @@ impl AssistantPanel {
 
         let add_weak = weak.clone();
         row.child(
-            Button::new("ctx-add", "Add context")
+            Button::new("ctx-add", t("Add context"))
                 .icon(IconName::AtSign)
                 .style(ButtonStyle::Ghost)
                 .size(ButtonSize::Compact)
@@ -458,14 +458,14 @@ fn add_context_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &A
 
     let menu = menu.min_width(px(260.)).header(match &connection_name {
         Some(name) => SharedString::from(format!("Tables in {name}")),
-        None => SharedString::from("Tables"),
+        None => SharedString::from(t("Tables")),
     });
     let menu = if tables.is_empty() {
         menu.item(
             ContextMenuItem::new(if connection.is_some() {
-                "No tables"
+                t("No tables")
             } else {
-                "Not connected"
+                t("Not connected")
             })
             .disabled(true),
         )
@@ -479,12 +479,12 @@ fn add_context_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &A
             )
         })
     };
-    let rows_label = rows.map_or(SharedString::from("Current results"), |rows| {
+    let rows_label = rows.map_or(SharedString::from(t("Current results")), |rows| {
         SharedString::from(format!("Current results ({rows} rows)"))
     });
     let schema_label = connection_name
         .as_ref()
-        .map_or(SharedString::from("Schema"), |name| {
+        .map_or(SharedString::from(t("Schema")), |name| {
             SharedString::from(format!("{name} schema"))
         });
     let attach = panel.clone();
@@ -505,16 +505,16 @@ fn add_context_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &A
                 .on_click(toggle(panel.clone(), ContextKind::Schema, schema_label)),
         )
         .entry(
-            "Attach files…",
+            t("Attach files…"),
             Some(IconName::Paperclip),
             move |_, cx| {
                 attach.update(cx, |this, cx| this.attach_files(cx)).ok();
             },
         );
     let restore_label = match (hidden_connection, hidden_tab) {
-        (true, true) => "Restore connection and tab",
-        (true, false) => "Restore connection",
-        (false, true) => "Restore tab",
+        (true, true) => t("Restore connection and tab"),
+        (true, false) => t("Restore connection"),
+        (false, true) => t("Restore tab"),
         (false, false) => return menu,
     };
     let restore = panel.clone();

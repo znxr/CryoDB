@@ -43,7 +43,7 @@ impl Thread {
         Self {
             id,
             key: session::storage::new_conversation_id(),
-            title: SharedString::from("New chat"),
+            title: SharedString::from(t("New chat")),
             created_at: now,
             updated_at: now,
             connection,
@@ -59,7 +59,7 @@ impl Thread {
             id,
             key: meta.id.clone(),
             title: SharedString::from(if meta.title.trim().is_empty() {
-                String::from("Untitled chat")
+                String::from(t("Untitled chat"))
             } else {
                 meta.title.clone()
             }),

@@ -34,7 +34,7 @@ impl ConnectScreen {
                                 colors.text_muted
                             })
                             .group_hover("connect-advanced", |style| style.text_color(colors.text))
-                            .child("Advanced options"),
+                            .child(t("Advanced options")),
                     )
                     .child(
                         Icon::new(IconName::ChevronRight)
@@ -151,7 +151,7 @@ impl ConnectScreen {
                     .min_w_0()
                     .gap_0p5()
                     .child(
-                        Label::new("Advanced options")
+                        Label::new(t("Advanced options"))
                             .size(LabelSize::Large)
                             .semibold(),
                     )
@@ -173,9 +173,9 @@ impl ConnectScreen {
                 )
                 .tooltip_with_key(
                     if expanded {
-                        "Collapse all"
+                        t("Collapse all")
                     } else {
-                        "Expand all"
+                        t("Expand all")
                     },
                     "Ctrl Alt E",
                 )
@@ -183,7 +183,7 @@ impl ConnectScreen {
             )
             .child(
                 IconButton::new("connect-panel-close", IconName::Close)
-                    .tooltip_with_key("Close", "Esc")
+                    .tooltip_with_key(t("Close"), "Esc")
                     .on_click(cx.listener(|this, _, window, cx| this.close_advanced(window, cx))),
             )
     }

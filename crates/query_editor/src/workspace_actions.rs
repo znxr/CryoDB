@@ -71,8 +71,8 @@ fn with_active(
         None => session::notify(
             cx,
             NotificationLevel::Info,
-            "No query open",
-            "Open a query tab first (Ctrl T).",
+            t("No query open"),
+            t("Open a query tab first (Ctrl T)."),
         ),
     }
 }

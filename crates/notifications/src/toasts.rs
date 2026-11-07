@@ -219,7 +219,7 @@ impl ToastStack {
                         IconButton::new(("toast-close", id.0 as usize), IconName::Close)
                             .size(ButtonSize::Compact)
                             .icon_size(IconSize::XSmall)
-                            .tooltip("Close")
+                            .tooltip(t("Close"))
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                 cx.stop_propagation();
                                 this.remove(id, cx);

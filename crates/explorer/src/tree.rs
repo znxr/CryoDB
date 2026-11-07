@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use ui::t;
 
 use domain::{
     Connection, ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectId, ObjectKind,
@@ -33,11 +34,11 @@ pub(crate) enum SortMode {
 impl SortMode {
     pub const ALL: [Self; 3] = [Self::Catalog, Self::Name, Self::Type];
 
-    pub const fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Self::Catalog => "Catalog order",
             Self::Name => "Name",
-            Self::Type => "Type",
+            Self::Type => t("Type"),
         }
     }
 }

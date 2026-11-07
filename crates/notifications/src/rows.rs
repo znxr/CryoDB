@@ -37,7 +37,7 @@ impl NotificationPopover {
         let colors = cx.theme().colors;
         let popover = cx.entity().downgrade();
         let action = (group == Group::Earlier).then(|| {
-            Button::new("notifications-group-clear", "Clear")
+            Button::new("notifications-group-clear", t("Clear"))
                 .style(ButtonStyle::Ghost)
                 .size(ButtonSize::Compact)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.clear_earlier(cx)))
@@ -127,9 +127,9 @@ impl NotificationPopover {
                 .size(ButtonSize::Compact)
                 .icon_size(IconSize::XSmall)
                 .tooltip(if unread {
-                    "Mark as read"
+                    t("Mark as read")
                 } else {
-                    "Mark as unread"
+                    t("Mark as unread")
                 })
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     cx.stop_propagation();
@@ -140,7 +140,7 @@ impl NotificationPopover {
                 IconButton::new(("notification-dismiss", id.0 as usize), IconName::Close)
                     .size(ButtonSize::Compact)
                     .icon_size(IconSize::XSmall)
-                    .tooltip("Dismiss")
+                    .tooltip(t("Dismiss"))
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         cx.stop_propagation();
                         this.dismiss_item(id, cx);

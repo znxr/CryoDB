@@ -18,6 +18,7 @@ pub mod transfer;
 mod workspace_state;
 
 pub use db;
+use i18n::t;
 pub use storage;
 
 pub use connection::{ENVIRONMENTS, connection_url, environment_name};
@@ -79,21 +80,21 @@ pub fn init(storage: Storage, startup_issues: Vec<String>, cx: &mut App) {
         notify(
             cx,
             NotificationLevel::Warning,
-            "Some saved data could not be read",
+            t("Some saved data could not be read"),
             issue.to_string(),
         );
     }
     for issue in startup_issues {
-        notify(cx, NotificationLevel::Warning, "Settings", issue);
+        notify(cx, NotificationLevel::Warning, t("Settings"), issue);
     }
     for issue in session_issues {
-        notify(cx, NotificationLevel::Warning, "Connections", issue);
+        notify(cx, NotificationLevel::Warning, t("Connections"), issue);
     }
     if let Some(reason) = keyring {
         notify(
             cx,
             NotificationLevel::Warning,
-            "System keyring unavailable",
+            t("System keyring unavailable"),
             format!("Passwords are only kept until Cryo quits. {reason}"),
         );
     }
@@ -107,6 +108,6 @@ pub fn notify(
 ) {
     let (title, body) = (title.into(), body.into());
     NotificationCenter::global(cx).update(cx, |center, cx| {
-        center.push(level, title, body, "Cryo", cx);
+        center.push(level, title, body, t("Cryo"), cx);
     });
 }

@@ -46,13 +46,13 @@ impl ConsoleItem {
         let store = ConsoleStore::global(cx);
         let search = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Search messages…")
+                .placeholder(t("Search messages…"))
                 .icon(IconName::Search)
                 .compact()
         });
         let prompt = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Type a statement")
+                .placeholder(t("Type a statement"))
                 .mono()
                 .compact()
                 .borderless()
@@ -257,14 +257,14 @@ impl ConsoleItem {
                 .child(ui::EmptyState::new(
                     IconName::Terminal,
                     if has_filters {
-                        "No matching lines"
+                        t("No matching lines")
                     } else {
-                        "Console is empty"
+                        t("Console is empty")
                     },
                     if has_filters {
-                        "Try another level, source or search term."
+                        t("Try another level, source or search term.")
                     } else {
-                        "Run a statement below."
+                        t("Run a statement below.")
                     },
                 ))
                 .into_any_element();
@@ -301,7 +301,7 @@ impl ConsoleItem {
                 colors.success
             }))
             .child(
-                Label::new(if paused { "Paused" } else { "Live" })
+                Label::new(if paused { t("Paused") } else { t("Live") })
                     .size(LabelSize::XSmall)
                     .color(if paused {
                         Color::Warning
@@ -327,7 +327,7 @@ impl ConsoleItem {
             })
             .when(self.has_filters(), |this| {
                 this.child(div().flex_1()).child(
-                    Button::new("console-clear-filters", "Clear filters")
+                    Button::new("console-clear-filters", t("Clear filters"))
                         .size(ButtonSize::Compact)
                         .style(ButtonStyle::Ghost)
                         .on_click(
@@ -340,9 +340,9 @@ impl ConsoleItem {
 
 impl Item for ConsoleItem {
     fn tab_content(&self, _cx: &App) -> TabContent {
-        TabContent::new("Console")
+        TabContent::new(t("Console"))
             .icon(IconName::Terminal, Color::Success)
-            .tooltip("Driver and query log")
+            .tooltip(t("Driver and query log"))
     }
 
     fn dedup_key(&self, _cx: &App) -> Option<SharedString> {
@@ -355,7 +355,7 @@ impl Item for ConsoleItem {
 
     fn status(&self, _cx: &App) -> ItemStatus {
         ItemStatus {
-            language: Some(SharedString::from("Log")),
+            language: Some(SharedString::from(t("Log"))),
             rows: Some(self.visible.len()),
             ..ItemStatus::default()
         }

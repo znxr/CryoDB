@@ -73,35 +73,37 @@ fn connection_menu(
 ) -> ContextMenu {
     let id = target.connection;
     let menu = menu.action(
-        "New query",
+        t("New query"),
         Some(IconName::FilePlus),
         open_sql(id, "untitled.sql".into(), String::new()),
     );
     let menu = match target.status {
         ConnectionStatus::Connected => {
-            menu.entry("Disconnect", Some(IconName::Unplug), move |_, cx| {
+            menu.entry(t("Disconnect"), Some(IconName::Unplug), move |_, cx| {
                 ops::disconnect(id, cx)
             })
         }
-        ConnectionStatus::Connecting => {
-            menu.entry("Cancel connecting", Some(IconName::Close), move |_, cx| {
-                ops::cancel_connect(id, cx)
-            })
-        }
+        ConnectionStatus::Connecting => menu.entry(
+            t("Cancel connecting"),
+            Some(IconName::Close),
+            move |_, cx| ops::cancel_connect(id, cx),
+        ),
         ConnectionStatus::Disconnected | ConnectionStatus::Failed => menu
-            .entry("Connect", Some(IconName::Plug), move |_, cx| {
+            .entry(t("Connect"), Some(IconName::Plug), move |_, cx| {
                 ops::connect(id, None, cx)
             })
-            .entry("Connect read-only", Some(IconName::Lock), move |_, cx| {
-                ops::connect(id, Some(true), cx)
-            }),
+            .entry(
+                t("Connect read-only"),
+                Some(IconName::Lock),
+                move |_, cx| ops::connect(id, Some(true), cx),
+            ),
     };
     let current = target.environment;
     let sql = target.language() == QueryLanguage::Sql;
-    let menu = menu.entry("Refresh", Some(IconName::Refresh), refresh(explorer));
+    let menu = menu.entry(t("Refresh"), Some(IconName::Refresh), refresh(explorer));
     let menu = if sql {
         menu.action(
-            "Transfer data…",
+            t("Transfer data…"),
             Some(IconName::ArrowLeftRight),
             TransferData {
                 connection: Some(id),
@@ -114,7 +116,7 @@ fn connection_menu(
     };
     let menu = if sql {
         menu.action(
-            "Schema diagram",
+            t("Schema diagram"),
             Some(IconName::Workflow),
             OpenDiagram {
                 connection: id,
@@ -127,7 +129,7 @@ fn connection_menu(
     };
     let menu = if target.driver == DriverKind::Postgres {
         menu.action(
-            "Manage roles…",
+            t("Manage roles…"),
             Some(IconName::Users),
             ManageRoles { connection: id }.boxed_clone(),
         )
@@ -136,17 +138,19 @@ fn connection_menu(
     };
     menu.separator()
         .action(
-            "Edit connection…",
+            t("Edit connection…"),
             Some(IconName::Pencil),
             EditConnection { connection: id }.boxed_clone(),
         )
-        .entry("Duplicate", Some(IconName::Copy), move |_, cx| {
+        .entry(t("Duplicate"), Some(IconName::Copy), move |_, cx| {
             ops::duplicate(id, cx)
         })
-        .entry("Copy connection URL", Some(IconName::Link), move |_, cx| {
-            ops::copy_url(id, cx)
-        })
-        .submenu("Environment", Some(IconName::Tag), move |menu, _, _| {
+        .entry(
+            t("Copy connection URL"),
+            Some(IconName::Link),
+            move |_, cx| ops::copy_url(id, cx),
+        )
+        .submenu(t("Environment"), Some(IconName::Tag), move |menu, _, _| {
             ENVIRONMENTS.into_iter().fold(menu, |menu, environment| {
                 menu.item(
                     ContextMenuItem::new(environment_name(environment))
@@ -161,7 +165,7 @@ fn connection_menu(
         })
         .separator()
         .item(
-            ContextMenuItem::new("Remove connection")
+            ContextMenuItem::new(t("Remove connection"))
                 .icon(IconName::Trash)
                 .danger()
                 .on_click(move |_, cx| ops::remove(id, cx)),
@@ -173,15 +177,15 @@ fn create_sql(target: &RowTarget, kind: ObjectKind) -> Option<(&'static str, Str
     match (target.language(), kind) {
         (_, ObjectKind::Group) | (QueryLanguage::RedisCommands, _) => None,
         (QueryLanguage::MongoQuery, _) => Some((
-            "Create collection…",
+            t("Create collection…"),
             "db.createCollection(\"new_collection\")".to_string(),
         )),
         (QueryLanguage::Sql | QueryLanguage::Cql, ObjectKind::Schema) => Some((
-            "Create table…",
+            t("Create table…"),
             format!("CREATE TABLE {name}.new_table (\n    id bigint PRIMARY KEY\n);"),
         )),
         (QueryLanguage::Sql | QueryLanguage::Cql, _) => Some((
-            "Create table…",
+            t("Create table…"),
             "CREATE TABLE new_table (\n    id bigint PRIMARY KEY\n);".to_string(),
         )),
     }
@@ -204,11 +208,11 @@ fn container_menu(
         });
     let menu = menu
         .action(
-            "New query here",
+            t("New query here"),
             Some(IconName::FilePlus),
             open_sql(connection, format!("{name}.sql"), format!("-- {name}\n")),
         )
-        .entry("Refresh", Some(IconName::Refresh), refresh(explorer));
+        .entry(t("Refresh"), Some(IconName::Refresh), refresh(explorer));
     let menu = match create {
         Some(create) => menu.item(create),
         None => menu,
@@ -217,7 +221,7 @@ fn container_menu(
         && matches!(target.kind, Some(ObjectKind::Schema | ObjectKind::Database));
     let menu = if diagram {
         menu.action(
-            "Schema diagram",
+            t("Schema diagram"),
             Some(IconName::Workflow),
             OpenDiagram {
                 connection,
@@ -229,7 +233,7 @@ fn container_menu(
         menu
     };
     menu.separator()
-        .entry("Copy name", Some(IconName::Copy), copy(name))
+        .entry(t("Copy name"), Some(IconName::Copy), copy(name))
 }
 
 fn destructive_sql(target: &RowTarget, kind: ObjectKind, truncate: bool) -> String {
@@ -258,7 +262,7 @@ fn destructive(
 ) -> ContextMenuItem {
     let item = ContextMenuItem::new(label).icon(IconName::Trash).danger();
     if target.environment == Environment::Production {
-        return item.disabled(true).detail("Production");
+        return item.disabled(true).detail(t("Production"));
     }
     item.action(open_sql(
         target.connection,
@@ -275,13 +279,13 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
         .select_rows_sql(connection, &name);
     let truncatable = matches!(kind, ObjectKind::Table | ObjectKind::Collection);
     let drop_label = if target.language() == QueryLanguage::RedisCommands {
-        "Delete…"
+        t("Delete…")
     } else {
-        "Drop…"
+        t("Drop…")
     };
     let menu = menu
         .action(
-            "Open data",
+            t("Open data"),
             Some(IconName::Table),
             OpenTable {
                 connection,
@@ -291,7 +295,7 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             .boxed_clone(),
         )
         .action(
-            "View structure",
+            t("View structure"),
             Some(IconName::Table2),
             OpenStructure {
                 connection,
@@ -300,7 +304,7 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             .boxed_clone(),
         )
         .action(
-            "View DDL",
+            t("View DDL"),
             Some(IconName::FileCode),
             OpenStructureAt {
                 connection,
@@ -310,12 +314,12 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             .boxed_clone(),
         )
         .action(
-            "Query in new tab",
+            t("Query in new tab"),
             Some(IconName::FilePlus),
             open_sql(connection, format!("{name}.sql"), select.clone()),
         )
         .action(
-            "Compare with…",
+            t("Compare with…"),
             Some(IconName::GitCompare),
             CompareTable {
                 connection,
@@ -324,7 +328,7 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             .boxed_clone(),
         )
         .action(
-            "Copy to another connection…",
+            t("Copy to another connection…"),
             Some(IconName::ArrowLeftRight),
             TransferData {
                 connection: Some(connection),
@@ -333,11 +337,15 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             .boxed_clone(),
         )
         .separator()
-        .entry("Copy name", Some(IconName::Copy), copy(name))
-        .entry("Copy SELECT statement", Some(IconName::Code), copy(select))
+        .entry(t("Copy name"), Some(IconName::Copy), copy(name))
+        .entry(
+            t("Copy SELECT statement"),
+            Some(IconName::Code),
+            copy(select),
+        )
         .separator();
     let menu = if truncatable {
-        menu.item(destructive("Truncate…", target, kind, true))
+        menu.item(destructive(t("Truncate…"), target, kind, true))
     } else {
         menu
     };
@@ -346,7 +354,7 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
 
 fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
     let name = target.name.clone();
-    let menu = menu.entry("Copy name", Some(IconName::Copy), copy(name.clone()));
+    let menu = menu.entry(t("Copy name"), Some(IconName::Copy), copy(name.clone()));
     let Some(table) = target.parent.clone() else {
         return menu;
     };
@@ -359,12 +367,12 @@ fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
     };
     let menu = menu
         .action(
-            "Filter rows by…",
+            t("Filter rows by…"),
             Some(IconName::ListFilter),
             open_sql(target.connection, format!("{table}.sql"), sql),
         )
         .action(
-            "View structure",
+            t("View structure"),
             Some(IconName::Table2),
             OpenStructureAt {
                 connection: target.connection,
@@ -377,7 +385,7 @@ fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
         return menu;
     }
     menu.action(
-        "Alter column…",
+        t("Alter column…"),
         Some(IconName::Settings),
         OpenStructureAt {
             connection: target.connection,
@@ -418,12 +426,12 @@ fn routine_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind) -> Cont
     let menu = match definition_sql(target.driver, kind, &name) {
         Some(sql) => menu
             .action(
-                "Show definition",
+                t("Show definition"),
                 Some(IconName::Code),
                 open_sql(target.connection, format!("{name}.sql"), sql),
             )
             .separator(),
         None => menu,
     };
-    menu.entry("Copy name", Some(IconName::Copy), copy(name))
+    menu.entry(t("Copy name"), Some(IconName::Copy), copy(name))
 }

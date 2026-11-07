@@ -56,7 +56,7 @@ impl SavedQueriesPanel {
         let session = Session::global(cx);
         let input = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("Filter by name, description or #tag…")
+                .placeholder(t("Filter by name, description or #tag…"))
                 .icon(IconName::ListFilter)
                 .compact()
         });
@@ -283,7 +283,7 @@ impl SavedQueriesPanel {
         let name = (1..)
             .map(|ix| {
                 if ix == 1 {
-                    String::from("New folder")
+                    String::from(t("New folder"))
                 } else {
                     format!("New folder {ix}")
                 }
@@ -337,7 +337,7 @@ impl SavedQueriesPanel {
                 })
         });
         let all_collapsed = self.all_collapsed();
-        SectionHeader::new("SAVED QUERIES")
+        SectionHeader::new(t("SAVED QUERIES"))
             .action(
                 IconButton::new(
                     "saved-collapse-all",
@@ -349,9 +349,9 @@ impl SavedQueriesPanel {
                 )
                 .size(ButtonSize::Compact)
                 .tooltip(if all_collapsed {
-                    "Expand all folders"
+                    t("Expand all folders")
                 } else {
-                    "Collapse all folders"
+                    t("Collapse all folders")
                 })
                 .on_click(
                     cx.listener(move |this, _, _, cx| this.set_all_collapsed(!all_collapsed, cx)),
@@ -361,13 +361,13 @@ impl SavedQueriesPanel {
                 Select::new("saved-sort", self.sort.label())
                     .icon(self.sort.icon())
                     .size(ButtonSize::Compact)
-                    .tooltip("Sort queries")
+                    .tooltip(t("Sort queries"))
                     .options(options),
             )
             .action(
                 IconButton::new("saved-new-folder", IconName::FolderPlus)
                     .size(ButtonSize::Compact)
-                    .tooltip("New folder")
+                    .tooltip(t("New folder"))
                     .on_click(cx.listener(|this, _, window, cx| this.new_folder(window, cx))),
             )
     }
@@ -384,14 +384,14 @@ impl SavedQueriesPanel {
                         "Save a statement from the editor with {}.",
                         keys.replace(' ', "\u{a0}")
                     ),
-                    None => String::from("Save a statement from the editor."),
+                    None => String::from(t("Save a statement from the editor.")),
                 };
                 return div()
                     .flex_1()
                     .p_4()
                     .child(EmptyState::new(
                         IconName::Bookmark,
-                        "No saved queries",
+                        t("No saved queries"),
                         description,
                     ))
                     .into_any_element();
@@ -404,8 +404,8 @@ impl SavedQueriesPanel {
                 .flex_1()
                 .p_4()
                 .child(
-                    EmptyState::new(IconName::Bookmark, "No matches", description).action(
-                        Button::new("saved-empty-clear", "Clear filter")
+                    EmptyState::new(IconName::Bookmark, t("No matches"), description).action(
+                        Button::new("saved-empty-clear", t("Clear filter"))
                             .icon(IconName::Close)
                             .size(ButtonSize::Compact)
                             .style(ButtonStyle::Outlined)
@@ -449,7 +449,7 @@ impl SavedQueriesPanel {
                     .pl(px(34.))
                     .py_1()
                     .child(
-                        Label::new("Empty folder")
+                        Label::new(t("Empty folder"))
                             .size(LabelSize::XSmall)
                             .color(Color::Placeholder)
                             .italic(),

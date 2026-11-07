@@ -28,12 +28,12 @@ fn usage(message: &Message) -> Option<(SharedString, SharedString)> {
 
 fn working_label(message: &Message) -> SharedString {
     match message.parts.last() {
-        Some(Part::Thinking(thinking)) if thinking.is_active() => "Thinking…".into(),
+        Some(Part::Thinking(thinking)) if thinking.is_active() => t("Thinking…").into(),
         Some(Part::Tool(tool)) if tool.call.status == domain::ToolStatus::Running => {
             SharedString::from(format!("Running {}…", tool.call.tool))
         }
-        Some(Part::Text(_)) | Some(Part::Code(_)) => "Writing…".into(),
-        _ => "Working…".into(),
+        Some(Part::Text(_)) | Some(Part::Code(_)) => t("Writing…").into(),
+        _ => t("Working…").into(),
     }
 }
 
@@ -118,11 +118,11 @@ impl AssistantPanel {
             let delete = panel.clone();
             let retry = panel.clone();
             let menu = menu
-                .entry("Copy", Some(IconName::Copy), move |_, cx| {
+                .entry(t("Copy"), Some(IconName::Copy), move |_, cx| {
                     copy(text.clone(), cx)
                 })
                 .entry(
-                    "Copy as Markdown",
+                    t("Copy as Markdown"),
                     Some(IconName::FileText),
                     move |_, cx| copy(markdown.clone(), cx),
                 );
@@ -140,14 +140,14 @@ impl AssistantPanel {
                 None => menu,
             };
             let menu = if is_assistant {
-                menu.entry("Retry", Some(IconName::RotateCcw), move |_, cx| {
+                menu.entry(t("Retry"), Some(IconName::RotateCcw), move |_, cx| {
                     retry.update(cx, |this, cx| this.retry(id, cx)).ok();
                 })
             } else {
                 menu
             };
             menu.separator().item(
-                ContextMenuItem::new("Delete message")
+                ContextMenuItem::new(t("Delete message"))
                     .icon(IconName::Trash)
                     .danger()
                     .on_click(move |_, cx| {
@@ -203,14 +203,14 @@ impl AssistantPanel {
                         IconButton::new(("user-copy", id as usize), IconName::Copy)
                             .size(ButtonSize::Compact)
                             .icon_size(IconSize::XSmall)
-                            .tooltip("Copy")
+                            .tooltip(t("Copy"))
                             .on_click(move |_, _, cx| copy(text.clone(), cx)),
                     )
                     .child(
                         IconButton::new(("user-edit", id as usize), IconName::Pencil)
                             .size(ButtonSize::Compact)
                             .icon_size(IconSize::XSmall)
-                            .tooltip("Edit in composer")
+                            .tooltip(t("Edit in composer"))
                             .on_click(move |_, window, cx| {
                                 let text = edit_text.clone();
                                 panel
@@ -271,14 +271,14 @@ impl AssistantPanel {
                     IconButton::new(("assistant-copy", id as usize), IconName::Copy)
                         .size(ButtonSize::Compact)
                         .icon_size(IconSize::XSmall)
-                        .tooltip("Copy")
+                        .tooltip(t("Copy"))
                         .on_click(move |_, _, cx| copy(text.clone(), cx)),
                 )
                 .child(
                     IconButton::new(("assistant-retry", id as usize), IconName::RotateCcw)
                         .size(ButtonSize::Compact)
                         .icon_size(IconSize::XSmall)
-                        .tooltip("Retry")
+                        .tooltip(t("Retry"))
                         .on_click(move |_, _, cx| {
                             retry.update(cx, |this, cx| this.retry(id, cx)).ok();
                         }),
@@ -288,7 +288,7 @@ impl AssistantPanel {
                         .size(ButtonSize::Compact)
                         .icon_size(IconSize::XSmall)
                         .selected(feedback == Some(Feedback::Up))
-                        .tooltip("Good answer")
+                        .tooltip(t("Good answer"))
                         .on_click(move |_, _, cx| {
                             up.update(cx, |this, cx| this.set_feedback(id, Feedback::Up, cx))
                                 .ok();
@@ -299,7 +299,7 @@ impl AssistantPanel {
                         .size(ButtonSize::Compact)
                         .icon_size(IconSize::XSmall)
                         .selected(feedback == Some(Feedback::Down))
-                        .tooltip("Bad answer")
+                        .tooltip(t("Bad answer"))
                         .on_click(move |_, window, cx| {
                             down.update(cx, |this, cx| {
                                 this.set_feedback(id, Feedback::Down, cx);

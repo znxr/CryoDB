@@ -46,14 +46,14 @@ impl AlterColumnEditor {
             TextInput::new(cx)
                 .mono()
                 .compact()
-                .placeholder("Type")
+                .placeholder(t("Type"))
                 .with_text(before.data_type.clone())
         });
         let default_input = cx.new(|cx| {
             TextInput::new(cx)
                 .mono()
                 .compact()
-                .placeholder("No default")
+                .placeholder(t("No default"))
                 .with_text(before.default.clone().unwrap_or_default())
         });
         let subscriptions = [&type_input, &default_input]
@@ -93,11 +93,11 @@ impl AlterColumnEditor {
 
     fn statements(&self, cx: &App) -> Result<Vec<String>, String> {
         let Some(item) = self.item.upgrade() else {
-            return Err("The table is closed".into());
+            return Err(t("The table is closed").into());
         };
         let item = item.read(cx);
         let Some(driver) = item.driver(cx) else {
-            return Err("The connection is gone".into());
+            return Err(t("The connection is gone").into());
         };
         alter_column_sql(&AlterColumn {
             driver,
@@ -212,14 +212,14 @@ impl Render for AlterColumnEditor {
                     .child(
                         v_flex()
                             .gap_3()
-                            .child(Self::field("Type", self.type_input.clone()))
+                            .child(Self::field(t("Type"), self.type_input.clone()))
                             .child(Self::field(
-                                "Default expression",
+                                t("Default expression"),
                                 self.default_input.clone(),
                             ))
                             .child(
                                 Switch::new("alter-nullable", nullable)
-                                    .label("Allow NULL")
+                                    .label(t("Allow NULL"))
                                     .on_click(cx.listener(move |this, _, _, cx| {
                                         this.nullable = !this.nullable;
                                         this.error = None;
@@ -238,7 +238,7 @@ impl Render for AlterColumnEditor {
                                     .map(|this| {
                                         if sql.is_empty() {
                                             this.child(
-                                                Label::new("No changes yet")
+                                                Label::new(t("No changes yet"))
                                                     .size(LabelSize::Small)
                                                     .color(Color::Placeholder),
                                             )
@@ -266,7 +266,7 @@ impl Render for AlterColumnEditor {
                                     .gap_2()
                                     .justify_end()
                                     .child(
-                                        Button::new("alter-cancel", "Cancel")
+                                        Button::new("alter-cancel", t("Cancel"))
                                             .size(ButtonSize::Compact)
                                             .style(ButtonStyle::Ghost)
                                             .on_click(
@@ -276,7 +276,11 @@ impl Render for AlterColumnEditor {
                                     .child(
                                         Button::new(
                                             "alter-apply",
-                                            if self.running { "Applying…" } else { "Apply" },
+                                            if self.running {
+                                                t("Applying…")
+                                            } else {
+                                                t("Apply")
+                                            },
                                         )
                                         .size(ButtonSize::Compact)
                                         .style(ButtonStyle::Filled)

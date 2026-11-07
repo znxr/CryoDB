@@ -85,9 +85,9 @@ impl AiField {
                     .cli_probe()
                     .map(|probe| SharedString::from(probe.path.display().to_string()))
                     .unwrap_or_else(|| SharedString::from(store.cli_agent().binary())),
-                AiField::Model => "The CLI's default model".into(),
+                AiField::Model => t("The CLI's default model").into(),
                 AiField::FastModel => match store.cli_agent().fast_model() {
-                    "" => "Same as the chat model".into(),
+                    "" => t("Same as the chat model").into(),
                     model => SharedString::new_static(model),
                 },
                 AiField::ApiKey => SharedString::default(),
@@ -96,10 +96,10 @@ impl AiField {
         }
         match self {
             AiField::ApiKey => match store.key_status() {
-                KeyStatus::Saved => "Saved in the system keyring".into(),
-                KeyStatus::SessionOnly(_) => "Kept until Cryo quits".into(),
-                _ if provider.requires_api_key() => "Paste an API key".into(),
-                _ => "Optional".into(),
+                KeyStatus::Saved => t("Saved in the system keyring").into(),
+                KeyStatus::SessionOnly(_) => t("Kept until Cryo quits").into(),
+                _ if provider.requires_api_key() => t("Paste an API key").into(),
+                _ => t("Optional").into(),
             },
             AiField::BaseUrl => match provider.default_base_url() {
                 "" => "https://host/v1".into(),
@@ -108,14 +108,16 @@ impl AiField {
             AiField::FastModel => SharedString::default(),
             AiField::EmbeddingModel => {
                 match ai::default_embedding_model(store.embedding_provider()) {
-                    "" => "Embedding model id".into(),
+                    "" => t("Embedding model id").into(),
                     model => SharedString::new_static(model),
                 }
             }
             AiField::Model => provider
                 .suggested_models()
                 .first()
-                .map_or("Model id".into(), |model| SharedString::new_static(model)),
+                .map_or(t("Model id").into(), |model| {
+                    SharedString::new_static(model)
+                }),
         }
     }
 
@@ -131,7 +133,7 @@ impl AiField {
                     session::notify(
                         cx,
                         NotificationLevel::Warning,
-                        "Could not save the API key",
+                        t("Could not save the API key"),
                         message,
                     );
                 }
@@ -146,8 +148,8 @@ impl AiField {
                     session::notify(
                         cx,
                         NotificationLevel::Warning,
-                        "Invalid base URL",
-                        "The base URL must start with http:// or https://.",
+                        t("Invalid base URL"),
+                        t("The base URL must start with http:// or https://."),
                     );
                     return;
                 }
@@ -198,14 +200,18 @@ fn embedding_rows(
     vec![
         SettingRow::new(
             "assistant.embedding_provider",
-            "Embeddings",
-            "Turns text into vectors for semantic search over vector columns. Uses that provider's key and base URL.",
+            t("Embeddings"),
+            t(
+                "Turns text into vectors for semantic search over vector columns. Uses that provider's key and base URL.",
+            ),
             select,
         ),
         SettingRow::new(
             "assistant.embedding_model",
-            "Embedding model",
-            "Its vectors must have as many dimensions as the column you search. Press Enter to save.",
+            t("Embedding model"),
+            t(
+                "Its vectors must have as many dimensions as the column you search. Press Enter to save.",
+            ),
             input(inputs, AiField::EmbeddingModel),
         ),
     ]
@@ -219,10 +225,10 @@ fn input(inputs: &[Entity<TextInput>], field: AiField) -> Div {
 
 fn effort_label(effort: ReasoningEffort) -> &'static str {
     match effort {
-        ReasoningEffort::Off => "Off",
-        ReasoningEffort::Low => "Low",
-        ReasoningEffort::Medium => "Medium",
-        ReasoningEffort::High => "High",
+        ReasoningEffort::Off => t("Off"),
+        ReasoningEffort::Low => t("Low"),
+        ReasoningEffort::Medium => t("Medium"),
+        ReasoningEffort::High => t("High"),
     }
 }
 
@@ -234,8 +240,8 @@ pub(crate) fn rows(
     let mut rows = vec![
         SettingRow::new(
             "assistant.enabled",
-            "Cryo AI",
-            "Show the assistant panel and let Cryo AI answer questions about your data.",
+            t("Cryo AI"),
+            t("Show the assistant panel and let Cryo AI answer questions about your data."),
             switch("assistant-enabled", assistant.enabled, |s| {
                 s.assistant.enabled = !s.assistant.enabled
             }),
@@ -255,21 +261,21 @@ pub(crate) fn rows(
             agent_row(&store, state),
             SettingRow::new(
                 "assistant.cli_path",
-                "Executable",
-                "Leave empty to use the one found on your PATH. Press Enter to save a custom path.",
+                t("Executable"),
+                t("Leave empty to use the one found on your PATH. Press Enter to save a custom path."),
                 input(inputs, AiField::BaseUrl),
             ),
             model_row(&store, state, cx),
             SettingRow::new(
                 "assistant.model_id",
-                "Model ID",
-                "Any model name the CLI accepts. Leave empty to use the CLI's default.",
+                t("Model ID"),
+                t("Any model name the CLI accepts. Leave empty to use the CLI's default."),
                 input(inputs, AiField::Model),
             ),
             SettingRow::new(
                 "assistant.cli_fast_model",
-                "Fast model",
-                "Used for quick jobs like conversation titles, without thinking or tools. Leave empty for the default shown.",
+                t("Fast model"),
+                t("Used for quick jobs like conversation titles, without thinking or tools. Leave empty for the default shown."),
                 input(inputs, AiField::FastModel),
             ),
             reasoning_row(&store, state),
@@ -284,15 +290,15 @@ pub(crate) fn rows(
         key_row(&store, state, inputs, cx),
         SettingRow::new(
             "assistant.base_url",
-            "Base URL",
-            "Leave empty to use the provider's default endpoint. Point it at a proxy or a self-hosted server.",
+            t("Base URL"),
+            t("Leave empty to use the provider's default endpoint. Point it at a proxy or a self-hosted server."),
             input(inputs, AiField::BaseUrl),
         ),
         model_row(&store, state, cx),
         SettingRow::new(
             "assistant.model_id",
-            "Model ID",
-            "Type any model id the provider accepts, including ones the list does not show.",
+            t("Model ID"),
+            t("Type any model id the provider accepts, including ones the list does not show."),
             input(inputs, AiField::Model),
         ),
         reasoning_row(&store, state),
@@ -305,7 +311,7 @@ pub(crate) fn rows(
 
 fn provider_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
     let current = state.has_provider().then(|| state.provider());
-    let label = current.map_or(SharedString::from("Choose a provider"), |provider| {
+    let label = current.map_or(SharedString::from(t("Choose a provider")), |provider| {
         SharedString::from(provider.label())
     });
     let select = Select::new("ai-provider", label)
@@ -320,8 +326,8 @@ fn provider_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
             let store = store.clone();
             SelectOption::new(provider.label())
                 .detail(match (provider, provider.default_base_url()) {
-                    (Provider::LocalCli, _) => "Claude Code, Codex and others on this computer",
-                    (_, "") => "Any OpenAI-compatible endpoint",
+                    (Provider::LocalCli, _) => t("Claude Code, Codex and others on this computer"),
+                    (_, "") => t("Any OpenAI-compatible endpoint"),
                     (_, url) => url,
                 })
                 .selected(current == Some(provider))
@@ -331,8 +337,8 @@ fn provider_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
         }));
     SettingRow::new(
         "assistant.provider",
-        "Provider",
-        "Where Cryo AI requests are sent. Each provider keeps its own key, endpoint and model.",
+        t("Provider"),
+        t("Where Cryo AI requests are sent. Each provider keeps its own key, endpoint and model."),
         select,
     )
 }
@@ -348,7 +354,7 @@ fn key_row(
     let required = state.provider().requires_api_key();
     let (text, color) = match &status {
         KeyStatus::Saved => (
-            SharedString::from("Saved in the system keyring"),
+            SharedString::from(t("Saved in the system keyring")),
             colors.text_placeholder,
         ),
         KeyStatus::SessionOnly(reason) => (
@@ -366,7 +372,7 @@ fn key_row(
             colors.warning,
         ),
         KeyStatus::Missing => (
-            SharedString::from("Not needed for local servers"),
+            SharedString::from(t("Not needed for local servers")),
             colors.text_placeholder,
         ),
     };
@@ -374,14 +380,14 @@ fn key_row(
         let store = store.clone();
         IconButton::new("ai-key-remove", IconName::Trash)
             .size(ButtonSize::Compact)
-            .tooltip("Remove the saved key")
+            .tooltip(t("Remove the saved key"))
             .on_click(move |_, _, cx| {
                 let result = store.update(cx, |store, cx| store.set_api_key(None, cx));
                 if let Err(message) = result {
                     session::notify(
                         cx,
                         NotificationLevel::Warning,
-                        "Could not remove the API key",
+                        t("Could not remove the API key"),
                         message,
                     );
                 }
@@ -406,8 +412,8 @@ fn key_row(
         );
     SettingRow::new(
         "assistant.api_key",
-        "API key",
-        "Stored in the system keyring, never in Cryo's settings files. Press Enter to save.",
+        t("API key"),
+        t("Stored in the system keyring, never in Cryo's settings files. Press Enter to save."),
         control,
     )
 }
@@ -417,7 +423,7 @@ fn model_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
     let current = state.model();
     let models = state.models();
     let label = if current.is_empty() {
-        SharedString::from("Choose a model")
+        SharedString::from(t("Choose a model"))
     } else {
         current.clone()
     };
@@ -445,7 +451,7 @@ fn model_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
     } else {
         IconButton::new("ai-models-refresh", IconName::RefreshCcw)
             .size(ButtonSize::Compact)
-            .tooltip("Fetch the provider's model list")
+            .tooltip(t("Fetch the provider's model list"))
             .on_click(move |_, _, cx| {
                 refresh_store.update(cx, |store, cx| store.refresh_models(cx));
             })
@@ -457,7 +463,7 @@ fn model_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
             colors.text_placeholder,
         )),
         ModelList::Failed(_) => Some((
-            SharedString::from("Could not fetch the list, showing suggestions"),
+            SharedString::from(t("Could not fetch the list, showing suggestions")),
             colors.warning,
         )),
         ModelList::Idle | ModelList::Loading => None,
@@ -474,11 +480,11 @@ fn model_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
         }));
     SettingRow::new(
         "assistant.model",
-        "Model",
+        t("Model"),
         if state.provider() == Provider::LocalCli {
-            "Model the CLI uses for chat and tools."
+            t("Model the CLI uses for chat and tools.")
         } else {
-            "Model used for chat, tools and titles."
+            t("Model used for chat, tools and titles.")
         },
         control,
     )
@@ -506,8 +512,8 @@ fn reasoning_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
         });
     SettingRow::new(
         "assistant.reasoning",
-        "Thinking",
-        "Let models that support it reason before answering. Uses more tokens and time.",
+        t("Thinking"),
+        t("Let models that support it reason before answering. Uses more tokens and time."),
         control,
     )
 }
@@ -517,20 +523,20 @@ fn connection_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
     let ready = state.chat_config(0.0);
     let (text, color) = match (&ready, state.models()) {
         (Err(message), _) => (message.clone(), colors.warning),
-        (Ok(_), ModelList::Loading) => (SharedString::from("Checking…"), colors.text_muted),
+        (Ok(_), ModelList::Loading) => (SharedString::from(t("Checking…")), colors.text_muted),
         (Ok(_), ModelList::Loaded(list)) => (
             SharedString::from(format!("Connected · {} models", list.len())),
             colors.success,
         ),
         (Ok(_), ModelList::Failed(error)) => (error.clone(), colors.danger),
-        (Ok(_), ModelList::Idle) => (SharedString::from("Ready"), colors.text_muted),
+        (Ok(_), ModelList::Idle) => (SharedString::from(t("Ready")), colors.text_muted),
     };
     let check = store.clone();
     let control = v_flex()
         .items_end()
         .gap_1()
         .child(
-            Button::new("ai-test", "Test connection")
+            Button::new("ai-test", t("Test connection"))
                 .icon(IconName::Plug)
                 .size(ButtonSize::Compact)
                 .style(ButtonStyle::Outlined)
@@ -549,8 +555,8 @@ fn connection_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
         );
     SettingRow::new(
         "assistant.status",
-        "Status",
-        "Checks the endpoint and key by listing the provider's models.",
+        t("Status"),
+        t("Checks the endpoint and key by listing the provider's models."),
         control,
     )
 }
@@ -567,8 +573,8 @@ fn agent_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
             (_, Some(probe)) => probe
                 .version
                 .clone()
-                .map_or_else(|| SharedString::from("Installed"), SharedString::from),
-            (CliDetection::Done(_), None) => SharedString::from("Not installed"),
+                .map_or_else(|| SharedString::from(t("Installed")), SharedString::from),
+            (CliDetection::Done(_), None) => SharedString::from(t("Not installed")),
             _ => SharedString::from(agent.binary()),
         }
     };
@@ -593,8 +599,10 @@ fn agent_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
         }));
     SettingRow::new(
         "assistant.cli_agent",
-        "Agent",
-        "The coding agent CLI Cryo AI drives. It runs in an empty folder with its own tools off and reaches your database only through Cryo's tools.",
+        t("Agent"),
+        t(
+            "The coding agent CLI Cryo AI drives. It runs in an empty folder with its own tools off and reaches your database only through Cryo's tools.",
+        ),
         select,
     )
 }
@@ -605,11 +613,11 @@ fn cli_status_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
     let detecting = state.cli_detection() == CliDetection::Detecting;
     let (text, color) = match (state.cli_detection(), state.cli_probe()) {
         (CliDetection::Detecting, _) => (
-            SharedString::from("Looking for installed CLIs…"),
+            SharedString::from(t("Looking for installed CLIs…")),
             colors.text_muted,
         ),
         (CliDetection::Idle, _) => (
-            SharedString::from("Press Detect to look for the CLI"),
+            SharedString::from(t("Press Detect to look for the CLI")),
             colors.text_muted,
         ),
         (CliDetection::Done(_), None) => (
@@ -642,16 +650,18 @@ fn cli_status_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
         }
     };
     let detail = if agent.supports_tools() {
-        "Database tools reach the CLI through a private local MCP server, with the same approvals as other providers."
+        t(
+            "Database tools reach the CLI through a private local MCP server, with the same approvals as other providers.",
+        )
     } else {
-        "This CLI answers from the schema in its prompt. It cannot run queries."
+        t("This CLI answers from the schema in its prompt. It cannot run queries.")
     };
     let check = store.clone();
     let control = v_flex()
         .items_end()
         .gap_1()
         .child(
-            Button::new("ai-cli-detect", "Detect")
+            Button::new("ai-cli-detect", t("Detect"))
                 .icon(IconName::Search)
                 .size(ButtonSize::Compact)
                 .style(ButtonStyle::Outlined)
@@ -668,15 +678,15 @@ fn cli_status_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
                 .text_color(color)
                 .child(text),
         );
-    SettingRow::new("assistant.cli_status", "Status", detail, control)
+    SettingRow::new("assistant.cli_status", t("Status"), detail, control)
 }
 
 fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
     vec![
         SettingRow::new(
             "assistant.temperature",
-            "Temperature",
-            "Lower values give more predictable answers. Ignored while thinking is on.",
+            t("Temperature"),
+            t("Lower values give more predictable answers. Ignored while thinking is on."),
             segmented(
                 "temperature",
                 TEMPERATURES,
@@ -687,8 +697,8 @@ fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
         .reset(|s| s.assistant.temperature = AssistantSettings::default().temperature),
         SettingRow::new(
             "assistant.learn_from_feedback",
-            "Learn from feedback",
-            "Answers you rate with thumbs up or down, and the reasons you give, guide future answers. They stay on this computer.",
+            t("Learn from feedback"),
+            t("Answers you rate with thumbs up or down, and the reasons you give, guide future answers. They stay on this computer."),
             switch("learn-feedback", assistant.learn_from_feedback, |s| {
                 s.assistant.learn_from_feedback = !s.assistant.learn_from_feedback
             }),
@@ -698,8 +708,8 @@ fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
         }),
         SettingRow::new(
             "assistant.allow_tools",
-            "Allow tools",
-            "Let Cryo AI inspect schemas and run read-only queries on the active connection.",
+            t("Allow tools"),
+            t("Let Cryo AI inspect schemas and run read-only queries on the active connection."),
             switch("allow-tools", assistant.allow_tools, |s| {
                 s.assistant.allow_tools = !s.assistant.allow_tools
             }),
@@ -707,8 +717,8 @@ fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
         .reset(|s| s.assistant.allow_tools = AssistantSettings::default().allow_tools),
         SettingRow::new(
             "assistant.require_approval_for_writes",
-            "Require approval for writes",
-            "Statements that change data or schema wait for your confirmation. Always on for production connections.",
+            t("Require approval for writes"),
+            t("Statements that change data or schema wait for your confirmation. Always on for production connections."),
             switch(
                 "approval-writes",
                 assistant.require_approval_for_writes,
@@ -724,8 +734,8 @@ fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
         }),
         SettingRow::new(
             "assistant.share_schema",
-            "Share schema",
-            "Send a compact list of tables and columns with each request.",
+            t("Share schema"),
+            t("Send a compact list of tables and columns with each request."),
             switch("share-schema", assistant.share_schema, |s| {
                 s.assistant.share_schema = !s.assistant.share_schema
             }),
@@ -733,8 +743,8 @@ fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
         .reset(|s| s.assistant.share_schema = AssistantSettings::default().share_schema),
         SettingRow::new(
             "assistant.share_rows",
-            "Share result rows",
-            "Send row values returned by tools to the provider. When off, Cryo AI only sees column names and row counts.",
+            t("Share result rows"),
+            t("Send row values returned by tools to the provider. When off, Cryo AI only sees column names and row counts."),
             switch("share-rows", assistant.share_rows, |s| {
                 s.assistant.share_rows = !s.assistant.share_rows
             }),

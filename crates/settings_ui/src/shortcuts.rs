@@ -33,7 +33,7 @@ pub(crate) fn collect(cx: &App) -> Rc<[Shortcut]> {
         let context = binding
             .predicate()
             .map(|predicate| predicate.to_string())
-            .unwrap_or_else(|| "Global".to_string());
+            .unwrap_or_else(|| t("Global").to_string());
         if let Some(existing) = shortcuts
             .iter_mut()
             .find(|shortcut| shortcut.name.as_ref() == name && shortcut.keys == keys)
@@ -93,9 +93,19 @@ pub(crate) fn header(cx: &App) -> Div {
         .bg(colors.grid_header)
         .border_b_1()
         .border_color(colors.border_variant)
-        .child(div().flex_1().min_w_0().child(column("Action")))
-        .child(div().w(CONTEXT_WIDTH).flex_none().child(column("Context")))
-        .child(div().w(KEYS_WIDTH).flex_none().child(column("Keystroke")))
+        .child(div().flex_1().min_w_0().child(column(t("Action"))))
+        .child(
+            div()
+                .w(CONTEXT_WIDTH)
+                .flex_none()
+                .child(column(t("Context"))),
+        )
+        .child(
+            div()
+                .w(KEYS_WIDTH)
+                .flex_none()
+                .child(column(t("Keystroke"))),
+        )
 }
 
 pub(crate) fn render(id: SharedString, shortcut: &Shortcut, cx: &App) -> Stateful<Div> {
@@ -144,10 +154,10 @@ pub(crate) fn render(id: SharedString, shortcut: &Shortcut, cx: &App) -> Statefu
             let copy_keys = keys.clone();
             let copy_name = name.clone();
             menu.header(action.clone())
-                .entry("Copy keystroke", Some(IconName::Copy), move |_, cx| {
+                .entry(t("Copy keystroke"), Some(IconName::Copy), move |_, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(copy_keys.to_string()))
                 })
-                .entry("Copy action name", Some(IconName::Code), move |_, cx| {
+                .entry(t("Copy action name"), Some(IconName::Code), move |_, cx| {
                     cx.write_to_clipboard(ClipboardItem::new_string(copy_name.to_string()))
                 })
         })

@@ -15,6 +15,9 @@ pub(crate) struct LineParser {
     agent: CliAgent,
     started_message: bool,
     wrote_text: bool,
+    streamed: String,
+    last_part: Option<String>,
+    usage: (u64, u64),
 }
 
 fn number(value: &Value, key: &str) -> u64 {
@@ -35,21 +38,20 @@ impl LineParser {
             agent,
             started_message: false,
             wrote_text: false,
+            streamed: String::new(),
+            last_part: None,
+            usage: (0, 0),
         }
     }
 
     pub(crate) fn push(&mut self, line: &str) -> Vec<CliEvent> {
         let line = line.trim_end_matches(['\r', '\n']);
         match self.agent {
-            CliAgent::Claude => self.claude(line),
+            CliAgent::Claude | CliAgent::Qwen => self.claude(line),
             CliAgent::Codex => self.codex(line),
-            CliAgent::OpenCode | CliAgent::Cursor | CliAgent::Qwen | CliAgent::Copilot => {
-                if line.trim_start().starts_with("mise ") {
-                    return Vec::new();
-                }
-                self.wrote_text = true;
-                vec![CliEvent::Text(format!("{line}\n"))]
-            }
+            CliAgent::OpenCode => self.opencode(line),
+            CliAgent::Cursor => self.cursor(line),
+            CliAgent::Copilot => self.copilot(line),
         }
     }
 
@@ -110,6 +112,7 @@ impl LineParser {
                         .is_some_and(|subtype| subtype != "success");
                 if failed {
                     let message = text_of(&value, "result")
+                        .or_else(|| text_of(&value["error"], "message"))
                         .or_else(|| text_of(&value, "subtype"))
                         .unwrap_or_else(|| String::from("The CLI reported an error."));
                     events.push(CliEvent::Failed(message));
@@ -125,6 +128,138 @@ impl LineParser {
             }
             _ => Vec::new(),
         }
+    }
+
+    fn plain(&mut self, line: &str) -> Vec<CliEvent> {
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with("mise ") || trimmed.starts_with('{') {
+            return Vec::new();
+        }
+        vec![self.text(format!("{line}\n"))]
+    }
+
+    fn cumulative(&mut self, text: &str) -> Vec<CliEvent> {
+        if text.is_empty() {
+            return Vec::new();
+        }
+        if let Some(rest) = text.strip_prefix(self.streamed.as_str())
+            && !self.streamed.is_empty()
+        {
+            if rest.is_empty() {
+                return Vec::new();
+            }
+            let rest = rest.to_string();
+            self.streamed.push_str(&rest);
+            return vec![self.text(rest)];
+        }
+        self.streamed.push_str(text);
+        vec![self.text(text.to_string())]
+    }
+
+    fn opencode(&mut self, line: &str) -> Vec<CliEvent> {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return self.plain(line);
+        };
+        let part = &value["part"];
+        match value.get("type").and_then(Value::as_str) {
+            Some("text") => {
+                let Some(text) = text_of(part, "text") else {
+                    return Vec::new();
+                };
+                let id = text_of(part, "id");
+                let separator = if self.wrote_text && id != self.last_part {
+                    "\n\n"
+                } else {
+                    ""
+                };
+                self.last_part = id;
+                vec![self.text(format!("{separator}{text}"))]
+            }
+            Some("reasoning") => text_of(part, "text")
+                .map(|text| vec![CliEvent::Reasoning(text)])
+                .unwrap_or_default(),
+            Some("step_finish") => {
+                let tokens = &part["tokens"];
+                self.usage.0 += number(tokens, "input") + number(&tokens["cache"], "read");
+                self.usage.1 += number(tokens, "output") + number(tokens, "reasoning");
+                vec![CliEvent::Usage {
+                    input: self.usage.0,
+                    output: self.usage.1,
+                }]
+            }
+            Some("error") => {
+                let error = &value["error"];
+                let message = text_of(&error["data"], "message")
+                    .or_else(|| text_of(error, "message"))
+                    .or_else(|| text_of(error, "name"))
+                    .unwrap_or_else(|| String::from("OpenCode reported an error."));
+                vec![CliEvent::Failed(message)]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    fn cursor(&mut self, line: &str) -> Vec<CliEvent> {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return self.plain(line);
+        };
+        match value.get("type").and_then(Value::as_str) {
+            Some("assistant") => {
+                let text: String = value["message"]["content"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|block| block.get("type").and_then(Value::as_str) == Some("text"))
+                    .filter_map(|block| block.get("text").and_then(Value::as_str))
+                    .collect();
+                self.cumulative(&text)
+            }
+            Some("thinking") => text_of(&value, "text")
+                .map(|text| vec![CliEvent::Reasoning(text)])
+                .unwrap_or_default(),
+            Some("result") => self.claude(line),
+            _ => Vec::new(),
+        }
+    }
+
+    fn copilot(&mut self, line: &str) -> Vec<CliEvent> {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return self.plain(line);
+        };
+        let kind = value
+            .get("type")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let data = &value["data"];
+        if kind.starts_with("assistant.") && kind.contains("reasoning") {
+            return text_of(data, "deltaContent")
+                .or_else(|| text_of(data, "content"))
+                .map(|text| vec![CliEvent::Reasoning(text)])
+                .unwrap_or_default();
+        }
+        if kind.starts_with("assistant.message") {
+            if let Some(delta) = text_of(data, "deltaContent") {
+                self.streamed.push_str(&delta);
+                return vec![self.text(delta)];
+            }
+            return text_of(data, "content")
+                .map(|text| self.cumulative(&text))
+                .unwrap_or_default();
+        }
+        if kind.contains("usage") {
+            let input = number(data, "inputTokens") + number(data, "input_tokens");
+            let output = number(data, "outputTokens") + number(data, "output_tokens");
+            if input + output > 0 {
+                return vec![CliEvent::Usage { input, output }];
+            }
+        }
+        if kind.contains("error") {
+            let message = text_of(data, "message")
+                .or_else(|| text_of(&value, "message"))
+                .unwrap_or_else(|| String::from("Copilot reported an error."));
+            return vec![CliEvent::Failed(message)];
+        }
+        Vec::new()
     }
 
     fn codex(&mut self, line: &str) -> Vec<CliEvent> {
@@ -261,5 +396,65 @@ mod tests {
             failed,
             vec![CliEvent::Failed("You've hit your usage limit.".into())]
         );
+    }
+
+    #[test]
+    fn opencode_json_yields_text_and_usage() {
+        let events = parse(
+            CliAgent::OpenCode,
+            &[
+                r#"{"type":"step_start","part":{"type":"step-start"}}"#,
+                r#"{"type":"text","part":{"id":"a","type":"text","text":"OK"}}"#,
+                r#"{"type":"text","part":{"id":"b","type":"text","text":"Done"}}"#,
+                r#"{"type":"step_finish","part":{"type":"step-finish","tokens":{"input":10,"output":3,"reasoning":0,"cache":{"read":2,"write":0}}}}"#,
+            ],
+        );
+        assert_eq!(
+            events,
+            vec![
+                CliEvent::Text(String::from("OK")),
+                CliEvent::Text(String::from("\n\nDone")),
+                CliEvent::Usage {
+                    input: 12,
+                    output: 3
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn qwen_errors_use_the_error_message() {
+        let events = parse(
+            CliAgent::Qwen,
+            &[
+                r#"{"type":"result","subtype":"error_during_execution","is_error":true,"usage":{"input_tokens":0,"output_tokens":0},"error":{"message":"No auth type is selected."}}"#,
+            ],
+        );
+        assert_eq!(
+            events.last(),
+            Some(&CliEvent::Failed(String::from("No auth type is selected.")))
+        );
+    }
+
+    #[test]
+    fn cursor_dedupes_cumulative_messages() {
+        let events = parse(
+            CliAgent::Cursor,
+            &[
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hel"}]}}"#,
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"lo"}]}}"#,
+                r#"{"type":"assistant","message":{"content":[{"type":"text","text":"Hello"}]}}"#,
+                r#"{"type":"result","subtype":"success","is_error":false,"result":"Hello","usage":{}}"#,
+            ],
+        );
+        let text: String = events
+            .iter()
+            .filter_map(|event| match event {
+                CliEvent::Text(text) => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(text, "Hello");
+        assert_eq!(events.last(), Some(&CliEvent::Finished));
     }
 }

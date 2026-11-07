@@ -32,7 +32,7 @@ impl TransferItem {
     ) -> impl IntoElement + use<> {
         let weak = cx.entity().downgrade();
         let label = Self::connection_label(current, cx)
-            .unwrap_or_else(|| SharedString::from("Choose connection"));
+            .unwrap_or_else(|| SharedString::from(t("Choose connection")));
         let options = Self::sql_connections(cx)
             .into_iter()
             .map(|(conn, name, driver)| {
@@ -91,7 +91,7 @@ impl TransferItem {
         };
         if self.mode != Mode::Import {
             rows.push(row(
-                "Source",
+                t("Source"),
                 self.connection_select("transfer-source", self.source, true, cx)
                     .into_any_element(),
             ));
@@ -100,13 +100,13 @@ impl TransferItem {
             let target = self.connection_select("transfer-target", self.target, false, cx);
             let production = Self::is_production(self.target, cx);
             rows.push(row(
-                "Target",
+                t("Target"),
                 h_flex()
                     .gap_2()
                     .child(target)
                     .when(production, |this| {
                         this.child(
-                            Label::new("Production · writes go to a production database")
+                            Label::new(t("Production · writes go to a production database"))
                                 .size(LabelSize::XSmall)
                                 .color(Color::Danger),
                         )
@@ -117,27 +117,27 @@ impl TransferItem {
         match self.mode {
             Mode::Copy => {
                 rows.push(row(
-                    "Target schema",
+                    t("Target schema"),
                     div()
                         .w(rems_from_px(220.))
                         .child(self.target_schema.clone())
                         .into_any_element(),
                 ));
                 rows.push(row(
-                    "Options",
+                    t("Options"),
                     h_flex()
                         .gap_4()
                         .flex_wrap()
                         .child(self.option_switch(
                             "transfer-create",
-                            "Create missing tables",
+                            t("Create missing tables"),
                             self.create_tables,
                             |this| this.create_tables = !this.create_tables,
                             cx,
                         ))
                         .child(self.option_switch(
                             "transfer-empty",
-                            "Empty target tables first",
+                            t("Empty target tables first"),
                             self.empty_first,
                             |this| this.empty_first = !this.empty_first,
                             cx,
@@ -146,7 +146,7 @@ impl TransferItem {
                 ));
             }
             Mode::Export => rows.push(row(
-                "Include",
+                t("Include"),
                 h_flex()
                     .gap_4()
                     .child(self.option_switch(
@@ -158,7 +158,7 @@ impl TransferItem {
                     ))
                     .child(self.option_switch(
                         "transfer-rows",
-                        "Rows as INSERT statements",
+                        t("Rows as INSERT statements"),
                         self.include_rows,
                         |this| this.include_rows = !this.include_rows,
                         cx,
@@ -171,12 +171,12 @@ impl TransferItem {
                     .as_ref()
                     .map(|path| path.display().to_string());
                 rows.push(row(
-                    "File",
+                    t("File"),
                     h_flex()
                         .gap_2()
                         .min_w_0()
                         .child(
-                            Button::new("transfer-file", "Choose file…")
+                            Button::new("transfer-file", t("Choose file…"))
                                 .icon(IconName::FolderOpen)
                                 .size(ButtonSize::Compact)
                                 .style(ButtonStyle::Outlined)
@@ -186,7 +186,7 @@ impl TransferItem {
                                 })),
                         )
                         .child(
-                            Label::new(file.unwrap_or_else(|| String::from("No file chosen")))
+                            Label::new(file.unwrap_or_else(|| String::from(t("No file chosen"))))
                                 .size(LabelSize::Small)
                                 .mono()
                                 .color(Color::Muted)
@@ -195,10 +195,10 @@ impl TransferItem {
                         .into_any_element(),
                 ));
                 rows.push(row(
-                    "Options",
+                    t("Options"),
                     self.option_switch(
                         "transfer-continue",
-                        "Keep going after a failed statement",
+                        t("Keep going after a failed statement"),
                         self.continue_on_error,
                         |this| this.continue_on_error = !this.continue_on_error,
                         cx,
@@ -218,8 +218,8 @@ impl TransferItem {
                 .p_6()
                 .child(EmptyState::new(
                     IconName::Database,
-                    "Choose a source connection",
-                    "Its tables appear here. Pick the ones to move.",
+                    t("Choose a source connection"),
+                    t("Its tables appear here. Pick the ones to move."),
                 ))
                 .into_any_element();
         }
@@ -229,8 +229,8 @@ impl TransferItem {
                 .p_6()
                 .child(EmptyState::new(
                     IconName::Table,
-                    "No tables yet",
-                    "Cryo is loading the catalog, or this database has no tables.",
+                    t("No tables yet"),
+                    t("Cryo is loading the catalog, or this database has no tables."),
                 ))
                 .into_any_element();
         }
@@ -252,14 +252,14 @@ impl TransferItem {
             )
             .child(div().flex_1())
             .child(
-                Button::new("transfer-all", "Select all")
+                Button::new("transfer-all", t("Select all"))
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
                     .disabled(running)
                     .on_click(cx.listener(|this, _, _, cx| this.select_all(true, cx))),
             )
             .child(
-                Button::new("transfer-none", "Select none")
+                Button::new("transfer-none", t("Select none"))
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
                     .disabled(running)
@@ -268,7 +268,7 @@ impl TransferItem {
         let rows = self.tables.iter().enumerate().map(|(ix, row)| {
             let (status, color) = match &row.status {
                 TableStatus::Idle => (String::new(), Color::Muted),
-                TableStatus::Waiting => (String::from("Waiting"), Color::Muted),
+                TableStatus::Waiting => (String::from(t("Waiting")), Color::Muted),
                 TableStatus::Running { done, total } => (
                     match total {
                         Some(total) => {
@@ -373,8 +373,8 @@ impl TransferItem {
                 .p_6()
                 .child(EmptyState::new(
                     IconName::FileCode,
-                    "Run a .sql file",
-                    "Cryo splits the file into statements and runs them in order on the target, in groups, with progress you can cancel.",
+                    t("Run a .sql file"),
+                    t("Cryo splits the file into statements and runs them in order on the target, in groups, with progress you can cancel."),
                 ))
                 .into_any_element();
         };
@@ -427,9 +427,9 @@ impl TransferItem {
             Phase::Failed(label) => (Some(label.clone()), Color::Danger),
         };
         let action = match self.mode {
-            Mode::Copy => "Copy tables",
-            Mode::Export => "Export…",
-            Mode::Import => "Run file",
+            Mode::Copy => t("Copy tables"),
+            Mode::Export => t("Export…"),
+            Mode::Import => t("Run file"),
         };
         h_flex()
             .w_full()
@@ -450,7 +450,7 @@ impl TransferItem {
                     .truncate()
             })))
             .child(if running {
-                Button::new("transfer-cancel", "Cancel")
+                Button::new("transfer-cancel", t("Cancel"))
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
                     .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))

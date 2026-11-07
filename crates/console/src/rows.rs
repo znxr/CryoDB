@@ -47,11 +47,15 @@ impl ConsoleItem {
         move |menu, _, _| {
             let menu = menu
                 .header(format!("{} · {}", level.label(), source))
-                .entry("Copy line", Some(IconName::Copy), copy(full.clone()))
-                .entry("Copy message", Some(IconName::Copy), copy(message.clone()));
+                .entry(t("Copy line"), Some(IconName::Copy), copy(full.clone()))
+                .entry(
+                    t("Copy message"),
+                    Some(IconName::Copy),
+                    copy(message.clone()),
+                );
             let menu = match &open {
                 Some(open) => menu.action(
-                    "Open in editor",
+                    t("Open in editor"),
                     Some(IconName::FilePlus),
                     open.boxed_clone(),
                 ),
@@ -89,7 +93,7 @@ impl ConsoleItem {
                     Some(IconName::ListFilter),
                     by_level,
                 )
-                .entry("Clear filters", Some(IconName::Close), reset)
+                .entry(t("Clear filters"), Some(IconName::Close), reset)
         }
     }
 

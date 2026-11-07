@@ -2,7 +2,7 @@ use domain::{Connection, Environment};
 
 pub const ENVIRONMENTS: [Environment; 4] = Environment::ALL;
 
-pub const fn environment_name(environment: Environment) -> &'static str {
+pub fn environment_name(environment: Environment) -> &'static str {
     environment.name()
 }
 

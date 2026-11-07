@@ -518,7 +518,7 @@ impl Render for VectorInspector {
                                     .gap_2()
                                     .justify_end()
                                     .child(
-                                        Button::new("vector-copy", "Copy as array")
+                                        Button::new("vector-copy", t("Copy as array"))
                                             .icon(IconName::Copy)
                                             .size(ButtonSize::Compact)
                                             .style(ButtonStyle::Ghost)
@@ -529,7 +529,7 @@ impl Render for VectorInspector {
                                     )
                                     .when(similar, |this| {
                                         this.child(
-                                            Button::new("vector-similar", "Find similar rows")
+                                            Button::new("vector-similar", t("Find similar rows"))
                                                 .icon(IconName::Search)
                                                 .size(ButtonSize::Compact)
                                                 .style(ButtonStyle::Filled)

@@ -155,7 +155,7 @@ impl SchemaDiagram {
             TextInput::new(cx)
                 .compact()
                 .icon(IconName::Search)
-                .placeholder("Find a table")
+                .placeholder(t("Find a table"))
         });
         cx.subscribe_in(
             &search,
@@ -348,7 +348,7 @@ impl SchemaDiagram {
             session::notify(
                 cx,
                 domain::NotificationLevel::Warning,
-                "Couldn't save the diagram layout",
+                t("Couldn't save the diagram layout"),
                 error.to_string(),
             );
         }
@@ -465,13 +465,13 @@ impl SchemaDiagram {
                 Ok(()) => session::notify(
                     cx,
                     domain::NotificationLevel::Success,
-                    "Diagram exported",
+                    t("Diagram exported"),
                     path.display().to_string(),
                 ),
                 Err(error) => session::notify(
                     cx,
                     domain::NotificationLevel::Error,
-                    "Export failed",
+                    t("Export failed"),
                     error.to_string(),
                 ),
             })
@@ -794,7 +794,7 @@ impl SchemaDiagram {
                         let weak = cx.entity().downgrade();
                         move |menu, _, _| {
                             let (data, structure) = (weak.clone(), weak.clone());
-                            menu.entry("Open data", Some(IconName::Table), move |window, cx| {
+                            menu.entry(t("Open data"), Some(IconName::Table), move |window, cx| {
                                 let action = data
                                     .upgrade()
                                     .and_then(|view| view.read(cx).table_action(ix, false));
@@ -803,7 +803,7 @@ impl SchemaDiagram {
                                 }
                             })
                             .entry(
-                                "View structure",
+                                t("View structure"),
                                 Some(IconName::Table2),
                                 move |window, cx| {
                                     let action = structure
@@ -1049,7 +1049,7 @@ impl SchemaDiagram {
             .child(
                 IconButton::new("er-zoom-out", IconName::Minus)
                     .size(ButtonSize::Compact)
-                    .tooltip("Zoom out")
+                    .tooltip(t("Zoom out"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let viewport = this.viewport.get();
                         this.zoom_at(
@@ -1070,7 +1070,7 @@ impl SchemaDiagram {
             .child(
                 IconButton::new("er-zoom-in", IconName::Plus)
                     .size(ButtonSize::Compact)
-                    .tooltip("Zoom in")
+                    .tooltip(t("Zoom in"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         let viewport = this.viewport.get();
                         this.zoom_at(
@@ -1083,22 +1083,22 @@ impl SchemaDiagram {
             .child(
                 IconButton::new("er-fit", IconName::Maximize)
                     .size(ButtonSize::Compact)
-                    .tooltip("Fit to view")
+                    .tooltip(t("Fit to view"))
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.fitted = false;
                         cx.notify();
                     })),
             )
             .child(
-                Button::new("er-arrange", "Auto layout")
+                Button::new("er-arrange", t("Auto layout"))
                     .icon(IconName::Wand)
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
-                    .tooltip("Place related tables next to each other again")
+                    .tooltip(t("Place related tables next to each other again"))
                     .on_click(cx.listener(|this, _, _, cx| this.auto_arrange(cx))),
             )
             .child(
-                Button::new("er-export", "Export SVG")
+                Button::new("er-export", t("Export SVG"))
                     .icon(IconName::Download)
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
@@ -1107,7 +1107,7 @@ impl SchemaDiagram {
             .child(
                 IconButton::new("er-reload", IconName::Refresh)
                     .size(ButtonSize::Compact)
-                    .tooltip("Reload the schema")
+                    .tooltip(t("Reload the schema"))
                     .on_click(cx.listener(|this, _, _, cx| this.load(cx))),
             )
     }
@@ -1132,7 +1132,7 @@ impl Render for SchemaDiagram {
                 .child(Spinner::new().id("er-loading").size(IconSize::Small))
                 .child(
                     Label::new(if total == 0 {
-                        String::from("Reading the catalog…")
+                        String::from(t("Reading the catalog…"))
                     } else {
                         format!("Reading table {} of {total}…", done + 1)
                     })
@@ -1145,7 +1145,7 @@ impl Render for SchemaDiagram {
                 .p_6()
                 .child(EmptyState::new(
                     IconName::AlertTriangle,
-                    "Couldn't load the schema",
+                    t("Couldn't load the schema"),
                     error,
                 ))
                 .into_any_element()
@@ -1155,8 +1155,8 @@ impl Render for SchemaDiagram {
                 .p_6()
                 .child(EmptyState::new(
                     IconName::Table,
-                    "No tables",
-                    "This schema has no tables to draw.",
+                    t("No tables"),
+                    t("This schema has no tables to draw."),
                 ))
                 .into_any_element()
         } else {
@@ -1164,7 +1164,7 @@ impl Render for SchemaDiagram {
         };
         let hint = (self.loading.is_none() && !self.tables.is_empty()).then(|| {
             div().absolute().bottom_2().left_3().child(
-                Label::new("Drag tables to arrange · Drag the background to pan · Ctrl + scroll to zoom · Double-click a table to open it")
+                Label::new(t("Drag tables to arrange · Drag the background to pan · Ctrl + scroll to zoom · Double-click a table to open it"))
                     .size(LabelSize::XSmall)
                     .color(Color::Placeholder),
             )
@@ -1209,9 +1209,9 @@ impl Item for SchemaDiagram {
 
     fn status(&self, _cx: &App) -> ItemStatus {
         ItemStatus {
-            language: Some(SharedString::from("Diagram")),
+            language: Some(SharedString::from(t("Diagram"))),
             rows: Some(self.tables.len()),
-            state: self.loading.map(|_| ItemState::busy("Loading")),
+            state: self.loading.map(|_| ItemState::busy(t("Loading"))),
             ..ItemStatus::default()
         }
     }

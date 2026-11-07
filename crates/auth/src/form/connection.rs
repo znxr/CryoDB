@@ -12,9 +12,9 @@ impl ConnectScreen {
     pub(crate) fn connection_summary(&self, cx: &App) -> SharedString {
         if self.is_file() {
             return SharedString::new_static(if self.form.open_read_only {
-                "File · read-only"
+                t("File · read-only")
             } else {
-                "File"
+                t("File")
             });
         }
         let mut parts = vec![self.form.method.label().to_string()];
@@ -76,7 +76,7 @@ impl ConnectScreen {
                     .ok();
             });
         Some(control(
-            "Connect using",
+            t("Connect using"),
             h_flex().child(control_element),
             cx,
         ))
@@ -85,7 +85,7 @@ impl ConnectScreen {
     pub(crate) fn database_label(&self) -> &'static str {
         match (self.form.driver, drivers::database_field(self.form.driver)) {
             (DriverKind::Oracle, _) if self.form.oracle_sid => "SID",
-            (DriverKind::Oracle, _) => "Service name",
+            (DriverKind::Oracle, _) => t("Service name"),
             (_, Some(field)) => field.label(),
             (_, None) => ConnectionField::Database.label(),
         }
@@ -94,7 +94,7 @@ impl ConnectScreen {
     fn render_oracle_target(&self, cx: &mut Context<Self>) -> Div {
         let weak = cx.entity().downgrade();
         let sid = self.form.oracle_sid;
-        let options = [("Service name", false), ("SID", true)].map(|(label, value)| {
+        let options = [(t("Service name"), false), ("SID", true)].map(|(label, value)| {
             let weak = weak.clone();
             SelectOption::new(label)
                 .selected(sid == value)
@@ -109,10 +109,10 @@ impl ConnectScreen {
         fixed(
             px(200.),
             control(
-                "Connect by",
+                t("Connect by"),
                 Select::new(
                     "connect-oracle-target",
-                    if sid { "SID" } else { "Service name" },
+                    if sid { "SID" } else { t("Service name") },
                 )
                 .full_width()
                 .options(options),
@@ -128,13 +128,13 @@ impl ConnectScreen {
         let element = match self.form.driver {
             DriverKind::Oracle => self.render_oracle_target(cx),
             DriverKind::Postgres | DriverKind::CockroachDb => {
-                row().child(self.field("Schema", Field::Schema, cx))
+                row().child(self.field(t("Schema"), Field::Schema, cx))
             }
             DriverKind::MongoDb => row()
-                .child(self.field("Auth database", Field::AuthDatabase, cx))
-                .child(self.field("Replica set", Field::ReplicaSet, cx)),
+                .child(self.field(t("Auth database"), Field::AuthDatabase, cx))
+                .child(self.field(t("Replica set"), Field::ReplicaSet, cx)),
             DriverKind::Cassandra => {
-                row().child(self.field("Local datacenter", Field::Datacenter, cx))
+                row().child(self.field(t("Local datacenter"), Field::Datacenter, cx))
             }
             _ => return None,
         };
@@ -148,7 +148,7 @@ impl ConnectScreen {
                 checks()
                     .child(
                         Checkbox::new("connect-create-missing", self.form.create_if_missing)
-                            .label("Create if missing")
+                            .label(t("Create if missing"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.form.create_if_missing = !this.form.create_if_missing;
                                 cx.notify();
@@ -156,7 +156,7 @@ impl ConnectScreen {
                     )
                     .child(
                         Checkbox::new("connect-open-read-only", self.form.open_read_only)
-                            .label("Open file read-only")
+                            .label(t("Open file read-only"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.form.open_read_only = !this.form.open_read_only;
                                 cx.notify();

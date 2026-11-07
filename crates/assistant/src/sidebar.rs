@@ -38,7 +38,10 @@ impl AssistantPanel {
             .map(|(ix, _)| ix)
             .collect();
         let mut rows = Vec::with_capacity(matches.len() + 3);
-        for (group, label) in ["Pinned", "Today", "Earlier"].into_iter().enumerate() {
+        for (group, label) in [t("Pinned"), t("Today"), t("Earlier")]
+            .into_iter()
+            .enumerate()
+        {
             let members: Vec<usize> = matches
                 .iter()
                 .copied()
@@ -161,26 +164,30 @@ impl AssistantPanel {
                                 let delete = menu_weak.clone();
                                 let title = title.clone();
                                 menu.header(title.clone())
-                                    .entry("Rename", Some(IconName::Pencil), move |window, cx| {
-                                        rename
-                                            .update(cx, |this, cx| {
-                                                this.start_rename(id, window, cx)
-                                            })
-                                            .ok();
-                                    })
                                     .entry(
-                                        if pinned { "Unpin" } else { "Pin" },
+                                        t("Rename"),
+                                        Some(IconName::Pencil),
+                                        move |window, cx| {
+                                            rename
+                                                .update(cx, |this, cx| {
+                                                    this.start_rename(id, window, cx)
+                                                })
+                                                .ok();
+                                        },
+                                    )
+                                    .entry(
+                                        if pinned { t("Unpin") } else { t("Pin") },
                                         Some(IconName::Pin),
                                         move |_, cx| {
                                             pin.update(cx, |this, cx| this.toggle_pin(id, cx)).ok();
                                         },
                                     )
-                                    .entry("Copy title", Some(IconName::Copy), move |_, cx| {
+                                    .entry(t("Copy title"), Some(IconName::Copy), move |_, cx| {
                                         copy(title.to_string(), cx)
                                     })
                                     .separator()
                                     .item(
-                                        ContextMenuItem::new("Delete")
+                                        ContextMenuItem::new(t("Delete"))
                                             .icon(IconName::Trash)
                                             .danger()
                                             .on_click(move |_, cx| {
@@ -236,7 +243,7 @@ impl AssistantPanel {
                     .text_center()
                     .text_size(rems_from_px(12.))
                     .text_color(colors.text_placeholder)
-                    .child("No chats match your search.")
+                    .child(t("No chats match your search."))
                     .into_any_element()
             } else {
                 list.into_any_element()

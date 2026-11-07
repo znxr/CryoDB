@@ -74,7 +74,12 @@ impl AssistantPanel {
         self.ensure_loaded(self.active);
         self.reset_list();
         if !removed.messages.is_empty() || !removed.loaded {
-            session::notify(cx, NotificationLevel::Info, "Chat deleted", removed.title);
+            session::notify(
+                cx,
+                NotificationLevel::Info,
+                t("Chat deleted"),
+                removed.title,
+            );
         }
         cx.notify();
     }
@@ -222,7 +227,7 @@ impl AssistantPanel {
             files: true,
             directories: false,
             multiple: true,
-            prompt: Some(SharedString::from("Attach")),
+            prompt: Some(SharedString::from(t("Attach"))),
         });
         cx.spawn(async move |this, cx| {
             let Ok(Ok(Some(paths))) = paths.await else {
