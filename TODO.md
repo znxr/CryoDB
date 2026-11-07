@@ -121,7 +121,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 
 ### Daily use (CryoDB parity)
 
-- [ ] One result tab per row-returning statement when a script returns several result sets (today only the last one shows)
+- [x] One result tab per row-returning statement when a script returns several result sets
 - [ ] Follow a foreign key from a cell: open the referenced table with a visible, editable filter (hidden for NULL)
 - [ ] Fix with AI on a failed query; Explain with AI for Compare tables differences
 - [ ] Pin tabs and reorder them by dragging

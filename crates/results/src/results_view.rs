@@ -91,6 +91,7 @@ pub(crate) struct ResultsNotice {
 
 pub struct ResultsView {
     pub(crate) result: Option<Arc<dyn ResultSet>>,
+    pub(crate) sets: Vec<Arc<dyn ResultSet>>,
     pub(crate) notice: Option<ResultsNotice>,
     pub(crate) messages: Vec<ResultMessage>,
     pub(crate) layout: Option<ColumnLayout>,
@@ -135,6 +136,7 @@ impl ResultsView {
         let layout = result.as_deref().map(ColumnLayout::new);
         let mut view = Self {
             result,
+            sets: Vec::new(),
             notice: None,
             messages: Vec::new(),
             layout,
@@ -179,7 +181,37 @@ impl ResultsView {
         view
     }
 
+    pub fn set_results(&mut self, sets: Vec<Arc<dyn ResultSet>>, cx: &mut Context<Self>) {
+        let last = sets.last().cloned();
+        self.set_result(last, cx);
+        self.sets = if sets.len() > 1 { sets } else { Vec::new() };
+    }
+
+    pub(crate) fn active_set(&self) -> Option<usize> {
+        let current = self.result.as_ref()?;
+        self.sets
+            .iter()
+            .position(|set| std::ptr::addr_eq(Arc::as_ptr(set), Arc::as_ptr(current)))
+    }
+
+    pub(crate) fn select_set(&mut self, ix: usize, cx: &mut Context<Self>) {
+        if self.active_set() == Some(ix) || !self.changes.is_empty() {
+            return;
+        }
+        let Some(set) = self.sets.get(ix).cloned() else {
+            return;
+        };
+        let sets = std::mem::take(&mut self.sets);
+        let messages = std::mem::take(&mut self.messages);
+        self.set_result(Some(set), cx);
+        self.sets = sets;
+        self.messages = messages;
+        self.set_tab(ResultsTab::Data, cx);
+        cx.notify();
+    }
+
     pub fn set_result(&mut self, result: Option<Arc<dyn ResultSet>>, cx: &mut Context<Self>) {
+        self.sets.clear();
         if let (Some(previous), Some(layout)) = (self.result.as_ref(), self.layout.take()) {
             self.layouts
                 .insert(SharedString::from(previous.statement().to_owned()), layout);

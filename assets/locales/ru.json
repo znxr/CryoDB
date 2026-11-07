@@ -1095,5 +1095,9 @@
  "Confirm on Production": "Подтвердить в продакшене",
  "This connection is Production. Click again to write these changes.": "Это продакшен-подключение. Нажмите ещё раз, чтобы записать изменения.",
  "Reconnecting…": "Переподключение…",
- "Esc cancels. Turn off \"Confirm destructive statements\" in the connection options to skip this.": "Esc — отмена. Отключите «Подтверждать опасные операторы» в параметрах подключения, чтобы пропускать это."
+ "Esc cancels. Turn off \"Confirm destructive statements\" in the connection options to skip this.": "Esc — отмена. Отключите «Подтверждать опасные операторы» в параметрах подключения, чтобы пропускать это.",
+ "Result": "Результат",
+ "Messages": "Сообщения",
+ "Plan": "План",
+ "rows": "строк"
 }

@@ -349,12 +349,16 @@ impl QueryItem {
                 .update(cx, |results, cx| results.set_messages(messages, cx));
             return;
         }
-        if let Some(rows) = outcomes.iter().rev().find_map(StatementOutcome::rows) {
-            let rows = rows.shared();
+        let sets: Vec<_> = outcomes
+            .iter()
+            .filter_map(StatementOutcome::rows)
+            .map(|rows| rows.shared())
+            .collect();
+        if !sets.is_empty() {
             let connection = self.document.doc.connection;
             self.results.update(cx, |results, cx| {
                 results.set_connection(Some(connection), cx);
-                results.set_result(Some(rows), cx);
+                results.set_results(sets, cx);
                 results.set_messages(messages, cx);
                 results.show_data(cx);
             });

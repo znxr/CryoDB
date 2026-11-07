@@ -1095,5 +1095,9 @@
  "Confirm on Production": "Confirmar en Producción",
  "This connection is Production. Click again to write these changes.": "Esta conexión es de Producción. Haz clic otra vez para escribir estos cambios.",
  "Reconnecting…": "Reconectando…",
- "Esc cancels. Turn off \"Confirm destructive statements\" in the connection options to skip this.": "Esc cancela. Desactiva «Confirmar sentencias destructivas» en las opciones de la conexión para omitir esto."
+ "Esc cancels. Turn off \"Confirm destructive statements\" in the connection options to skip this.": "Esc cancela. Desactiva «Confirmar sentencias destructivas» en las opciones de la conexión para omitir esto.",
+ "Result": "Resultado",
+ "Messages": "Mensajes",
+ "Plan": "Plan",
+ "rows": "filas"
 }

@@ -37,7 +37,7 @@ impl ResultsView {
                 })
             })
             .children(TABS.into_iter().map(|(tab, label, icon)| {
-                Button::new(label, label)
+                Button::new(label, t(label))
                     .icon(icon)
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
@@ -61,6 +61,38 @@ impl ResultsView {
                     })
             }));
 
+        let active_set = self.active_set();
+        let locked = !self.changes.is_empty();
+        let sets = (data_tab && self.sets.len() > 1).then(|| {
+            h_flex()
+                .id("results-sets")
+                .gap_0p5()
+                .pl_1()
+                .ml_1()
+                .border_l_1()
+                .border_color(colors.border_variant)
+                .children(self.sets.iter().enumerate().map(|(ix, set)| {
+                    let statement: String = set
+                        .statement()
+                        .split_whitespace()
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let rows = set.row_count();
+                    Button::new(("results-set", ix), format!("{} {}", t("Result"), ix + 1))
+                        .size(ButtonSize::Compact)
+                        .style(ButtonStyle::Ghost)
+                        .selected(active_set == Some(ix))
+                        .disabled(locked && active_set != Some(ix))
+                        .tooltip(format!(
+                            "{} {} · {}",
+                            crate::format::thousands(rows),
+                            t("rows"),
+                            statement.chars().take(160).collect::<String>()
+                        ))
+                        .on_click(cx.listener(move |this, _, _, cx| this.select_set(ix, cx)))
+                }))
+        });
+
         let edit_status = (data_tab && self.result.is_some())
             .then(|| self.render_edit_status(cx))
             .flatten();
@@ -74,6 +106,7 @@ impl ResultsView {
             .border_b_1()
             .border_color(colors.border_variant)
             .child(tab_strip)
+            .children(sets)
             .children(edit_status)
             .child(div().flex_1())
             .when_some(self.exporting.clone(), |this, label| {
