@@ -3,7 +3,7 @@ use actions::{
         CancelQuery, CommitTransaction, ExplainQuery, FormatQuery, RollbackTransaction, RunAll,
         RunQuery, SaveQuery, ToggleResults,
     },
-    workspace::{NewQuery, OpenRelated, OpenSql, OpenTable},
+    workspace::{NewQuery, OpenRelated, OpenSql, OpenTable, SemanticSearchDatabase},
 };
 use std::time::Duration;
 
@@ -27,6 +27,9 @@ pub fn init(cx: &mut App) {
             })
             .register_action(|workspace, action: &OpenSql, window, cx| {
                 open_sql(workspace, action, window, cx)
+            })
+            .register_action(|_, action: &SemanticSearchDatabase, window, cx| {
+                crate::semantic::open(action.connection, window, cx)
             })
             .register_action(|workspace, action: &OpenRelated, window, cx| {
                 open_related(workspace, action, window, cx)

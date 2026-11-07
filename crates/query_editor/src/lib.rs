@@ -8,6 +8,7 @@ mod execution;
 mod guard;
 mod query_item;
 mod result_edits;
+mod semantic;
 mod split;
 mod sql;
 mod target;

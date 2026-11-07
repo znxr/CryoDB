@@ -132,7 +132,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Separate Cryo AI chat state per connection (drafts, streaming replies, activity)
 - [x] AI inline completions: accept word by word (Ctrl+Right), reuse the last answer when retyping
 - [ ] AI inline completions with local CLI providers
-- [ ] Semantic search across the whole database, not only one vector column
+- [x] Semantic search across the whole database (every vector column with matching dimensions, PostgreSQL/MySQL/MariaDB/DuckDB)
 - [x] Translate the main dynamic messages (query results, row counts, relative times, status bar, notifications) and the Results, Messages and Plan tabs
 - [ ] Translate the remaining dynamic messages (explorer, transfer, compare, table structure, console)
 

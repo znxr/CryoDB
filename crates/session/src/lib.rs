@@ -16,6 +16,7 @@ mod stores;
 mod time;
 mod transaction;
 pub mod transfer;
+pub mod vectors;
 mod workspace_state;
 
 pub use db;

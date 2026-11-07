@@ -1180,5 +1180,12 @@
  "Delete this view": "このビューを削除",
  "Hide from this view": "このビューで非表示",
  "View name, then Enter": "ビュー名を入力して Enter",
- "Couldn't delete the view": "ビューを削除できませんでした"
+ "Couldn't delete the view": "ビューを削除できませんでした",
+ "Describe what you are looking for": "探しているものを説明してください",
+ "Embedding the text and finding vector columns…": "埋め込みを生成し、ベクトル列を探しています…",
+ "This database has no vector columns.": "このデータベースにはベクトル列がありません。",
+ "No vector column has {} dimensions. Pick a matching embedding model in Settings › Cryo AI.": "{} 次元のベクトル列がありません。設定 › Cryo AI で対応する埋め込みモデルを選んでください。",
+ "Enter searches every vector column · {}": "Enter ですべてのベクトル列を検索 · {}",
+ "Semantic search in the whole database": "データベース全体のセマンティック検索",
+ "Semantic search…": "セマンティック検索…"
 }

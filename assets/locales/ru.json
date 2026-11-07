@@ -1180,5 +1180,12 @@
  "Delete this view": "Удалить этот вид",
  "Hide from this view": "Скрыть в этом виде",
  "View name, then Enter": "Имя вида и Enter",
- "Couldn't delete the view": "Не удалось удалить вид"
+ "Couldn't delete the view": "Не удалось удалить вид",
+ "Describe what you are looking for": "Опишите, что вы ищете",
+ "Embedding the text and finding vector columns…": "Вычисляем эмбеддинг и ищем векторные столбцы…",
+ "This database has no vector columns.": "В этой базе нет векторных столбцов.",
+ "No vector column has {} dimensions. Pick a matching embedding model in Settings › Cryo AI.": "Нет векторных столбцов с размерностью {}. Выберите подходящую модель эмбеддингов в Настройки › Cryo AI.",
+ "Enter searches every vector column · {}": "Enter — поиск по всем векторным столбцам · {}",
+ "Semantic search in the whole database": "Семантический поиск по всей базе",
+ "Semantic search…": "Семантический поиск…"
 }

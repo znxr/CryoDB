@@ -1,6 +1,6 @@
 use actions::workspace::{
     CompareTable, EditConnection, ManageRoles, OpenDiagram, OpenSql, OpenStructure,
-    OpenStructureAt, OpenTable, StructureFocus, TransferData,
+    OpenStructureAt, OpenTable, SemanticSearchDatabase, StructureFocus, TransferData,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
@@ -123,6 +123,15 @@ fn connection_menu(
                 schema: None,
             }
             .boxed_clone(),
+        )
+    } else {
+        menu
+    };
+    let menu = if session::vectors::supports_vector_search(target.driver) {
+        menu.action(
+            t("Semantic search…"),
+            Some(IconName::Sparkles),
+            SemanticSearchDatabase { connection: id }.boxed_clone(),
         )
     } else {
         menu

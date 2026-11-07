@@ -1180,5 +1180,12 @@
  "Delete this view": "Eliminar esta vista",
  "Hide from this view": "Ocultar en esta vista",
  "View name, then Enter": "Nombre de la vista y Enter",
- "Couldn't delete the view": "No se pudo eliminar la vista"
+ "Couldn't delete the view": "No se pudo eliminar la vista",
+ "Describe what you are looking for": "Describe lo que buscas",
+ "Embedding the text and finding vector columns…": "Generando el embedding y buscando columnas vectoriales…",
+ "This database has no vector columns.": "Esta base no tiene columnas vectoriales.",
+ "No vector column has {} dimensions. Pick a matching embedding model in Settings › Cryo AI.": "Ninguna columna vectorial tiene {} dimensiones. Elige un modelo de embeddings compatible en Ajustes › Cryo AI.",
+ "Enter searches every vector column · {}": "Enter busca en todas las columnas vectoriales · {}",
+ "Semantic search in the whole database": "Búsqueda semántica en toda la base",
+ "Semantic search…": "Búsqueda semántica…"
 }
