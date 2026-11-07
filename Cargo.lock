@@ -1747,6 +1747,7 @@ dependencies = [
  "history_panel",
  "notifications",
  "query_editor",
+ "roles",
  "saved_queries",
  "search_panel",
  "session",
@@ -6039,6 +6040,18 @@ dependencies = [
  "libc",
  "untrusted",
  "windows-sys 0.52.0",
+]
+
+[[package]]
+name = "roles"
+version = "0.1.0"
+dependencies = [
+ "actions",
+ "domain",
+ "gpui",
+ "session",
+ "ui",
+ "workspace",
 ]
 
 [[package]]

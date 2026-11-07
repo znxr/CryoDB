@@ -14,10 +14,15 @@ const EVENTS: Pixels = px(220.);
 fn create_statement(trigger: &TriggerDefinition, table: &str) -> String {
     let events = join(&trigger.events, " OR ");
     format!(
-        "CREATE TRIGGER {}\n  {} {events} ON {table}\n  FOR EACH ROW EXECUTE FUNCTION {}();",
+        "CREATE TRIGGER {}\n  {} {events} ON {table}\n  FOR EACH ROW EXECUTE FUNCTION {}{};",
         trigger.name,
         trigger.timing.label(),
-        trigger.function
+        trigger.function,
+        if trigger.function.ends_with(')') {
+            ""
+        } else {
+            "()"
+        }
     )
 }
 
@@ -142,7 +147,7 @@ impl TableStructureItem {
                                 .color(Color::Muted),
                         )
                         .child(
-                            Label::new(format!("{function}()"))
+                            Label::new(function.clone())
                                 .size(LabelSize::Small)
                                 .mono()
                                 .color(Color::Muted)

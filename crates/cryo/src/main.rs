@@ -35,6 +35,7 @@ fn main() {
         table_structure::init(cx);
         compare::init(cx);
         transfer::init(cx);
+        roles::init(cx);
         notifications::init(cx);
         assistant::init(cx);
 

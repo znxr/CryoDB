@@ -244,9 +244,12 @@ impl Render for AlterColumnEditor {
                                             )
                                         } else {
                                             this.children(sql.iter().map(|line| {
-                                                Label::new(line.clone())
-                                                    .size(LabelSize::Small)
-                                                    .mono()
+                                                div()
+                                                    .w_full()
+                                                    .text_size(rems_from_px(12.))
+                                                    .font_mono(cx)
+                                                    .text_color(colors.text)
+                                                    .child(line.clone())
                                             }))
                                         }
                                     }),

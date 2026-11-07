@@ -82,7 +82,7 @@ of the new design for real. No design feature is dropped.
 - [x] Data transfer: copy tables between connections (any SQL engine to any, creates tables with mapped types, empties first, chunked with progress and cancel), export tables to a .sql file, run a .sql file on a connection
 - [ ] Vector columns display and inspector, "Find similar rows"
 - [ ] Semantic search with embeddings (OpenAI, Voyage, Ollama)
-- [ ] PostgreSQL roles management
+- [x] PostgreSQL roles management (tab: list, create, edit only what changed, memberships, session defaults, comment, drop with confirm, masked password preview)
 - [x] DDL viewer for the current table (explorer "View DDL")
 - [x] Rename query tabs (menu or double-click, renames the saved query too); tab icons per kind
 - [x] AI modes: Ask, Draft to editor, Run read-only (composer "SQL in replies" menu, persisted); reasoning rendering; activity status

@@ -1,5 +1,5 @@
 use actions::workspace::{
-    CompareTable, EditConnection, OpenSql, OpenStructure, OpenStructureAt, OpenTable,
+    CompareTable, EditConnection, ManageRoles, OpenSql, OpenStructure, OpenStructureAt, OpenTable,
     StructureFocus, TransferData,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
@@ -108,6 +108,15 @@ fn connection_menu(
                 table: None,
             }
             .boxed_clone(),
+        )
+    } else {
+        menu
+    };
+    let menu = if target.driver == DriverKind::Postgres {
+        menu.action(
+            "Manage roles…",
+            Some(IconName::Users),
+            ManageRoles { connection: id }.boxed_clone(),
         )
     } else {
         menu

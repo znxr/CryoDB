@@ -56,6 +56,12 @@ pub struct TransferData {
     pub table: Option<SharedString>,
 }
 
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct ManageRoles {
+    pub connection: ConnectionId,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum StructureFocus {
     Ddl,
