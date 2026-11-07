@@ -159,6 +159,20 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Connections: reconnect automatically, read-only by default, confirm destructive default for new connections
 - [x] Connections: use SSH agent
 
+### Security review (2026-11)
+
+- [x] SSH jump host cannot receive the askpass secret (secret bound to the outer ssh PID)
+- [x] INSERT exports and copied rows escape backslashes and quote identifiers per engine
+- [x] Semantic search comments strip line breaks from catalog names
+- [x] AI writes to a Production connection need approval from any thread
+- [x] Assistant SQL auto-run executes inside an enforced read-only transaction
+- [x] DB errors sent to the model hide quoted values when row sharing is off
+- [x] Test Connection reuses saved secrets only for the same host, user and tunnel
+- [x] Minimum TLS 1.3 enforced (Postgres, MySQL, MariaDB; hidden for drivers that cannot verify it)
+- [x] OpenCode/Cursor/Qwen agents run with their own shell/write/read tools denied (OpenCode verified live; Cursor and Qwen not run live)
+- [x] Passwords in URL query parameters go to the keyring field
+- [ ] macOS Apple silicon CI: workflow on branch ci/macos, needs `gh auth refresh -s workflow` to push it to master and dispatch
+
 ### Release
 
 - [ ] Updater (only once Cryo is declared finished): move the project into github.com/znxr/cryodb, reuse CryoDB's release/tag method and ship as 2.0.0 so CryoDB users update to Cryo; sign releases, check and install updates from the app
