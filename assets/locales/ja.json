@@ -1100,5 +1100,13 @@
  "Messages": "メッセージ",
  "Plan": "プラン",
  "rows": "行",
- "Open referenced row in": "参照先の行を開く:"
+ "Open referenced row in": "参照先の行を開く:",
+ "Fix with AI": "AI で修正",
+ "Cryo AI is reading the error…": "Cryo AI がエラーを確認しています…",
+ "Cryo AI could not suggest a fix": "Cryo AI は修正を提案できませんでした",
+ "Suggested fix": "修正案",
+ "Apply fix": "修正を適用",
+ "The statement changed since it failed. Run it again to get a new suggestion.": "失敗後にステートメントが変更されました。もう一度実行して新しい提案を受け取ってください。",
+ "Explain with AI": "AI で説明",
+ "Ask Cryo AI what these differences mean": "これらの差分の意味を Cryo AI に聞く"
 }

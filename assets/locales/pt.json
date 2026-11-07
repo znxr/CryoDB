@@ -1100,5 +1100,13 @@
  "Messages": "Mensagens",
  "Plan": "Plano",
  "rows": "linhas",
- "Open referenced row in": "Abrir linha referenciada em"
+ "Open referenced row in": "Abrir linha referenciada em",
+ "Fix with AI": "Corrigir com IA",
+ "Cryo AI is reading the error…": "Cryo AI está lendo o erro…",
+ "Cryo AI could not suggest a fix": "Cryo AI não conseguiu sugerir uma correção",
+ "Suggested fix": "Correção sugerida",
+ "Apply fix": "Aplicar correção",
+ "The statement changed since it failed. Run it again to get a new suggestion.": "A instrução mudou desde que falhou. Execute-a novamente para obter outra sugestão.",
+ "Explain with AI": "Explicar com IA",
+ "Ask Cryo AI what these differences mean": "Pergunte ao Cryo AI o que essas diferenças significam"
 }

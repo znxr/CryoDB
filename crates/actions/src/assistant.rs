@@ -8,3 +8,9 @@ gpui::actions!(
         FocusComposer,
     ]
 );
+
+#[derive(Clone, PartialEq, Debug, gpui::Action)]
+#[action(namespace = assistant, no_json)]
+pub struct Ask {
+    pub prompt: gpui::SharedString,
+}

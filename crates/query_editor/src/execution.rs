@@ -185,6 +185,8 @@ impl QueryItem {
 
     fn start_run(&mut self, scope: RunScope, confirmed: bool, cx: &mut Context<Self>) {
         self.confirm_run = None;
+        self.fix = None;
+        self.last_failure = None;
         if self.running.is_some() || self.transaction_busy.is_some() {
             return;
         }
@@ -341,7 +343,16 @@ impl QueryItem {
                 Some(error) if error.is_cancelled() => self.show_cancelled(wall, cx),
                 Some(error) => {
                     let offset = error.position().unwrap_or(failed.span.start);
+                    let range = base + failed.span.start..base + failed.span.end;
+                    self.last_failure = self.document.doc.text.get(range.clone()).map(|sql| {
+                        crate::ai_fix::FailedRun {
+                            range,
+                            sql: sql.to_string(),
+                            error: error.to_string(),
+                        }
+                    });
                     self.show_failure(error.to_string(), Some(base + offset), cx);
+                    self.offer_fix(cx);
                 }
                 None => {}
             }
@@ -424,6 +435,23 @@ impl QueryItem {
         };
         self.results.update(cx, |results, cx| {
             results.show_notice(IconName::XCircle, title, message, cx);
+        });
+    }
+
+    fn offer_fix(&mut self, cx: &mut Context<Self>) {
+        if self.last_failure.is_none() || !self.ai_fix_available(cx) {
+            return;
+        }
+        let weak = cx.entity().downgrade();
+        self.results.update(cx, |results, cx| {
+            results.set_notice_action(
+                t("Fix with AI"),
+                IconName::Sparkles,
+                move |_, cx| {
+                    weak.update(cx, |item, cx| item.start_fix(cx)).ok();
+                },
+                cx,
+            );
         });
     }
 

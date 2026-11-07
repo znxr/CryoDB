@@ -21,7 +21,7 @@ pub use panel::AssistantPanel;
 use ui::t;
 
 use actions::{
-    assistant::{FocusComposer, NewChat, ToggleAssistant, ToggleAssistantFullscreen},
+    assistant::{Ask, FocusComposer, NewChat, ToggleAssistant, ToggleAssistantFullscreen},
     menu::Cancel,
 };
 use gpui::{App, AppContext, KeyBinding};
@@ -58,6 +58,18 @@ pub fn init(cx: &mut App) {
                 }
                 if let Some(panel) = workspace.activate_panel::<AssistantPanel>(window, cx) {
                     panel.update(cx, |panel, cx| panel.new_chat(window, cx));
+                }
+            })
+            .register_action(|workspace, action: &Ask, window, cx| {
+                if ai_off(cx) {
+                    return;
+                }
+                if let Some(panel) = workspace.activate_panel::<AssistantPanel>(window, cx) {
+                    let prompt = std::sync::Arc::from(action.prompt.as_ref());
+                    panel.update(cx, |panel, cx| {
+                        panel.new_chat(window, cx);
+                        panel.submit(prompt, cx);
+                    });
                 }
             })
             .register_action(|workspace, _: &FocusComposer, window, cx| {

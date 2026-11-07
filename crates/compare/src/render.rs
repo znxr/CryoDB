@@ -1,6 +1,6 @@
 use std::{ops::Range, sync::Arc};
 
-use actions::workspace::OpenSql;
+use actions::{assistant::Ask, workspace::OpenSql};
 use domain::{ResultSet, Value};
 use gpui::{Focusable, uniform_list};
 use session::compare::{DETAIL_ROWS, SyncTarget, sync_sql};
@@ -9,6 +9,46 @@ use ui::{EmptyState, SegmentedControl, Spinner, prelude::*};
 use crate::item::{Phase, Report, Side, TableCompareItem, View};
 
 const VALUE_CHARS: usize = 48;
+const EXPLAIN_STATEMENTS: usize = 12;
+
+fn explain_prompt(report: &Report) -> String {
+    let diff = &report.diff;
+    let mut prompt = format!(
+        "I compared two tables in Cryo.\nSource: {} · {}\nTarget: {} · {}\n\nIdentical rows: {}\nChanged rows: {}\nOnly in source: {}\nOnly in target: {}\nRows matched by primary key: {}\n",
+        report.source.label,
+        report.source.table,
+        report.target.label,
+        report.target.table,
+        diff.identical,
+        diff.changed_total,
+        diff.only_source_total,
+        diff.only_target_total,
+        if diff.keyed { "yes" } else { "no" },
+    );
+    if !report.schema.is_empty() {
+        prompt.push_str("\nColumn differences:\n");
+        for column in &report.schema {
+            prompt.push_str(&format!(
+                "- {}: source {}, target {}\n",
+                column.column,
+                column.source.as_deref().unwrap_or("missing"),
+                column.target.as_deref().unwrap_or("missing")
+            ));
+        }
+    }
+    let statements = report.sync_statements();
+    if !statements.is_empty() {
+        prompt
+            .push_str("\nSample statements that would make the target match the source:\n```sql\n");
+        for statement in statements.iter().take(EXPLAIN_STATEMENTS) {
+            prompt.push_str(statement);
+            prompt.push('\n');
+        }
+        prompt.push_str("```\n");
+    }
+    prompt.push_str("\nExplain what these differences mean, what likely caused them, and what I should check before syncing. Do not run anything.");
+    prompt
+}
 
 fn shown(value: &Value) -> String {
     let text = match value {
@@ -280,6 +320,24 @@ impl TableCompareItem {
                             .color(if identical { Color::Success } else { Color::Muted }),
                     )
                     .child(div().flex_1())
+                    .when(!identical && workspace::ai_enabled(cx), |this| {
+                        let prompt = explain_prompt(report);
+                        this.child(
+                            Button::new("compare-explain", t("Explain with AI"))
+                                .icon(IconName::Sparkles)
+                                .size(ButtonSize::Compact)
+                                .style(ButtonStyle::Outlined)
+                                .tooltip(t("Ask Cryo AI what these differences mean"))
+                                .on_click(move |_, window, cx| {
+                                    window.dispatch_action(
+                                        Box::new(Ask {
+                                            prompt: SharedString::from(prompt.clone()),
+                                        }),
+                                        cx,
+                                    );
+                                }),
+                        )
+                    })
                     .child(
                         Button::new("compare-sync", t("Open sync SQL"))
                             .icon(IconName::FileCode)

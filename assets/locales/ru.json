@@ -1100,5 +1100,13 @@
  "Messages": "Сообщения",
  "Plan": "План",
  "rows": "строк",
- "Open referenced row in": "Открыть связанную строку в"
+ "Open referenced row in": "Открыть связанную строку в",
+ "Fix with AI": "Исправить с ИИ",
+ "Cryo AI is reading the error…": "Cryo AI анализирует ошибку…",
+ "Cryo AI could not suggest a fix": "Cryo AI не смог предложить исправление",
+ "Suggested fix": "Предлагаемое исправление",
+ "Apply fix": "Применить исправление",
+ "The statement changed since it failed. Run it again to get a new suggestion.": "Запрос изменился после ошибки. Выполните его снова, чтобы получить новое предложение.",
+ "Explain with AI": "Объяснить с ИИ",
+ "Ask Cryo AI what these differences mean": "Спросить Cryo AI, что означают эти различия"
 }

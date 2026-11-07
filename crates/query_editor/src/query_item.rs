@@ -29,6 +29,8 @@ pub struct QueryItem {
     pub(crate) running: Option<Running>,
     pub(crate) pending_run: Option<RunScope>,
     pub(crate) confirm_run: Option<crate::guard::ConfirmRun>,
+    pub(crate) last_failure: Option<crate::ai_fix::FailedRun>,
+    pub(crate) fix: Option<crate::ai_fix::FixState>,
     pub(crate) pristine: bool,
     pub(crate) dragging: bool,
     pub(crate) flash: Option<std::ops::Range<usize>>,
@@ -97,6 +99,8 @@ impl QueryItem {
             running: None,
             pending_run: None,
             confirm_run: None,
+            last_failure: None,
+            fix: None,
             pristine: false,
             dragging: false,
             flash: None,
@@ -340,6 +344,7 @@ impl Render for QueryItem {
         let toolbar = self.render_toolbar(cx);
         let split = self.render_split(window, cx);
         let confirm = self.render_confirm(cx);
+        let fix = self.render_fix(cx);
         v_flex()
             .key_context("QueryItem")
             .on_action(
@@ -351,6 +356,7 @@ impl Render for QueryItem {
             .bg(colors.editor)
             .child(toolbar)
             .children(confirm)
+            .children(fix)
             .child(split)
     }
 }
