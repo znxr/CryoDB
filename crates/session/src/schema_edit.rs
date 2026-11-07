@@ -491,19 +491,10 @@ mod sqlite_tests {
         ];
         let statements = changes_sql(DriverKind::Sqlite, &changes).unwrap();
         runtime::block_on(async {
+            db::create_sqlite_file(&file).await.unwrap();
             let client = db::Client::connect(db::ConnectParams::sqlite(&file))
                 .await
-                .or_else(|_| Err(()))
-                .ok();
-            let client = match client {
-                Some(client) => client,
-                None => {
-                    db::create_sqlite_file(&file).await.unwrap();
-                    db::Client::connect(db::ConnectParams::sqlite(&file))
-                        .await
-                        .unwrap()
-                }
-            };
+                .unwrap();
             let db_session = client.session().await.unwrap();
             for statement in &statements {
                 let outcomes = db_session
