@@ -488,7 +488,7 @@ impl ResultsView {
                                             })
                                             .on_click(cx.listener(move |this, _, window, cx| {
                                                 if let Some(action) =
-                                                    this.foreign_key_action(data_row, column)
+                                                    this.foreign_key_action(data_row, column, cx)
                                                 {
                                                     window.dispatch_action(Box::new(action), cx);
                                                 }

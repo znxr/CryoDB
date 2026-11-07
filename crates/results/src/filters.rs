@@ -120,6 +120,45 @@ impl ResultsView {
         Some(self.push_filter(column, name.into(), op, value, cx))
     }
 
+    pub fn filter_equal(
+        &mut self,
+        pairs: Vec<(SharedString, SharedString)>,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(result) = self.result.as_ref() else {
+            self.pending_equal = pairs;
+            return;
+        };
+        let columns = result.columns();
+        let chips: Vec<(usize, SharedString, SharedString)> = pairs
+            .into_iter()
+            .filter_map(|(name, value)| {
+                let column = columns
+                    .iter()
+                    .position(|column| column.name.as_ref() == name.as_ref())?;
+                Some((column, name, value))
+            })
+            .collect();
+        if chips.is_empty() {
+            return;
+        }
+        self.filters.clear();
+        for (column, name, value) in chips {
+            let id = self.next_filter;
+            self.filters.push(FilterChip {
+                id,
+                column,
+                name,
+                op: FilterOp::Eq,
+                value: Some(value),
+            });
+            self.next_filter += 1;
+        }
+        self.match_any = false;
+        self.filter_bar = true;
+        self.apply_view_query(cx);
+    }
+
     fn push_filter(
         &mut self,
         column: usize,

@@ -8,8 +8,9 @@ use actions::grid::{
     AddRow, ApplyChanges, CancelCellEdit, ClearSelection, CopySelection, DeleteRows,
     DiscardChanges, DuplicateRows, EditCell, FirstResultsPage, LastResultsPage, MoveDown, MoveLeft,
     MoveRight, MoveToFirstRow, MoveToLastRow, MoveToRowEnd, MoveToRowStart, MoveUp, NextCell,
-    NextResultsPage, PageDown, PageUp, PreviousCell, PreviousResultsPage, RedoChange,
-    RevertSelection, SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp, SetNull, UndoChange,
+    NextResultsPage, OpenReferencedRow, PageDown, PageUp, PreviousCell, PreviousResultsPage,
+    RedoChange, RevertSelection, SelectAll, SelectDown, SelectLeft, SelectRight, SelectUp, SetNull,
+    UndoChange,
 };
 use domain::ResultSet;
 use gpui::{
@@ -108,6 +109,7 @@ pub struct ResultsView {
     pub(crate) match_any: bool,
     pub(crate) vector_columns: Vec<bool>,
     pub(crate) next_filter: usize,
+    pub(crate) pending_equal: Vec<(SharedString, SharedString)>,
     pub(crate) page: usize,
     pub(crate) page_size: Option<usize>,
     pub(crate) order: Option<Arc<[u32]>>,
@@ -153,6 +155,7 @@ impl ResultsView {
             match_any: false,
             vector_columns: Vec::new(),
             next_filter: 1,
+            pending_equal: Vec::new(),
             page: 0,
             page_size: Some(DEFAULT_PAGE_SIZE),
             order: None,
@@ -232,6 +235,10 @@ impl ResultsView {
         self.retain_filters();
         self.detect_paging(cx);
         self.refilter(cx);
+        if self.result.is_some() && !self.pending_equal.is_empty() {
+            let pending = std::mem::take(&mut self.pending_equal);
+            self.filter_equal(pending, cx);
+        }
         self.detect_editing(cx);
         self.refresh_vector_columns(cx);
     }
@@ -364,6 +371,9 @@ impl ResultsView {
             .on_action(
                 cx.listener(|this, _: &DuplicateRows, window, cx| this.duplicate_rows(window, cx)),
             )
+            .on_action(cx.listener(|this, _: &OpenReferencedRow, window, cx| {
+                this.follow_active_reference(window, cx)
+            }))
             .on_action(cx.listener(|this, _: &RevertSelection, _, cx| this.revert_selection(cx)))
             .on_action(cx.listener(|this, _: &UndoChange, window, cx| this.undo(window, cx)))
             .on_action(cx.listener(|this, _: &RedoChange, window, cx| this.redo(window, cx)))

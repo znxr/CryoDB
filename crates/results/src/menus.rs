@@ -191,17 +191,22 @@ pub(crate) fn cell_menu(
         let menu = match follow {
             Some(target) => {
                 let follow_view = view.clone();
-                menu.separator().entry(
-                    format!("{} {}", t("Open referenced row in"), target.label()),
-                    Some(IconName::Link),
-                    move |window, cx| {
-                        let action = follow_view
-                            .upgrade()
-                            .and_then(|view| view.read(cx).foreign_key_action(data_row, column));
+                menu.separator().item(
+                    ContextMenuItem::new(format!(
+                        "{} {}",
+                        t("Open referenced row in"),
+                        target.label()
+                    ))
+                    .icon(IconName::ArrowUpRight)
+                    .key(ui::action_key(&actions::grid::OpenReferencedRow, cx).unwrap_or_default())
+                    .on_click(move |window, cx| {
+                        let action = follow_view.upgrade().and_then(|view| {
+                            view.read(cx).foreign_key_action(data_row, column, cx)
+                        });
                         if let Some(action) = action {
                             window.dispatch_action(Box::new(action), cx);
                         }
-                    },
+                    }),
                 )
             }
             None => menu,

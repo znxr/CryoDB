@@ -110,6 +110,14 @@ pub struct OpenRelated {
 
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = workspace, no_json)]
+pub struct OpenReferencedRow {
+    pub connection: ConnectionId,
+    pub table: SharedString,
+    pub filters: Vec<(SharedString, SharedString)>,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
 pub struct ActivateConnection {
     pub connection: ConnectionId,
 }

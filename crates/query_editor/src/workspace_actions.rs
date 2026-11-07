@@ -3,11 +3,13 @@ use actions::{
         CancelQuery, CommitTransaction, ExplainQuery, FormatQuery, RollbackTransaction, RunAll,
         RunQuery, RunQueryReadOnly, SaveQuery, ToggleResults,
     },
-    workspace::{NewQuery, OpenRelated, OpenSql, OpenTable, SemanticSearchDatabase},
+    workspace::{
+        NewQuery, OpenReferencedRow, OpenRelated, OpenSql, OpenTable, SemanticSearchDatabase,
+    },
 };
 use std::time::Duration;
 
-use domain::{ConnectionId, DocumentKind, NotificationLevel, QueryLanguage};
+use domain::{ConnectionId, DocumentKind, NotificationLevel, ObjectKind, QueryLanguage};
 use gpui::{App, Task};
 use session::OpenTab;
 use ui::prelude::*;
@@ -30,6 +32,9 @@ pub fn init(cx: &mut App) {
             })
             .register_action(|_, action: &SemanticSearchDatabase, window, cx| {
                 crate::semantic::open(action.connection, window, cx)
+            })
+            .register_action(|workspace, action: &OpenReferencedRow, window, cx| {
+                open_referenced_row(workspace, action, window, cx)
             })
             .register_action(|workspace, action: &OpenRelated, window, cx| {
                 open_related(workspace, action, window, cx)
@@ -144,6 +149,27 @@ fn open_sql(
         item
     });
     workspace.add_item(item, window, cx);
+}
+
+fn open_referenced_row(
+    workspace: &mut Workspace,
+    action: &OpenReferencedRow,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    let connection = action.connection;
+    let name = action.table.clone();
+    let item = workspace.open_or_activate(
+        QueryItem::table_key(connection, &name),
+        window,
+        cx,
+        move |_, cx| QueryItem::table(connection, name, ObjectKind::Table, cx),
+    );
+    let filters = action.filters.clone();
+    item.update(cx, |item, cx| {
+        item.results
+            .update(cx, |results, cx| results.filter_equal(filters, cx))
+    });
 }
 
 fn open_related(

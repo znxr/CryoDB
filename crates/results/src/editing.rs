@@ -65,7 +65,6 @@ impl ForeignTarget {
 #[derive(Clone, Default)]
 pub(crate) struct References {
     pub connection: Option<ConnectionId>,
-    pub driver: Option<DriverKind>,
     pub targets: Vec<Option<ForeignTarget>>,
 }
 
@@ -513,7 +512,6 @@ impl ResultsView {
             Some(Ok(structure)) => {
                 let references = References {
                     connection: Some(id),
-                    driver: Some(driver),
                     targets: foreign_targets(&table, result.as_ref(), structure),
                 };
                 let editing = if read_only {
@@ -570,7 +568,6 @@ impl ResultsView {
                             (Ok(structure), Some(result)) => {
                                 references = References {
                                     connection: Some(connection),
-                                    driver: Some(driver),
                                     targets: foreign_targets(&table, result.as_ref(), structure),
                                 };
                                 if read_only {
@@ -1216,36 +1213,59 @@ impl ResultsView {
         self.edit.references.targets.get(column)?.clone()
     }
 
+    pub(crate) fn follow_active_reference(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(active) = self.selection.as_ref().map(|selection| selection.active) else {
+            return;
+        };
+        let Some(column) = self
+            .layout
+            .as_ref()
+            .and_then(|layout| layout.data_column(active.col))
+        else {
+            return;
+        };
+        let row = self.rows().data_row(active.row);
+        if let Some(action) = self.foreign_key_action(row, column, cx) {
+            window.dispatch_action(Box::new(action), cx);
+        }
+    }
+
     pub(crate) fn foreign_key_action(
         &self,
         row: usize,
         column: usize,
-    ) -> Option<actions::workspace::OpenRelated> {
+        cx: &App,
+    ) -> Option<actions::workspace::OpenReferencedRow> {
         let target = self.follow_target(column)?;
-        let driver = self.edit.references.driver?;
         let connection = self.edit.references.connection?;
         let result = self.result.as_ref()?;
-        let mut predicates = Vec::with_capacity(target.columns.len());
+        let mut filters = Vec::with_capacity(target.columns.len());
         for (index, name) in &target.columns {
-            let value = result.value(row, *index);
-            if matches!(value, Value::Null) {
-                return None;
-            }
-            predicates.push(format!(
-                "{} = {}",
-                session::sql_text::quote_ident(driver, name),
-                session::value_literal(driver, &value)
+            let value = match result.value(row, *index) {
+                Value::Null => return None,
+                Value::Bool(value) => value.to_string(),
+                Value::Int(value) => value.to_string(),
+                Value::Float(value) => value.to_string(),
+                Value::Text(value) => value.into_owned(),
+            };
+            filters.push((
+                SharedString::from(name.to_string()),
+                SharedString::from(value),
             ));
         }
-        let table = session::sql_text::qualified_ident(driver, &target.schema, &target.table);
-        let sql = format!(
-            "SELECT *\nFROM {table}\nWHERE {};",
-            predicates.join("\n  AND ")
-        );
-        Some(actions::workspace::OpenRelated {
+        let same_schema = target.schema.is_empty()
+            || Session::try_global(cx)
+                .and_then(|session| session.read(cx).relation_schema(connection, &target.table))
+                .is_some_and(|schema| schema == target.schema);
+        let table = if same_schema {
+            target.table.to_string()
+        } else {
+            format!("{}.{}", target.schema, target.table)
+        };
+        Some(actions::workspace::OpenReferencedRow {
             connection,
-            title: SharedString::from(format!("{}.sql", target.table)),
-            sql: SharedString::from(sql),
+            table: SharedString::from(table),
+            filters,
         })
     }
 
