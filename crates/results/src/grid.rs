@@ -1,6 +1,6 @@
 use std::ops::Range;
 
-use domain::ResultSet;
+use domain::{ResultSet, Value};
 use gpui::{AnyElement, DragMoveEvent, MouseButton, MouseDownEvent, MouseMoveEvent, uniform_list};
 use ui::prelude::*;
 
@@ -14,12 +14,51 @@ use crate::{
     selection::CellPos,
 };
 
+const COLUMN_MARGIN: Pixels = px(480.);
+
 fn restrict_axis<E: Styled>(mut element: E) -> E {
     element.style().restrict_scroll_to_axis = Some(true);
     element
 }
 
 impl ResultsView {
+    pub(crate) fn column_window(
+        &self,
+        layout: &ColumnLayout,
+        scale: f32,
+    ) -> (Range<usize>, Pixels) {
+        let viewport = self.hscroll.bounds().size.width;
+        let viewport = if viewport > px(0.) {
+            viewport
+        } else {
+            px(4096.)
+        };
+        let left = -self.hscroll.offset().x - COLUMN_MARGIN;
+        let right = -self.hscroll.offset().x + viewport + COLUMN_MARGIN;
+        let mut x = GUTTER * scale;
+        let mut lead = px(0.);
+        let mut start = None;
+        let mut end = layout.visible.len();
+        for (display, data) in layout.visible.iter().enumerate() {
+            let width = layout.scaled_width(*data, scale);
+            if start.is_none() {
+                if x + width < left {
+                    lead += width;
+                    x += width;
+                    continue;
+                }
+                start = Some(display);
+            }
+            if x > right {
+                end = display;
+                break;
+            }
+            x += width;
+        }
+        let start = start.unwrap_or(end);
+        (start..end, lead)
+    }
+
     pub(crate) fn render_grid(
         &self,
         result: &dyn ResultSet,
@@ -128,10 +167,13 @@ impl ResultsView {
             .context_menu(menus::corner_menu(weak.clone()));
 
         let source = self.ready_source();
+        let (window, lead) = self.column_window(layout, scale);
         let cells = layout
             .visible
             .iter()
             .enumerate()
+            .skip(window.start)
+            .take(window.len())
             .filter_map(|(display, data)| {
                 let column = columns.get(*data)?;
                 let key = column.primary_key
@@ -275,6 +317,7 @@ impl ResultsView {
                 }),
             )
             .child(corner)
+            .child(div().w(lead).h_full().flex_none())
             .children(cells)
             .into_any_element()
     }
@@ -299,6 +342,7 @@ impl ResultsView {
         let active = selection.map(|selection| selection.active);
 
         let editable = self.ready_source();
+        let (window, lead) = self.column_window(layout, scale);
         let row_base = self
             .paging
             .server
@@ -320,14 +364,16 @@ impl ResultsView {
                     .visible
                     .iter()
                     .enumerate()
+                    .skip(window.start)
+                    .take(window.len())
                     .filter_map(|(display, data)| {
                         let column = columns.get(*data)?;
-                        let (cell, edited) = self.cell_display(
-                            column,
-                            data_row,
-                            *data,
-                            result.value(data_row, *data),
-                        );
+                        let value = result.value(data_row, *data);
+                        let follows = !fresh
+                            && !deleted
+                            && !matches!(value, Value::Null)
+                            && self.follow_target(*data).is_some();
+                        let (cell, edited) = self.cell_display(column, data_row, *data, value);
                         let edited = edited && !deleted;
 
                         let selected =
@@ -411,6 +457,44 @@ impl ResultsView {
                                     )
                                 })
                                 .child(content)
+                                .when(follows, |this| {
+                                    let column = *data;
+                                    this.child(
+                                        div()
+                                            .id(SharedString::from(format!(
+                                                "grid-follow-{row}-{column}"
+                                            )))
+                                            .flex_none()
+                                            .ml_1()
+                                            .when(!cell.align_right, |this| this.ml_auto())
+                                            .p(px(2.))
+                                            .rounded(px(3.))
+                                            .group("grid-follow")
+                                            .cursor_pointer()
+                                            .hover(|style| style.bg(colors.element_hover))
+                                            .tooltip(ui::Tooltip::text(t("Open referenced row")))
+                                            .child(
+                                                gpui::svg()
+                                                    .path(IconName::ArrowRight.path())
+                                                    .size(IconSize::XSmall.px())
+                                                    .flex_none()
+                                                    .text_color(colors.text_muted)
+                                                    .group_hover("grid-follow", |style| {
+                                                        style.text_color(colors.text_accent)
+                                                    }),
+                                            )
+                                            .on_mouse_down(MouseButton::Left, |_, _, cx| {
+                                                cx.stop_propagation()
+                                            })
+                                            .on_click(cx.listener(move |this, _, window, cx| {
+                                                if let Some(action) =
+                                                    this.foreign_key_action(data_row, column)
+                                                {
+                                                    window.dispatch_action(Box::new(action), cx);
+                                                }
+                                            })),
+                                    )
+                                })
                                 .children(outline)
                                 .when(is_active, |this| {
                                     this.child(
@@ -516,6 +600,7 @@ impl ResultsView {
                             ))
                             .context_menu(menus::row_menu(weak.clone(), row)),
                     )
+                    .child(div().w(lead).h_full().flex_none())
                     .children(cells)
                     .into_any_element()
             })

@@ -1253,5 +1253,6 @@
  "Forget this layout, its notes and hidden tables": "Esquecer este layout, suas notas e tabelas ocultas",
  "Forget all": "Esquecer tudo",
  "Saved diagram layouts and views": "Layouts e visões de diagramas salvos",
- "Table positions, named views, notes and hidden tables of schema diagrams.": "Posições das tabelas, visões nomeadas, notas e tabelas ocultas dos diagramas."
+ "Table positions, named views, notes and hidden tables of schema diagrams.": "Posições das tabelas, visões nomeadas, notas e tabelas ocultas dos diagramas.",
+ "Open referenced row": "Abrir linha referenciada"
 }
