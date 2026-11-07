@@ -1,6 +1,6 @@
 use actions::workspace::{
-    CompareTable, EditConnection, ManageRoles, OpenSql, OpenStructure, OpenStructureAt, OpenTable,
-    StructureFocus, TransferData,
+    CompareTable, EditConnection, ManageRoles, OpenDiagram, OpenSql, OpenStructure,
+    OpenStructureAt, OpenTable, StructureFocus, TransferData,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
@@ -112,6 +112,19 @@ fn connection_menu(
     } else {
         menu
     };
+    let menu = if sql {
+        menu.action(
+            "Schema diagram",
+            Some(IconName::Workflow),
+            OpenDiagram {
+                connection: id,
+                schema: None,
+            }
+            .boxed_clone(),
+        )
+    } else {
+        menu
+    };
     let menu = if target.driver == DriverKind::Postgres {
         menu.action(
             "Manage roles…",
@@ -199,6 +212,21 @@ fn container_menu(
     let menu = match create {
         Some(create) => menu.item(create),
         None => menu,
+    };
+    let diagram = target.language() == QueryLanguage::Sql
+        && matches!(target.kind, Some(ObjectKind::Schema | ObjectKind::Database));
+    let menu = if diagram {
+        menu.action(
+            "Schema diagram",
+            Some(IconName::Workflow),
+            OpenDiagram {
+                connection,
+                schema: Some(name.clone()),
+            }
+            .boxed_clone(),
+        )
+    } else {
+        menu
     };
     menu.separator()
         .entry("Copy name", Some(IconName::Copy), copy(name))

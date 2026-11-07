@@ -9,6 +9,8 @@ use serde_json::Value;
 use crate::ai_config::{AI_FILE, AI_VERSION, AiConfig};
 
 const AI_FEEDBACK_FILE: &str = "ai_feedback.json";
+const DIAGRAMS_FILE: &str = "diagrams.json";
+const DIAGRAMS_VERSION: u32 = 1;
 const AI_FEEDBACK_VERSION: u32 = 1;
 use crate::clock::now_unix;
 use crate::connection::StoredConnection;
@@ -307,6 +309,14 @@ impl Storage {
 
     pub fn save_ai_feedback<T: Serialize>(&self, feedback: &T) -> Result<(), StorageError> {
         self.save_doc(AI_FEEDBACK_FILE, AI_FEEDBACK_VERSION, feedback)
+    }
+
+    pub fn load_diagrams<T: DeserializeOwned + Serialize + Default>(&self) -> Loaded<T> {
+        self.load_doc(DIAGRAMS_FILE, DIAGRAMS_VERSION, decode_serde)
+    }
+
+    pub fn save_diagrams<T: Serialize>(&self, diagrams: &T) -> Result<(), StorageError> {
+        self.save_doc(DIAGRAMS_FILE, DIAGRAMS_VERSION, diagrams)
     }
 
     pub fn load_ai_config(&self) -> Loaded<AiConfig> {

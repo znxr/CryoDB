@@ -1749,6 +1749,7 @@ dependencies = [
  "query_editor",
  "roles",
  "saved_queries",
+ "schema_diagram",
  "search_panel",
  "session",
  "settings",
@@ -6309,6 +6310,19 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9cb23c424d8ee841bb4d813677ca237e2a610067d594fec130f87d6093495ab5"
 dependencies = [
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "schema_diagram"
+version = "0.1.0"
+dependencies = [
+ "actions",
+ "domain",
+ "gpui",
+ "serde",
+ "session",
+ "ui",
+ "workspace",
 ]
 
 [[package]]

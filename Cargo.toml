@@ -52,6 +52,7 @@ results = { path = "crates/results" }
 roles = { path = "crates/roles" }
 runtime = { path = "crates/runtime" }
 saved_queries = { path = "crates/saved_queries" }
+schema_diagram = { path = "crates/schema_diagram" }
 search_panel = { path = "crates/search_panel" }
 session = { path = "crates/session" }
 settings = { path = "crates/settings" }

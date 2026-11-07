@@ -96,9 +96,10 @@ of the new design for real. No design feature is dropped.
   - [x] Cryo database tools over a private loopback MCP server (random token URL) with Cryo's approvals and policies (Claude, Codex)
   - [x] CryoDB `local-cli` configs import into the new provider
   - [ ] Live check of Codex once its usage limit resets; JSON streaming for OpenCode/Cursor/Qwen/Copilot (plain text today)
-- [ ] Schema diagram: ER canvas, crow's foot, pan/zoom, minimap, auto layout,
-  areas, notes, saved diagrams, editing (tables, columns, composite FKs),
-  export SVG/PNG, AI diagram agent (focus, arrange, areas, notes)
+- [x] Schema diagram: ER canvas per schema or connection, crow's foot, pan/zoom, minimap,
+  auto layout (related tables grouped in layers), drag tables with saved positions,
+  find a table, double-click/menu to open data or structure, export SVG
+  - [ ] Areas, notes, editing (tables, columns, composite FKs), PNG export, AI diagram agent
 - [ ] Onboarding (appearance, language) and release notes after updates
 - [ ] Translations: Spanish, Portuguese, Russian, Japanese
 - [x] Per-section settings reset; folder rename for saved queries

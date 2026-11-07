@@ -26,6 +26,7 @@ table_structure.workspace = true
 compare.workspace = true
 transfer.workspace = true
 roles.workspace = true
+schema_diagram.workspace = true
 theme.workspace = true
 ui.workspace = true
 workspace.workspace = true

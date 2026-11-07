@@ -1,0 +1,1218 @@
+use std::{cell::Cell, collections::BTreeMap, path::PathBuf, rc::Rc};
+
+use actions::workspace::{OpenStructure, OpenTable};
+use domain::{ConnectionId, ConnectionStatus, ObjectKind, TableStructure};
+use gpui::{
+    Bounds, ClickEvent, EventEmitter, FocusHandle, Focusable, MouseButton, MouseDownEvent,
+    MouseMoveEvent, PathBuilder, Point, ScrollWheelEvent, Task, canvas, point, px, quad,
+};
+use session::Session;
+use ui::{EmptyState, Spinner, prelude::*};
+use workspace::{Item, ItemEvent, ItemState, ItemStatus, TabContent};
+
+use crate::model::{
+    BOX_W, DiagramColumn, DiagramEdge, DiagramTable, HEADER, MAX_ROWS, ROW, auto_layout, to_svg,
+};
+
+const MIN_ZOOM: f32 = 0.1;
+const MAX_ZOOM: f32 = 2.;
+const MAX_TABLES: usize = 250;
+const MINIMAP_W: f32 = 200.;
+const MINIMAP_H: f32 = 130.;
+
+type Saved = BTreeMap<String, BTreeMap<String, (f32, f32)>>;
+
+enum Drag {
+    Pan {
+        start: Point<Pixels>,
+        pan: Point<Pixels>,
+    },
+    Node {
+        ix: usize,
+        start: Point<Pixels>,
+        origin: (f32, f32),
+        moved: bool,
+    },
+}
+
+pub struct SchemaDiagram {
+    connection: ConnectionId,
+    schema: Option<String>,
+    tables: Vec<DiagramTable>,
+    edges: Vec<DiagramEdge>,
+    positions: Vec<(f32, f32)>,
+    loading: Option<(usize, usize)>,
+    error: Option<SharedString>,
+    truncated: usize,
+    pan: Point<Pixels>,
+    zoom: f32,
+    fitted: bool,
+    viewport: Rc<Cell<Bounds<Pixels>>>,
+    drag: Option<Drag>,
+    hovered: Option<usize>,
+    search: Entity<TextInput>,
+    task: Option<Task<()>>,
+    focus_handle: FocusHandle,
+}
+
+impl EventEmitter<ItemEvent> for SchemaDiagram {}
+
+impl Focusable for SchemaDiagram {
+    fn focus_handle(&self, _cx: &App) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+}
+
+fn unqualified(name: &str) -> &str {
+    name.rsplit('.')
+        .next()
+        .unwrap_or(name)
+        .trim_matches(['"', '`'])
+}
+
+fn build_tables(structures: &[TableStructure]) -> (Vec<DiagramTable>, Vec<DiagramEdge>) {
+    let tables: Vec<DiagramTable> = structures
+        .iter()
+        .map(|structure| {
+            let links: Vec<&str> = structure
+                .foreign_keys
+                .iter()
+                .flat_map(|fk| fk.columns.iter().map(|column| column.as_ref()))
+                .collect();
+            DiagramTable {
+                schema: structure.schema.to_string(),
+                name: structure.name.to_string(),
+                columns: structure
+                    .columns
+                    .iter()
+                    .map(|column| DiagramColumn {
+                        name: column.name.to_string(),
+                        ty: column.data_type.to_string(),
+                        key: column.primary_key,
+                        link: links.contains(&column.name.as_ref()),
+                        nullable: column.nullable,
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
+    let mut edges = Vec::new();
+    for (from, structure) in structures.iter().enumerate() {
+        for fk in &structure.foreign_keys {
+            let target_name = unqualified(&fk.references_table);
+            let target_schema = fk
+                .references_table
+                .rsplit_once('.')
+                .map(|(schema, _)| unqualified(schema).to_string());
+            let Some(to) = tables.iter().position(|table| {
+                table.name.eq_ignore_ascii_case(target_name)
+                    && target_schema
+                        .as_deref()
+                        .is_none_or(|schema| table.schema.eq_ignore_ascii_case(schema))
+            }) else {
+                continue;
+            };
+            let from_column = fk
+                .columns
+                .first()
+                .map(|column| column.to_string())
+                .unwrap_or_default();
+            let to_column = fk
+                .references_columns
+                .first()
+                .map(|column| column.to_string())
+                .unwrap_or_default();
+            let from_row = tables[from].column(&from_column).unwrap_or(0);
+            let to_row = tables[to].column(&to_column).unwrap_or(0);
+            edges.push(DiagramEdge {
+                from,
+                to,
+                from_row,
+                to_row,
+                optional: tables[from]
+                    .columns
+                    .get(from_row)
+                    .is_some_and(|column| column.nullable),
+                label: format!("{from_column} → {}.{to_column}", tables[to].name),
+            });
+        }
+    }
+    (tables, edges)
+}
+
+impl SchemaDiagram {
+    pub fn key(connection: ConnectionId, schema: Option<&str>) -> SharedString {
+        SharedString::from(format!("diagram:{}:{}", connection.0, schema.unwrap_or("")))
+    }
+
+    pub fn new(
+        connection: ConnectionId,
+        schema: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let search = cx.new(|cx| {
+            TextInput::new(cx)
+                .compact()
+                .icon(IconName::Search)
+                .placeholder("Find a table")
+        });
+        cx.subscribe_in(
+            &search,
+            window,
+            |this, _, event: &TextInputEvent, _, cx| match event {
+                TextInputEvent::Submitted => this.focus_match(cx),
+                TextInputEvent::Changed => cx.notify(),
+            },
+        )
+        .detach();
+        let mut this = Self {
+            connection,
+            schema,
+            tables: Vec::new(),
+            edges: Vec::new(),
+            positions: Vec::new(),
+            loading: Some((0, 0)),
+            error: None,
+            truncated: 0,
+            pan: point(px(0.), px(0.)),
+            zoom: 1.,
+            fitted: false,
+            viewport: Rc::new(Cell::new(Bounds::default())),
+            drag: None,
+            hovered: None,
+            search,
+            task: None,
+            focus_handle: cx.focus_handle(),
+        };
+        this.load(cx);
+        this
+    }
+
+    fn layout_key(&self) -> String {
+        format!(
+            "{}:{}",
+            self.connection.0,
+            self.schema.as_deref().unwrap_or("")
+        )
+    }
+
+    fn connection_name(&self, cx: &App) -> String {
+        Session::global(cx)
+            .read(cx)
+            .connection(self.connection)
+            .map(|connection| connection.name.to_string())
+            .unwrap_or_default()
+    }
+
+    fn load(&mut self, cx: &mut Context<Self>) {
+        let connection = self.connection;
+        let schema = self.schema.clone();
+        self.loading = Some((0, 0));
+        self.error = None;
+        cx.notify();
+        self.task = Some(cx.spawn(async move |this, cx| {
+            let connect = cx
+                .update(|cx| {
+                    let session = Session::global(cx);
+                    let connected = session
+                        .read(cx)
+                        .connection(connection)
+                        .is_some_and(|c| c.status == ConnectionStatus::Connected);
+                    (!connected).then(|| {
+                        session.update(cx, |session, cx| session.connect(connection, None, cx))
+                    })
+                })
+                .ok()
+                .flatten();
+            if let Some(connect) = connect
+                && let Err(error) = connect.await
+            {
+                this.update(cx, |this, cx| {
+                    this.loading = None;
+                    this.error = Some(error.to_string().into());
+                    cx.notify();
+                })
+                .ok();
+                return;
+            }
+            let tables = cx
+                .update(|cx| {
+                    Session::global(cx)
+                        .read(cx)
+                        .catalog_tables(connection)
+                        .into_iter()
+                        .filter(|(table_schema, _)| {
+                            schema
+                                .as_deref()
+                                .is_none_or(|schema| schema == table_schema)
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            let truncated = tables.len().saturating_sub(MAX_TABLES);
+            let tables: Vec<_> = tables.into_iter().take(MAX_TABLES).collect();
+            let total = tables.len();
+            let mut structures = Vec::with_capacity(total);
+            for (ix, (table_schema, name)) in tables.into_iter().enumerate() {
+                let alive = this
+                    .update(cx, |this, cx| {
+                        this.loading = Some((ix, total));
+                        cx.notify();
+                    })
+                    .is_ok();
+                if !alive {
+                    return;
+                }
+                let Ok(task) = cx.update(|cx| {
+                    Session::global(cx).update(cx, |session, cx| {
+                        session.structure(connection, table_schema, name, cx)
+                    })
+                }) else {
+                    return;
+                };
+                if let Ok(structure) = task.await {
+                    structures.push(structure);
+                }
+            }
+            let (tables, edges) = build_tables(&structures);
+            let saved: Saved = cx
+                .update(|cx| {
+                    Session::global(cx)
+                        .read(cx)
+                        .storage()
+                        .load_diagrams::<Saved>()
+                        .value
+                })
+                .unwrap_or_default();
+            this.update(cx, |this, cx| {
+                this.truncated = truncated;
+                this.apply(tables, edges, saved.get(&this.layout_key()));
+                this.loading = None;
+                cx.emit(ItemEvent::UpdateTab);
+                cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn apply(
+        &mut self,
+        tables: Vec<DiagramTable>,
+        edges: Vec<DiagramEdge>,
+        saved: Option<&BTreeMap<String, (f32, f32)>>,
+    ) {
+        let auto = auto_layout(&tables, &edges);
+        let known = saved.map_or(0, |saved| {
+            tables
+                .iter()
+                .filter(|table| saved.contains_key(&table.key()))
+                .count()
+        });
+        self.positions = if known == 0 {
+            auto
+        } else {
+            let saved = saved.expect("known implies saved");
+            let bottom = tables
+                .iter()
+                .filter_map(|table| saved.get(&table.key()).map(|(_, y)| y + table.height()))
+                .fold(0f32, f32::max);
+            tables
+                .iter()
+                .zip(auto)
+                .map(|(table, (x, y))| {
+                    saved
+                        .get(&table.key())
+                        .copied()
+                        .unwrap_or((x, y + bottom + 160.))
+                })
+                .collect()
+        };
+        self.tables = tables;
+        self.edges = edges;
+        self.fitted = false;
+        self.hovered = None;
+    }
+
+    fn save_layout(&self, cx: &mut App) {
+        let storage = Session::global(cx).read(cx).storage().clone();
+        let mut saved: Saved = storage.load_diagrams::<Saved>().value;
+        let entry: BTreeMap<String, (f32, f32)> = self
+            .tables
+            .iter()
+            .zip(&self.positions)
+            .map(|(table, position)| (table.key(), *position))
+            .collect();
+        saved.insert(self.layout_key(), entry);
+        if let Err(error) = storage.save_diagrams(&saved) {
+            session::notify(
+                cx,
+                domain::NotificationLevel::Warning,
+                "Couldn't save the diagram layout",
+                error.to_string(),
+            );
+        }
+    }
+
+    fn auto_arrange(&mut self, cx: &mut Context<Self>) {
+        self.positions = auto_layout(&self.tables, &self.edges);
+        self.fitted = false;
+        self.save_layout(cx);
+        cx.notify();
+    }
+
+    fn world_bounds(&self) -> (f32, f32, f32, f32) {
+        if self.tables.is_empty() {
+            return (0., 0., 1., 1.);
+        }
+        self.tables.iter().zip(&self.positions).fold(
+            (f32::MAX, f32::MAX, f32::MIN, f32::MIN),
+            |(left, top, right, bottom), (table, (x, y))| {
+                (
+                    left.min(*x),
+                    top.min(*y),
+                    right.max(x + BOX_W),
+                    bottom.max(y + table.height()),
+                )
+            },
+        )
+    }
+
+    fn fit(&mut self) {
+        let viewport = self.viewport.get();
+        if viewport.size.width <= px(0.) || self.tables.is_empty() {
+            return;
+        }
+        let (left, top, right, bottom) = self.world_bounds();
+        let margin = 60.;
+        let zoom = (f32::from(viewport.size.width) / (right - left + margin * 2.))
+            .min(f32::from(viewport.size.height) / (bottom - top + margin * 2.))
+            .clamp(MIN_ZOOM, 1.);
+        self.zoom = zoom;
+        self.pan = point(
+            px((f32::from(viewport.size.width) - (right - left) * zoom) / 2. - left * zoom),
+            px((f32::from(viewport.size.height) - (bottom - top) * zoom) / 2. - top * zoom),
+        );
+        self.fitted = true;
+    }
+
+    fn zoom_at(&mut self, factor: f32, anchor: Point<Pixels>, cx: &mut Context<Self>) {
+        let next = (self.zoom * factor).clamp(MIN_ZOOM, MAX_ZOOM);
+        let model = point(
+            (anchor.x - self.pan.x) / self.zoom,
+            (anchor.y - self.pan.y) / self.zoom,
+        );
+        self.zoom = next;
+        self.pan = point(anchor.x - model.x * next, anchor.y - model.y * next);
+        cx.notify();
+    }
+
+    fn center_on(&mut self, x: f32, y: f32) {
+        let viewport = self.viewport.get();
+        self.pan = point(
+            viewport.size.width / 2. - px(x * self.zoom),
+            viewport.size.height / 2. - px(y * self.zoom),
+        );
+    }
+
+    fn matches(&self, cx: &App) -> Vec<usize> {
+        let query = self.search.read(cx).text().trim().to_lowercase();
+        if query.is_empty() {
+            return Vec::new();
+        }
+        self.tables
+            .iter()
+            .enumerate()
+            .filter(|(_, table)| table.key().to_lowercase().contains(&query))
+            .map(|(ix, _)| ix)
+            .collect()
+    }
+
+    fn focus_match(&mut self, cx: &mut Context<Self>) {
+        if let Some(ix) = self.matches(cx).first().copied() {
+            let (x, y) = self.positions[ix];
+            if self.zoom < 0.6 {
+                self.zoom = 0.8;
+            }
+            self.center_on(x + BOX_W / 2., y + self.tables[ix].height() / 2.);
+            self.hovered = Some(ix);
+            cx.notify();
+        }
+    }
+
+    fn export_svg(&mut self, cx: &mut Context<Self>) {
+        let svg = to_svg(&self.tables, &self.positions, &self.edges);
+        let name = format!(
+            "{}-diagram.svg",
+            self.schema
+                .clone()
+                .unwrap_or_else(|| self.connection_name(cx))
+                .replace([' ', '/'], "-")
+                .to_lowercase()
+        );
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let downloads = home.join("Downloads");
+        let dir = if downloads.is_dir() { downloads } else { home };
+        let picked = cx.prompt_for_new_path(&dir, Some(&name));
+        cx.spawn(async move |_, cx| {
+            let Ok(Ok(Some(path))) = picked.await else {
+                return;
+            };
+            let written = std::fs::write(&path, svg);
+            cx.update(|cx| match written {
+                Ok(()) => session::notify(
+                    cx,
+                    domain::NotificationLevel::Success,
+                    "Diagram exported",
+                    path.display().to_string(),
+                ),
+                Err(error) => session::notify(
+                    cx,
+                    domain::NotificationLevel::Error,
+                    "Export failed",
+                    error.to_string(),
+                ),
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn node_at(&self, position: Point<Pixels>) -> Option<usize> {
+        let origin = self.viewport.get().origin;
+        let local = position - origin;
+        let x = f32::from(local.x - self.pan.x) / self.zoom;
+        let y = f32::from(local.y - self.pan.y) / self.zoom;
+        self.tables
+            .iter()
+            .zip(&self.positions)
+            .enumerate()
+            .rev()
+            .find(|(_, (table, (nx, ny)))| {
+                x >= *nx && x <= nx + BOX_W && y >= *ny && y <= ny + table.height()
+            })
+            .map(|(ix, _)| ix)
+    }
+
+    fn mouse_down(&mut self, event: &MouseDownEvent, cx: &mut Context<Self>) {
+        if let Some(ix) = self.node_at(event.position) {
+            if event.click_count >= 2 {
+                return;
+            }
+            self.drag = Some(Drag::Node {
+                ix,
+                start: event.position,
+                origin: self.positions[ix],
+                moved: false,
+            });
+        } else {
+            self.drag = Some(Drag::Pan {
+                start: event.position,
+                pan: self.pan,
+            });
+        }
+        cx.notify();
+    }
+
+    fn mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+        let pressed = event.pressed_button == Some(MouseButton::Left);
+        match self.drag.as_mut() {
+            Some(Drag::Pan { start, pan }) if pressed => {
+                self.pan = *pan + (event.position - *start);
+                cx.notify();
+            }
+            Some(Drag::Node {
+                ix,
+                start,
+                origin,
+                moved,
+            }) if pressed => {
+                let delta = event.position - *start;
+                let (dx, dy) = (
+                    f32::from(delta.x) / self.zoom,
+                    f32::from(delta.y) / self.zoom,
+                );
+                if dx.abs() + dy.abs() > 2. {
+                    *moved = true;
+                }
+                self.positions[*ix] = ((origin.0 + dx).round(), (origin.1 + dy).round());
+                cx.notify();
+            }
+            Some(_) => self.finish_drag(cx),
+            None => {
+                let hovered = self.node_at(event.position);
+                if hovered != self.hovered {
+                    self.hovered = hovered;
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    fn finish_drag(&mut self, cx: &mut Context<Self>) {
+        if let Some(Drag::Node { moved: true, .. }) = self.drag {
+            self.save_layout(cx);
+        }
+        self.drag = None;
+        cx.notify();
+    }
+
+    fn table_action(&self, ix: usize, structure: bool) -> Option<Box<dyn gpui::Action>> {
+        let table = self.tables.get(ix)?;
+        let name = SharedString::from(table.key());
+        Some(if structure {
+            Box::new(OpenStructure {
+                connection: self.connection,
+                name,
+            })
+        } else {
+            Box::new(OpenTable {
+                connection: self.connection,
+                name,
+                kind: ObjectKind::Table,
+            })
+        })
+    }
+
+    fn render_canvas(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = cx.theme().colors;
+        if !self.fitted {
+            self.fit();
+        }
+        let zoom = self.zoom;
+        let pan = self.pan;
+        let viewport = self.viewport.get();
+        let matches = self.matches(cx);
+        let hovered = self.hovered;
+        let to_screen = move |x: f32, y: f32| point(pan.x + px(x * zoom), pan.y + px(y * zoom));
+        let visible = |x: f32, y: f32, h: f32| {
+            let origin = to_screen(x, y);
+            let w = px(BOX_W * zoom);
+            let h = px(h * zoom);
+            viewport.size.width <= px(0.)
+                || (origin.x + w >= px(-40.)
+                    && origin.y + h >= px(-40.)
+                    && origin.x <= viewport.size.width + px(40.)
+                    && origin.y <= viewport.size.height + px(40.))
+        };
+
+        let wires: Vec<(Point<Pixels>, Point<Pixels>, f32, bool, bool)> = self
+            .edges
+            .iter()
+            .map(|edge| {
+                let (from, to) = (&self.tables[edge.from], &self.tables[edge.to]);
+                let (fx, fy) = self.positions[edge.from];
+                let (tx, ty) = self.positions[edge.to];
+                let rightward = tx + BOX_W / 2. >= fx + BOX_W / 2.;
+                let (sx, ex) = if edge.from == edge.to {
+                    (fx + BOX_W, tx + BOX_W)
+                } else if rightward {
+                    (fx + BOX_W, tx)
+                } else {
+                    (fx, tx + BOX_W)
+                };
+                let direction = if rightward || edge.from == edge.to {
+                    1.
+                } else {
+                    -1.
+                };
+                let active = hovered == Some(edge.from) || hovered == Some(edge.to);
+                (
+                    to_screen(sx, fy + from.row_y(edge.from_row)),
+                    to_screen(ex, ty + to.row_y(edge.to_row)),
+                    direction,
+                    active,
+                    edge.optional,
+                )
+            })
+            .collect();
+        let viewport_cell = self.viewport.clone();
+        let accent = colors.accent;
+        let muted = colors.text_muted.opacity(0.4);
+        let self_loop = self
+            .edges
+            .iter()
+            .map(|edge| edge.from == edge.to)
+            .collect::<Vec<_>>();
+        let wire_layer = canvas(
+            move |bounds, _, _| viewport_cell.set(bounds),
+            move |bounds, _, window, _| {
+                for (ix, (from, to, direction, active, _optional)) in wires.iter().enumerate() {
+                    let color = if *active { accent } else { muted };
+                    let width = px(if *active { 2. } else { 1.2 });
+                    let from = bounds.origin + *from;
+                    let to = bounds.origin + *to;
+                    let gap = px(14. * zoom.max(0.5));
+                    let mut path = PathBuilder::stroke(width);
+                    path.move_to(from);
+                    if self_loop[ix] {
+                        let out = px(60. * zoom);
+                        path.cubic_bezier_to(
+                            to,
+                            point(from.x + out, from.y),
+                            point(to.x + out, to.y),
+                        );
+                    } else {
+                        let bend = ((to.x - from.x).abs() / 2.).max(px(40. * zoom));
+                        path.cubic_bezier_to(
+                            to,
+                            point(from.x + bend * *direction, from.y),
+                            point(to.x - bend * *direction, to.y),
+                        );
+                    }
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, color);
+                    }
+                    let spread = px(6. * zoom.max(0.5));
+                    let tip = point(from.x + gap * *direction, from.y);
+                    for offset in [-spread, px(0.), spread] {
+                        let mut foot = PathBuilder::stroke(width);
+                        foot.move_to(tip);
+                        foot.line_to(point(from.x, from.y + offset));
+                        if let Ok(foot) = foot.build() {
+                            window.paint_path(foot, color);
+                        }
+                    }
+                    let end_direction = if self_loop[ix] { -1. } else { *direction };
+                    let bar_x = to.x - gap * 0.6 * end_direction;
+                    let mut bar = PathBuilder::stroke(width);
+                    bar.move_to(point(bar_x, to.y - spread));
+                    bar.line_to(point(bar_x, to.y + spread));
+                    if let Ok(bar) = bar.build() {
+                        window.paint_path(bar, color);
+                    }
+                }
+            },
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+
+        let text = px(12. * zoom);
+        let small = px(11. * zoom);
+        let detailed = zoom >= 0.45;
+        let boxes: Vec<AnyElement> = self
+            .tables
+            .iter()
+            .zip(&self.positions)
+            .enumerate()
+            .filter(|(_, (table, (x, y)))| visible(*x, *y, table.height()))
+            .map(|(ix, (table, (x, y)))| {
+                let origin = to_screen(*x, *y);
+                let active = hovered == Some(ix);
+                let found = matches.contains(&ix);
+                let rows: Vec<AnyElement> = if detailed {
+                    table
+                        .columns
+                        .iter()
+                        .take(MAX_ROWS)
+                        .map(|column| {
+                            h_flex()
+                                .h(px(ROW * zoom))
+                                .px(px(8. * zoom))
+                                .gap(px(6. * zoom))
+                                .text_size(small)
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .w(px(16. * zoom))
+                                        .text_size(px(9. * zoom))
+                                        .font_weight(gpui::FontWeight::BOLD)
+                                        .text_color(if column.key {
+                                            colors.warning
+                                        } else {
+                                            colors.info
+                                        })
+                                        .child(if column.key {
+                                            "PK"
+                                        } else if column.link {
+                                            "FK"
+                                        } else {
+                                            ""
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .truncate()
+                                        .font_mono(cx)
+                                        .child(column.name.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .max_w(px(90. * zoom))
+                                        .truncate()
+                                        .font_mono(cx)
+                                        .text_color(colors.text_placeholder)
+                                        .child(column.ty.clone()),
+                                )
+                                .into_any_element()
+                        })
+                        .chain((table.hidden_rows() > 0).then(|| {
+                            div()
+                                .h(px(ROW * zoom))
+                                .px(px(8. * zoom))
+                                .text_size(small)
+                                .text_color(colors.text_placeholder)
+                                .child(format!("+{} more", table.hidden_rows()))
+                                .into_any_element()
+                        }))
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                v_flex()
+                    .id(("er-node", ix))
+                    .absolute()
+                    .left(origin.x)
+                    .top(origin.y)
+                    .w(px(BOX_W * zoom))
+                    .h(px(table.height() * zoom))
+                    .rounded(px(6. * zoom))
+                    .border_1()
+                    .border_color(if active || found {
+                        colors.border_focused
+                    } else {
+                        colors.border
+                    })
+                    .when(found, |this| this.border_2())
+                    .bg(colors.elevated)
+                    .overflow_hidden()
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        if event.click_count() >= 2
+                            && let Some(action) = this.table_action(ix, true)
+                        {
+                            window.dispatch_action(action, cx);
+                        }
+                    }))
+                    .context_menu({
+                        let weak = cx.entity().downgrade();
+                        move |menu, _, _| {
+                            let (data, structure) = (weak.clone(), weak.clone());
+                            menu.entry("Open data", Some(IconName::Table), move |window, cx| {
+                                let action = data
+                                    .upgrade()
+                                    .and_then(|view| view.read(cx).table_action(ix, false));
+                                if let Some(action) = action {
+                                    window.dispatch_action(action, cx);
+                                }
+                            })
+                            .entry(
+                                "View structure",
+                                Some(IconName::Table2),
+                                move |window, cx| {
+                                    let action = structure
+                                        .upgrade()
+                                        .and_then(|view| view.read(cx).table_action(ix, true));
+                                    if let Some(action) = action {
+                                        window.dispatch_action(action, cx);
+                                    }
+                                },
+                            )
+                        }
+                    })
+                    .child(
+                        h_flex()
+                            .h(px(HEADER * zoom))
+                            .flex_none()
+                            .px(px(8. * zoom))
+                            .gap(px(6. * zoom))
+                            .text_size(text)
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .bg(if active || found {
+                                colors.accent_muted
+                            } else {
+                                colors.element
+                            })
+                            .border_b_1()
+                            .border_color(colors.border_variant)
+                            .cursor(gpui::CursorStyle::OpenHand)
+                            .child(div().min_w_0().truncate().child(table.key())),
+                    )
+                    .children(rows)
+                    .into_any_element()
+            })
+            .collect();
+
+        let labels = self
+            .edges
+            .iter()
+            .filter(|edge| hovered == Some(edge.from) && edge.from != edge.to)
+            .map(|edge| {
+                let (fx, fy) = self.positions[edge.from];
+                let (tx, ty) = self.positions[edge.to];
+                let mid = to_screen(
+                    (fx + tx + BOX_W) / 2.,
+                    (fy + self.tables[edge.from].row_y(edge.from_row)
+                        + ty
+                        + self.tables[edge.to].row_y(edge.to_row))
+                        / 2.,
+                );
+                div()
+                    .absolute()
+                    .left(mid.x - px(90.))
+                    .top(mid.y - px(10.))
+                    .w(px(180.))
+                    .flex()
+                    .justify_center()
+                    .child(
+                        div()
+                            .px_1p5()
+                            .rounded_sm()
+                            .bg(colors.elevated)
+                            .border_1()
+                            .border_color(colors.border_focused)
+                            .text_size(px(11.))
+                            .font_mono(cx)
+                            .text_color(colors.text_accent)
+                            .child(edge.label.clone()),
+                    )
+            })
+            .collect::<Vec<_>>();
+
+        let minimap = self.render_minimap(cx);
+        div()
+            .id("er-canvas")
+            .relative()
+            .flex_1()
+            .min_h_0()
+            .w_full()
+            .overflow_hidden()
+            .bg(colors.editor)
+            .cursor(match self.drag {
+                Some(Drag::Pan { .. }) | Some(Drag::Node { .. }) => gpui::CursorStyle::ClosedHand,
+                None => gpui::CursorStyle::Arrow,
+            })
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|this, event: &MouseDownEvent, _, cx| this.mouse_down(event, cx)),
+            )
+            .on_mouse_move(
+                cx.listener(|this, event: &MouseMoveEvent, _, cx| this.mouse_move(event, cx)),
+            )
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.finish_drag(cx)),
+            )
+            .on_mouse_up_out(
+                MouseButton::Left,
+                cx.listener(|this, _, _, cx| this.finish_drag(cx)),
+            )
+            .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _, cx| {
+                let delta = event.delta.pixel_delta(px(24.));
+                if event.modifiers.control || event.modifiers.platform {
+                    let origin = this.viewport.get().origin;
+                    let factor = (1. - f32::from(delta.y) / 400.).clamp(0.5, 1.5);
+                    this.zoom_at(factor, event.position - origin, cx);
+                } else {
+                    this.pan += delta;
+                    cx.notify();
+                }
+                cx.stop_propagation();
+            }))
+            .child(wire_layer)
+            .children(boxes)
+            .children(labels)
+            .child(minimap)
+            .into_any_element()
+    }
+
+    fn render_minimap(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = cx.theme().colors;
+        let (left, top, right, bottom) = self.world_bounds();
+        let scale = (MINIMAP_W / (right - left).max(1.)).min(MINIMAP_H / (bottom - top).max(1.));
+        let rects: Vec<(f32, f32, f32, f32)> = self
+            .tables
+            .iter()
+            .zip(&self.positions)
+            .map(|(table, (x, y))| {
+                (
+                    (x - left) * scale,
+                    (y - top) * scale,
+                    BOX_W * scale,
+                    table.height() * scale,
+                )
+            })
+            .collect();
+        let viewport = self.viewport.get();
+        let view = (
+            (f32::from(-self.pan.x) / self.zoom - left) * scale,
+            (f32::from(-self.pan.y) / self.zoom - top) * scale,
+            f32::from(viewport.size.width) / self.zoom * scale,
+            f32::from(viewport.size.height) / self.zoom * scale,
+        );
+        let (node_color, frame) = (colors.text_muted.opacity(0.5), colors.accent);
+        div()
+            .absolute()
+            .bottom_3()
+            .right_3()
+            .w(px(MINIMAP_W + 12.))
+            .h(px(MINIMAP_H + 12.))
+            .p(px(6.))
+            .rounded_md()
+            .border_1()
+            .border_color(colors.border_variant)
+            .bg(colors.elevated.opacity(0.92))
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                    cx.stop_propagation();
+                    let viewport = this.viewport.get();
+                    let map_origin = viewport.origin
+                        + point(
+                            viewport.size.width - px(MINIMAP_W + 12. + 12. - 6.),
+                            viewport.size.height - px(MINIMAP_H + 12. + 12. - 6.),
+                        );
+                    let local = event.position - map_origin;
+                    let x = f32::from(local.x) / scale + left;
+                    let y = f32::from(local.y) / scale + top;
+                    this.center_on(x, y);
+                    cx.notify();
+                }),
+            )
+            .child(
+                canvas(
+                    |_, _, _| {},
+                    move |bounds, _, window, _| {
+                        for (x, y, w, h) in &rects {
+                            window.paint_quad(quad(
+                                Bounds::new(
+                                    bounds.origin + point(px(*x), px(*y)),
+                                    gpui::size(px(w.max(1.)), px(h.max(1.))),
+                                ),
+                                px(1.),
+                                node_color,
+                                px(0.),
+                                gpui::transparent_black(),
+                                gpui::BorderStyle::default(),
+                            ));
+                        }
+                        let (x, y, w, h) = view;
+                        window.paint_quad(quad(
+                            Bounds::new(
+                                bounds.origin + point(px(x), px(y)),
+                                gpui::size(px(w), px(h)),
+                            ),
+                            px(2.),
+                            gpui::transparent_black(),
+                            px(1.5),
+                            frame,
+                            gpui::BorderStyle::default(),
+                        ));
+                    },
+                )
+                .size_full(),
+            )
+    }
+
+    fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = cx.theme().colors;
+        let title = format!(
+            "{} · {}",
+            self.connection_name(cx),
+            self.schema
+                .clone()
+                .unwrap_or_else(|| String::from("all schemas"))
+        );
+        let summary = format!(
+            "{} tables · {} relations{}",
+            self.tables.len(),
+            self.edges.len(),
+            if self.truncated > 0 {
+                format!(" · {} more not shown", self.truncated)
+            } else {
+                String::new()
+            }
+        );
+        h_flex()
+            .w_full()
+            .flex_none()
+            .gap_2()
+            .px_3()
+            .py_1p5()
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .bg(ui::chrome_background(cx))
+            .child(Label::new(title).size(LabelSize::Small).medium())
+            .child(
+                Label::new(summary)
+                    .size(LabelSize::XSmall)
+                    .color(Color::Muted),
+            )
+            .child(div().flex_1())
+            .child(div().w(rems_from_px(200.)).child(self.search.clone()))
+            .child(
+                IconButton::new("er-zoom-out", IconName::Minus)
+                    .size(ButtonSize::Compact)
+                    .tooltip("Zoom out")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let viewport = this.viewport.get();
+                        this.zoom_at(
+                            0.8,
+                            point(viewport.size.width / 2., viewport.size.height / 2.),
+                            cx,
+                        )
+                    })),
+            )
+            .child(
+                div().w(px(44.)).text_center().child(
+                    Label::new(format!("{:.0}%", self.zoom * 100.))
+                        .size(LabelSize::XSmall)
+                        .color(Color::Muted)
+                        .mono(),
+                ),
+            )
+            .child(
+                IconButton::new("er-zoom-in", IconName::Plus)
+                    .size(ButtonSize::Compact)
+                    .tooltip("Zoom in")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        let viewport = this.viewport.get();
+                        this.zoom_at(
+                            1.25,
+                            point(viewport.size.width / 2., viewport.size.height / 2.),
+                            cx,
+                        )
+                    })),
+            )
+            .child(
+                IconButton::new("er-fit", IconName::Maximize)
+                    .size(ButtonSize::Compact)
+                    .tooltip("Fit to view")
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.fitted = false;
+                        cx.notify();
+                    })),
+            )
+            .child(
+                Button::new("er-arrange", "Auto layout")
+                    .icon(IconName::Wand)
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Ghost)
+                    .tooltip("Place related tables next to each other again")
+                    .on_click(cx.listener(|this, _, _, cx| this.auto_arrange(cx))),
+            )
+            .child(
+                Button::new("er-export", "Export SVG")
+                    .icon(IconName::Download)
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Ghost)
+                    .on_click(cx.listener(|this, _, _, cx| this.export_svg(cx))),
+            )
+            .child(
+                IconButton::new("er-reload", IconName::Refresh)
+                    .size(ButtonSize::Compact)
+                    .tooltip("Reload the schema")
+                    .on_click(cx.listener(|this, _, _, cx| this.load(cx))),
+            )
+    }
+}
+
+impl Render for SchemaDiagram {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        if !self.fitted && !self.tables.is_empty() && self.loading.is_none() {
+            cx.on_next_frame(window, |this, _, cx| {
+                if !this.fitted {
+                    cx.notify();
+                }
+            });
+        }
+        let body = if let Some((done, total)) = self.loading {
+            h_flex()
+                .flex_1()
+                .justify_center()
+                .items_center()
+                .gap_2()
+                .child(Spinner::new().id("er-loading").size(IconSize::Small))
+                .child(
+                    Label::new(if total == 0 {
+                        String::from("Reading the catalog…")
+                    } else {
+                        format!("Reading table {} of {total}…", done + 1)
+                    })
+                    .color(Color::Muted),
+                )
+                .into_any_element()
+        } else if let Some(error) = self.error.clone() {
+            div()
+                .flex_1()
+                .p_6()
+                .child(EmptyState::new(
+                    IconName::AlertTriangle,
+                    "Couldn't load the schema",
+                    error,
+                ))
+                .into_any_element()
+        } else if self.tables.is_empty() {
+            div()
+                .flex_1()
+                .p_6()
+                .child(EmptyState::new(
+                    IconName::Table,
+                    "No tables",
+                    "This schema has no tables to draw.",
+                ))
+                .into_any_element()
+        } else {
+            self.render_canvas(cx)
+        };
+        let hint = (self.loading.is_none() && !self.tables.is_empty()).then(|| {
+            div().absolute().bottom_2().left_3().child(
+                Label::new("Drag tables to arrange · Drag the background to pan · Ctrl + scroll to zoom · Double-click a table to open it")
+                    .size(LabelSize::XSmall)
+                    .color(Color::Placeholder),
+            )
+        });
+        v_flex()
+            .id("schema-diagram")
+            .key_context("SchemaDiagram")
+            .track_focus(&self.focus_handle)
+            .size_full()
+            .bg(colors.background)
+            .child(self.render_toolbar(cx))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(body)
+                    .children(hint),
+            )
+    }
+}
+
+impl Item for SchemaDiagram {
+    fn tab_content(&self, cx: &App) -> TabContent {
+        TabContent::new(format!(
+            "{} · diagram",
+            self.schema
+                .clone()
+                .unwrap_or_else(|| self.connection_name(cx))
+        ))
+        .icon(IconName::Workflow, Color::Accent)
+    }
+
+    fn dedup_key(&self, _cx: &App) -> Option<SharedString> {
+        Some(Self::key(self.connection, self.schema.as_deref()))
+    }
+
+    fn connection(&self, _cx: &App) -> Option<ConnectionId> {
+        Some(self.connection)
+    }
+
+    fn status(&self, _cx: &App) -> ItemStatus {
+        ItemStatus {
+            language: Some(SharedString::from("Diagram")),
+            rows: Some(self.tables.len()),
+            state: self.loading.map(|_| ItemState::busy("Loading")),
+            ..ItemStatus::default()
+        }
+    }
+}

@@ -62,6 +62,13 @@ pub struct ManageRoles {
     pub connection: ConnectionId,
 }
 
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct OpenDiagram {
+    pub connection: ConnectionId,
+    pub schema: Option<SharedString>,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum StructureFocus {
     Ddl,
