@@ -171,7 +171,8 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Minimum TLS 1.3 enforced (Postgres, MySQL, MariaDB; hidden for drivers that cannot verify it)
 - [x] OpenCode/Cursor/Qwen agents run with their own shell/write/read tools denied (OpenCode verified live; Cursor and Qwen not run live)
 - [x] Passwords in URL query parameters go to the keyring field
-- [ ] macOS Apple silicon CI: workflow on branch ci/macos, needs `gh auth refresh -s workflow` to push it to master and dispatch
+- [x] macOS Apple silicon CI (manual dispatch): debug build, 537 tests and release build pass on macos-15-arm64
+- [ ] Run the app on a real Apple silicon Mac (window, Metal rendering, keyring, file dialogs)
 
 ### Release
 
