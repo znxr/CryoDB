@@ -59,6 +59,7 @@ storage = { path = "crates/storage" }
 syntax = { path = "crates/syntax" }
 table_structure = { path = "crates/table_structure" }
 theme = { path = "crates/theme" }
+transfer = { path = "crates/transfer" }
 ui = { path = "crates/ui" }
 workspace = { path = "crates/workspace" }
 

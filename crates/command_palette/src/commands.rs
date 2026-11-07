@@ -69,6 +69,17 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::ToggleLeftDock),
     },
     CommandSpec {
+        title: "Transfer data between connections",
+        icon: IconName::ArrowLeftRight,
+        keywords: "copy migrate export import dump sql file move tables",
+        build: || {
+            Box::new(ws::TransferData {
+                connection: None,
+                table: None,
+            })
+        },
+    },
+    CommandSpec {
         title: "Toggle Cryo AI",
         icon: IconName::Sparkles,
         keywords: "assistant ai chat help right dock panel",

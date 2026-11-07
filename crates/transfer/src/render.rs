@@ -1,0 +1,521 @@
+use gpui::Focusable;
+use ui::{Checkbox, EmptyState, SegmentedControl, Spinner, Switch, prelude::*};
+
+use crate::item::{Mode, Phase, TableStatus, TransferItem};
+
+fn thousands(value: u64) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (ix, ch) in digits.chars().enumerate() {
+        if ix > 0 && (digits.len() - ix) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
+fn field_label(label: &'static str) -> impl IntoElement {
+    div()
+        .w(rems_from_px(120.))
+        .flex_none()
+        .child(Label::new(label).size(LabelSize::Small).color(Color::Muted))
+}
+
+impl TransferItem {
+    fn connection_select(
+        &self,
+        id: &'static str,
+        current: Option<domain::ConnectionId>,
+        source: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let weak = cx.entity().downgrade();
+        let label = Self::connection_label(current, cx)
+            .unwrap_or_else(|| SharedString::from("Choose connection"));
+        let options = Self::sql_connections(cx)
+            .into_iter()
+            .map(|(conn, name, driver)| {
+                let weak = weak.clone();
+                SelectOption::new(name)
+                    .detail(driver.info().name)
+                    .selected(current == Some(conn))
+                    .on_select(move |_, cx| {
+                        weak.update(cx, |this, cx| {
+                            if source {
+                                this.set_source(conn, cx)
+                            } else {
+                                this.set_target(conn, cx)
+                            }
+                        })
+                        .ok();
+                    })
+            });
+        Select::new(id, label)
+            .icon(IconName::Database)
+            .size(ButtonSize::Compact)
+            .style(ButtonStyle::Outlined)
+            .placeholder(current.is_none())
+            .disabled(self.is_running())
+            .options(options)
+    }
+
+    fn option_switch(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        on: bool,
+        toggle: fn(&mut Self),
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        Switch::new(id, on)
+            .label(label)
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if !this.is_running() {
+                    toggle(this);
+                    cx.notify();
+                }
+            }))
+    }
+
+    fn render_options(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mut rows: Vec<AnyElement> = Vec::new();
+        let row = |label: &'static str, content: AnyElement| {
+            h_flex()
+                .w_full()
+                .min_h(rems_from_px(32.))
+                .gap_2()
+                .child(field_label(label))
+                .child(content)
+                .into_any_element()
+        };
+        if self.mode != Mode::Import {
+            rows.push(row(
+                "Source",
+                self.connection_select("transfer-source", self.source, true, cx)
+                    .into_any_element(),
+            ));
+        }
+        if self.mode != Mode::Export {
+            let target = self.connection_select("transfer-target", self.target, false, cx);
+            let production = Self::is_production(self.target, cx);
+            rows.push(row(
+                "Target",
+                h_flex()
+                    .gap_2()
+                    .child(target)
+                    .when(production, |this| {
+                        this.child(
+                            Label::new("Production · writes go to a production database")
+                                .size(LabelSize::XSmall)
+                                .color(Color::Danger),
+                        )
+                    })
+                    .into_any_element(),
+            ));
+        }
+        match self.mode {
+            Mode::Copy => {
+                rows.push(row(
+                    "Target schema",
+                    div()
+                        .w(rems_from_px(220.))
+                        .child(self.target_schema.clone())
+                        .into_any_element(),
+                ));
+                rows.push(row(
+                    "Options",
+                    h_flex()
+                        .gap_4()
+                        .flex_wrap()
+                        .child(self.option_switch(
+                            "transfer-create",
+                            "Create missing tables",
+                            self.create_tables,
+                            |this| this.create_tables = !this.create_tables,
+                            cx,
+                        ))
+                        .child(self.option_switch(
+                            "transfer-empty",
+                            "Empty target tables first",
+                            self.empty_first,
+                            |this| this.empty_first = !this.empty_first,
+                            cx,
+                        ))
+                        .into_any_element(),
+                ));
+            }
+            Mode::Export => rows.push(row(
+                "Include",
+                h_flex()
+                    .gap_4()
+                    .child(self.option_switch(
+                        "transfer-schema",
+                        "CREATE TABLE statements",
+                        self.include_schema,
+                        |this| this.include_schema = !this.include_schema,
+                        cx,
+                    ))
+                    .child(self.option_switch(
+                        "transfer-rows",
+                        "Rows as INSERT statements",
+                        self.include_rows,
+                        |this| this.include_rows = !this.include_rows,
+                        cx,
+                    ))
+                    .into_any_element(),
+            )),
+            Mode::Import => {
+                let file = self
+                    .import_file
+                    .as_ref()
+                    .map(|path| path.display().to_string());
+                rows.push(row(
+                    "File",
+                    h_flex()
+                        .gap_2()
+                        .min_w_0()
+                        .child(
+                            Button::new("transfer-file", "Choose file…")
+                                .icon(IconName::FolderOpen)
+                                .size(ButtonSize::Compact)
+                                .style(ButtonStyle::Outlined)
+                                .disabled(self.is_running())
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.pick_import_file(window, cx)
+                                })),
+                        )
+                        .child(
+                            Label::new(file.unwrap_or_else(|| String::from("No file chosen")))
+                                .size(LabelSize::Small)
+                                .mono()
+                                .color(Color::Muted)
+                                .truncate(),
+                        )
+                        .into_any_element(),
+                ));
+                rows.push(row(
+                    "Options",
+                    self.option_switch(
+                        "transfer-continue",
+                        "Keep going after a failed statement",
+                        self.continue_on_error,
+                        |this| this.continue_on_error = !this.continue_on_error,
+                        cx,
+                    )
+                    .into_any_element(),
+                ));
+            }
+        }
+        v_flex().w_full().gap_1().children(rows)
+    }
+
+    fn render_tables(&self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = cx.theme().colors;
+        if self.source.is_none() {
+            return div()
+                .flex_1()
+                .p_6()
+                .child(EmptyState::new(
+                    IconName::Database,
+                    "Choose a source connection",
+                    "Its tables appear here. Pick the ones to move.",
+                ))
+                .into_any_element();
+        }
+        if self.tables.is_empty() {
+            return div()
+                .flex_1()
+                .p_6()
+                .child(EmptyState::new(
+                    IconName::Table,
+                    "No tables yet",
+                    "Cryo is loading the catalog, or this database has no tables.",
+                ))
+                .into_any_element();
+        }
+        let selected = self.selected_count();
+        let total = self.tables.len();
+        let running = self.is_running();
+        let header = h_flex()
+            .w_full()
+            .flex_none()
+            .px_4()
+            .h(rems_from_px(34.))
+            .gap_2()
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .child(
+                Label::new(format!("Tables · {selected} of {total} selected"))
+                    .size(LabelSize::Small)
+                    .medium(),
+            )
+            .child(div().flex_1())
+            .child(
+                Button::new("transfer-all", "Select all")
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Ghost)
+                    .disabled(running)
+                    .on_click(cx.listener(|this, _, _, cx| this.select_all(true, cx))),
+            )
+            .child(
+                Button::new("transfer-none", "Select none")
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Ghost)
+                    .disabled(running)
+                    .on_click(cx.listener(|this, _, _, cx| this.select_all(false, cx))),
+            );
+        let rows = self.tables.iter().enumerate().map(|(ix, row)| {
+            let (status, color) = match &row.status {
+                TableStatus::Idle => (String::new(), Color::Muted),
+                TableStatus::Waiting => (String::from("Waiting"), Color::Muted),
+                TableStatus::Running { done, total } => (
+                    match total {
+                        Some(total) => {
+                            format!("{} / {}", thousands(*done as u64), thousands(*total))
+                        }
+                        None => thousands(*done as u64),
+                    },
+                    Color::Accent,
+                ),
+                TableStatus::Done { rows } => {
+                    (format!("{} rows", thousands(*rows as u64)), Color::Success)
+                }
+                TableStatus::Failed(error) => (error.to_string(), Color::Danger),
+            };
+            let progress = match &row.status {
+                TableStatus::Running {
+                    done,
+                    total: Some(total),
+                } if *total > 0 => Some((*done as f32 / *total as f32).clamp(0., 1.)),
+                TableStatus::Done { .. } => Some(1.),
+                _ => None,
+            };
+            h_flex()
+                .id(("transfer-table", ix))
+                .w_full()
+                .h(rems_from_px(30.))
+                .px_4()
+                .gap_2()
+                .border_b_1()
+                .border_color(colors.border_variant.opacity(0.4))
+                .when(!running, |this| {
+                    this.cursor_pointer()
+                        .hover(|this| this.bg(colors.element_hover))
+                        .on_click(cx.listener(move |this, _, _, cx| this.toggle_table(ix, cx)))
+                })
+                .child(
+                    Checkbox::new(("transfer-check", ix), row.selected).on_click(cx.listener(
+                        move |this, _, _, cx| {
+                            if !this.is_running() {
+                                this.toggle_table(ix, cx)
+                            }
+                        },
+                    )),
+                )
+                .child(
+                    Icon::new(IconName::Table)
+                        .size(IconSize::XSmall)
+                        .color(Color::Muted),
+                )
+                .child(
+                    Label::new(row.label())
+                        .size(LabelSize::Small)
+                        .mono()
+                        .truncate(),
+                )
+                .child(div().flex_1())
+                .when_some(progress, |this, progress| {
+                    this.child(
+                        div()
+                            .w(rems_from_px(120.))
+                            .h(px(4.))
+                            .rounded_full()
+                            .bg(colors.element)
+                            .child(
+                                div()
+                                    .h_full()
+                                    .rounded_full()
+                                    .w(relative(progress))
+                                    .bg(colors.accent),
+                            ),
+                    )
+                })
+                .child(
+                    div().max_w(rems_from_px(420.)).child(
+                        Label::new(status)
+                            .size(LabelSize::XSmall)
+                            .color(color)
+                            .truncate(),
+                    ),
+                )
+        });
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .child(header)
+            .child(
+                v_flex()
+                    .id("transfer-tables")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .children(rows),
+            )
+            .into_any_element()
+    }
+
+    fn render_import(&self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = cx.theme().colors;
+        let Some((done, total, failed)) = self.import_progress else {
+            return div()
+                .flex_1()
+                .p_6()
+                .child(EmptyState::new(
+                    IconName::FileCode,
+                    "Run a .sql file",
+                    "Cryo splits the file into statements and runs them in order on the target, in groups, with progress you can cancel.",
+                ))
+                .into_any_element();
+        };
+        let fraction = if total == 0 {
+            1.
+        } else {
+            done as f32 / total as f32
+        };
+        v_flex()
+            .flex_1()
+            .p_6()
+            .gap_2()
+            .child(
+                Label::new(format!(
+                    "{} of {} statements{}",
+                    thousands(done as u64),
+                    thousands(total as u64),
+                    if failed > 0 {
+                        format!(" · {failed} failed")
+                    } else {
+                        String::new()
+                    }
+                ))
+                .size(LabelSize::Small),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .h(px(6.))
+                    .rounded_full()
+                    .bg(colors.element)
+                    .child(
+                        div()
+                            .h_full()
+                            .rounded_full()
+                            .w(relative(fraction.clamp(0., 1.)))
+                            .bg(colors.accent),
+                    ),
+            )
+            .into_any_element()
+    }
+
+    fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let colors = cx.theme().colors;
+        let running = self.is_running();
+        let (message, color) = match &self.phase {
+            Phase::Idle => (None, Color::Muted),
+            Phase::Running(label) => (Some(label.clone()), Color::Muted),
+            Phase::Done(label) => (Some(label.clone()), Color::Success),
+            Phase::Failed(label) => (Some(label.clone()), Color::Danger),
+        };
+        let action = match self.mode {
+            Mode::Copy => "Copy tables",
+            Mode::Export => "Export…",
+            Mode::Import => "Run file",
+        };
+        h_flex()
+            .w_full()
+            .flex_none()
+            .h(rems_from_px(44.))
+            .px_4()
+            .gap_2()
+            .border_t_1()
+            .border_color(colors.border_variant)
+            .bg(ui::chrome_background(cx))
+            .when(running, |this| {
+                this.child(Spinner::new().id("transfer-spinner").size(IconSize::Small))
+            })
+            .child(div().flex_1().min_w_0().children(message.map(|message| {
+                Label::new(message)
+                    .size(LabelSize::Small)
+                    .color(color)
+                    .truncate()
+            })))
+            .child(if running {
+                Button::new("transfer-cancel", "Cancel")
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Ghost)
+                    .on_click(cx.listener(|this, _, _, cx| this.cancel(cx)))
+                    .into_any_element()
+            } else {
+                Button::new("transfer-start", action)
+                    .icon(match self.mode {
+                        Mode::Copy => IconName::ArrowLeftRight,
+                        Mode::Export => IconName::Download,
+                        Mode::Import => IconName::Play,
+                    })
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Filled)
+                    .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))
+                    .into_any_element()
+            })
+    }
+}
+
+impl Render for TransferItem {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let colors = cx.theme().colors;
+        let weak = cx.entity().downgrade();
+        let selected = Mode::ALL
+            .iter()
+            .position(|mode| *mode == self.mode)
+            .unwrap_or(0);
+        let modes = Mode::ALL
+            .iter()
+            .fold(
+                SegmentedControl::new("transfer-modes")
+                    .size(ButtonSize::Compact)
+                    .selected(selected),
+                |control, mode| control.option(mode.label(), None),
+            )
+            .on_select(move |index, _, cx| {
+                if let Some(mode) = Mode::ALL.get(index).copied() {
+                    weak.update(cx, |this, cx| this.set_mode(mode, cx)).ok();
+                }
+            });
+        let options = self.render_options(cx);
+        let body = match self.mode {
+            Mode::Import => self.render_import(cx),
+            _ => self.render_tables(cx),
+        };
+        let footer = self.render_footer(cx);
+        v_flex()
+            .id("transfer")
+            .key_context("Transfer")
+            .track_focus(&self.focus_handle(cx))
+            .size_full()
+            .bg(colors.background)
+            .child(
+                v_flex()
+                    .w_full()
+                    .flex_none()
+                    .gap_3()
+                    .px_4()
+                    .py_3()
+                    .border_b_1()
+                    .border_color(colors.border_variant)
+                    .child(h_flex().child(modes))
+                    .child(options),
+            )
+            .child(body)
+            .child(footer)
+    }
+}

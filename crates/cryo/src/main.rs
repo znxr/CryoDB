@@ -34,6 +34,7 @@ fn main() {
         console::init(cx);
         table_structure::init(cx);
         compare::init(cx);
+        transfer::init(cx);
         notifications::init(cx);
         assistant::init(cx);
 

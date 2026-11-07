@@ -24,6 +24,36 @@ pub struct SchemaDiff {
     pub target: Option<String>,
 }
 
+fn canonical_type(data_type: &str) -> String {
+    let lower = data_type.trim().to_ascii_lowercase();
+    let base = lower
+        .split('(')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_string();
+    let sized = lower.contains('(');
+    let family = match base.as_str() {
+        "text" | "string" | "clob" | "longtext" | "mediumtext" | "ntext" => "text",
+        "varchar" | "character varying" | "nvarchar" | "varchar2" | "nvarchar2" if !sized => "text",
+        "real" | "double" | "double precision" | "float" | "float8" | "binary_double"
+        | "float64" => "float",
+        "integer" | "int" | "int4" | "int32" | "mediumint" => "int",
+        "bigint" | "int8" | "int64" => "bigint",
+        "smallint" | "int2" | "int16" => "smallint",
+        "boolean" | "bool" | "bit" => "bool",
+        "timestamp without time zone" | "timestamp" | "datetime" | "datetime2" => "timestamp",
+        "timestamp with time zone" | "timestamptz" => "timestamptz",
+        "numeric" | "decimal" | "number" if !sized => "numeric",
+        _ => return lower.replace(' ', ""),
+    };
+    family.to_string()
+}
+
+fn same_type(a: &str, b: &str) -> bool {
+    a.eq_ignore_ascii_case(b) || canonical_type(a) == canonical_type(b)
+}
+
 pub fn schema_diff(source: &[ColumnDefinition], target: &[ColumnDefinition]) -> Vec<SchemaDiff> {
     let shape = |column: &ColumnDefinition| {
         format!(
@@ -44,7 +74,7 @@ pub fn schema_diff(source: &[ColumnDefinition], target: &[ColumnDefinition]) -> 
                 target: None,
             }),
             Some(other)
-                if !other.data_type.eq_ignore_ascii_case(&column.data_type)
+                if !same_type(&other.data_type, &column.data_type)
                     || other.nullable != column.nullable =>
             {
                 diffs.push(SchemaDiff {
@@ -446,6 +476,15 @@ mod tests {
                 "DELETE FROM \"public\".\"people\" WHERE \"ID\" = 4;",
             ]
         );
+    }
+
+    #[test]
+    fn type_synonyms_are_not_differences() {
+        assert!(same_type("TEXT", "VARCHAR"));
+        assert!(same_type("REAL", "DOUBLE"));
+        assert!(same_type("character varying", "text"));
+        assert!(!same_type("varchar(20)", "text"));
+        assert!(!same_type("INTEGER", "BIGINT"));
     }
 
     #[test]

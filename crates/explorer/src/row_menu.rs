@@ -1,6 +1,6 @@
 use actions::workspace::{
     CompareTable, EditConnection, OpenSql, OpenStructure, OpenStructureAt, OpenTable,
-    StructureFocus,
+    StructureFocus, TransferData,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
@@ -97,8 +97,22 @@ fn connection_menu(
             }),
     };
     let current = target.environment;
-    menu.entry("Refresh", Some(IconName::Refresh), refresh(explorer))
-        .separator()
+    let sql = target.language() == QueryLanguage::Sql;
+    let menu = menu.entry("Refresh", Some(IconName::Refresh), refresh(explorer));
+    let menu = if sql {
+        menu.action(
+            "Transfer data…",
+            Some(IconName::ArrowLeftRight),
+            TransferData {
+                connection: Some(id),
+                table: None,
+            }
+            .boxed_clone(),
+        )
+    } else {
+        menu
+    };
+    menu.separator()
         .action(
             "Edit connection…",
             Some(IconName::Pencil),
@@ -269,6 +283,15 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             CompareTable {
                 connection,
                 name: name.clone(),
+            }
+            .boxed_clone(),
+        )
+        .action(
+            "Copy to another connection…",
+            Some(IconName::ArrowLeftRight),
+            TransferData {
+                connection: Some(connection),
+                table: Some(name.clone()),
             }
             .boxed_clone(),
         )

@@ -1,0 +1,679 @@
+use std::{
+    io::Write as _,
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+};
+
+use domain::{ConnectionId, ConnectionStatus, DriverKind, ResultSet, TableStructure};
+use gpui::{AsyncApp, WeakEntity};
+use session::{
+    Session,
+    db::{CancelToken, ExecuteOptions, StatementOutcome, sql::split_statements},
+    paging::{count_statement, page_statement},
+    sql_text::{qualified_ident, quote_ident},
+    transfer::{TransferColumn, create_table_sql, empty_table_sql, insert_statements},
+};
+use ui::prelude::*;
+
+use crate::item::{Mode, Phase, TableRow, TableStatus, TransferItem};
+
+const CHUNK_ROWS: usize = 1_000;
+const INSERT_BATCH: usize = 200;
+const IMPORT_GROUP: usize = 50;
+
+type Result<T> = std::result::Result<T, String>;
+
+fn closed() -> String {
+    String::from("Cryo closed the transfer")
+}
+
+fn check(outcomes: &[StatementOutcome]) -> Result<()> {
+    match outcomes.iter().find_map(|outcome| outcome.error()) {
+        Some(error) => Err(error.to_string()),
+        None => Ok(()),
+    }
+}
+
+async fn ensure_connected(id: ConnectionId, cx: &mut AsyncApp) -> Result<()> {
+    let task = cx
+        .update(|cx| {
+            let session = Session::global(cx);
+            match session.read(cx).connection(id).map(|c| c.status) {
+                None => Some(Err(String::from("The connection was removed"))),
+                Some(ConnectionStatus::Connected) => None,
+                Some(_) => Some(Ok(
+                    session.update(cx, |session, cx| session.connect(id, None, cx))
+                )),
+            }
+        })
+        .map_err(|_| closed())?;
+    match task {
+        None => Ok(()),
+        Some(Err(error)) => Err(error),
+        Some(Ok(task)) => task.await.map_err(|error| error.to_string()),
+    }
+}
+
+async fn execute(
+    id: ConnectionId,
+    sql: String,
+    limit: Option<usize>,
+    cx: &mut AsyncApp,
+) -> Result<Vec<StatementOutcome>> {
+    cx.update(|cx| {
+        Session::global(cx).update(cx, |session, cx| {
+            session.execute_untracked(
+                id,
+                sql,
+                ExecuteOptions::default().with_row_limit(limit),
+                CancelToken::new(),
+                cx,
+            )
+        })
+    })
+    .map_err(|_| closed())?
+    .await
+    .map_err(|error| error.to_string())
+}
+
+async fn rows(id: ConnectionId, sql: String, cx: &mut AsyncApp) -> Result<Arc<dyn ResultSet>> {
+    let outcomes = execute(id, sql, None, cx).await?;
+    check(&outcomes)?;
+    outcomes
+        .iter()
+        .find_map(StatementOutcome::rows)
+        .map(|rows| rows.clone() as Arc<dyn ResultSet>)
+        .ok_or_else(|| String::from("The query returned no rows"))
+}
+
+async fn structure(id: ConnectionId, row: &TableRow, cx: &mut AsyncApp) -> Result<TableStructure> {
+    let (schema, name) = (row.schema.clone(), row.name.clone());
+    cx.update(|cx| {
+        Session::global(cx).update(cx, |session, cx| session.structure(id, schema, name, cx))
+    })
+    .map_err(|_| closed())?
+    .await
+    .map_err(|error| error.to_string())
+}
+
+fn driver_of(id: ConnectionId, cx: &mut AsyncApp) -> Result<DriverKind> {
+    cx.update(|cx| {
+        Session::global(cx)
+            .read(cx)
+            .connection(id)
+            .map(|connection| connection.driver)
+    })
+    .map_err(|_| closed())?
+    .ok_or_else(|| String::from("The connection was removed"))
+}
+
+fn base_select(driver: DriverKind, row: &TableRow, structure: &TableStructure) -> String {
+    let keys: Vec<String> = structure
+        .columns
+        .iter()
+        .filter(|column| column.primary_key)
+        .map(|column| quote_ident(driver, &column.name))
+        .collect();
+    let table = qualified_ident(driver, &row.schema, &row.name);
+    if keys.is_empty() {
+        format!("SELECT * FROM {table}")
+    } else {
+        format!("SELECT * FROM {table} ORDER BY {}", keys.join(", "))
+    }
+}
+
+fn set_status(this: &WeakEntity<TransferItem>, ix: usize, status: TableStatus, cx: &mut AsyncApp) {
+    this.update(cx, |this, cx| {
+        if let Some(row) = this.tables.get_mut(ix) {
+            row.status = status;
+        }
+        cx.notify();
+    })
+    .ok();
+}
+
+fn set_phase(this: &WeakEntity<TransferItem>, phase: Phase, cx: &mut AsyncApp) {
+    this.update(cx, |this, cx| {
+        this.phase = phase;
+        cx.emit(workspace::ItemEvent::UpdateTab);
+        cx.notify();
+    })
+    .ok();
+}
+
+async fn count(id: ConnectionId, driver: DriverKind, base: &str, cx: &mut AsyncApp) -> Option<u64> {
+    let rows = rows(id, count_statement(driver, base), cx).await.ok()?;
+    match rows.value(0, 0) {
+        domain::Value::Int(count) => u64::try_from(count).ok(),
+        domain::Value::Text(text) => text.trim().parse().ok(),
+        domain::Value::Float(count) => Some(count as u64),
+        _ => None,
+    }
+}
+
+fn transfer_columns(structure: &TableStructure, rows: &dyn ResultSet) -> Vec<TransferColumn> {
+    rows.columns()
+        .iter()
+        .map(|column| {
+            let definition = structure
+                .columns
+                .iter()
+                .find(|definition| definition.name.eq_ignore_ascii_case(&column.name));
+            TransferColumn {
+                name: column.name.to_string(),
+                source_type: definition
+                    .map(|definition| definition.data_type.to_string())
+                    .or_else(|| column.source_type.as_ref().map(|ty| ty.to_string()))
+                    .unwrap_or_default(),
+                ty: column.ty,
+                nullable: definition.is_none_or(|definition| definition.nullable),
+                primary_key: definition.is_some_and(|definition| definition.primary_key),
+            }
+        })
+        .collect()
+}
+
+pub(crate) struct CopyPlan {
+    pub source: ConnectionId,
+    pub target: ConnectionId,
+    pub target_schema: Option<String>,
+    pub create: bool,
+    pub empty_first: bool,
+    pub tables: Vec<(usize, TableRow)>,
+}
+
+async fn copy_table(
+    this: &WeakEntity<TransferItem>,
+    plan: &CopyPlan,
+    (ix, row): &(usize, TableRow),
+    cancel: &AtomicBool,
+    cx: &mut AsyncApp,
+) -> Result<usize> {
+    let source_driver = driver_of(plan.source, cx)?;
+    let target_driver = driver_of(plan.target, cx)?;
+    let structure = structure(plan.source, row, cx).await?;
+    let base = base_select(source_driver, row, &structure);
+    let total = count(plan.source, source_driver, &base, cx).await;
+    set_status(this, *ix, TableStatus::Running { done: 0, total }, cx);
+    let target_schema = plan.target_schema.clone().unwrap_or_else(|| {
+        if source_driver == target_driver {
+            row.schema.clone()
+        } else {
+            String::new()
+        }
+    });
+    let exists = cx
+        .update(|cx| {
+            Session::global(cx)
+                .read(cx)
+                .catalog_tables(plan.target)
+                .iter()
+                .any(|(schema, name)| {
+                    name.eq_ignore_ascii_case(&row.name)
+                        && (target_schema.is_empty() || schema.eq_ignore_ascii_case(&target_schema))
+                })
+        })
+        .map_err(|_| closed())?;
+    let mut done = 0;
+    let mut offset = 0;
+    let mut prepared = false;
+    loop {
+        if cancel.load(Ordering::Relaxed) {
+            return Err("Cancelled".into());
+        }
+        let chunk = rows(
+            plan.source,
+            page_statement(source_driver, &base, CHUNK_ROWS, offset),
+            cx,
+        )
+        .await?;
+        if !prepared {
+            prepared = true;
+            if !exists {
+                if !plan.create {
+                    return Err(format!("{} doesn't exist on the target", row.name));
+                }
+                let sql = create_table_sql(
+                    source_driver,
+                    target_driver,
+                    &target_schema,
+                    &row.name,
+                    &transfer_columns(&structure, chunk.as_ref()),
+                );
+                check(&execute(plan.target, sql, None, cx).await?)?;
+            } else if plan.empty_first {
+                let sql = empty_table_sql(target_driver, &target_schema, &row.name);
+                check(&execute(plan.target, sql, None, cx).await?)?;
+            }
+        }
+        let fetched = chunk.row_count();
+        if fetched > 0 {
+            let sql = insert_statements(
+                target_driver,
+                &target_schema,
+                &row.name,
+                chunk.as_ref(),
+                INSERT_BATCH,
+            )
+            .join("\n");
+            check(&execute(plan.target, sql, None, cx).await?)?;
+        }
+        done += fetched;
+        offset += fetched;
+        set_status(this, *ix, TableStatus::Running { done, total }, cx);
+        if fetched < CHUNK_ROWS {
+            return Ok(done);
+        }
+    }
+}
+
+pub(crate) async fn run_copy(
+    this: WeakEntity<TransferItem>,
+    plan: CopyPlan,
+    cancel: Arc<AtomicBool>,
+    cx: &mut AsyncApp,
+) {
+    let prepared = async {
+        ensure_connected(plan.source, cx).await?;
+        ensure_connected(plan.target, cx).await
+    }
+    .await;
+    if let Err(error) = prepared {
+        set_phase(&this, Phase::Failed(error.into()), cx);
+        return;
+    }
+    let mut copied = 0;
+    let mut failed = 0;
+    for table in &plan.tables {
+        if cancel.load(Ordering::Relaxed) {
+            return;
+        }
+        set_phase(
+            &this,
+            Phase::Running(format!("Copying {}…", table.1.name).into()),
+            cx,
+        );
+        match copy_table(&this, &plan, table, &cancel, cx).await {
+            Ok(rows) => {
+                copied += rows;
+                set_status(&this, table.0, TableStatus::Done { rows }, cx);
+            }
+            Err(error) => {
+                failed += 1;
+                set_status(&this, table.0, TableStatus::Failed(error.into()), cx);
+            }
+        }
+    }
+    if cancel.load(Ordering::Relaxed) {
+        return;
+    }
+    cx.update(|cx| {
+        Session::global(cx).update(cx, |session, cx| session.refresh_catalog(plan.target, cx))
+    })
+    .ok();
+    let summary = format!("{copied} rows copied");
+    set_phase(
+        &this,
+        if failed == 0 {
+            Phase::Done(summary.into())
+        } else {
+            Phase::Failed(format!("{summary} · {failed} failed").into())
+        },
+        cx,
+    );
+}
+
+pub(crate) struct ExportPlan {
+    pub source: ConnectionId,
+    pub path: PathBuf,
+    pub schema: bool,
+    pub rows: bool,
+    pub tables: Vec<(usize, TableRow)>,
+}
+
+pub(crate) async fn run_export(
+    this: WeakEntity<TransferItem>,
+    plan: ExportPlan,
+    cancel: Arc<AtomicBool>,
+    cx: &mut AsyncApp,
+) {
+    let result = async {
+        ensure_connected(plan.source, cx).await?;
+        let driver = driver_of(plan.source, cx)?;
+        let mut file = std::fs::File::create(&plan.path).map_err(|error| error.to_string())?;
+        let mut total = 0;
+        for (ix, row) in &plan.tables {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(String::from("Cancelled"));
+            }
+            set_phase(
+                &this,
+                Phase::Running(format!("Exporting {}…", row.name).into()),
+                cx,
+            );
+            let structure = match structure(plan.source, row, cx).await {
+                Ok(structure) => structure,
+                Err(error) => {
+                    set_status(&this, *ix, TableStatus::Failed(error.into()), cx);
+                    continue;
+                }
+            };
+            if plan.schema && !structure.ddl.trim().is_empty() {
+                let ddl = structure.ddl.trim().trim_end_matches(';');
+                writeln!(file, "{ddl};\n").map_err(|error| error.to_string())?;
+            }
+            let mut done = 0;
+            if plan.rows {
+                let base = base_select(driver, row, &structure);
+                let count = count(plan.source, driver, &base, cx).await;
+                let mut offset = 0;
+                loop {
+                    if cancel.load(Ordering::Relaxed) {
+                        return Err(String::from("Cancelled"));
+                    }
+                    set_status(&this, *ix, TableStatus::Running { done, total: count }, cx);
+                    let chunk = rows(
+                        plan.source,
+                        page_statement(driver, &base, CHUNK_ROWS, offset),
+                        cx,
+                    )
+                    .await?;
+                    let fetched = chunk.row_count();
+                    if fetched > 0 {
+                        let text = cx
+                            .background_executor()
+                            .spawn({
+                                let chunk = chunk.clone();
+                                let (schema, name) = (row.schema.clone(), row.name.clone());
+                                async move {
+                                    insert_statements(
+                                        driver,
+                                        &schema,
+                                        &name,
+                                        chunk.as_ref(),
+                                        INSERT_BATCH,
+                                    )
+                                    .join("\n")
+                                }
+                            })
+                            .await;
+                        writeln!(file, "{text}").map_err(|error| error.to_string())?;
+                    }
+                    done += fetched;
+                    offset += fetched;
+                    if fetched < CHUNK_ROWS {
+                        break;
+                    }
+                }
+                writeln!(file).map_err(|error| error.to_string())?;
+            }
+            total += done;
+            set_status(&this, *ix, TableStatus::Done { rows: done }, cx);
+        }
+        file.flush().map_err(|error| error.to_string())?;
+        Ok(total)
+    }
+    .await;
+    if cancel.load(Ordering::Relaxed) {
+        return;
+    }
+    let path = plan.path.display().to_string();
+    set_phase(
+        &this,
+        match result {
+            Ok(rows) => Phase::Done(format!("{rows} rows written to {path}").into()),
+            Err(error) => Phase::Failed(error.into()),
+        },
+        cx,
+    );
+}
+
+pub(crate) struct ImportPlan {
+    pub target: ConnectionId,
+    pub path: PathBuf,
+    pub continue_on_error: bool,
+}
+
+pub(crate) async fn run_import(
+    this: WeakEntity<TransferItem>,
+    plan: ImportPlan,
+    cancel: Arc<AtomicBool>,
+    cx: &mut AsyncApp,
+) {
+    let result = async {
+        ensure_connected(plan.target, cx).await?;
+        let path = plan.path.clone();
+        let text = cx
+            .background_executor()
+            .spawn(async move { std::fs::read_to_string(path) })
+            .await
+            .map_err(|error| error.to_string())?;
+        let statements: Vec<String> = split_statements(&text)
+            .iter()
+            .map(|statement| statement.executable().trim().to_string())
+            .filter(|statement| !statement.is_empty())
+            .collect();
+        drop(text);
+        let total = statements.len();
+        let mut failed = 0;
+        let mut first_error = None;
+        for (group, chunk) in statements.chunks(IMPORT_GROUP).enumerate() {
+            if cancel.load(Ordering::Relaxed) {
+                return Err(String::from("Cancelled"));
+            }
+            let done = group * IMPORT_GROUP;
+            this.update(cx, |this, cx| {
+                this.import_progress = Some((done, total, failed));
+                this.phase =
+                    Phase::Running(format!("Running statement {} of {total}…", done + 1).into());
+                cx.notify();
+            })
+            .map_err(|_| closed())?;
+            let sql = chunk
+                .iter()
+                .map(|statement| format!("{statement};"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let outcomes = execute(plan.target, sql, Some(1), cx).await?;
+            if let Some(position) = outcomes
+                .iter()
+                .position(|outcome| outcome.error().is_some())
+            {
+                let error = outcomes[position]
+                    .error()
+                    .map(ToString::to_string)
+                    .unwrap_or_default();
+                let at = done + position + 1;
+                if !plan.continue_on_error {
+                    return Err(format!("Statement {at} failed: {error}"));
+                }
+                failed += 1;
+                first_error.get_or_insert(format!("Statement {at}: {error}"));
+                for statement in chunk.iter().skip(position + 1) {
+                    let outcomes =
+                        execute(plan.target, format!("{statement};"), Some(1), cx).await?;
+                    if outcomes.iter().any(|outcome| outcome.error().is_some()) {
+                        failed += 1;
+                    }
+                }
+            }
+        }
+        this.update(cx, |this, cx| {
+            this.import_progress = Some((total, total, failed));
+            cx.notify();
+        })
+        .ok();
+        Ok((total, failed, first_error))
+    }
+    .await;
+    if cancel.load(Ordering::Relaxed) {
+        return;
+    }
+    cx.update(|cx| {
+        Session::global(cx).update(cx, |session, cx| session.refresh_catalog(plan.target, cx))
+    })
+    .ok();
+    set_phase(
+        &this,
+        match result {
+            Ok((total, 0, _)) => Phase::Done(format!("{total} statements ran").into()),
+            Ok((total, failed, first)) => Phase::Failed(
+                format!(
+                    "{} of {total} statements ran · {failed} failed · {}",
+                    total - failed,
+                    first.unwrap_or_default()
+                )
+                .into(),
+            ),
+            Err(error) => Phase::Failed(error.into()),
+        },
+        cx,
+    );
+}
+
+impl TransferItem {
+    pub(crate) fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_running() {
+            return;
+        }
+        match self.mode {
+            Mode::Copy => self.start_copy(cx),
+            Mode::Export => self.start_export(window, cx),
+            Mode::Import => self.start_import(cx),
+        }
+    }
+
+    fn selected_tables(&mut self) -> Vec<(usize, TableRow)> {
+        for row in &mut self.tables {
+            row.status = if row.selected {
+                TableStatus::Waiting
+            } else {
+                TableStatus::Idle
+            };
+        }
+        self.tables
+            .iter()
+            .enumerate()
+            .filter(|(_, row)| row.selected)
+            .map(|(ix, row)| (ix, row.clone()))
+            .collect()
+    }
+
+    fn start_copy(&mut self, cx: &mut Context<Self>) {
+        let (Some(source), Some(target)) = (self.source, self.target) else {
+            self.phase = Phase::Failed("Choose the source and target connections".into());
+            cx.notify();
+            return;
+        };
+        if self.selected_count() == 0 {
+            self.phase = Phase::Failed("Select at least one table".into());
+            cx.notify();
+            return;
+        }
+        let schema = self.target_schema.read(cx).text().trim().to_string();
+        let plan = CopyPlan {
+            source,
+            target,
+            target_schema: (!schema.is_empty()).then_some(schema),
+            create: self.create_tables,
+            empty_first: self.empty_first,
+            tables: self.selected_tables(),
+        };
+        let cancel = self.fresh_cancel();
+        self.phase = Phase::Running("Connecting…".into());
+        cx.emit(workspace::ItemEvent::UpdateTab);
+        cx.notify();
+        self.task = Some(cx.spawn(async move |this, cx| run_copy(this, plan, cancel, cx).await));
+    }
+
+    fn start_export(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(source) = self.source else {
+            self.phase = Phase::Failed("Choose the source connection".into());
+            cx.notify();
+            return;
+        };
+        if self.selected_count() == 0 || !(self.include_schema || self.include_rows) {
+            self.phase = Phase::Failed("Select tables and what to include".into());
+            cx.notify();
+            return;
+        }
+        let name = Self::connection_label(Some(source), cx)
+            .map(|name| format!("{}.sql", name.replace([' ', '/'], "-").to_lowercase()))
+            .unwrap_or_else(|| String::from("export.sql"));
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let downloads = home.join("Downloads");
+        let dir = if downloads.is_dir() { downloads } else { home };
+        let picked = cx.prompt_for_new_path(&dir, Some(&name));
+        let (schema, rows) = (self.include_schema, self.include_rows);
+        self.task = Some(cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(path))) = picked.await else {
+                return;
+            };
+            let Ok((plan, cancel)) = this.update(cx, |this, cx| {
+                let plan = ExportPlan {
+                    source,
+                    path,
+                    schema,
+                    rows,
+                    tables: this.selected_tables(),
+                };
+                let cancel = this.fresh_cancel();
+                this.phase = Phase::Running("Exporting…".into());
+                cx.notify();
+                (plan, cancel)
+            }) else {
+                return;
+            };
+            run_export(this, plan, cancel, cx).await;
+        }));
+    }
+
+    pub(crate) fn pick_import_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: None,
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                this.import_file = Some(path);
+                this.import_progress = None;
+                this.phase = Phase::Idle;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn start_import(&mut self, cx: &mut Context<Self>) {
+        let (Some(target), Some(path)) = (self.target, self.import_file.clone()) else {
+            self.phase = Phase::Failed("Choose the target connection and a .sql file".into());
+            cx.notify();
+            return;
+        };
+        let plan = ImportPlan {
+            target,
+            path,
+            continue_on_error: self.continue_on_error,
+        };
+        let cancel = self.fresh_cancel();
+        self.import_progress = None;
+        self.phase = Phase::Running("Reading the file…".into());
+        cx.emit(workspace::ItemEvent::UpdateTab);
+        cx.notify();
+        self.task = Some(cx.spawn(async move |this, cx| run_import(this, plan, cancel, cx).await));
+    }
+}

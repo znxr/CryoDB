@@ -13,6 +13,7 @@ pub mod sql_text;
 mod stores;
 mod time;
 mod transaction;
+pub mod transfer;
 mod workspace_state;
 
 pub use db;

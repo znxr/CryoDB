@@ -24,6 +24,7 @@ settings.workspace = true
 settings_ui.workspace = true
 table_structure.workspace = true
 compare.workspace = true
+transfer.workspace = true
 theme.workspace = true
 ui.workspace = true
 workspace.workspace = true
