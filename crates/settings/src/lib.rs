@@ -12,7 +12,7 @@ pub use ai::{
     reasoning_from_slug,
 };
 pub use appearance::{AppearanceSettings, Density, glass_supported};
-pub use assistant::AssistantSettings;
+pub use assistant::{AssistantSettings, ChatMode};
 pub use connections::ConnectionSettings;
 pub use editor::EditorSettings;
 pub use persist::{accent_from_slug, accent_slug, density_from_slug, density_slug};

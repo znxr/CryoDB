@@ -1,10 +1,10 @@
 use gpui::{
-    BoxShadow, EntityId, FontWeight, MouseButton, WeakEntity, canvas, linear_color_stop,
-    linear_gradient, point,
+    BoxShadow, ClickEvent, EntityId, FontWeight, MouseButton, WeakEntity, canvas,
+    linear_color_stop, linear_gradient, point,
 };
 use ui::{ContextMenu, deploy_context_menu, input_actions, prelude::*};
 
-use settings::Settings;
+use settings::{ChatMode, Settings};
 
 use crate::{
     header::model_select,
@@ -101,6 +101,68 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
                     .ok();
             },
         )
+}
+
+fn sql_mode_menu(menu: ContextMenu, cx: &App) -> ContextMenu {
+    let current = Settings::get(cx).assistant.chat_mode;
+    ChatMode::ALL.into_iter().fold(
+        menu.header("SQL in replies").min_width(px(360.)),
+        |menu, mode| {
+            menu.item(
+                ContextMenuItem::new(mode.label())
+                    .icon(sql_mode_icon(mode))
+                    .detail(mode.description())
+                    .checked(mode == current)
+                    .on_click(move |_, cx| {
+                        Settings::update(cx, |settings| settings.assistant.chat_mode = mode);
+                    }),
+            )
+        },
+    )
+}
+
+fn sql_mode_icon(mode: ChatMode) -> IconName {
+    match mode {
+        ChatMode::Ask => IconName::MessageSquare,
+        ChatMode::Draft => IconName::FilePlus,
+        ChatMode::RunReadOnly => IconName::Play,
+    }
+}
+
+fn sql_mode_button(id: &'static str, compact: bool, cx: &App) -> AnyElement {
+    let mode = Settings::get(cx).assistant.chat_mode;
+    let open = move |event: &ClickEvent, window: &mut Window, cx: &mut App| {
+        deploy_context_menu(
+            event.position() + point(px(0.), px(-8.)),
+            window,
+            cx,
+            |menu, _, cx| sql_mode_menu(menu, cx),
+        );
+    };
+    let tooltip = format!("SQL in replies: {} · {}", mode.label(), mode.description());
+    if compact {
+        IconButton::new(id, sql_mode_icon(mode))
+            .size(ButtonSize::Compact)
+            .style(ButtonStyle::Ghost)
+            .tooltip(tooltip)
+            .on_click(open)
+            .into_any_element()
+    } else {
+        Button::new(
+            id,
+            match mode {
+                ChatMode::Ask => "Reply",
+                ChatMode::Draft => "Draft",
+                ChatMode::RunReadOnly => "Auto-run",
+            },
+        )
+        .icon(sql_mode_icon(mode))
+        .style(ButtonStyle::Ghost)
+        .size(ButtonSize::Compact)
+        .tooltip(tooltip)
+        .on_click(open)
+        .into_any_element()
+    }
 }
 
 impl AssistantPanel {
@@ -309,6 +371,7 @@ impl AssistantPanel {
                     .gap_1()
                     .child(mode)
                     .child(tools)
+                    .child(sql_mode_button("assistant-sql-mode", false, cx))
                     .child(attach)
                     .child(model_select("assistant-composer-model", weak.clone(), cx)),
             )
@@ -378,6 +441,7 @@ impl AssistantPanel {
             .gap_0p5()
             .child(model_select("assistant-compact-model", weak.clone(), cx))
             .child(mode)
+            .child(sql_mode_button("assistant-compact-sql-mode", true, cx))
             .child(more)
             .child(probe)
     }

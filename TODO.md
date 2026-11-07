@@ -85,7 +85,7 @@ of the new design for real. No design feature is dropped.
 - [ ] PostgreSQL roles management
 - [x] DDL viewer for the current table (explorer "View DDL")
 - [x] Rename query tabs (menu or double-click, renames the saved query too); tab icons per kind
-- [ ] AI modes: Ask, Draft to editor, Run read-only; reasoning rendering; activity status
+- [x] AI modes: Ask, Draft to editor, Run read-only (composer "SQL in replies" menu, persisted); reasoning rendering; activity status
 - [x] Learn from feedback: thumbs up/down (with an optional reason on thumbs down) are kept locally and guide later answers through the system prompt; opt-out in Settings
 - [ ] AI autocomplete in the editor (per provider, schema context, opt-in)
 - [x] Global AI kill switch (Settings › Cryo AI; hides entry points, silences shortcuts and palette commands)

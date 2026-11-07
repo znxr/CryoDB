@@ -143,6 +143,7 @@ pub struct AssistantSection {
     pub share_rows: bool,
     pub temperature: f32,
     pub learn_from_feedback: bool,
+    pub chat_mode: String,
 }
 
 impl Default for AssistantSection {
@@ -155,6 +156,7 @@ impl Default for AssistantSection {
             share_rows: true,
             learn_from_feedback: true,
             temperature: 0.2,
+            chat_mode: String::from("ask"),
         }
     }
 }
