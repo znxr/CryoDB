@@ -204,6 +204,9 @@ pub fn connect_params(
         params.ssl_ca = optional_path(&profile.ssl.ca);
         params.ssl_cert = optional_path(&profile.ssl.cert);
         params.ssl_key = optional_path(&profile.ssl.key);
+        params.tls13_required = profile.ssl.mode != SslMode::Disable
+            && profile.ssl.tls_min.as_deref() == Some("1.3")
+            && db::verifies_tls_version(profile.driver);
     }
     params.read_only = read_only;
     params.connect_timeout = profile

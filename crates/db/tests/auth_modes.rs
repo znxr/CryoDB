@@ -55,3 +55,22 @@ fn token_command_feeds_the_password_over_tls() {
             .expect("ldap-style password over TLS");
     });
 }
+
+#[test]
+#[ignore = "needs a TLS Postgres on CRYO_TLS_PG_PORT"]
+fn minimum_tls13_is_verified_after_connecting() {
+    let Some(mut base) = params() else {
+        return;
+    };
+    base.password = std::env::var("CRYO_TLS_PG_PASSWORD").ok();
+    base.tls13_required = true;
+    runtime::block_on(async {
+        let mut tls = base.clone();
+        tls.ssl_mode = SslMode::Require;
+        select_one(tls).await.expect("TLS 1.3 negotiated");
+        let mut plain = base;
+        plain.ssl_mode = SslMode::Disable;
+        let error = select_one(plain).await.expect_err("plaintext refused");
+        assert!(error.contains("TLS 1.3"), "{error}");
+    });
+}

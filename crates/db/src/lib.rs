@@ -26,7 +26,7 @@ mod version;
 
 pub use cancel::CancelToken;
 pub use catalog::{GROUP_FUNCTIONS, GROUP_SEQUENCES, GROUP_TABLES, GROUP_VIEWS};
-pub use client::Client;
+pub use client::{Client, verifies_tls_version};
 pub use connect::create_sqlite_file;
 pub use error::DbError;
 pub use explain::Plan;

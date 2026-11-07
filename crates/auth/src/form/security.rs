@@ -76,16 +76,19 @@ impl ConnectScreen {
             return v_flex().gap_4().child(toggle).into_any_element();
         }
         let sql_server = self.form.driver == DriverKind::SqlServer;
+        let tls_version = session::db::verifies_tls_version(self.form.driver);
         v_flex()
             .gap_4()
             .child(toggle)
             .child(
                 row()
                     .child(control(t("SSL mode"), self.render_ssl_mode(cx), cx))
-                    .child(fixed(
-                        px(200.),
-                        control(t("Minimum TLS version"), self.render_tls_version(cx), cx),
-                    )),
+                    .when(tls_version, |row| {
+                        row.child(fixed(
+                            px(200.),
+                            control(t("Minimum TLS version"), self.render_tls_version(cx), cx),
+                        ))
+                    }),
             )
             .when(sql_server, |this| {
                 this.child(

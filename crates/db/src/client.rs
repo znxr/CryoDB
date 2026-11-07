@@ -100,7 +100,53 @@ impl Client {
         if native {
             client.run_startup(&params).await?;
         }
+        if params.tls13_required
+            && let Err(error) = client.verify_tls13().await
+        {
+            client.close().await;
+            return Err(error);
+        }
         Ok(client)
+    }
+
+    async fn verify_tls13(&self) -> Result<(), DbError> {
+        let Some((sql, column)) = tls_version_sql(self.0.driver) else {
+            return Err(DbError::InvalidConfig(String::from(
+                "Cryo cannot verify the TLS version for this driver. Set the minimum TLS version to Any.",
+            )));
+        };
+        let options = ExecuteOptions {
+            row_limit: Some(1),
+            read_only: true,
+            ..ExecuteOptions::default()
+        };
+        let outcomes = self.execute(sql, options, CancelToken::new()).await?;
+        if let Some(error) = outcomes.iter().find_map(StatementOutcome::error) {
+            return Err(DbError::Tls {
+                driver: self.0.driver.name(),
+                detail: format!("Could not check the TLS version: {error}"),
+            });
+        }
+        let version = outcomes
+            .iter()
+            .find_map(StatementOutcome::rows)
+            .and_then(|rows| rows.cell(0, column).cloned());
+        let version = match version {
+            Some(domain::Value::Text(text)) => text.into_owned(),
+            _ => String::new(),
+        };
+        if is_tls13(&version) {
+            return Ok(());
+        }
+        let negotiated = if version.trim().is_empty() {
+            String::from("no TLS")
+        } else {
+            version
+        };
+        Err(DbError::Tls {
+            driver: self.0.driver.name(),
+            detail: format!("The connection requires TLS 1.3 but negotiated {negotiated}."),
+        })
     }
 
     async fn run_startup(&self, params: &ConnectParams) -> Result<(), DbError> {
@@ -465,4 +511,40 @@ fn sqlite_nodes(rows: &crate::result::QueryResult) -> Vec<(i64, i64, String)> {
             Some((number(0)?, number(1)?, explain::value_text(row.get(3)?)))
         })
         .collect()
+}
+
+pub fn verifies_tls_version(driver: DriverKind) -> bool {
+    tls_version_sql(driver).is_some()
+}
+
+fn tls_version_sql(driver: DriverKind) -> Option<(&'static str, usize)> {
+    match driver {
+        DriverKind::Postgres => Some((
+            "SELECT version FROM pg_stat_ssl WHERE pid = pg_backend_pid()",
+            0,
+        )),
+        DriverKind::MySql | DriverKind::MariaDb => {
+            Some(("SHOW SESSION STATUS LIKE 'Ssl_version'", 1))
+        }
+        _ => None,
+    }
+}
+
+fn is_tls13(version: &str) -> bool {
+    let version = version.trim().to_ascii_uppercase();
+    version == "TLSV1.3" || version == "TLS 1.3" || version == "TLS1.3"
+}
+
+#[cfg(test)]
+mod tls_tests {
+    use super::*;
+
+    #[test]
+    fn only_tls13_passes_the_minimum() {
+        assert!(is_tls13("TLSv1.3"));
+        assert!(!is_tls13("TLSv1.2"));
+        assert!(!is_tls13(""));
+        assert!(verifies_tls_version(DriverKind::Postgres));
+        assert!(!verifies_tls_version(DriverKind::Sqlite));
+    }
 }

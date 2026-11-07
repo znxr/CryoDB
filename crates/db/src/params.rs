@@ -51,6 +51,7 @@ pub struct ConnectParams {
     pub ssl_ca: Option<PathBuf>,
     pub ssl_cert: Option<PathBuf>,
     pub ssl_key: Option<PathBuf>,
+    pub tls13_required: bool,
     pub read_only: bool,
     pub connect_timeout: Duration,
     pub application_name: Option<String>,
@@ -79,6 +80,7 @@ impl ConnectParams {
             ssl_ca: None,
             ssl_cert: None,
             ssl_key: None,
+            tls13_required: false,
             read_only: false,
             connect_timeout: DEFAULT_CONNECT_TIMEOUT,
             application_name: Some(String::from(DEFAULT_APPLICATION_NAME)),
@@ -172,6 +174,7 @@ impl fmt::Debug for ConnectParams {
             .field("ssl_ca", &self.ssl_ca)
             .field("ssl_cert", &self.ssl_cert)
             .field("ssl_key", &self.ssl_key)
+            .field("tls13_required", &self.tls13_required)
             .field("read_only", &self.read_only)
             .field("connect_timeout", &self.connect_timeout)
             .field("application_name", &self.application_name)
