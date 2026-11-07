@@ -475,7 +475,7 @@ impl ResultsView {
                                             .tooltip(ui::Tooltip::text(t("Open referenced row")))
                                             .child(
                                                 gpui::svg()
-                                                    .path(IconName::ArrowRight.path())
+                                                    .path(IconName::ArrowUpRight.path())
                                                     .size(IconSize::XSmall.px())
                                                     .flex_none()
                                                     .text_color(colors.text_muted)

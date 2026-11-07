@@ -29,6 +29,7 @@ icons! {
     ArrowRight => "arrow_right",
     ArrowUpDown => "arrow_up_down",
     ArrowUp => "arrow_up",
+    ArrowUpRight => "arrow_up_right",
     AtSign => "at_sign",
     BarChart => "bar_chart",
     BellOff => "bell_off",
