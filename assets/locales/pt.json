@@ -1173,5 +1173,12 @@
  "Note": "Nota",
  "Double-click to write": "Clique duas vezes para escrever",
  "Add a colored area to group tables": "Adicionar uma área colorida para agrupar tabelas",
- "Add a note": "Adicionar uma nota"
+ "Add a note": "Adicionar uma nota",
+ "View": "Visão",
+ "Save as new view…": "Salvar como nova visão…",
+ "Show hidden tables": "Mostrar tabelas ocultas",
+ "Delete this view": "Excluir esta visão",
+ "Hide from this view": "Ocultar nesta visão",
+ "View name, then Enter": "Nome da visão e Enter",
+ "Couldn't delete the view": "Não foi possível excluir a visão"
 }

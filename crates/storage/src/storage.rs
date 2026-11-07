@@ -24,7 +24,7 @@ use crate::conversations::{
     ConversationMeta, conversation_file, is_valid_conversation_id,
 };
 use crate::deferred::{DEFAULT_DEBOUNCE, DeferredWriter};
-use crate::document::{self, Decoded, decode_serde};
+use crate::document::{self, Decoded, decode_map, decode_serde};
 use crate::error::{Loaded, StorageError};
 use crate::history::{
     DEFAULT_HISTORY_CAP, HISTORY_FILE, HistoryEntry, HistoryFilter, HistoryLog, HistoryStats,
@@ -324,7 +324,7 @@ impl Storage {
     }
 
     pub fn load_diagrams<T: DeserializeOwned + Serialize + Default>(&self) -> Loaded<T> {
-        self.load_doc(DIAGRAMS_FILE, DIAGRAMS_VERSION, decode_serde)
+        self.load_doc(DIAGRAMS_FILE, DIAGRAMS_VERSION, decode_map)
     }
 
     pub fn save_diagrams<T: Serialize>(&self, diagrams: &T) -> Result<(), StorageError> {
@@ -332,7 +332,7 @@ impl Storage {
     }
 
     pub fn load_diagram_notes<T: DeserializeOwned + Serialize + Default>(&self) -> Loaded<T> {
-        self.load_doc(DIAGRAM_NOTES_FILE, DIAGRAM_NOTES_VERSION, decode_serde)
+        self.load_doc(DIAGRAM_NOTES_FILE, DIAGRAM_NOTES_VERSION, decode_map)
     }
 
     pub fn save_diagram_notes<T: Serialize>(&self, notes: &T) -> Result<(), StorageError> {
@@ -750,6 +750,26 @@ mod tests {
             10
         );
         assert_eq!(reopened.clear_history(None).unwrap(), 10);
+    }
+
+    #[test]
+    fn map_documents_survive_a_reload() {
+        use std::collections::BTreeMap;
+        let dir = TempDir::new();
+        let storage = memory_storage(&dir);
+        let mut layouts: BTreeMap<String, BTreeMap<String, (f32, f32)>> = BTreeMap::new();
+        layouts
+            .entry(String::from("1:public"))
+            .or_default()
+            .insert(String::from("public.users"), (10., 20.));
+        storage.save_diagrams(&layouts).unwrap();
+        let loaded = storage.load_diagrams::<BTreeMap<String, BTreeMap<String, (f32, f32)>>>();
+        assert!(loaded.issue.is_none(), "{:?}", loaded.issue);
+        assert_eq!(loaded.value, layouts);
+        storage.save_diagram_notes(&layouts).unwrap();
+        let notes = storage.load_diagram_notes::<BTreeMap<String, BTreeMap<String, (f32, f32)>>>();
+        assert!(notes.issue.is_none());
+        assert_eq!(notes.value, layouts);
     }
 
     #[test]

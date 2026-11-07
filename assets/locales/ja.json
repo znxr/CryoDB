@@ -1173,5 +1173,12 @@
  "Note": "メモ",
  "Double-click to write": "ダブルクリックで入力",
  "Add a colored area to group tables": "テーブルをまとめる色付きエリアを追加",
- "Add a note": "メモを追加"
+ "Add a note": "メモを追加",
+ "View": "ビュー",
+ "Save as new view…": "新しいビューとして保存…",
+ "Show hidden tables": "非表示のテーブルを表示",
+ "Delete this view": "このビューを削除",
+ "Hide from this view": "このビューで非表示",
+ "View name, then Enter": "ビュー名を入力して Enter",
+ "Couldn't delete the view": "ビューを削除できませんでした"
 }

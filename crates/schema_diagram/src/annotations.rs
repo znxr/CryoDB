@@ -37,7 +37,28 @@ pub struct Annotation {
     pub text: String,
 }
 
-pub type NotesStore = BTreeMap<String, Vec<Annotation>>;
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct ViewDoc {
+    #[serde(default)]
+    pub annotations: Vec<Annotation>,
+    #[serde(default)]
+    pub hidden: Vec<String>,
+}
+
+pub type NotesStore = BTreeMap<String, ViewDoc>;
+
+pub const VIEW_SEPARATOR: char = '#';
+
+pub fn view_names(base: &str, keys: impl Iterator<Item = String>) -> Vec<String> {
+    let prefix = format!("{base}{VIEW_SEPARATOR}");
+    let mut names: Vec<String> = keys
+        .filter_map(|key| key.strip_prefix(&prefix).map(str::to_string))
+        .filter(|name| !name.is_empty())
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -170,6 +191,19 @@ mod tests {
         );
         let note = Annotation::new(AnnotationKind::Note, 300., 200.);
         assert_eq!(note.hit(note.x + 10., note.y + 60.), Some(Part::Move));
+    }
+
+    #[test]
+    fn lists_named_views() {
+        let keys = [
+            "1:public",
+            "1:public#Billing",
+            "1:public#Auth",
+            "2:public#Other",
+        ]
+        .into_iter()
+        .map(String::from);
+        assert_eq!(view_names("1:public", keys), vec!["Auth", "Billing"]);
     }
 
     #[test]

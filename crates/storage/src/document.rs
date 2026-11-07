@@ -33,6 +33,13 @@ pub(crate) fn decode_serde<T: DeserializeOwned>(value: Value) -> Result<Decoded<
         .map_err(|error| error.to_string())
 }
 
+pub(crate) fn decode_map<T: DeserializeOwned>(mut value: Value) -> Result<Decoded<T>, String> {
+    if let Value::Object(map) = &mut value {
+        map.remove("version");
+    }
+    decode_serde(value)
+}
+
 pub(crate) fn decode_items<T: DeserializeOwned>(items: Vec<Value>) -> (Vec<T>, usize) {
     let total = items.len();
     let decoded: Vec<T> = items

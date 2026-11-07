@@ -62,6 +62,12 @@ pub struct SchemaDiagram {
     hit: usize,
     current: Option<(usize, Option<usize>)>,
     annotations: Vec<Annotation>,
+    hidden: Vec<String>,
+    view: Option<String>,
+    views: Vec<String>,
+    structures: Vec<TableStructure>,
+    naming: Option<Entity<TextInput>>,
+    _naming: Option<gpui::Subscription>,
     editing: Option<(usize, Entity<TextInput>)>,
     _editing: Option<gpui::Subscription>,
     search: Entity<TextInput>,
@@ -276,6 +282,12 @@ impl SchemaDiagram {
             hit: 0,
             current: None,
             annotations: Vec::new(),
+            hidden: Vec::new(),
+            view: None,
+            views: Vec::new(),
+            structures: Vec::new(),
+            naming: None,
+            _naming: None,
             editing: None,
             _editing: None,
             search,
@@ -286,12 +298,152 @@ impl SchemaDiagram {
         this
     }
 
-    fn layout_key(&self) -> String {
+    fn base_key(&self) -> String {
         format!(
             "{}:{}",
             self.connection.0,
             self.schema.as_deref().unwrap_or("")
         )
+    }
+
+    fn layout_key(&self) -> String {
+        match self.view.as_deref() {
+            Some(view) => format!(
+                "{}{}{view}",
+                self.base_key(),
+                crate::annotations::VIEW_SEPARATOR
+            ),
+            None => self.base_key(),
+        }
+    }
+
+    fn refresh_views(&mut self, cx: &App) {
+        let storage = Session::global(cx).read(cx).storage().clone();
+        let saved: Saved = storage.load_diagrams::<Saved>().value;
+        let notes: NotesStore = storage.load_diagram_notes::<NotesStore>().value;
+        self.views = crate::annotations::view_names(
+            &self.base_key(),
+            saved.keys().cloned().chain(notes.keys().cloned()),
+        );
+    }
+
+    fn rebuild(&mut self, cx: &mut Context<Self>) {
+        let storage = Session::global(cx).read(cx).storage().clone();
+        let saved: Saved = storage.load_diagrams::<Saved>().value;
+        let notes: NotesStore = storage.load_diagram_notes::<NotesStore>().value;
+        let doc = notes.get(&self.layout_key()).cloned().unwrap_or_default();
+        self.annotations = doc.annotations;
+        self.hidden = doc.hidden;
+        let visible: Vec<TableStructure> = self
+            .structures
+            .iter()
+            .filter(|structure| {
+                let key = if structure.schema.is_empty() {
+                    structure.name.to_string()
+                } else {
+                    format!("{}.{}", structure.schema, structure.name)
+                };
+                !self.hidden.contains(&key)
+            })
+            .cloned()
+            .collect();
+        let (tables, edges) = build_tables(&visible);
+        self.editing = None;
+        self._editing = None;
+        self.current = None;
+        self.apply(tables, edges, saved.get(&self.layout_key()));
+        self.refresh_views(cx);
+        cx.notify();
+    }
+
+    fn switch_view(&mut self, view: Option<String>, cx: &mut Context<Self>) {
+        if self.view == view {
+            return;
+        }
+        self.view = view;
+        self.rebuild(cx);
+    }
+
+    fn start_naming(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = cx.new(|cx| {
+            TextInput::new(cx)
+                .compact()
+                .placeholder(t("View name, then Enter"))
+        });
+        input.read(cx).focus(window);
+        let subscription = cx.subscribe(&input, |this, input, event: &TextInputEvent, cx| {
+            if let TextInputEvent::Submitted = event {
+                let name: String = input
+                    .read(cx)
+                    .text()
+                    .trim()
+                    .chars()
+                    .filter(|ch| *ch != crate::annotations::VIEW_SEPARATOR)
+                    .take(60)
+                    .collect();
+                this.naming = None;
+                this._naming = None;
+                if !name.is_empty() {
+                    this.save_view_as(name, cx);
+                }
+                cx.notify();
+            }
+        });
+        self.naming = Some(input);
+        self._naming = Some(subscription);
+        cx.notify();
+    }
+
+    fn save_view_as(&mut self, name: String, cx: &mut Context<Self>) {
+        self.view = Some(name);
+        self.save_layout(cx);
+        self.save_annotations(cx);
+        self.refresh_views(cx);
+        cx.notify();
+    }
+
+    fn delete_view(&mut self, cx: &mut Context<Self>) {
+        if self.view.is_none() {
+            return;
+        }
+        let key = self.layout_key();
+        let storage = Session::global(cx).read(cx).storage().clone();
+        let mut saved: Saved = storage.load_diagrams::<Saved>().value;
+        saved.remove(&key);
+        let mut notes: NotesStore = storage.load_diagram_notes::<NotesStore>().value;
+        notes.remove(&key);
+        if let Err(error) = storage
+            .save_diagrams(&saved)
+            .and_then(|()| storage.save_diagram_notes(&notes))
+        {
+            session::notify(
+                cx,
+                domain::NotificationLevel::Warning,
+                t("Couldn't delete the view"),
+                error.to_string(),
+            );
+        }
+        self.view = None;
+        self.rebuild(cx);
+    }
+
+    fn hide_table(&mut self, ix: usize, cx: &mut Context<Self>) {
+        let Some(table) = self.tables.get(ix) else {
+            return;
+        };
+        let key = table.key();
+        if !self.hidden.contains(&key) {
+            self.hidden.push(key);
+        }
+        self.save_layout(cx);
+        self.save_annotations(cx);
+        self.rebuild(cx);
+    }
+
+    fn show_hidden(&mut self, cx: &mut Context<Self>) {
+        self.hidden.clear();
+        self.save_annotations(cx);
+        self.rebuild(cx);
     }
 
     fn connection_name(&self, cx: &App) -> String {
@@ -372,29 +524,10 @@ impl SchemaDiagram {
                     structures.push(structure);
                 }
             }
-            let (tables, edges) = build_tables(&structures);
-            let saved: Saved = cx
-                .update(|cx| {
-                    Session::global(cx)
-                        .read(cx)
-                        .storage()
-                        .load_diagrams::<Saved>()
-                        .value
-                })
-                .unwrap_or_default();
-            let notes: NotesStore = cx
-                .update(|cx| {
-                    Session::global(cx)
-                        .read(cx)
-                        .storage()
-                        .load_diagram_notes::<NotesStore>()
-                        .value
-                })
-                .unwrap_or_default();
             this.update(cx, |this, cx| {
                 this.truncated = truncated;
-                this.annotations = notes.get(&this.layout_key()).cloned().unwrap_or_default();
-                this.apply(tables, edges, saved.get(&this.layout_key()));
+                this.structures = structures;
+                this.rebuild(cx);
                 this.loading = None;
                 cx.emit(ItemEvent::UpdateTab);
                 cx.notify();
@@ -444,10 +577,16 @@ impl SchemaDiagram {
     fn save_annotations(&self, cx: &mut App) {
         let storage = Session::global(cx).read(cx).storage().clone();
         let mut notes: NotesStore = storage.load_diagram_notes::<NotesStore>().value;
-        if self.annotations.is_empty() {
+        if self.annotations.is_empty() && self.hidden.is_empty() && self.view.is_none() {
             notes.remove(&self.layout_key());
         } else {
-            notes.insert(self.layout_key(), self.annotations.clone());
+            notes.insert(
+                self.layout_key(),
+                crate::annotations::ViewDoc {
+                    annotations: self.annotations.clone(),
+                    hidden: self.hidden.clone(),
+                },
+            );
         }
         if let Err(error) = storage.save_diagram_notes(&notes) {
             session::notify(
@@ -1227,7 +1366,8 @@ impl SchemaDiagram {
                     .context_menu({
                         let weak = cx.entity().downgrade();
                         move |menu, _, _| {
-                            let (data, structure) = (weak.clone(), weak.clone());
+                            let (data, structure, hide) =
+                                (weak.clone(), weak.clone(), weak.clone());
                             menu.entry(t("Open data"), Some(IconName::Table), move |window, cx| {
                                 let action = data
                                     .upgrade()
@@ -1246,6 +1386,14 @@ impl SchemaDiagram {
                                     if let Some(action) = action {
                                         window.dispatch_action(action, cx);
                                     }
+                                },
+                            )
+                            .separator()
+                            .entry(
+                                t("Hide from this view"),
+                                Some(IconName::EyeOff),
+                                move |_, cx| {
+                                    hide.update(cx, |this, cx| this.hide_table(ix, cx)).ok();
                                 },
                             )
                         }
@@ -1479,6 +1627,71 @@ impl SchemaDiagram {
         (areas, notes, editor)
     }
 
+    fn render_view_select(&self, cx: &mut Context<Self>) -> Select {
+        let weak = cx.entity().downgrade();
+        let label = match self.view.as_deref() {
+            Some(view) => format!("{} · {view}", t("View")),
+            None => format!("{} · {}", t("View"), t("Default")),
+        };
+        let mut options = Vec::new();
+        let default = weak.clone();
+        options.push(
+            SelectOption::new(t("Default"))
+                .selected(self.view.is_none())
+                .on_select(move |_, cx| {
+                    default
+                        .update(cx, |this, cx| this.switch_view(None, cx))
+                        .ok();
+                }),
+        );
+        for name in &self.views {
+            let pick = weak.clone();
+            let chosen = name.clone();
+            options.push(
+                SelectOption::new(SharedString::from(name.clone()))
+                    .selected(self.view.as_deref() == Some(name.as_str()))
+                    .on_select(move |_, cx| {
+                        pick.update(cx, |this, cx| this.switch_view(Some(chosen.clone()), cx))
+                            .ok();
+                    }),
+            );
+        }
+        let save = weak.clone();
+        options.push(
+            SelectOption::new(t("Save as new view…"))
+                .icon(IconName::Plus)
+                .on_select(move |window, cx| {
+                    save.update(cx, |this, cx| this.start_naming(window, cx))
+                        .ok();
+                }),
+        );
+        if !self.hidden.is_empty() {
+            let show = weak.clone();
+            options.push(
+                SelectOption::new(t("Show hidden tables"))
+                    .icon(IconName::Eye)
+                    .detail(self.hidden.len().to_string())
+                    .on_select(move |_, cx| {
+                        show.update(cx, |this, cx| this.show_hidden(cx)).ok();
+                    }),
+            );
+        }
+        if self.view.is_some() {
+            let delete = weak;
+            options.push(
+                SelectOption::new(t("Delete this view"))
+                    .icon(IconName::Trash)
+                    .on_select(move |_, cx| {
+                        delete.update(cx, |this, cx| this.delete_view(cx)).ok();
+                    }),
+            );
+        }
+        Select::new("er-view", label)
+            .icon(IconName::Layers)
+            .size(ButtonSize::Compact)
+            .options(options)
+    }
+
     fn render_minimap(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
         let (left, top, right, bottom) = self.world_bounds(None);
@@ -1601,6 +1814,12 @@ impl SchemaDiagram {
                 Label::new(summary)
                     .size(LabelSize::XSmall)
                     .color(Color::Muted),
+            )
+            .child(self.render_view_select(cx))
+            .children(
+                self.naming
+                    .clone()
+                    .map(|input| div().w(rems_from_px(180.)).child(input)),
             )
             .child(div().flex_1())
             .child(div().w(rems_from_px(220.)).child(self.search.clone()))

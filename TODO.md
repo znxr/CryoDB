@@ -136,11 +136,14 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Translate the main dynamic messages (query results, row counts, relative times, status bar, notifications) and the Results, Messages and Plan tabs
 - [ ] Translate the remaining dynamic messages (explorer, transfer, compare, table structure, console)
 
+- [ ] Hide the tab tooltip when its context menu opens (the tooltip covers the first menu entry)
+
 ### Schema diagram (CryoDB parity)
 
 - [ ] Edit from the diagram: create and rename tables, add, alter and drop columns, draw foreign keys (composite with Shift), pending changes with undo/redo, applied atomically
 - [x] Areas with colours and notes (drag, resize, retitle, recolor, delete; saved per diagram; included in SVG/PNG export)
-- [ ] Saved diagrams by name (per connection and database), listed in Settings
+- [x] Saved diagram views by name (own positions, notes and hidden tables)
+- [ ] List saved diagram views in Settings
 - [x] PNG export, fit to selection, search tables and columns with next/previous
 - [x] One-to-one vs many-to-one relations, constraint names on lines, unique/index markers on columns
 - [ ] AI diagram agent (focus, arrange, areas, notes, schema changes queued for review)
