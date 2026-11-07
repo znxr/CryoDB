@@ -137,6 +137,21 @@ pub fn validate(params: &SshParams, target_host: &str) -> Result<(), DbError> {
     if params.port == 0 {
         return Err(tunnel_error("the SSH port must be between 1 and 65535."));
     }
+    if cfg!(not(unix))
+        && params.auth != SshAuth::Agent
+        && params
+            .jump_host
+            .as_deref()
+            .is_some_and(|jump| !jump.trim().is_empty())
+        && params
+            .secret
+            .as_deref()
+            .is_some_and(|secret| !secret.is_empty())
+    {
+        return Err(tunnel_error(
+            "jump hosts with an SSH password or passphrase are not supported on this system yet. Use ssh-agent instead.",
+        ));
+    }
     match params.auth {
         SshAuth::Key => {
             let Some(path) = params.key_path.as_deref() else {
@@ -275,7 +290,7 @@ fn secret_dir() -> PathBuf {
         .join("cryo-ssh")
 }
 
-fn write_secret(secret: &str) -> Result<PathBuf, DbError> {
+fn create_secret_file() -> Result<PathBuf, DbError> {
     let dir = secret_dir();
     let mut builder = std::fs::DirBuilder::new();
     builder.recursive(true);
@@ -309,12 +324,46 @@ fn write_secret(secret: &str) -> Result<PathBuf, DbError> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file = options
+    options
         .open(&path)
         .map_err(|error| tunnel_error(format!("cannot write the password file ({error}).")))?;
-    file.write_all(secret.as_bytes())
-        .map_err(|error| tunnel_error(error.to_string()))?;
     Ok(path)
+}
+
+fn bind_secret(path: &Path, pid: u32, secret: &str) -> Result<(), DbError> {
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(path)
+        .map_err(|error| tunnel_error(format!("cannot write the password file ({error}).")))?;
+    file.write_all(format!("{pid}\n{secret}").as_bytes())
+        .map_err(|error| tunnel_error(error.to_string()))
+}
+
+const BIND_WAIT: Duration = Duration::from_secs(5);
+
+fn read_bound_secret(path: &Path) -> Option<(u32, String)> {
+    let started = Instant::now();
+    loop {
+        let contents = std::fs::read_to_string(path).ok()?;
+        if let Some((pid, secret)) = contents.split_once('\n') {
+            return Some((pid.trim().parse().ok()?, secret.to_string()));
+        }
+        if started.elapsed() > BIND_WAIT {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(25));
+    }
+}
+
+#[cfg(unix)]
+fn asked_by(pid: u32) -> bool {
+    u32::try_from(unsafe { libc::getppid() }).is_ok_and(|parent| parent == pid)
+}
+
+#[cfg(not(unix))]
+fn asked_by(_pid: u32) -> bool {
+    true
 }
 
 pub fn parse_openssh_version(text: &str) -> Option<(u32, u32)> {
@@ -399,7 +448,7 @@ pub async fn open(
         connect_timeout,
     );
     let secret_file = match params.secret.as_deref().filter(|secret| !secret.is_empty()) {
-        Some(secret) if params.auth != SshAuth::Agent => Some(write_secret(secret)?),
+        Some(_) if params.auth != SshAuth::Agent => Some(create_secret_file()?),
         _ => None,
     };
     let mut command = Command::new(ssh_program());
@@ -439,6 +488,16 @@ pub async fn open(
             )));
         }
     };
+    if let (Some(path), Some(secret)) = (secret_file.as_ref(), params.secret.as_deref()) {
+        let bound = child
+            .id()
+            .ok_or_else(|| tunnel_error("ssh exited before it could be authenticated."))
+            .and_then(|pid| bind_secret(path, pid, secret));
+        if let Err(error) = bound {
+            let _ = std::fs::remove_file(path);
+            return Err(error);
+        }
+    }
     let mut tunnel = Tunnel {
         child,
         secret_file,
@@ -517,9 +576,12 @@ pub fn askpass_main() -> Option<i32> {
     if !prompt_wants_secret(&prompt) || !secret_file_is_private(&path) {
         return Some(1);
     }
-    let Ok(secret) = std::fs::read_to_string(&path) else {
+    let Some((pid, secret)) = read_bound_secret(&path) else {
         return Some(1);
     };
+    if !asked_by(pid) {
+        return Some(1);
+    }
     let mut stdout = std::io::stdout();
     if stdout.write_all(secret.as_bytes()).is_err() || stdout.write_all(b"\n").is_err() {
         return Some(1);
@@ -571,6 +633,21 @@ mod tests {
         assert_eq!(args.last().map(String::as_str), Some("bastion.example.com"));
         let ipv6 = ssh_arguments(&params(), 1, "::1", 5432, Duration::from_secs(10));
         assert!(ipv6.iter().any(|arg| arg == "127.0.0.1:1:[::1]:5432"));
+    }
+
+    #[test]
+    fn secrets_are_bound_to_the_outer_ssh_process() {
+        let dir = std::env::temp_dir().join(format!("cryo-askpass-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("secret");
+        std::fs::write(&path, "").unwrap();
+        bind_secret(&path, 4242, "pa\nss").unwrap();
+        assert_eq!(
+            read_bound_secret(&path),
+            Some((4242, String::from("pa\nss")))
+        );
+        assert!(!asked_by(4242) || cfg!(not(unix)));
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
