@@ -42,6 +42,21 @@ pub struct OpenStructure {
     pub name: SharedString,
 }
 
+#[derive(Clone, PartialEq, Debug)]
+pub enum StructureFocus {
+    Ddl,
+    Column(SharedString),
+    AlterColumn(SharedString),
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct OpenStructureAt {
+    pub connection: ConnectionId,
+    pub name: SharedString,
+    pub focus: StructureFocus,
+}
+
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = workspace, no_json)]
 pub struct OpenSql {

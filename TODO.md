@@ -42,7 +42,7 @@ of the new design for real. No design feature is dropped.
 - [x] Results grid on real result sets (filters, pagination, export CSV/XLSX/JSON/SQL/Markdown)
   - [x] Server-side pages for SELECTs with a trailing LIMIT / FETCH / TOP or cut by the row limit: COUNT(*) total, LIMIT/OFFSET navigation (Ctrl+PageUp/PageDown), page size, absolute row numbers
   - [x] Server-side sort and filter on paged results: the base query is wrapped with WHERE/ORDER BY, totals and pages follow the filters, edits keep working
-- [x] Table structure from the real catalog (column/trigger toggles still local only)
+- [x] Table structure from the real catalog; NULL and trigger toggles run real ALTER statements
 - [x] History, saved queries, console and notifications driven by real events
 - [x] Settings persisted and applied (UI font, editor font and density live)
 - [x] Workspace state restored on start (tabs, active tab, active connection)
@@ -73,7 +73,7 @@ of the new design for real. No design feature is dropped.
   - [x] Insert and duplicate rows (Insert, Ctrl+D), saved with the other changes and reloaded for generated keys
   - [x] Undo/redo history for pending changes (Ctrl+Z, Ctrl+Shift+Z / Ctrl+Y, toolbar buttons)
   - [x] Grid scrollbars (drag, track click) and keyboard navigation that keeps the active cell in view on both axes
-- [ ] Alter column type, nullability and default from the table menu
+- [x] Alter column type, nullability and default (structure column menu, NULL checkbox, explorer column menu) with SQL preview; keeps MySQL AUTO_INCREMENT/ON UPDATE/COMMENT
 - [x] Table filters: any/all matching, raw SQL condition, filter badge in the bottom bar, ≥ ≤ starts/ends with
 - [x] Cell menu: filter by value, exclude value, start a filter on the column
 - [x] Keyboard paging (Ctrl+Arrow, Ctrl+Alt+Home/End)
@@ -83,7 +83,7 @@ of the new design for real. No design feature is dropped.
 - [ ] Vector columns display and inspector, "Find similar rows"
 - [ ] Semantic search with embeddings (OpenAI, Voyage, Ollama)
 - [ ] PostgreSQL roles management
-- [ ] DDL viewer for the current table
+- [x] DDL viewer for the current table (explorer "View DDL")
 - [x] Rename query tabs (menu or double-click, renames the saved query too); tab icons per kind
 - [ ] AI modes: Ask, Draft to editor, Run read-only; reasoning rendering; activity status
 - [x] Learn from feedback: thumbs up/down (with an optional reason on thumbs down) are kept locally and guide later answers through the system prompt; opt-out in Settings

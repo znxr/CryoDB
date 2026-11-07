@@ -1,12 +1,12 @@
 use std::{rc::Rc, sync::Arc};
 
+use actions::workspace::StructureFocus;
 use domain::{
-    ConnectionId, ConsoleLevel, DriverKind, ObjectKind, QueryLanguage, TableKind, TableStats,
-    TableStructure,
+    ConnectionId, DriverKind, ObjectKind, QueryLanguage, TableKind, TableStats, TableStructure,
 };
 use gpui::{EventEmitter, FocusHandle, Focusable, Task};
 use session::{
-    ConsoleStore, Session,
+    Session,
     db::{CancelToken, ExecuteOptions},
     sql_text::qualified_ident,
 };
@@ -145,6 +145,8 @@ pub struct TableStructureItem {
     pub(crate) maintenance: Option<Maintenance>,
     pub(crate) diagram: crate::diagram::DiagramState,
     pub(crate) relations_view: crate::diagram::RelationsView,
+    pending_focus: Option<StructureFocus>,
+    pending_alter: Option<usize>,
     focus_handle: FocusHandle,
     refresh_task: Option<Task<()>>,
     maintenance_task: Option<Task<()>>,
@@ -186,6 +188,8 @@ impl TableStructureItem {
             maintenance: None,
             diagram: crate::diagram::DiagramState::default(),
             relations_view: crate::diagram::RelationsView::default(),
+            pending_focus: None,
+            pending_alter: None,
             focus_handle: cx.focus_handle(),
             refresh_task: None,
             maintenance_task: None,
@@ -246,19 +250,6 @@ impl TableStructureItem {
         self.language(cx) == QueryLanguage::Sql
     }
 
-    fn log_statement(&self, statement: String, duration_ms: Option<u32>, cx: &mut App) {
-        let source = self.connection_name(cx);
-        ConsoleStore::global(cx).update(cx, |console, cx| {
-            console.push(
-                ConsoleLevel::Query,
-                source.to_string(),
-                statement,
-                duration_ms,
-                cx,
-            )
-        });
-    }
-
     pub(crate) fn object_kind(&self) -> ObjectKind {
         match self.structure.kind {
             TableKind::Table => ObjectKind::Table,
@@ -271,6 +262,32 @@ impl TableStructureItem {
         if self.tab != tab {
             self.tab = tab;
             cx.notify();
+        }
+    }
+
+    pub fn focus_on(&mut self, focus: StructureFocus, cx: &mut Context<Self>) {
+        if !self.loaded {
+            self.pending_focus = Some(focus);
+            return;
+        }
+        match focus {
+            StructureFocus::Ddl => self.set_tab(StructureTab::Ddl, cx),
+            StructureFocus::Column(name) => self.select_column(&name, cx),
+            StructureFocus::AlterColumn(name) => {
+                self.select_column(&name, cx);
+                if self.can_alter_columns(cx) {
+                    self.pending_alter = self.selected_column;
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    pub(crate) fn take_pending_alter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(ix) = self.pending_alter.take() {
+            cx.defer_in(window, move |this, window, cx| {
+                this.alter_column(ix, false, window, cx);
+            });
         }
     }
 
@@ -311,6 +328,9 @@ impl TableStructureItem {
                         this.loaded = true;
                         this.reset_diagram();
                         this.error = None;
+                        if let Some(focus) = this.pending_focus.take() {
+                            this.focus_on(focus, cx);
+                        }
                     }
                     Err(error) => this.error = Some(SharedString::from(error.to_string())),
                 }
@@ -361,34 +381,60 @@ impl TableStructureItem {
         }));
     }
 
-    pub(crate) fn toggle_nullable(&mut self, ix: usize, cx: &mut Context<Self>) {
-        let table = self.qualified_name();
-        let structure = Rc::make_mut(&mut self.structure);
-        let Some(column) = structure.columns.get_mut(ix) else {
-            return;
-        };
-        column.nullable = !column.nullable;
-        let clause = if column.nullable {
-            "DROP NOT NULL"
-        } else {
-            "SET NOT NULL"
-        };
-        let statement = format!("ALTER TABLE {table} ALTER COLUMN {} {clause};", column.name);
-        self.log_statement(statement, None, cx);
-        cx.notify();
+    pub(crate) fn can_alter_columns(&self, cx: &App) -> bool {
+        self.structure.kind == TableKind::Table
+            && self
+                .driver(cx)
+                .is_some_and(session::schema_sql::supports_alter_column)
+    }
+
+    pub(crate) fn trigger_statement(&self, ix: usize, cx: &App) -> Option<String> {
+        let trigger = self.structure.triggers.get(ix)?;
+        session::schema_sql::trigger_toggle_sql(
+            self.driver(cx)?,
+            &self.structure.schema,
+            &self.structure.name,
+            &trigger.name,
+            !trigger.enabled,
+        )
     }
 
     pub(crate) fn toggle_trigger(&mut self, ix: usize, cx: &mut Context<Self>) {
-        let table = self.qualified_name();
-        let structure = Rc::make_mut(&mut self.structure);
-        let Some(trigger) = structure.triggers.get_mut(ix) else {
+        if self.maintenance_task.is_some() {
+            return;
+        }
+        let Some(statement) = self.trigger_statement(ix, cx) else {
             return;
         };
-        trigger.enabled = !trigger.enabled;
-        let verb = if trigger.enabled { "ENABLE" } else { "DISABLE" };
-        let statement = format!("ALTER TABLE {table} {verb} TRIGGER {};", trigger.name);
-        self.log_statement(statement, None, cx);
-        cx.notify();
+        let connection = self.connection;
+        let run = Session::global(cx).update(cx, |session, cx| {
+            session.execute(
+                connection,
+                statement,
+                ExecuteOptions::default(),
+                CancelToken::new(),
+                cx,
+            )
+        });
+        self.maintenance_task = Some(cx.spawn(async move |this, cx| {
+            let failure = match run.await {
+                Ok(outcomes) => outcomes
+                    .iter()
+                    .find_map(|outcome| outcome.error().map(ToString::to_string)),
+                Err(error) => Some(error.to_string()),
+            };
+            this.update(cx, |this, cx| {
+                this.maintenance_task = None;
+                match failure {
+                    Some(message) => {
+                        this.error = Some(SharedString::from(message));
+                        cx.notify();
+                    }
+                    None => this.refresh(cx),
+                }
+            })
+            .ok();
+        }));
     }
 
     fn tab_count(&self, tab: StructureTab) -> Option<usize> {
@@ -544,7 +590,8 @@ impl Item for TableStructureItem {
 }
 
 impl Render for TableStructureItem {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.take_pending_alter(window, cx);
         let colors = cx.theme().colors;
         let header = self.render_header(cx);
         let tabs = self.loaded.then(|| self.render_tabs(cx));

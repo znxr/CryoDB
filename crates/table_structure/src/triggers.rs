@@ -49,6 +49,7 @@ impl TableStructureItem {
             let statement = SharedString::from(create_statement(trigger, &qualified));
             let function = SharedString::from(trigger.function.to_string());
             let enabled = trigger.enabled;
+            let togglable = self.trigger_statement(ix, cx).is_some();
             let menu = {
                 let name = name.clone();
                 let statement = statement.clone();
@@ -69,6 +70,7 @@ impl TableStructureItem {
                             } else {
                                 IconName::Play
                             })
+                            .disabled(!togglable)
                             .on_click(move |_, cx| {
                                 weak.update(cx, |this, cx| this.toggle_trigger(ix, cx)).ok();
                             }),
@@ -107,9 +109,13 @@ impl TableStructureItem {
                 .context_menu(menu)
                 .child(cell(Some(ENABLED)).child({
                     let weak = weak.clone();
-                    Switch::new(("trigger-switch", ix), enabled).on_click(move |_, _, cx| {
-                        weak.update(cx, |this, cx| this.toggle_trigger(ix, cx)).ok();
-                    })
+                    div().when(!togglable, |this| this.opacity(0.5)).child(
+                        Switch::new(("trigger-switch", ix), enabled).on_click(move |_, _, cx| {
+                            if togglable {
+                                weak.update(cx, |this, cx| this.toggle_trigger(ix, cx)).ok();
+                            }
+                        }),
+                    )
                 }))
                 .child(
                     cell(Some(NAME)).child(

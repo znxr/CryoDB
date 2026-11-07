@@ -45,6 +45,7 @@ impl TableStructureItem {
         let table = self.table.clone();
         let sql = self.is_sql(cx);
         let weak = cx.entity().downgrade();
+        let alterable = self.can_alter_columns(cx);
 
         let header = header_row(cx)
             .child(header_cell("#", Some(POSITION)))
@@ -123,6 +124,7 @@ impl TableStructureItem {
                 let qualified = qualified.clone();
                 let table = table.clone();
                 let fk_target = fk_target.clone();
+                let alter = weak.clone();
                 move |menu: ContextMenu, _: &mut Window, _: &mut Context<ContextMenu>| {
                     let menu = menu
                         .header(name.clone())
@@ -143,35 +145,49 @@ impl TableStructureItem {
                     if !sql {
                         return menu;
                     }
-                    menu.separator()
-                        .action(
-                            "Add index…",
-                            Some(IconName::Zap),
-                            draft(
+                    let alter = alter.clone();
+                    let menu = menu.separator();
+                    let menu = if alterable {
+                        menu.entry(
+                            "Alter column…",
+                            Some(IconName::Settings),
+                            move |window, cx| {
+                                alter
+                                    .update(cx, |this, cx| this.alter_column(ix, false, window, cx))
+                                    .ok();
+                            },
+                        )
+                    } else {
+                        menu
+                    };
+                    menu.action(
+                        "Add index…",
+                        Some(IconName::Zap),
+                        draft(
+                            connection,
+                            format!("{table}_{name}_idx.sql"),
+                            format!("CREATE INDEX {table}_{name}_idx ON {qualified} ({name});"),
+                        ),
+                    )
+                    .action(
+                        "Rename…",
+                        Some(IconName::Pencil),
+                        draft(
+                            connection,
+                            format!("rename-{name}.sql"),
+                            format!("ALTER TABLE {qualified} RENAME COLUMN {name} TO {name};"),
+                        ),
+                    )
+                    .item(
+                        ContextMenuItem::new("Drop column…")
+                            .icon(IconName::Trash)
+                            .danger()
+                            .action(draft(
                                 connection,
-                                format!("{table}_{name}_idx.sql"),
-                                format!("CREATE INDEX {table}_{name}_idx ON {qualified} ({name});"),
-                            ),
-                        )
-                        .action(
-                            "Rename…",
-                            Some(IconName::Pencil),
-                            draft(
-                                connection,
-                                format!("rename-{name}.sql"),
-                                format!("ALTER TABLE {qualified} RENAME COLUMN {name} TO {name};"),
-                            ),
-                        )
-                        .item(
-                            ContextMenuItem::new("Drop column…")
-                                .icon(IconName::Trash)
-                                .danger()
-                                .action(draft(
-                                    connection,
-                                    format!("drop-{name}.sql"),
-                                    format!("ALTER TABLE {qualified} DROP COLUMN {name};"),
-                                )),
-                        )
+                                format!("drop-{name}.sql"),
+                                format!("ALTER TABLE {qualified} DROP COLUMN {name};"),
+                            )),
+                    )
                 }
             };
 
@@ -220,10 +236,12 @@ impl TableStructureItem {
                 )
                 .child(cell(Some(NULLABLE)).child({
                     let weak = weak.clone();
-                    Checkbox::new(("nullable", ix), column.nullable).on_click(move |_, _, cx| {
-                        weak.update(cx, |this, cx| this.toggle_nullable(ix, cx))
-                            .ok();
-                    })
+                    Checkbox::new(("nullable", ix), column.nullable)
+                        .disabled(!alterable)
+                        .on_click(move |_, window, cx| {
+                            weak.update(cx, |this, cx| this.alter_column(ix, true, window, cx))
+                                .ok();
+                        })
                 }))
                 .child(
                     cell(Some(DEFAULT)).child(match &column.default {

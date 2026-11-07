@@ -1,4 +1,6 @@
-use actions::workspace::{EditConnection, OpenSql, OpenStructure, OpenTable};
+use actions::workspace::{
+    EditConnection, OpenSql, OpenStructure, OpenStructureAt, OpenTable, StructureFocus,
+};
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
 use session::{ENVIRONMENTS, Session, environment_name};
@@ -246,6 +248,16 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             .boxed_clone(),
         )
         .action(
+            "View DDL",
+            Some(IconName::FileCode),
+            OpenStructureAt {
+                connection,
+                name: name.clone(),
+                focus: StructureFocus::Ddl,
+            }
+            .boxed_clone(),
+        )
+        .action(
             "Query in new tab",
             Some(IconName::FilePlus),
             open_sql(connection, format!("{name}.sql"), select.clone()),
@@ -275,17 +287,32 @@ fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
             format!("SELECT *\nFROM {table}\nWHERE {name} = ''\nLIMIT 500;")
         }
     };
+    let menu = menu
+        .action(
+            "Filter rows by…",
+            Some(IconName::ListFilter),
+            open_sql(target.connection, format!("{table}.sql"), sql),
+        )
+        .action(
+            "View structure",
+            Some(IconName::Table2),
+            OpenStructureAt {
+                connection: target.connection,
+                name: table.clone(),
+                focus: StructureFocus::Column(name.clone()),
+            }
+            .boxed_clone(),
+        );
+    if target.language() != QueryLanguage::Sql {
+        return menu;
+    }
     menu.action(
-        "Filter rows by…",
-        Some(IconName::ListFilter),
-        open_sql(target.connection, format!("{table}.sql"), sql),
-    )
-    .action(
-        "View structure",
-        Some(IconName::Table2),
-        OpenStructure {
+        "Alter column…",
+        Some(IconName::Settings),
+        OpenStructureAt {
             connection: target.connection,
             name: table,
+            focus: StructureFocus::AlterColumn(name),
         }
         .boxed_clone(),
     )
