@@ -5,8 +5,8 @@ use std::{
 };
 
 use domain::{
-    Column, ConnectionId, DriverKind, NotificationLevel, ResultSet, TableKind, TableStructure,
-    Value,
+    Column, ConnectionId, DriverKind, Environment, NotificationLevel, ResultSet, TableKind,
+    TableStructure, Value,
 };
 use gpui::{Focusable, Subscription};
 use session::{
@@ -125,6 +125,7 @@ pub(crate) struct EditState {
     pub generation: u64,
     pub task: Option<gpui::Task<()>>,
     pub applying: bool,
+    pub armed: Option<String>,
     pub base: Option<Arc<dyn ResultSet>>,
     pub undo: Vec<Changes>,
     pub redo: Vec<Changes>,
@@ -1112,6 +1113,21 @@ impl ResultsView {
         })
     }
 
+    pub(crate) fn on_production(&self, connection: ConnectionId, cx: &App) -> bool {
+        Session::try_global(cx)
+            .and_then(|session| {
+                session
+                    .read(cx)
+                    .connection(connection)
+                    .map(|connection| connection.environment == Environment::Production)
+            })
+            .unwrap_or(false)
+    }
+
+    pub(crate) fn production_armed(&self) -> bool {
+        self.edit.armed.is_some() && self.edit.armed == self.pending_sql()
+    }
+
     pub(crate) fn apply_changes(&mut self, cx: &mut Context<Self>) {
         self.commit_edit(cx);
         if self.edit.applying || self.changes.is_empty() {
@@ -1125,6 +1141,13 @@ impl ResultsView {
         if statements.is_empty() {
             return;
         }
+        let pending = self.pending_sql();
+        if self.on_production(source.connection, cx) && self.edit.armed != pending {
+            self.edit.armed = pending;
+            cx.notify();
+            return;
+        }
+        self.edit.armed = None;
         self.edit.applying = true;
         cx.emit(ResultsEvent::ApplyChanges {
             connection: source.connection,

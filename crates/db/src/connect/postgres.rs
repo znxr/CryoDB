@@ -57,6 +57,9 @@ pub(crate) async fn options(params: &ConnectParams) -> Result<PgConnectOptions, 
         .filter(|(key, _)| is_setting_name(key.trim()))
         .map(|(key, value)| (key.trim(), value.as_str()))
         .collect();
+    if let Some(zone) = params.timezone_name() {
+        settings.push(("TimeZone", zone));
+    }
     if params.read_only {
         settings.push(("default_transaction_read_only", "on"));
     }
@@ -69,12 +72,22 @@ pub(crate) async fn options(params: &ConnectParams) -> Result<PgConnectOptions, 
 pub(crate) async fn connect(params: &ConnectParams) -> Result<PgPool, DbError> {
     let options = options(params).await?;
     let read_only = params.read_only;
+    let startup = params.startup_statements();
     PgPoolOptions::new()
         .max_connections(POOL_MAX_CONNECTIONS)
         .min_connections(0)
         .acquire_timeout(params.connect_timeout)
         .idle_timeout(POOL_IDLE_TIMEOUT)
         .max_lifetime(POOL_MAX_LIFETIME)
+        .after_connect(move |conn, _| {
+            let startup = startup.clone();
+            Box::pin(async move {
+                for statement in startup {
+                    conn.execute(sqlx::AssertSqlSafe(statement)).await?;
+                }
+                Ok(())
+            })
+        })
         .before_acquire(move |conn, _| {
             Box::pin(async move {
                 if read_only {

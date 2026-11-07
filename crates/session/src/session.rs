@@ -42,6 +42,8 @@ pub struct Session {
     pub(crate) next_attempt: u64,
     workspace: WorkspaceState,
     issues: Vec<String>,
+    pub(crate) keepalive: crate::keepalive::Keepalive,
+    _keepalive: gpui::Task<()>,
     _quit: Subscription,
 }
 
@@ -89,6 +91,7 @@ impl Session {
             .filter(|id| connections.iter().any(|connection| connection.id == *id))
             .or_else(|| connections.first().map(|connection| connection.id));
         let quit = cx.on_app_quit(|this: &mut Self, _| this.shutdown());
+        let keepalive = Self::start_keepalive(cx);
         Self {
             storage,
             connections,
@@ -98,6 +101,8 @@ impl Session {
             next_attempt: 1,
             workspace,
             issues,
+            keepalive: Default::default(),
+            _keepalive: keepalive,
             _quit: quit,
         }
     }

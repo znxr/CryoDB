@@ -10,8 +10,8 @@ use crate::{
     completion::completion_for,
     document::{Cursor, OpenDocument},
     sql::{
-        SNIPPETS, comment, file_name, format_sql, is_commented, split_extension, toggle_comment,
-        uncomment,
+        SNIPPETS, comment, file_name, format_sql_with, is_commented, split_extension,
+        toggle_comment, uncomment,
     },
 };
 
@@ -20,7 +20,7 @@ const PAGE_LINES: isize = 10;
 impl QueryItem {
     pub(crate) fn refresh_completion(&mut self, cx: &App) {
         let doc = &self.document;
-        if doc.has_selection() {
+        if doc.has_selection() || !crate::editor_settings(cx).autocomplete {
             self.completion = None;
             return;
         }
@@ -42,6 +42,7 @@ impl QueryItem {
 
     pub(crate) fn edited(&mut self, cx: &mut Context<Self>) {
         self.pristine = false;
+        self.confirm_run = None;
         self.refresh_completion(cx);
         self.schedule_ghost(cx);
         self.scroll.scroll_to_item(self.document.cursor.line);
@@ -153,6 +154,10 @@ impl QueryItem {
         let keystroke = &event.keystroke;
         let modifiers = &keystroke.modifiers;
         let extend = modifiers.shift;
+        if keystroke.key == "escape" && self.confirm_run.is_some() {
+            self.cancel_confirm(cx);
+            return;
+        }
         if (modifiers.control || modifiers.platform) && !modifiers.alt && !modifiers.function {
             match keystroke.key.as_str() {
                 "home" => self.move_and_refresh(extend, |doc| doc.move_document_start(), cx),
@@ -215,7 +220,8 @@ impl QueryItem {
                 self.edited(cx);
             }
             "tab" => {
-                self.document.insert("    ");
+                let width = usize::from(crate::editor_settings(cx).tab_size.clamp(1, 8));
+                self.document.insert(&" ".repeat(width));
                 self.edited(cx);
             }
             "backspace" => {
@@ -277,7 +283,8 @@ impl QueryItem {
         if !self.can_format(cx) {
             return;
         }
-        let formatted = format_sql(&self.document.doc.text);
+        let uppercase = crate::editor_settings(cx).uppercase_keywords;
+        let formatted = format_sql_with(&self.document.doc.text, uppercase);
         if formatted.as_str() == self.document.doc.text.as_ref() {
             return;
         }

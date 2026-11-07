@@ -113,9 +113,9 @@ Everything still missing to match CryoDB and to make every control in the app do
 
 ### Safety and connections
 
-- [ ] Confirm before running statements that change data on connections with "Confirm writes" on (and always on Production); the profile option is stored but the editor never asks
-- [ ] Run the connection's startup SQL after connecting (stored, never sent)
-- [ ] Apply the keepalive interval (stored, never used)
+- [x] Confirm before running destructive statements (DROP, TRUNCATE, UPDATE/DELETE without WHERE) when "Confirm destructive statements" is on, and before any write on Production; grid saves on Production take a second click
+- [x] Run the connection's startup SQL on every pooled connection; apply the time zone, MySQL charset and query timeout from the connection options
+- [x] Apply the keepalive interval (ping idle connections; reconnect automatically when the setting is on)
 - [ ] SSH tunnels (password, key file, ssh-agent, jump host); today connecting with SSH on fails with "not supported yet"
 - [ ] Authentication methods other than user/password shown in the form: Kerberos/GSSAPI, LDAP, cloud/IAM tokens, Windows (SQL Server), client certificate auth
 
@@ -142,9 +142,11 @@ Everything still missing to match CryoDB and to make every control in the app do
 
 ### Settings that are stored but have no effect
 
-- [ ] Editor: tab size, word wrap, line numbers, highlight active line, format on run
-- [ ] Results: max cell characters
-- [ ] Connections: reconnect automatically, use SSH agent, read-only by default
+- [x] Editor: tab size, line numbers, highlight active line, format on run, autocomplete, uppercase keywords
+- [ ] Editor: word wrap
+- [x] Results: max cell characters
+- [x] Connections: reconnect automatically, read-only by default, confirm destructive default for new connections
+- [ ] Connections: use SSH agent (needs SSH tunnels)
 
 ### Release
 

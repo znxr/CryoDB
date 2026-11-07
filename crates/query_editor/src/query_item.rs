@@ -28,6 +28,7 @@ pub struct QueryItem {
     pub(crate) scroll: ScrollHandle,
     pub(crate) running: Option<Running>,
     pub(crate) pending_run: Option<RunScope>,
+    pub(crate) confirm_run: Option<crate::guard::ConfirmRun>,
     pub(crate) pristine: bool,
     pub(crate) dragging: bool,
     pub(crate) flash: Option<std::ops::Range<usize>>,
@@ -44,6 +45,7 @@ pub struct QueryItem {
     pub(crate) focus_handle: FocusHandle,
     _session_events: Subscription,
     _results_events: Subscription,
+    _settings: Subscription,
 }
 
 impl EventEmitter<ItemEvent> for QueryItem {}
@@ -94,6 +96,7 @@ impl QueryItem {
             scroll: ScrollHandle::new(),
             running: None,
             pending_run: None,
+            confirm_run: None,
             pristine: false,
             dragging: false,
             flash: None,
@@ -110,6 +113,10 @@ impl QueryItem {
             focus_handle: cx.focus_handle(),
             _session_events: session_events,
             _results_events: results_events,
+            _settings: cx.observe_global::<settings::Settings>(|item, cx| {
+                item.refresh_completion(cx);
+                cx.notify();
+            }),
         };
         this.refresh_databases(cx);
         this
@@ -184,6 +191,7 @@ impl QueryItem {
             self.results
                 .update(cx, |results, cx| results.set_connection(None, cx));
             self.pending_run = None;
+            self.confirm_run = None;
             self.databases = None;
             self.refresh_databases(cx);
             self.refresh_completion(cx);
@@ -331,6 +339,7 @@ impl Render for QueryItem {
         let colors = cx.theme().colors;
         let toolbar = self.render_toolbar(cx);
         let split = self.render_split(window, cx);
+        let confirm = self.render_confirm(cx);
         v_flex()
             .key_context("QueryItem")
             .on_action(
@@ -341,6 +350,7 @@ impl Render for QueryItem {
             .size_full()
             .bg(colors.editor)
             .child(toolbar)
+            .children(confirm)
             .child(split)
     }
 }

@@ -151,14 +151,19 @@ fn normalize_indent(line: &str) -> String {
     format!("{}{rest}", " ".repeat(width))
 }
 
-pub(crate) fn format_sql(text: &str) -> String {
+pub(crate) fn format_sql_with(text: &str, uppercase: bool) -> String {
     let mut split = Vec::new();
     for line in text.split('\n') {
         split_clauses(line.trim_end(), &mut split);
     }
     let mut out: Vec<String> = Vec::with_capacity(split.len());
     for line in split {
-        let line = uppercase_keywords(&normalize_indent(&line));
+        let line = normalize_indent(&line);
+        let line = if uppercase {
+            uppercase_keywords(&line)
+        } else {
+            line
+        };
         let blank = line.is_empty();
         if blank && out.last().is_none_or(|last| last.is_empty()) {
             continue;

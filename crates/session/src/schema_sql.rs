@@ -192,7 +192,7 @@ fn mysql_attributes(ddl: &str, column: &str) -> String {
     if let Some(start) = upper.find("ON UPDATE ") {
         let rest = &line[start + "ON UPDATE ".len()..];
         let expression: String = rest
-            .split(|ch: char| ch == ' ' || ch == ',')
+            .split([' ', ','])
             .next()
             .unwrap_or_default()
             .to_string();

@@ -271,7 +271,6 @@ pub fn empty_table_sql(target: DriverKind, schema: &str, table: &str) -> String 
 fn collect_tables(
     objects: &[SchemaObject],
     container: Option<&Arc<str>>,
-    database: Option<&Arc<str>>,
     active: Option<&str>,
     out: &mut Vec<(String, String)>,
 ) {
@@ -279,19 +278,11 @@ fn collect_tables(
         match object.kind {
             ObjectKind::Database => {
                 if active.is_none_or(|active| *active == *object.name) {
-                    collect_tables(
-                        &object.children,
-                        Some(&object.name),
-                        Some(&object.name),
-                        active,
-                        out,
-                    );
+                    collect_tables(&object.children, Some(&object.name), active, out);
                 }
             }
-            ObjectKind::Schema => {
-                collect_tables(&object.children, Some(&object.name), database, active, out)
-            }
-            ObjectKind::Group => collect_tables(&object.children, container, database, active, out),
+            ObjectKind::Schema => collect_tables(&object.children, Some(&object.name), active, out),
+            ObjectKind::Group => collect_tables(&object.children, container, active, out),
             ObjectKind::Table => out.push((
                 container.map(|name| name.to_string()).unwrap_or_default(),
                 object.name.to_string(),
@@ -310,12 +301,11 @@ impl Session {
         collect_tables(
             &connection.objects,
             None,
-            None,
             connection.database.as_deref(),
             &mut tables,
         );
         if tables.is_empty() {
-            collect_tables(&connection.objects, None, None, None, &mut tables);
+            collect_tables(&connection.objects, None, None, &mut tables);
         }
         tables
     }

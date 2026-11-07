@@ -774,6 +774,21 @@ impl Session {
             .database
             .clone()
             .or_else(|| connection.database.as_deref().map(str::to_string));
+        let timeout = connection
+            .profile
+            .options
+            .query_timeout_secs
+            .filter(|secs| *secs > 0);
+        let timed_out = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let watchdog = timeout.map(|secs| {
+            let cancel = cancel.clone();
+            let timed_out = timed_out.clone();
+            runtime::spawn(async move {
+                runtime::sleep(Duration::from_secs(u64::from(secs))).await;
+                timed_out.store(true, std::sync::atomic::Ordering::SeqCst);
+                cancel.cancel();
+            })
+        });
         let storage = self.storage.clone();
         let script = sql.clone();
         let receiver = runtime::spawn_result(async move {
@@ -783,6 +798,9 @@ impl Session {
                 Some(db_session) => db_session.execute(&script, options, cancel).await,
                 None => client.execute(&script, options, cancel).await,
             };
+            if let Some(watchdog) = watchdog {
+                watchdog.abort();
+            }
             let recorded = if track {
                 let entries = history_entries(
                     id,
@@ -807,8 +825,22 @@ impl Session {
             let Ok(executed) = receiver.await else {
                 return Err(SessionError::Cancelled);
             };
-            this.update(cx, |this, cx| this.finish_execute(id, &sql, executed, cx))
-                .map_err(|_| SessionError::Closed)?
+            this.update(cx, |this, cx| {
+                let finished = this.finish_execute(id, &sql, executed, cx);
+                if timed_out.load(std::sync::atomic::Ordering::SeqCst)
+                    && let Some(secs) = timeout
+                {
+                    this.log(
+                        Some(id),
+                        ConsoleLevel::Warning,
+                        format!("Stopped after the {secs} s query timeout set on this connection"),
+                        None,
+                        cx,
+                    );
+                }
+                finished
+            })
+            .map_err(|_| SessionError::Closed)?
         })
     }
 

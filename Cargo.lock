@@ -730,6 +730,7 @@ dependencies = [
  "domain_ui",
  "gpui",
  "session",
+ "settings",
  "theme",
  "ui",
  "workspace",

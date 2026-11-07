@@ -160,6 +160,10 @@ impl ConnectScreen {
         profile.options.row_limit = number(&self.form.row_limit);
         profile.options.application_name = optional(text(Field::AppName));
         profile.options.startup_sql = optional(text(Field::StartupSql));
+        profile.options.timezone = (self.form.timezone.as_ref() != drivers::TIMEZONES[0])
+            .then(|| self.form.timezone.to_string());
+        profile.options.charset =
+            drivers::has_charset(driver).then(|| self.form.charset.to_string());
         profile.params = self.param_pairs(cx);
         profile.group = optional(self.form.group.to_string())
             .filter(|group| group.as_str() != drivers::GROUPS[0]);
@@ -197,6 +201,12 @@ impl ConnectScreen {
         form.jump_host = profile.ssh.jump_host.is_some();
         form.auto_commit = profile.options.auto_commit;
         form.confirm_destructive = profile.options.confirm_destructive;
+        if let Some(zone) = profile.options.timezone.clone() {
+            form.timezone = SharedString::from(zone);
+        }
+        if let Some(charset) = profile.options.charset.clone() {
+            form.charset = SharedString::from(charset);
+        }
         if let Some(limit) = profile.options.row_limit {
             form.row_limit = SharedString::from(limit.to_string());
         }

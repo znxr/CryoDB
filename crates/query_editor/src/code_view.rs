@@ -46,11 +46,14 @@ pub(crate) struct CodeView {
     flash: Option<Range<usize>>,
     completion: Option<CompletionView>,
     ghost: Option<SharedString>,
+    line_numbers: bool,
+    active_line: bool,
 }
 
 #[derive(Clone, Copy)]
 struct Geometry {
     bounds: Bounds<Pixels>,
+    gutter: Pixels,
     char_width: Pixels,
     line_height: Pixels,
 }
@@ -59,7 +62,7 @@ impl Geometry {
     fn locate(&self, point: Point<Pixels>, scroll: &ScrollHandle) -> Cursor {
         let offset = scroll.offset();
         let y = point.y - self.bounds.origin.y - offset.y - TOP_PADDING;
-        let x = point.x - self.bounds.origin.x - offset.x - GUTTER_WIDTH - TEXT_INSET;
+        let x = point.x - self.bounds.origin.x - offset.x - self.gutter - TEXT_INSET;
         let line = if y <= px(0.) {
             0
         } else {
@@ -93,6 +96,7 @@ fn mouse_layer(
     item: WeakEntity<QueryItem>,
     focus: FocusHandle,
     scroll: ScrollHandle,
+    gutter: Pixels,
     char_width: Pixels,
     line_height: Pixels,
 ) -> impl IntoElement {
@@ -101,6 +105,7 @@ fn mouse_layer(
         move |_, (bounds, hitbox): (Bounds<Pixels>, Hitbox), window, _| {
             let geometry = Geometry {
                 bounds,
+                gutter,
                 char_width,
                 line_height,
             };
@@ -171,7 +176,19 @@ impl CodeView {
             flash: None,
             completion: None,
             ghost: None,
+            line_numbers: true,
+            active_line: true,
         }
+    }
+
+    pub fn line_numbers(mut self, show: bool) -> Self {
+        self.line_numbers = show;
+        self
+    }
+
+    pub fn active_line(mut self, highlight: bool) -> Self {
+        self.active_line = highlight;
+        self
     }
 
     pub fn ghost(mut self, ghost: Option<SharedString>) -> Self {
@@ -298,6 +315,13 @@ impl RenderOnce for CodeView {
         let ghost = self.ghost.clone().filter(|_| focused);
         let flash = self.flash.clone();
         let flash_color = colors.accent.opacity(0.14);
+        let gutter = if self.line_numbers {
+            GUTTER_WIDTH
+        } else {
+            px(8.)
+        };
+        let line_numbers = self.line_numbers;
+        let highlight_active = self.active_line;
 
         let rows = self
             .lines
@@ -326,11 +350,13 @@ impl RenderOnce for CodeView {
                     .w_full()
                     .flex_none()
                     .cursor_text()
-                    .when(active, |this| this.bg(colors.editor_active_line))
+                    .when(active && highlight_active, |this| {
+                        this.bg(colors.editor_active_line)
+                    })
                     .when(flashing, |this| this.bg(flash_color))
                     .child(
                         div()
-                            .w(GUTTER_WIDTH)
+                            .w(gutter)
                             .flex_none()
                             .pr_4()
                             .text_right()
@@ -339,7 +365,9 @@ impl RenderOnce for CodeView {
                             } else {
                                 colors.editor_line_number
                             })
-                            .child(SharedString::from((ix + 1).to_string())),
+                            .when(line_numbers, |this| {
+                                this.child(SharedString::from((ix + 1).to_string()))
+                            }),
                     )
                     .child(
                         div().pl(TEXT_INSET).child(
@@ -396,7 +424,7 @@ impl RenderOnce for CodeView {
 
         let popover = self.completion.filter(|_| focused).map(|completion| {
             let top = TOP_PADDING + line_height * (cursor.line + 1) as f32;
-            let left = GUTTER_WIDTH + TEXT_INSET + column_offset;
+            let left = gutter + TEXT_INSET + column_offset;
             render_completion(completion, self.item.clone(), top, left, cx)
         });
 
@@ -434,6 +462,7 @@ impl RenderOnce for CodeView {
                 self.item.clone(),
                 self.focus.clone(),
                 self.scroll.clone(),
+                gutter,
                 char_width,
                 line_height,
             ))

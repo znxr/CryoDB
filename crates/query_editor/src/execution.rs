@@ -176,16 +176,36 @@ impl QueryItem {
     }
 
     fn run_scope(&mut self, scope: RunScope, cx: &mut Context<Self>) {
+        self.start_run(scope, false, cx);
+    }
+
+    pub(crate) fn run_confirmed(&mut self, scope: RunScope, cx: &mut Context<Self>) {
+        self.start_run(scope, true, cx);
+    }
+
+    fn start_run(&mut self, scope: RunScope, confirmed: bool, cx: &mut Context<Self>) {
+        self.confirm_run = None;
         if self.running.is_some() || self.transaction_busy.is_some() {
             return;
+        }
+        if self.run_target(scope, cx).is_none() {
+            return;
+        }
+        if self.blocked_by_changes(cx) {
+            return;
+        }
+        if !confirmed
+            && crate::editor_settings(cx).format_on_run
+            && !self.document.has_selection()
+            && self.can_format(cx)
+        {
+            self.format(cx);
         }
         let Some(target) = self.run_target(scope, cx) else {
             return;
         };
-        if self.blocked_by_changes(cx) {
-            return;
-        }
         self.results_open = true;
+        let language = self.language(cx);
         let id = self.document.doc.connection;
         let session = self.session.read(cx);
         let Some(connection) = session.connection(id) else {
@@ -199,6 +219,20 @@ impl QueryItem {
         }
         let options = ExecuteOptions::default().with_row_limit(Some(row_limit(connection)));
         let sql = self.document.doc.text[target.range.clone()].to_string();
+        if !confirmed
+            && let Some((risks, production)) =
+                crate::guard::needs_confirmation(connection, language, &sql)
+        {
+            self.confirm_run = Some(crate::guard::ConfirmRun {
+                scope,
+                range: target.range,
+                sql,
+                risks,
+                production,
+            });
+            cx.notify();
+            return;
+        }
         let base = target.range.start;
         let cancel = CancelToken::new();
         let execute = if self.manual_transactions(cx) {

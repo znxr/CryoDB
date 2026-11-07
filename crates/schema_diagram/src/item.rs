@@ -21,6 +21,7 @@ const MINIMAP_W: f32 = 200.;
 const MINIMAP_H: f32 = 130.;
 
 type Saved = BTreeMap<String, BTreeMap<String, (f32, f32)>>;
+type Wire = (Point<Pixels>, Point<Pixels>, f32, bool, bool);
 
 enum Drag {
     Pan {
@@ -598,7 +599,7 @@ impl SchemaDiagram {
                     && origin.y <= viewport.size.height + px(40.))
         };
 
-        let wires: Vec<(Point<Pixels>, Point<Pixels>, f32, bool, bool)> = self
+        let wires: Vec<Wire> = self
             .edges
             .iter()
             .map(|edge| {

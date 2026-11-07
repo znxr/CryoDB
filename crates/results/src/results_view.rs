@@ -125,6 +125,7 @@ pub struct ResultsView {
     pub(crate) editor: Option<CellEditor>,
     pub(crate) edit: EditState,
     pub(crate) paging: PagingState,
+    _settings: gpui::Subscription,
 }
 
 impl EventEmitter<ResultsEvent> for ResultsView {}
@@ -168,7 +169,12 @@ impl ResultsView {
             editor: None,
             edit: EditState::default(),
             paging: PagingState::default(),
+            _settings: cx.observe_global::<settings::Settings>(|_, cx| {
+                crate::format::sync_max_cell_chars(cx);
+                cx.notify();
+            }),
         };
+        crate::format::sync_max_cell_chars(cx);
         view.watch_catalog(cx);
         view
     }

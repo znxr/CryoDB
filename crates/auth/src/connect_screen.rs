@@ -129,7 +129,7 @@ impl ConnectScreen {
             password_plain,
             show_password: false,
             params: Vec::new(),
-            form: FormState::new(DriverKind::Postgres, Environment::Development),
+            form: FormState::new(DriverKind::Postgres, Environment::Development).with_settings(cx),
             selected: None,
             collapsed: HashSet::new(),
             errors: Vec::new(),

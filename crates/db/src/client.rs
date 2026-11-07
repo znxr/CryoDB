@@ -60,14 +60,43 @@ impl Client {
         } else {
             Engine::Sql(connect::open(&params).await?)
         };
-        Ok(Self(Arc::new(Inner {
+        let native = matches!(engine, Engine::Native(_));
+        let client = Self(Arc::new(Inner {
             engine,
             driver: params.driver,
             read_only: params.read_only,
             database: params.database_name().map(str::to_owned),
             endpoint: params.endpoint(),
             ids: IdAllocator::default(),
-        })))
+        }));
+        if native {
+            client.run_startup(&params).await?;
+        }
+        Ok(client)
+    }
+
+    async fn run_startup(&self, params: &ConnectParams) -> Result<(), DbError> {
+        let Some(sql) = params
+            .startup_sql
+            .as_deref()
+            .filter(|sql| !sql.trim().is_empty())
+        else {
+            return Ok(());
+        };
+        let options = ExecuteOptions {
+            row_limit: Some(1),
+            ..ExecuteOptions::default()
+        };
+        let outcomes = self.execute(sql, options, CancelToken::new()).await?;
+        match outcomes.iter().find_map(StatementOutcome::error) {
+            Some(error) => {
+                self.close().await;
+                Err(DbError::InvalidConfig(format!(
+                    "Startup SQL failed: {error}"
+                )))
+            }
+            None => Ok(()),
+        }
     }
 
     pub fn driver(&self) -> DriverKind {

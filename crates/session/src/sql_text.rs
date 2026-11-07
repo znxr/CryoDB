@@ -123,6 +123,77 @@ impl Session {
     }
 }
 
+fn find_column_type(objects: &[SchemaObject], column: &str) -> Option<Arc<str>> {
+    objects.iter().find_map(|object| {
+        if object.kind == ObjectKind::Column && object.name.eq_ignore_ascii_case(column) {
+            object.detail.clone()
+        } else {
+            find_column_type(&object.children, column)
+        }
+    })
+}
+
+impl Session {
+    pub fn catalog_column_type(&self, id: ConnectionId, column: &str) -> Option<Arc<str>> {
+        let connection = self.connection(id)?;
+        find_column_type(&connection.objects, column)
+    }
+}
+
+fn outline_into(objects: &[SchemaObject], prefix: &str, out: &mut String, limit: usize) {
+    for object in objects {
+        if out.len() >= limit {
+            return;
+        }
+        match object.kind {
+            ObjectKind::Database | ObjectKind::Schema => {
+                let prefix = if matches!(object.kind, ObjectKind::Schema) {
+                    format!("{}.", object.name)
+                } else {
+                    String::new()
+                };
+                outline_into(&object.children, &prefix, out, limit);
+            }
+            ObjectKind::Group => outline_into(&object.children, prefix, out, limit),
+            kind if kind.is_queryable() => {
+                let columns: Vec<String> = object
+                    .children
+                    .iter()
+                    .filter(|child| child.kind == ObjectKind::Column)
+                    .map(|child| match &child.detail {
+                        Some(detail) => format!("{} {detail}", child.name),
+                        None => child.name.to_string(),
+                    })
+                    .collect();
+                out.push_str(&format!(
+                    "{prefix}{}({})\n",
+                    object.name,
+                    columns.join(", ")
+                ));
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Session {
+    pub fn catalog_outline(&self, id: ConnectionId, limit: usize) -> String {
+        let Some(connection) = self.connection(id) else {
+            return String::new();
+        };
+        let mut out = String::new();
+        outline_into(&connection.objects, "", &mut out, limit);
+        if out.len() > limit {
+            let mut cut = limit;
+            while !out.is_char_boundary(cut) {
+                cut -= 1;
+            }
+            out.truncate(cut);
+        }
+        out
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use domain::ObjectId;
@@ -205,76 +276,5 @@ mod tests {
             Some("sales")
         );
         assert_eq!(relation_container(&objects, "missing", None), None);
-    }
-}
-
-fn find_column_type(objects: &[SchemaObject], column: &str) -> Option<Arc<str>> {
-    objects.iter().find_map(|object| {
-        if object.kind == ObjectKind::Column && object.name.eq_ignore_ascii_case(column) {
-            object.detail.clone()
-        } else {
-            find_column_type(&object.children, column)
-        }
-    })
-}
-
-impl Session {
-    pub fn catalog_column_type(&self, id: ConnectionId, column: &str) -> Option<Arc<str>> {
-        let connection = self.connection(id)?;
-        find_column_type(&connection.objects, column)
-    }
-}
-
-fn outline_into(objects: &[SchemaObject], prefix: &str, out: &mut String, limit: usize) {
-    for object in objects {
-        if out.len() >= limit {
-            return;
-        }
-        match object.kind {
-            ObjectKind::Database | ObjectKind::Schema => {
-                let prefix = if matches!(object.kind, ObjectKind::Schema) {
-                    format!("{}.", object.name)
-                } else {
-                    String::new()
-                };
-                outline_into(&object.children, &prefix, out, limit);
-            }
-            ObjectKind::Group => outline_into(&object.children, prefix, out, limit),
-            kind if kind.is_queryable() => {
-                let columns: Vec<String> = object
-                    .children
-                    .iter()
-                    .filter(|child| child.kind == ObjectKind::Column)
-                    .map(|child| match &child.detail {
-                        Some(detail) => format!("{} {detail}", child.name),
-                        None => child.name.to_string(),
-                    })
-                    .collect();
-                out.push_str(&format!(
-                    "{prefix}{}({})\n",
-                    object.name,
-                    columns.join(", ")
-                ));
-            }
-            _ => {}
-        }
-    }
-}
-
-impl Session {
-    pub fn catalog_outline(&self, id: ConnectionId, limit: usize) -> String {
-        let Some(connection) = self.connection(id) else {
-            return String::new();
-        };
-        let mut out = String::new();
-        outline_into(&connection.objects, "", &mut out, limit);
-        if out.len() > limit {
-            let mut cut = limit;
-            while !out.is_char_boundary(cut) {
-                cut -= 1;
-            }
-            out.truncate(cut);
-        }
-        out
     }
 }

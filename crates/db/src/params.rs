@@ -55,6 +55,8 @@ pub struct ConnectParams {
     pub connect_timeout: Duration,
     pub application_name: Option<String>,
     pub options: Vec<(String, String)>,
+    pub startup_sql: Option<String>,
+    pub timezone: Option<String>,
 }
 
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -78,6 +80,8 @@ impl ConnectParams {
             connect_timeout: DEFAULT_CONNECT_TIMEOUT,
             application_name: Some(String::from(DEFAULT_APPLICATION_NAME)),
             options: Vec::new(),
+            startup_sql: None,
+            timezone: None,
         }
     }
 
@@ -126,6 +130,23 @@ impl ConnectParams {
         non_empty(self.user.as_deref())
     }
 
+    pub(crate) fn startup_statements(&self) -> Vec<String> {
+        self.startup_sql
+            .as_deref()
+            .map(|sql| {
+                crate::sql::split_statements(sql)
+                    .iter()
+                    .map(|statement| statement.executable().trim().to_string())
+                    .filter(|statement| !statement.is_empty())
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn timezone_name(&self) -> Option<&str> {
+        non_empty(self.timezone.as_deref())
+    }
+
     pub(crate) fn secret(&self) -> Option<&str> {
         self.password.as_deref().filter(|value| !value.is_empty())
     }
@@ -149,6 +170,8 @@ impl fmt::Debug for ConnectParams {
             .field("connect_timeout", &self.connect_timeout)
             .field("application_name", &self.application_name)
             .field("options", &self.options)
+            .field("startup_sql", &self.startup_sql)
+            .field("timezone", &self.timezone)
             .finish()
     }
 }

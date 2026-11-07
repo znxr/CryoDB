@@ -55,9 +55,21 @@ async fn options(params: &ConnectParams) -> Result<(MySqlConnectOptions, Vec<Str
             _ => session.extend(mysql_session_statement(key, value)),
         }
     }
+    if let Some(zone) = params.timezone_name() {
+        let zone = if zone.eq_ignore_ascii_case("utc") {
+            "+00:00"
+        } else {
+            zone
+        };
+        session.push(format!(
+            "SET time_zone = '{}'",
+            zone.replace('\\', "").replace('\'', "''")
+        ));
+    }
     if params.read_only {
         session.push(String::from(READ_ONLY_SESSION));
     }
+    session.extend(params.startup_statements());
     Ok((options, session))
 }
 

@@ -448,6 +448,18 @@ pub(crate) struct FormState {
 }
 
 impl FormState {
+    pub(crate) fn with_settings(mut self, cx: &gpui::App) -> Self {
+        if let Some(settings) = cx.try_global::<settings::Settings>() {
+            if settings.connections.read_only_by_default && !drivers::is_file(self.driver) {
+                self.read_only = true;
+            }
+            if !settings.connections.confirm_destructive {
+                self.confirm_destructive = false;
+            }
+        }
+        self
+    }
+
     pub(crate) fn new(driver: DriverKind, environment: Environment) -> Self {
         let production = environment == Environment::Production;
         Self {

@@ -49,7 +49,7 @@ pub(crate) fn parse_vector(value: &Value) -> Option<ParsedVector> {
             .and_then(|(_, tail)| tail.strip_suffix(" bytes)"))
             .and_then(|count| count.trim().parse::<usize>().ok())
             .unwrap_or(hex.len() / 2);
-        if total == 0 || total % 4 != 0 || hex.len() % 2 != 0 {
+        if total == 0 || !total.is_multiple_of(4) || !hex.len().is_multiple_of(2) {
             return None;
         }
         let bytes: Option<Vec<u8>> = (0..hex.len())
@@ -423,7 +423,7 @@ impl Render for VectorInspector {
         let colors = cx.theme().colors;
         let (norm, min, max, mean, zeros) = stats(&self.values);
         let peak = min.abs().max(max.abs()).max(f32::EPSILON);
-        let buckets = self.values.len().min(CHART_BARS).max(1);
+        let buckets = self.values.len().clamp(1, CHART_BARS);
         let per = self.values.len().div_ceil(buckets).max(1);
         let bars: Vec<f32> = self
             .values
@@ -548,39 +548,6 @@ impl Render for VectorInspector {
                             ),
                     ),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::borrow::Cow;
-
-    use super::*;
-
-    #[test]
-    fn parses_text_and_mariadb_bytes() {
-        let text = Value::Text(Cow::Borrowed("[0.5, -1, 2e-3]"));
-        assert_eq!(parse_vector(&text).unwrap().values, vec![0.5, -1.0, 0.002]);
-        let bytes = [0.9f32, 0.1]
-            .iter()
-            .flat_map(|value| value.to_le_bytes())
-            .map(|byte| format!("{byte:02x}"))
-            .collect::<String>();
-        let hex = Value::Text(Cow::Owned(format!("0x{bytes} (8 bytes)")));
-        let parsed = parse_vector(&hex).unwrap();
-        assert!(parsed.complete());
-        assert_eq!(vector_label(&parsed), "[0.9, 0.1]");
-        let preview = Value::Text(Cow::Owned(format!("0x{bytes}… (1536 bytes)")));
-        let parsed = parse_vector(&preview).unwrap();
-        assert!(!parsed.complete());
-        assert_eq!(vector_label(&parsed), "[0.9, 0.1, …] 384d");
-    }
-
-    #[test]
-    fn similar_rows_sql_per_engine() {
-        let sql = similar_sql(DriverKind::MariaDb, "`docs`", "emb", "[1,0]").unwrap();
-        assert!(sql.contains("VEC_DISTANCE_COSINE(`emb`, VEC_FromText('[1,0]'))"));
-        assert!(similar_sql(DriverKind::Sqlite, "t", "v", "[1]").is_none());
     }
 }
 
@@ -831,5 +798,38 @@ impl Render for SemanticSearch {
                             ),
                     ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::borrow::Cow;
+
+    use super::*;
+
+    #[test]
+    fn parses_text_and_mariadb_bytes() {
+        let text = Value::Text(Cow::Borrowed("[0.5, -1, 2e-3]"));
+        assert_eq!(parse_vector(&text).unwrap().values, vec![0.5, -1.0, 0.002]);
+        let bytes = [0.9f32, 0.1]
+            .iter()
+            .flat_map(|value| value.to_le_bytes())
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>();
+        let hex = Value::Text(Cow::Owned(format!("0x{bytes} (8 bytes)")));
+        let parsed = parse_vector(&hex).unwrap();
+        assert!(parsed.complete());
+        assert_eq!(vector_label(&parsed), "[0.9, 0.1]");
+        let preview = Value::Text(Cow::Owned(format!("0x{bytes}… (1536 bytes)")));
+        let parsed = parse_vector(&preview).unwrap();
+        assert!(!parsed.complete());
+        assert_eq!(vector_label(&parsed), "[0.9, 0.1, …] 384d");
+    }
+
+    #[test]
+    fn similar_rows_sql_per_engine() {
+        let sql = similar_sql(DriverKind::MariaDb, "`docs`", "emb", "[1,0]").unwrap();
+        assert!(sql.contains("VEC_DISTANCE_COSINE(`emb`, VEC_FromText('[1,0]'))"));
+        assert!(similar_sql(DriverKind::Sqlite, "t", "v", "[1]").is_none());
     }
 }

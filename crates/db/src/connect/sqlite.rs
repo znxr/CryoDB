@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use sqlx::{
-    SqlitePool,
+    Executor, SqlitePool,
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
 
@@ -49,12 +49,22 @@ pub(crate) async fn connect(params: &ConnectParams) -> Result<SqlitePool, DbErro
             options = options.pragma(key.to_owned(), value.trim().to_owned());
         }
     }
+    let startup = params.startup_statements();
     SqlitePoolOptions::new()
         .max_connections(POOL_MAX_CONNECTIONS)
         .min_connections(0)
         .acquire_timeout(params.connect_timeout)
         .idle_timeout(POOL_IDLE_TIMEOUT)
         .max_lifetime(POOL_MAX_LIFETIME)
+        .after_connect(move |conn, _| {
+            let startup = startup.clone();
+            Box::pin(async move {
+                for statement in startup {
+                    conn.execute(sqlx::AssertSqlSafe(statement)).await?;
+                }
+                Ok(())
+            })
+        })
         .connect_with(options)
         .await
         .map_err(|error| DbError::connect(params.driver, &error))

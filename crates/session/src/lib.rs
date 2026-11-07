@@ -3,6 +3,7 @@ mod connection;
 mod demo;
 mod edits;
 mod error;
+mod keepalive;
 mod mapping;
 mod notification_center;
 mod ops;

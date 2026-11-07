@@ -702,3 +702,30 @@ fn begin_failures_are_reported() {
         session.rollback().await.expect("rollback");
     });
 }
+
+#[test]
+fn startup_sql_runs_on_every_pooled_connection() {
+    let fixture = fixture();
+    run(async {
+        seeded(&fixture).await.close().await;
+        let mut params = ConnectParams::sqlite(&fixture.file);
+        params.startup_sql = Some(String::from(
+            "CREATE TEMP TABLE boot (x);\nINSERT INTO boot VALUES (7);",
+        ));
+        let client = Client::connect(params).await.expect("connect");
+        let outcomes = client
+            .execute(
+                "SELECT x FROM boot",
+                ExecuteOptions::default(),
+                CancelToken::new(),
+            )
+            .await
+            .expect("execute");
+        assert_eq!(rows(&outcomes[0]).rows().len(), 1);
+        client.close().await;
+
+        let mut broken = ConnectParams::sqlite(&fixture.file);
+        broken.startup_sql = Some(String::from("SELECT * FROM missing_table"));
+        assert!(Client::connect(broken).await.is_err());
+    });
+}

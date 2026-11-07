@@ -153,6 +153,19 @@ fn non_empty(value: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+fn local_timezone() -> Option<String> {
+    if let Ok(zone) = std::env::var("TZ") {
+        let zone = zone.trim_start_matches(':').trim();
+        if !zone.is_empty() && !zone.starts_with('/') {
+            return Some(zone.to_string());
+        }
+    }
+    let target = std::fs::read_link("/etc/localtime").ok()?;
+    let target = target.to_string_lossy();
+    let (_, zone) = target.split_once("zoneinfo/")?;
+    non_empty(zone)
+}
+
 pub fn connect_params(
     profile: &ConnectionProfile,
     read_only: bool,
@@ -218,6 +231,28 @@ pub fn connect_params(
             .filter(|(key, _)| !key.trim().is_empty())
             .cloned(),
     );
+    params.startup_sql = profile.options.startup_sql.as_deref().and_then(non_empty);
+    params.timezone = profile
+        .options
+        .timezone
+        .as_deref()
+        .and_then(non_empty)
+        .and_then(|zone| {
+            if zone == "Local time" {
+                local_timezone()
+            } else {
+                Some(zone)
+            }
+        });
+    if let Some(charset) = profile.options.charset.as_deref().and_then(non_empty)
+        && matches!(profile.driver, DriverKind::MySql | DriverKind::MariaDb)
+        && !params
+            .options
+            .iter()
+            .any(|(key, _)| key.trim().eq_ignore_ascii_case("charset"))
+    {
+        params.options.push((String::from("charset"), charset));
+    }
     Ok(params)
 }
 

@@ -82,7 +82,7 @@ impl ConnectScreen {
         cx: &mut Context<Self>,
     ) {
         let info = driver.info();
-        self.form = FormState::new(driver, environment);
+        self.form = FormState::new(driver, environment).with_settings(cx);
         self.advanced_open = false;
         self.errors.clear();
         self.result = None;

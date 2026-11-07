@@ -211,6 +211,7 @@ impl ResultsView {
             );
         }
         let applying = self.edit.applying;
+        let armed = self.production_armed();
         let sql = self.pending_sql();
         Some(
             h_flex()
@@ -244,13 +245,28 @@ impl ResultsView {
                         .on_click(cx.listener(|this, _, _, cx| this.discard_changes(cx))),
                 )
                 .child(
-                    Button::new("results-apply", t("Save changes"))
-                        .icon(IconName::Check)
-                        .size(ButtonSize::Compact)
-                        .style(ButtonStyle::Filled)
-                        .disabled(applying)
-                        .tooltip(t("Save to the database (Ctrl S)"))
-                        .on_click(cx.listener(|this, _, _, cx| this.apply_changes(cx))),
+                    Button::new(
+                        "results-apply",
+                        if armed {
+                            t("Confirm on Production")
+                        } else {
+                            t("Save changes")
+                        },
+                    )
+                    .icon(if armed {
+                        IconName::AlertTriangle
+                    } else {
+                        IconName::Check
+                    })
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Filled)
+                    .disabled(applying)
+                    .tooltip(if armed {
+                        t("This connection is Production. Click again to write these changes.")
+                    } else {
+                        t("Save to the database (Ctrl S)")
+                    })
+                    .on_click(cx.listener(|this, _, _, cx| this.apply_changes(cx))),
                 )
                 .into_any_element(),
         )

@@ -51,6 +51,10 @@ where
     receiver
 }
 
+pub async fn sleep(duration: std::time::Duration) {
+    tokio::time::sleep(duration).await;
+}
+
 pub fn block_on<F: Future>(future: F) -> F::Output {
     handle().block_on(future)
 }

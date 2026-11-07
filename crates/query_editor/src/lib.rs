@@ -4,6 +4,7 @@ mod completion;
 mod document;
 mod editing;
 mod execution;
+mod guard;
 mod query_item;
 mod result_edits;
 mod split;
@@ -15,3 +16,9 @@ mod workspace_actions;
 
 pub use query_item::QueryItem;
 pub use workspace_actions::{init, open_default_documents};
+
+pub(crate) fn editor_settings(cx: &gpui::App) -> settings::EditorSettings {
+    cx.try_global::<settings::Settings>()
+        .map(|settings| settings.editor.clone())
+        .unwrap_or_default()
+}

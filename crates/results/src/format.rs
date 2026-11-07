@@ -1,3 +1,5 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
+
 use domain::{Column, ColumnType, Value};
 use gpui::{Pixels, SharedString, px};
 
@@ -20,6 +22,24 @@ pub(crate) struct Cell {
     pub align_right: bool,
 }
 
+static MAX_CELL_CHARS: AtomicUsize = AtomicUsize::new(256);
+
+pub(crate) fn sync_max_cell_chars(cx: &gpui::App) {
+    if let Some(settings) = cx.try_global::<settings::Settings>() {
+        let limit = usize::try_from(settings.results.max_cell_chars).unwrap_or(usize::MAX);
+        MAX_CELL_CHARS.store(limit, Ordering::Relaxed);
+    }
+}
+
+fn clipped(text: &str) -> Option<SharedString> {
+    let limit = MAX_CELL_CHARS.load(Ordering::Relaxed);
+    if limit == 0 || text.len() <= limit {
+        return None;
+    }
+    let (end, _) = text.char_indices().nth(limit)?;
+    Some(SharedString::from(format!("{}…", &text[..end])))
+}
+
 pub(crate) fn cell(column: &Column, value: Value) -> Cell {
     let align_right = column.ty.is_numeric();
     let (text, tone): (SharedString, CellTone) = match value {
@@ -35,7 +55,8 @@ pub(crate) fn cell(column: &Column, value: Value) -> Cell {
                 ColumnType::Timestamp | ColumnType::Uuid => CellTone::Muted,
                 _ => CellTone::Text,
             };
-            (SharedString::from(text), tone)
+            let shown = clipped(&text).unwrap_or_else(|| SharedString::from(text));
+            (shown, tone)
         }
     };
     Cell {
