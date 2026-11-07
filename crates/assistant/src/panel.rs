@@ -558,7 +558,6 @@ impl Render for AssistantPanel {
             .min_w_0()
             .h_full()
             .child(self.render_header(cx))
-            .child(self.render_context_bar(cx))
             .child(stage)
             .with_animation(
                 ("assistant-layout", epoch),

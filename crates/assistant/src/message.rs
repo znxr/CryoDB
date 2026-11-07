@@ -174,6 +174,36 @@ impl AssistantPanel {
             .items_end()
             .gap_1()
             .context_menu(self.message_menu(message, pcx))
+            .when(!message.attachments.is_empty(), |this| {
+                this.child(
+                    h_flex()
+                        .max_w(relative(0.85))
+                        .justify_end()
+                        .flex_wrap()
+                        .gap_1()
+                        .children(message.attachments.iter().map(|(kind, label)| {
+                            h_flex()
+                                .gap_1()
+                                .px_1p5()
+                                .py_0p5()
+                                .rounded_md()
+                                .border_1()
+                                .border_color(colors.border_variant)
+                                .bg(colors.element)
+                                .child(
+                                    Icon::new(kind.icon())
+                                        .size(IconSize::XSmall)
+                                        .color(kind.color()),
+                                )
+                                .child(
+                                    Label::new(label.clone())
+                                        .size(LabelSize::XSmall)
+                                        .color(Color::Muted)
+                                        .truncate(),
+                                )
+                        })),
+                )
+            })
             .child(
                 div()
                     .max_w(relative(0.85))

@@ -1076,5 +1076,6 @@
  "TIMING": "MOMENTO",
  "TIPS": "CONSEJOS",
  "TYPE": "TIPO",
- "Warning": "Advertencia"
+ "Warning": "Advertencia",
+ "Add tables, the result grid, the whole schema or files": "Agrega tablas, la grilla de resultados, todo el esquema o archivos"
 }

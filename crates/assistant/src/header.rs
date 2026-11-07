@@ -230,19 +230,16 @@ impl AssistantPanel {
         let tab = self.snapshot.tab.clone().filter(|_| !self.context.hide_tab);
         let sql_connection = self.sql_connection();
 
+        let _ = colors;
         let mut row = h_flex()
+            .id("assistant-context-chips")
+            .w_full()
             .flex_none()
             .flex_wrap()
             .gap_1()
-            .px_3()
-            .py_1p5()
-            .border_b_1()
-            .border_color(colors.border_variant)
-            .child(
-                Label::new(t("Context"))
-                    .size(LabelSize::XSmall)
-                    .color(Color::Placeholder),
-            );
+            .px_2()
+            .pt_2()
+            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation());
 
         if let Some(name) = connection {
             let remove = weak.clone();
@@ -413,6 +410,7 @@ impl AssistantPanel {
                 .icon(IconName::AtSign)
                 .style(ButtonStyle::Ghost)
                 .size(ButtonSize::Compact)
+                .tooltip(t("Add tables, the result grid, the whole schema or files"))
                 .on_click(move |event, window, cx| {
                     let panel = add_weak.clone();
                     deploy_context_menu(

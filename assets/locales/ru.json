@@ -1076,5 +1076,6 @@
  "TIMING": "МОМЕНТ",
  "TIPS": "СОВЕТЫ",
  "TYPE": "ТИП",
- "Warning": "Предупреждение"
+ "Warning": "Предупреждение",
+ "Add tables, the result grid, the whole schema or files": "Добавьте таблицы, сетку результатов, всю схему или файлы"
 }

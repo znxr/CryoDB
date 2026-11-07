@@ -211,7 +211,17 @@ impl AssistantPanel {
             thread.connection = snapshot_connection;
         }
         thread.updated_at = session::now_unix();
+        let attachments: Vec<_> = self
+            .context
+            .chips
+            .iter()
+            .map(|chip| (chip.kind, chip.label.clone()))
+            .collect();
+        let Some(thread) = self.threads.get_mut(self.active) else {
+            return;
+        };
         let mut user = Message::new(user_id, ChatRole::User, vec![Part::text(text.clone())]);
+        user.attachments = attachments;
         user.history.push(ChatMessage::user(text.to_string()));
         thread.messages.push(user);
         thread
@@ -393,6 +403,7 @@ impl AssistantPanel {
             },
             current_date: Some(chrono::Local::now().format("%Y-%m-%d (%A)").to_string()),
             max_schema_chars: SCHEMA_CHARS,
+            app_facts: Some(app_facts(cx)),
         }
     }
 
@@ -1103,5 +1114,31 @@ fn is_sql_block(language: &str) -> bool {
             | "sqlite"
             | "tsql"
             | "plsql"
+    )
+}
+
+fn app_facts(cx: &App) -> String {
+    let folder = session::storage::config_dir()
+        .map(|dir| dir.display().to_string())
+        .unwrap_or_else(|| String::from("(unknown)"));
+    let (provider, model) = AiStore::global(cx)
+        .map(|store| {
+            let store = store.read(cx);
+            (
+                store.provider().label().to_string(),
+                store.model().to_string(),
+            )
+        })
+        .unwrap_or_default();
+    let settings = Settings::get(cx);
+    format!(
+        "Facts about this install: Cryo {version}; configuration folder {folder}; chats are in {folder}/conversations; Cryo AI provider {provider}{model}; interface language {language}.",
+        version = env!("CARGO_PKG_VERSION"),
+        model = if model.is_empty() {
+            String::new()
+        } else {
+            format!(", model {model}")
+        },
+        language = settings.appearance.resolved_language(),
     )
 }

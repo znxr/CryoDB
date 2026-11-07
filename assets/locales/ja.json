@@ -1076,5 +1076,6 @@
  "TIMING": "タイミング",
  "TIPS": "ヒント",
  "TYPE": "型",
- "Warning": "警告"
+ "Warning": "警告",
+ "Add tables, the result grid, the whole schema or files": "テーブル、結果グリッド、スキーマ全体、ファイルを追加"
 }

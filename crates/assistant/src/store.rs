@@ -80,6 +80,8 @@ struct StoredMessage {
     feedback: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     usage: Option<(u64, u64)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    attachments: Vec<(String, String)>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -204,6 +206,11 @@ impl StoredConversation {
                     timestamp: message.timestamp,
                     parts: message.parts.iter().filter_map(part_out).collect(),
                     history: message.history.clone(),
+                    attachments: message
+                        .attachments
+                        .iter()
+                        .map(|(kind, label)| (kind.slug().to_string(), label.to_string()))
+                        .collect(),
                     feedback: message.feedback.map(|feedback| {
                         String::from(match feedback {
                             Feedback::Up => "up",
@@ -246,6 +253,13 @@ impl StoredConversation {
                         _ => None,
                     });
                 message.usage = stored.usage.map(|(input, output)| Usage { input, output });
+                message.attachments = stored
+                    .attachments
+                    .into_iter()
+                    .filter_map(|(kind, label)| {
+                        Some((crate::context::ContextKind::from_slug(&kind)?, label.into()))
+                    })
+                    .collect();
                 message
             })
             .collect()

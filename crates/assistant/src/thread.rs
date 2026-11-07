@@ -127,6 +127,7 @@ pub(crate) struct Message {
     pub feedback: Option<Feedback>,
     pub history: Vec<ai::ChatMessage>,
     pub usage: Option<Usage>,
+    pub attachments: Vec<(crate::context::ContextKind, SharedString)>,
     stream: Option<(usize, String)>,
 }
 
@@ -142,6 +143,7 @@ impl Message {
             feedback: None,
             history: Vec::new(),
             usage: None,
+            attachments: Vec::new(),
             stream: None,
         }
     }

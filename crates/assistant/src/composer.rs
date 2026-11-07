@@ -598,6 +598,8 @@ impl AssistantPanel {
             },
         );
 
+        let has_chips = !self.context.chips.is_empty();
+        let chips = (!compact_rest || has_chips).then(|| self.render_context_bar(cx));
         let card = v_flex()
             .id("assistant-composer")
             .relative()
@@ -609,6 +611,7 @@ impl AssistantPanel {
             .shadow(shadow)
             .overflow_hidden()
             .context_menu(self.composer_menu(weak.clone()))
+            .children(chips)
             .child(input)
             .children(toolbar)
             .children(cluster)

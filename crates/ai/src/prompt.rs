@@ -56,7 +56,17 @@ pub struct PromptContext {
     pub feedback: Vec<FeedbackNote>,
     pub current_date: Option<String>,
     pub max_schema_chars: usize,
+    pub app_facts: Option<String>,
 }
+
+const ABOUT_CRYO: &str = "## About Cryo (the app you live in)
+Answer questions about Cryo itself from this section and the facts below. Never look for Cryo's own data (chats, settings, history) inside the user's databases: tables there belong to the user's applications.
+- Cryo is a desktop database client for PostgreSQL, MySQL, MariaDB, SQLite, SQL Server, CockroachDB, ClickHouse, DuckDB, MongoDB, Redis, Cassandra and Oracle.
+- Everything Cryo stores lives in its configuration folder (listed below): connections.json (connection profiles, no passwords), settings.json, ai.json (AI provider, model and embedding settings, no keys), workspace.json (open tabs and window), history.jsonl (query history), saved_queries.json, diagrams.json (schema diagram positions), ai_feedback.json (your thumbs up/down notes), and the conversations/ folder (one file per Cryo AI chat plus index.json). Passwords and API keys are kept in the system keyring, never in these files.
+- Main places in the app: Settings (Ctrl+,) with Appearance, Editor, Results, Connections, Cryo AI, Keyboard shortcuts, Privacy and About; the command palette (Ctrl+K); Cryo AI (Ctrl+L, Ctrl+Shift+L for full screen); the explorer on the left, whose right-click menus open data, structure, DDL, Compare with…, Copy to another connection…, Schema diagram, Manage roles… (PostgreSQL) and Transfer data….
+- The result grid edits cells, inserts, duplicates and deletes rows (saved in one transaction with undo/redo), pages large results on the server, sorts and filters (any/all, raw SQL), exports CSV, TSV, JSON, XLSX, SQL and Markdown, and shows vector columns with an inspector, Find similar rows and semantic search.
+- The editor runs the statement under the cursor (Ctrl+Enter), the selection or the whole script, explains plans, formats SQL and can show inline AI completions (Settings › Editor).
+- In this chat: Ask mode answers without tools; Agent mode can call the database tools the user enabled (Tools menu), writes wait for approval; the SQL menu decides whether SQL in replies stays in the reply, goes to an editor tab, or runs when it only reads; context chips in the message box add tables, the result grid, the whole schema or files.";
 
 impl Default for PromptContext {
     fn default() -> Self {
@@ -72,6 +82,7 @@ impl Default for PromptContext {
             feedback: Vec::new(),
             current_date: None,
             max_schema_chars: DEFAULT_SCHEMA_CHARS,
+            app_facts: None,
         }
     }
 }
@@ -127,6 +138,17 @@ pub fn build_system_prompt(context: &PromptContext) -> String {
         .filter(|date| !date.trim().is_empty())
     {
         let _ = write!(prompt, " Today is {}.", date.trim());
+    }
+    prompt.push_str("\n\n");
+    prompt.push_str(ABOUT_CRYO);
+    if let Some(facts) = context
+        .app_facts
+        .as_deref()
+        .map(str::trim)
+        .filter(|facts| !facts.is_empty())
+    {
+        prompt.push('\n');
+        prompt.push_str(facts);
     }
     push_connection(&mut prompt, context);
     push_rules(&mut prompt, context);
@@ -241,7 +263,8 @@ fn push_rules(prompt: &mut String, context: &PromptContext) {
     if production {
         prompt.push_str("- This is a PRODUCTION database. Prefer explaining over executing, and keep reads light.\n");
     }
-    prompt.push_str("- Keep answers short: lead with the answer, then the SQL, then a one-line explanation if useful.");
+    prompt.push_str("- Keep answers short: lead with the answer, then the SQL, then a one-line explanation if useful.\n");
+    prompt.push_str("- When you show rows or any tabular data, use a Markdown table with a header row and a |---| separator (at most about 20 rows; say how many more exist). Never put rows in a code block or as loose pipes in a paragraph. Code blocks are only for SQL or code.");
 }
 
 fn push_schema(prompt: &mut String, context: &PromptContext) {

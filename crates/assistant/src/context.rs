@@ -13,6 +13,25 @@ pub(crate) enum ContextKind {
 }
 
 impl ContextKind {
+    pub fn slug(self) -> &'static str {
+        match self {
+            Self::Table => "table",
+            Self::Results => "results",
+            Self::Schema => "schema",
+            Self::File => "file",
+        }
+    }
+
+    pub fn from_slug(slug: &str) -> Option<Self> {
+        match slug {
+            "table" => Some(Self::Table),
+            "results" => Some(Self::Results),
+            "schema" => Some(Self::Schema),
+            "file" => Some(Self::File),
+            _ => None,
+        }
+    }
+
     pub fn icon(self) -> IconName {
         match self {
             Self::Table => IconName::Table2,
