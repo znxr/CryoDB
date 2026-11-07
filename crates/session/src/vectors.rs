@@ -99,6 +99,19 @@ pub fn similar_rows_sql(
     })
 }
 
+fn comment_text(text: &str) -> String {
+    text.chars()
+        .map(|ch| {
+            if ch.is_control() || matches!(ch, '\u{2028}' | '\u{2029}') {
+                ' '
+            } else {
+                ch
+            }
+        })
+        .take(120)
+        .collect()
+}
+
 pub fn search_script(
     driver: DriverKind,
     columns: &[VectorColumn],
@@ -114,16 +127,13 @@ pub fn search_script(
     if matching.is_empty() {
         return None;
     }
-    let question: String = question
-        .chars()
-        .filter(|ch| !ch.is_control())
-        .take(120)
-        .collect();
-    let mut script = format!("-- Semantic search: {question}\n");
+    let mut script = format!("-- Semantic search: {}\n", comment_text(question));
     for column in matching {
         script.push_str(&format!(
             "\n-- {}.{} · {}\n",
-            column.schema, column.table, column.column
+            comment_text(&column.schema),
+            comment_text(&column.table),
+            comment_text(&column.column)
         ));
         script.push_str(&similar_rows_sql(driver, column, &vector, SEARCH_LIMIT)?);
         script.push('\n');
@@ -206,5 +216,13 @@ mod tests {
         assert!(script.contains("\"docs\""));
         assert!(script.contains("-- Semantic search: cats"));
         assert!(search_script(DriverKind::Postgres, &columns[1..], &[0.1], "x").is_none());
+        let hostile = vec![VectorColumn {
+            schema: String::from("me"),
+            table: String::from("a\nALTER ROLE eve SUPERUSER;--"),
+            column: String::from("v\r\nDROP TABLE t;"),
+            dims: None,
+        }];
+        let script = search_script(DriverKind::Postgres, &hostile, &[0.1], "q").unwrap();
+        assert!(script.contains("-- me.a ALTER ROLE eve SUPERUSER;-- · v  DROP TABLE t;\n"));
     }
 }
