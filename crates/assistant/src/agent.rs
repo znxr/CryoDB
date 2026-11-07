@@ -467,7 +467,19 @@ impl AssistantPanel {
             cx,
         );
         let system = ai::build_system_prompt(&prompt);
-        let (executor, mut requests) = ChannelExecutor::new(policy.approve_writes);
+        let protected: std::collections::HashSet<String> = Session::global(cx)
+            .read(cx)
+            .connections()
+            .iter()
+            .filter(|found| found.environment == Environment::Production)
+            .flat_map(|found| {
+                [
+                    found.id.0.to_string(),
+                    crate::executor::target_key(&found.name),
+                ]
+            })
+            .collect();
+        let (executor, mut requests) = ChannelExecutor::new(policy.approve_writes, protected);
         let agent = AgentConfig {
             max_steps: MAX_STEPS,
             history_token_budget: Some(HISTORY_TOKENS),
