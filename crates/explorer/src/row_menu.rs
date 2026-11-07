@@ -1,5 +1,6 @@
 use actions::workspace::{
-    EditConnection, OpenSql, OpenStructure, OpenStructureAt, OpenTable, StructureFocus,
+    CompareTable, EditConnection, OpenSql, OpenStructure, OpenStructureAt, OpenTable,
+    StructureFocus,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
@@ -261,6 +262,15 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             "Query in new tab",
             Some(IconName::FilePlus),
             open_sql(connection, format!("{name}.sql"), select.clone()),
+        )
+        .action(
+            "Compare with…",
+            Some(IconName::GitCompare),
+            CompareTable {
+                connection,
+                name: name.clone(),
+            }
+            .boxed_clone(),
         )
         .separator()
         .entry("Copy name", Some(IconName::Copy), copy(name))

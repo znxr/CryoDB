@@ -106,7 +106,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
 fn sql_mode_menu(menu: ContextMenu, cx: &App) -> ContextMenu {
     let current = Settings::get(cx).assistant.chat_mode;
     ChatMode::ALL.into_iter().fold(
-        menu.header("SQL in replies").min_width(px(360.)),
+        menu.header("SQL in replies").min_width(px(440.)),
         |menu, mode| {
             menu.item(
                 ContextMenuItem::new(mode.label())
@@ -139,7 +139,7 @@ fn sql_mode_button(id: &'static str, compact: bool, cx: &App) -> AnyElement {
             |menu, _, cx| sql_mode_menu(menu, cx),
         );
     };
-    let tooltip = format!("SQL in replies: {} · {}", mode.label(), mode.description());
+    let tooltip = format!("SQL in replies: {}", mode.label());
     if compact {
         IconButton::new(id, sql_mode_icon(mode))
             .size(ButtonSize::Compact)
@@ -151,9 +151,9 @@ fn sql_mode_button(id: &'static str, compact: bool, cx: &App) -> AnyElement {
         Button::new(
             id,
             match mode {
-                ChatMode::Ask => "Reply",
-                ChatMode::Draft => "Draft",
-                ChatMode::RunReadOnly => "Auto-run",
+                ChatMode::Ask => "SQL: reply",
+                ChatMode::Draft => "SQL: draft",
+                ChatMode::RunReadOnly => "SQL: auto-run",
             },
         )
         .icon(sql_mode_icon(mode))

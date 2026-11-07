@@ -11,7 +11,7 @@ impl ChatMode {
 
     pub const fn label(self) -> &'static str {
         match self {
-            Self::Ask => "Ask",
+            Self::Ask => "Keep in reply",
             Self::Draft => "Draft to editor",
             Self::RunReadOnly => "Run read-only",
         }
@@ -19,9 +19,9 @@ impl ChatMode {
 
     pub const fn description(self) -> &'static str {
         match self {
-            Self::Ask => "SQL stays in the reply. Open or run it from the code card.",
-            Self::Draft => "The last SQL of each reply opens in an editor tab, not run.",
-            Self::RunReadOnly => "The last SQL opens in an editor tab and runs when it only reads.",
+            Self::Ask => "Open or run it from the code card",
+            Self::Draft => "Opens in an editor tab, not run",
+            Self::RunReadOnly => "Opens and runs when it only reads",
         }
     }
 

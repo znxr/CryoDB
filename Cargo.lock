@@ -1358,6 +1358,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "compare"
+version = "0.1.0"
+dependencies = [
+ "actions",
+ "domain",
+ "gpui",
+ "session",
+ "ui",
+ "workspace",
+]
+
+[[package]]
 name = "compression-codecs"
 version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1726,6 +1738,7 @@ dependencies = [
  "assistant",
  "auth",
  "command_palette",
+ "compare",
  "connection_dialog",
  "console",
  "embed-resource",

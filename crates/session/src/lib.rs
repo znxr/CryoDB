@@ -1,3 +1,4 @@
+pub mod compare;
 mod connection;
 mod demo;
 mod edits;

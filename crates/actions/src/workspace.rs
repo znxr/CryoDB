@@ -42,6 +42,13 @@ pub struct OpenStructure {
     pub name: SharedString,
 }
 
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct CompareTable {
+    pub connection: ConnectionId,
+    pub name: SharedString,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum StructureFocus {
     Ddl,

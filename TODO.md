@@ -78,7 +78,7 @@ of the new design for real. No design feature is dropped.
 - [x] Cell menu: filter by value, exclude value, start a filter on the column
 - [x] Keyboard paging (Ctrl+Arrow, Ctrl+Alt+Home/End)
 - [x] Export result as CSV, TSV, JSON, XLSX, SQL INSERT, Markdown
-- [ ] Compare a table with the same table on another connection
+- [x] Compare a table with the same table on another connection (tab: schema diff, changed rows, rows on one side, sync SQL for the target)
 - [ ] Data transfer between connections (CryoDB `transfer`)
 - [ ] Vector columns display and inspector, "Find similar rows"
 - [ ] Semantic search with embeddings (OpenAI, Voyage, Ollama)
@@ -101,7 +101,7 @@ of the new design for real. No design feature is dropped.
   export SVG/PNG, AI diagram agent (focus, arrange, areas, notes)
 - [ ] Onboarding (appearance, language) and release notes after updates
 - [ ] Translations: Spanish, Portuguese, Russian, Japanese
-- [ ] Per-section settings reset; folder rename for saved queries
+- [x] Per-section settings reset; folder rename for saved queries
 - [ ] Updater (signed releases)
 
 ## Later

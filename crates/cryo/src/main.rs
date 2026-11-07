@@ -33,6 +33,7 @@ fn main() {
         saved_queries::init(cx);
         console::init(cx);
         table_structure::init(cx);
+        compare::init(cx);
         notifications::init(cx);
         assistant::init(cx);
 

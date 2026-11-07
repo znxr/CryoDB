@@ -38,6 +38,7 @@ assets = { path = "crates/assets" }
 assistant = { path = "crates/assistant" }
 auth = { path = "crates/auth" }
 command_palette = { path = "crates/command_palette" }
+compare = { path = "crates/compare" }
 connection_dialog = { path = "crates/connection_dialog" }
 console = { path = "crates/console" }
 db = { path = "crates/db" }
