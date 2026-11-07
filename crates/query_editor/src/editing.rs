@@ -163,6 +163,7 @@ impl QueryItem {
                 "home" => self.move_and_refresh(extend, |doc| doc.move_document_start(), cx),
                 "end" => self.move_and_refresh(extend, |doc| doc.move_document_end(), cx),
                 "left" => self.move_and_refresh(extend, |doc| doc.move_words(false), cx),
+                "right" if !extend && self.accept_ghost_word(cx) => {}
                 "right" => self.move_and_refresh(extend, |doc| doc.move_words(true), cx),
                 _ => {}
             }

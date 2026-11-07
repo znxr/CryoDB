@@ -101,6 +101,33 @@ fn strip_overlap(before: &str, suggestion: &str) -> String {
     suggestion.to_string()
 }
 
+fn next_word(text: &str) -> usize {
+    let mut chars = text.char_indices().peekable();
+    while let Some((_, ch)) = chars.peek() {
+        if ch.is_whitespace() {
+            chars.next();
+        } else {
+            break;
+        }
+    }
+    match chars.peek().copied() {
+        Some((_, ch)) if ch.is_alphanumeric() || ch == '_' => {
+            while let Some((_, ch)) = chars.peek() {
+                if ch.is_alphanumeric() || *ch == '_' {
+                    chars.next();
+                } else {
+                    break;
+                }
+            }
+        }
+        Some(_) => {
+            chars.next();
+        }
+        None => {}
+    }
+    chars.peek().map_or(text.len(), |(index, _)| *index)
+}
+
 fn inside_literal(before: &str) -> bool {
     let (mut single, mut double) = (false, false);
     for ch in before.chars() {
@@ -124,6 +151,36 @@ impl QueryItem {
         let ghost = self.ghost.ghost.as_ref()?;
         (ghost.offset == self.document.cursor_offset() && !self.document.has_selection())
             .then(|| SharedString::from(ghost.text.clone()))
+    }
+
+    pub(crate) fn accept_ghost_word(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(text) = self.ghost_text() else {
+            return false;
+        };
+        let end = next_word(&text);
+        if end == 0 {
+            return false;
+        }
+        self.document.insert(&text[..end]);
+        self.edited(cx);
+        true
+    }
+
+    fn reusable_ghost(&self) -> Option<Ghost> {
+        let old = self.ghost.ghost.as_ref()?;
+        if self.document.has_selection() {
+            return None;
+        }
+        let offset = self.document.cursor_offset();
+        if offset <= old.offset {
+            return None;
+        }
+        let typed = self.document.doc.text.get(old.offset..offset)?;
+        let rest = old.text.strip_prefix(typed)?;
+        (!rest.is_empty()).then(|| Ghost {
+            offset,
+            text: rest.to_string(),
+        })
     }
 
     pub(crate) fn accept_ghost(&mut self, cx: &mut Context<Self>) -> bool {
@@ -151,7 +208,12 @@ impl QueryItem {
     }
 
     pub(crate) fn schedule_ghost(&mut self, cx: &mut Context<Self>) {
+        let reused = self.reusable_ghost();
         self.clear_ghost();
+        if let Some(ghost) = reused {
+            self.ghost.ghost = Some(ghost);
+            return;
+        }
         if !self.ai_completions_enabled(cx) || self.document.has_selection() {
             return;
         }
@@ -242,6 +304,14 @@ mod tests {
             clean_suggestion("FROM t", "SELECT a ").as_deref(),
             Some("FROM t")
         );
+    }
+
+    #[test]
+    fn splits_ghost_text_by_word() {
+        assert_eq!(next_word("FROM users"), 4);
+        assert_eq!(next_word(" users WHERE"), 6);
+        assert_eq!(next_word(", b"), 1);
+        assert_eq!(next_word(""), 0);
     }
 
     #[test]

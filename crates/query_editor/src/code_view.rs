@@ -410,9 +410,9 @@ impl RenderOnce for CodeView {
                                                     .text_size(rems_from_px(10.))
                                                     .text_color(colors.text_muted)
                                                     .child(if more > 0 {
-                                                        format!("Tab · +{more} lines")
+                                                        format!("Tab · Ctrl → · +{more} lines")
                                                     } else {
-                                                        String::from("Tab")
+                                                        String::from("Tab · Ctrl →")
                                                     }),
                                             ),
                                     )
