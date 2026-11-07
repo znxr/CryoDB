@@ -190,6 +190,11 @@ impl ConnectScreen {
                         self.form.ssl_mode = ix;
                     }
                 }
+                key if is_password_key(key) => {
+                    if !value.is_empty() {
+                        self.set_text(Field::Password, value, cx);
+                    }
+                }
                 "authSource" => self.set_text(Field::AuthDatabase, value, cx),
                 "replicaSet" => self.set_text(Field::ReplicaSet, value, cx),
                 "application_name" => self.set_text(Field::AppName, value, cx),
@@ -222,5 +227,24 @@ impl ConnectScreen {
             method = Method::HostPort;
         }
         method
+    }
+}
+
+fn is_password_key(key: &str) -> bool {
+    ["password", "pwd", "pass"]
+        .iter()
+        .any(|name| key.trim().eq_ignore_ascii_case(name))
+}
+
+#[cfg(test)]
+mod secret_tests {
+    use super::is_password_key;
+
+    #[test]
+    fn password_query_keys_go_to_the_keyring_field() {
+        assert!(is_password_key("password"));
+        assert!(is_password_key("Pwd"));
+        assert!(!is_password_key("passfile"));
+        assert!(!is_password_key("sslmode"));
     }
 }
