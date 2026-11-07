@@ -351,6 +351,67 @@ impl AiStore {
         config
     }
 
+    pub fn embedding_provider(&self) -> Provider {
+        self.config
+            .embedding_provider
+            .as_deref()
+            .and_then(provider_from_slug)
+            .filter(|provider| ai::supports_embeddings(*provider))
+            .unwrap_or_else(|| {
+                let active = self.provider();
+                if self.has_provider() && ai::supports_embeddings(active) {
+                    active
+                } else {
+                    Provider::Ollama
+                }
+            })
+    }
+
+    pub fn embedding_model(&self) -> SharedString {
+        self.config
+            .embedding_model
+            .as_deref()
+            .map(str::trim)
+            .filter(|model| !model.is_empty())
+            .map(|model| SharedString::from(model.to_string()))
+            .unwrap_or_else(|| {
+                SharedString::new_static(ai::default_embedding_model(self.embedding_provider()))
+            })
+    }
+
+    pub fn set_embedding_provider(&mut self, provider: Provider, cx: &mut Context<Self>) {
+        if self.embedding_provider() == provider && self.config.embedding_provider.is_some() {
+            return;
+        }
+        self.config.embedding_provider = Some(provider_slug(provider).to_string());
+        self.config.embedding_model = None;
+        self.load_key(provider);
+        self.save();
+        cx.notify();
+    }
+
+    pub fn set_embedding_model(&mut self, model: impl Into<String>, cx: &mut Context<Self>) {
+        let model = model.into().trim().to_string();
+        if model == self.embedding_model().as_ref() {
+            return;
+        }
+        self.config.embedding_model = (!model.is_empty()).then_some(model);
+        self.save();
+        cx.notify();
+    }
+
+    pub fn embedding_config(&mut self) -> ai::EmbeddingConfig {
+        let provider = self.embedding_provider();
+        self.load_key(provider);
+        let base = self.config_for(provider);
+        ai::EmbeddingConfig {
+            provider,
+            base_url: base.base_url,
+            api_key: base.api_key,
+            model: self.embedding_model().to_string(),
+        }
+    }
+
     pub fn chat_config(&self, temperature: f32) -> Result<ai::AiConfig, SharedString> {
         if !self.has_provider() {
             return Err(SharedString::from(

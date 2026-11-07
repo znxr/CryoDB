@@ -23,14 +23,16 @@ pub(crate) enum AiField {
     BaseUrl,
     Model,
     FastModel,
+    EmbeddingModel,
 }
 
 impl AiField {
-    pub(crate) const ALL: [AiField; 4] = [
+    pub(crate) const ALL: [AiField; 5] = [
         AiField::ApiKey,
         AiField::BaseUrl,
         AiField::Model,
         AiField::FastModel,
+        AiField::EmbeddingModel,
     ];
 
     fn index(self) -> usize {
@@ -50,7 +52,9 @@ impl AiField {
             .with_text(text);
         match self {
             AiField::ApiKey => input.masked(),
-            AiField::BaseUrl | AiField::Model | AiField::FastModel => input,
+            AiField::BaseUrl | AiField::Model | AiField::FastModel | AiField::EmbeddingModel => {
+                input
+            }
         }
     }
 
@@ -69,6 +73,7 @@ impl AiField {
             AiField::BaseUrl => store.base_url().to_string(),
             AiField::Model => store.model().to_string(),
             AiField::FastModel => store.cli_fast_model().to_string(),
+            AiField::EmbeddingModel => store.embedding_model().to_string(),
         }
     }
 
@@ -86,6 +91,7 @@ impl AiField {
                     model => SharedString::new_static(model),
                 },
                 AiField::ApiKey => SharedString::default(),
+                AiField::EmbeddingModel => "nomic-embed-text".into(),
             };
         }
         match self {
@@ -100,6 +106,12 @@ impl AiField {
                 url => url.into(),
             },
             AiField::FastModel => SharedString::default(),
+            AiField::EmbeddingModel => {
+                match ai::default_embedding_model(store.embedding_provider()) {
+                    "" => "Embedding model id".into(),
+                    model => SharedString::new_static(model),
+                }
+            }
             AiField::Model => provider
                 .suggested_models()
                 .first()
@@ -152,8 +164,51 @@ impl AiField {
                 let model = text.trim().to_string();
                 store.update(cx, |store, cx| store.set_cli_fast_model(model, cx));
             }
+            AiField::EmbeddingModel => {
+                let model = text.trim().to_string();
+                store.update(cx, |store, cx| store.set_embedding_model(model, cx));
+            }
         }
     }
+}
+
+fn embedding_rows(
+    store: &Entity<AiStore>,
+    state: &AiStore,
+    inputs: &[Entity<TextInput>],
+) -> Vec<SettingRow> {
+    let current = state.embedding_provider();
+    let select = Select::new("ai-embedding-provider", current.label())
+        .icon(IconName::Sparkles)
+        .size(ButtonSize::Compact)
+        .options(
+            Provider::ALL
+                .into_iter()
+                .filter(|provider| ai::supports_embeddings(*provider))
+                .map(|provider| {
+                    let store = store.clone();
+                    SelectOption::new(provider.label())
+                        .selected(provider == current)
+                        .on_select(move |_, cx| {
+                            store
+                                .update(cx, |store, cx| store.set_embedding_provider(provider, cx));
+                        })
+                }),
+        );
+    vec![
+        SettingRow::new(
+            "assistant.embedding_provider",
+            "Embeddings",
+            "Turns text into vectors for semantic search over vector columns. Uses that provider's key and base URL.",
+            select,
+        ),
+        SettingRow::new(
+            "assistant.embedding_model",
+            "Embedding model",
+            "Its vectors must have as many dimensions as the column you search. Press Enter to save.",
+            input(inputs, AiField::EmbeddingModel),
+        ),
+    ]
 }
 
 fn input(inputs: &[Entity<TextInput>], field: AiField) -> Div {
@@ -220,6 +275,7 @@ pub(crate) fn rows(
             reasoning_row(&store, state),
             cli_status_row(&store, state, cx),
         ]);
+        rows.extend(embedding_rows(&store, state, inputs));
         rows.extend(behaviour_rows(assistant));
         return rows;
     }
@@ -242,6 +298,7 @@ pub(crate) fn rows(
         reasoning_row(&store, state),
         connection_row(&store, state, cx),
     ]);
+    rows.extend(embedding_rows(&store, state, inputs));
     rows.extend(behaviour_rows(assistant));
     rows
 }

@@ -120,6 +120,16 @@ impl ResultsView {
                             .on_click(cx.listener(|this, _, _, cx| this.show_all_columns(cx))),
                     )
                 })
+                .when(!self.semantic_columns(cx).is_empty(), |this| {
+                    this.child(
+                        IconButton::new("results-semantic", IconName::Sparkles)
+                            .size(ButtonSize::Compact)
+                            .tooltip("Semantic search over the vector column")
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.open_semantic_search(window, cx)
+                            })),
+                    )
+                })
                 .child(
                     h_flex()
                         .gap_0p5()

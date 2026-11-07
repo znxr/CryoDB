@@ -6,6 +6,7 @@ mod complete;
 mod config;
 mod db_tools;
 mod decode;
+mod embeddings;
 mod endpoint;
 mod engine;
 mod error;
@@ -47,6 +48,10 @@ pub use db_tools::{
     RunQueryArgs, SAMPLE_ROWS_DEFAULT, SAMPLE_ROWS_MAX, SampleRowsArgs, SearchDocsArgs, TableArgs,
     ToolSetOptions, UseDatabaseArgs, WriteQueryArgs, database_tool_requires_approval,
     database_tools,
+};
+pub use embeddings::{
+    EmbeddingConfig, EmbeddingRequest, default_embedding_model, embed, embedding_request,
+    parse_embedding, supports_embeddings,
 };
 pub use endpoint::{Endpoint, resolve_endpoint};
 pub use error::{AiError, is_retryable_message, parse_error_body, retry_backoff};

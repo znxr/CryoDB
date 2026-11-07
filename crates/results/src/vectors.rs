@@ -583,3 +583,253 @@ mod tests {
         assert!(similar_sql(DriverKind::Sqlite, "t", "v", "[1]").is_none());
     }
 }
+
+pub(crate) struct SemanticSearch {
+    view: gpui::WeakEntity<ResultsView>,
+    columns: Vec<(usize, SharedString, usize)>,
+    column: usize,
+    input: Entity<TextInput>,
+    busy: bool,
+    error: Option<SharedString>,
+    task: Option<Task<()>>,
+    _subscription: gpui::Subscription,
+}
+
+impl EventEmitter<DismissEvent> for SemanticSearch {}
+
+impl Focusable for SemanticSearch {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.input.focus_handle(cx)
+    }
+}
+
+impl ResultsView {
+    pub(crate) fn semantic_columns(&self, cx: &App) -> Vec<(usize, SharedString, usize)> {
+        let Some(result) = self.result.as_ref() else {
+            return Vec::new();
+        };
+        if self.driver(cx).is_none() {
+            return Vec::new();
+        }
+        (0..result.columns().len())
+            .filter(|column| self.is_vector(*column))
+            .filter(|column| self.similar_statement(*column, &[0.0], cx).is_some())
+            .filter_map(|column| {
+                let dims = (0..result.row_count().min(20))
+                    .find_map(|row| self.vector_at(row, column))
+                    .map_or(0, |vector| vector.dims);
+                Some((
+                    column,
+                    SharedString::from(result.columns().get(column)?.name.to_string()),
+                    dims,
+                ))
+            })
+            .collect()
+    }
+
+    pub(crate) fn open_semantic_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let columns = self.semantic_columns(cx);
+        let Some(first) = columns.first().map(|(column, _, _)| *column) else {
+            return;
+        };
+        let view = cx.entity().downgrade();
+        let search = cx.new(|cx| {
+            let input = cx.new(|cx| {
+                TextInput::new(cx)
+                    .compact()
+                    .placeholder("Describe the rows you are looking for")
+            });
+            let subscription = cx.subscribe_in(
+                &input,
+                window,
+                |this: &mut SemanticSearch, _, event: &TextInputEvent, window, cx| {
+                    if *event == TextInputEvent::Submitted {
+                        this.submit(window, cx);
+                    }
+                },
+            );
+            SemanticSearch {
+                view,
+                columns,
+                column: first,
+                input,
+                busy: false,
+                error: None,
+                task: None,
+                _subscription: subscription,
+            }
+        });
+        let position = window.mouse_position() + point(px(-240.), px(14.));
+        ui::show_overlay(search.clone(), position, Corner::TopLeft, window, cx);
+        let input = search.read(cx).input.clone();
+        input.read(cx).focus(window);
+    }
+}
+
+impl SemanticSearch {
+    fn submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.input.read(cx).text().trim().to_string();
+        if text.is_empty() || self.busy {
+            return;
+        }
+        let Some(store) = settings::AiStore::global(cx) else {
+            self.error = Some("Cryo AI is not set up".into());
+            cx.notify();
+            return;
+        };
+        let config = store.update(cx, |store, _| store.embedding_config());
+        let column = self.column;
+        let expected = self
+            .columns
+            .iter()
+            .find(|(candidate, _, _)| *candidate == column)
+            .map_or(0, |(_, _, dims)| *dims);
+        self.busy = true;
+        self.error = None;
+        cx.notify();
+        let embedding = runtime::spawn_result(async move { ai::embed(&config, &text).await });
+        self.task = Some(cx.spawn_in(window, async move |this, cx| {
+            let result: Result<Vec<f32>, String> = match embedding.await {
+                Ok(result) => result.map_err(|error| error.to_string()),
+                Err(_) => Err(String::from("The embedding request was cancelled")),
+            };
+            this.update_in(cx, |this, window, cx| {
+                this.busy = false;
+                let values = match result {
+                    Ok(values) if expected > 0 && values.len() != expected => {
+                        this.error = Some(
+                            format!(
+                                "The model returns {} dimensions but this column has {expected}. Pick an embedding model that matches in Settings › Cryo AI.",
+                                values.len()
+                            )
+                            .into(),
+                        );
+                        cx.notify();
+                        return;
+                    }
+                    Ok(values) => values,
+                    Err(error) => {
+                        this.error = Some(error.into());
+                        cx.notify();
+                        return;
+                    }
+                };
+                let target = this
+                    .view
+                    .upgrade()
+                    .and_then(|view| view.read(cx).similar_statement(column, &values, cx));
+                let Some((sql, connection)) = target else {
+                    this.error = Some("This result has no table to search".into());
+                    cx.notify();
+                    return;
+                };
+                window.dispatch_action(
+                    Box::new(OpenSql {
+                        connection: Some(connection),
+                        title: SharedString::from("semantic-search.sql"),
+                        sql: sql.into(),
+                    }),
+                    cx,
+                );
+                window.dispatch_action(Box::new(RunQuery), cx);
+                cx.emit(DismissEvent);
+            })
+            .ok();
+        }));
+    }
+}
+
+impl Render for SemanticSearch {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let weak = cx.entity().downgrade();
+        let current = self
+            .columns
+            .iter()
+            .find(|(column, _, _)| *column == self.column)
+            .map(|(_, name, dims)| format!("{name} · {dims}d"))
+            .unwrap_or_default();
+        let picker = (self.columns.len() > 1).then(|| {
+            Select::new("semantic-column", current.clone())
+                .size(ButtonSize::Compact)
+                .style(ButtonStyle::Outlined)
+                .options(self.columns.iter().map(|(column, name, dims)| {
+                    let weak = weak.clone();
+                    let column = *column;
+                    SelectOption::new(format!("{name} · {dims}d")).on_select(move |_, cx| {
+                        weak.update(cx, |this, cx| {
+                            this.column = column;
+                            cx.notify();
+                        })
+                        .ok();
+                    })
+                }))
+        });
+        let model = settings::AiStore::global(cx)
+            .map(|store| {
+                let store = store.read(cx);
+                format!(
+                    "{} · {}",
+                    store.embedding_provider().label(),
+                    store.embedding_model()
+                )
+            })
+            .unwrap_or_default();
+        div()
+            .id("semantic-search")
+            .occlude()
+            .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                if !this.busy {
+                    cx.emit(DismissEvent)
+                }
+            }))
+            .on_key_down(cx.listener(|_, event: &KeyDownEvent, _, cx| {
+                if event.keystroke.key == "escape" {
+                    cx.stop_propagation();
+                    cx.emit(DismissEvent);
+                }
+            }))
+            .child(
+                Popover::new()
+                    .title(if picker.is_some() {
+                        String::from("Semantic search")
+                    } else {
+                        format!("Semantic search · {current}")
+                    })
+                    .width(px(420.))
+                    .child(
+                        v_flex()
+                            .gap_2()
+                            .children(picker)
+                            .child(self.input.clone())
+                            .child(
+                                h_flex()
+                                    .gap_2()
+                                    .when(self.busy, |this| {
+                                        this.child(
+                                            ui::Spinner::new()
+                                                .id("semantic-spinner")
+                                                .size(IconSize::XSmall),
+                                        )
+                                    })
+                                    .child(
+                                        Label::new(match &self.error {
+                                            Some(error) => error.clone(),
+                                            None if self.busy => "Embedding the text…".into(),
+                                            None => SharedString::from(format!(
+                                                "Enter to search · {model}"
+                                            )),
+                                        })
+                                        .size(LabelSize::XSmall)
+                                        .color(
+                                            if self.error.is_some() {
+                                                Color::Danger
+                                            } else {
+                                                Color::Muted
+                                            },
+                                        ),
+                                    ),
+                            ),
+                    ),
+            )
+    }
+}

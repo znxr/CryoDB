@@ -35,6 +35,10 @@ pub struct AiConfig {
     pub active_provider: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub autocomplete_provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embedding_provider: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub embedding_model: Option<String>,
     pub providers: BTreeMap<String, AiProviderConfig>,
 }
 
