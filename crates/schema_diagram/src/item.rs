@@ -11,6 +11,7 @@ use ui::{EmptyState, Spinner, prelude::*};
 use workspace::{Item, ItemEvent, ItemState, ItemStatus, TabContent};
 
 use crate::annotations::{Annotation, AnnotationKind, NotesStore, Part};
+use crate::edit::MenuWhen;
 use crate::model::{
     BOX_W, DiagramColumn, DiagramEdge, DiagramTable, HEADER, MAX_ROWS, ROW, auto_layout, to_svg,
 };
@@ -45,9 +46,10 @@ enum Drag {
 }
 
 pub struct SchemaDiagram {
-    connection: ConnectionId,
-    schema: Option<String>,
-    tables: Vec<DiagramTable>,
+    pub(crate) connection: ConnectionId,
+    pub(crate) schema: Option<String>,
+    pub(crate) tables: Vec<DiagramTable>,
+    pub(crate) edit: crate::edit::EditState,
     edges: Vec<DiagramEdge>,
     positions: Vec<(f32, f32)>,
     loading: Option<(usize, usize)>,
@@ -65,7 +67,7 @@ pub struct SchemaDiagram {
     hidden: Vec<String>,
     view: Option<String>,
     views: Vec<String>,
-    structures: Vec<TableStructure>,
+    pub(crate) structures: Vec<TableStructure>,
     naming: Option<Entity<TextInput>>,
     _naming: Option<gpui::Subscription>,
     editing: Option<(usize, Entity<TextInput>)>,
@@ -282,6 +284,7 @@ impl SchemaDiagram {
             hit: 0,
             current: None,
             annotations: Vec::new(),
+            edit: Default::default(),
             hidden: Vec::new(),
             view: None,
             views: Vec::new(),
@@ -327,15 +330,15 @@ impl SchemaDiagram {
         );
     }
 
-    fn rebuild(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn rebuild(&mut self, cx: &mut Context<Self>) {
         let storage = Session::global(cx).read(cx).storage().clone();
         let saved: Saved = storage.load_diagrams::<Saved>().value;
         let notes: NotesStore = storage.load_diagram_notes::<NotesStore>().value;
         let doc = notes.get(&self.layout_key()).cloned().unwrap_or_default();
         self.annotations = doc.annotations;
         self.hidden = doc.hidden;
-        let visible: Vec<TableStructure> = self
-            .structures
+        let simulated = crate::edit::simulate(&self.structures, &self.edit.pending, None);
+        let visible: Vec<TableStructure> = simulated
             .iter()
             .filter(|structure| {
                 let key = if structure.schema.is_empty() {
@@ -446,7 +449,7 @@ impl SchemaDiagram {
         self.rebuild(cx);
     }
 
-    fn connection_name(&self, cx: &App) -> String {
+    pub(crate) fn connection_name(&self, cx: &App) -> String {
         Session::global(cx)
             .read(cx)
             .connection(self.connection)
@@ -454,7 +457,7 @@ impl SchemaDiagram {
             .unwrap_or_default()
     }
 
-    fn load(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn load(&mut self, cx: &mut Context<Self>) {
         let connection = self.connection;
         let schema = self.schema.clone();
         self.loading = Some((0, 0));
@@ -1258,6 +1261,7 @@ impl SchemaDiagram {
         let text = px(12. * zoom);
         let small = px(11. * zoom);
         let detailed = zoom >= 0.45;
+        let can_edit = self.can_edit(cx);
         let boxes: Vec<AnyElement> = self
             .tables
             .iter()
@@ -1276,7 +1280,27 @@ impl SchemaDiagram {
                         .enumerate()
                         .map(|(row, column)| {
                             let spotted = current == Some((ix, Some(row)));
+                            let column_menu = can_edit.then(|| {
+                                (
+                                    cx.entity().downgrade(),
+                                    table.key(),
+                                    column.name.clone(),
+                                    self.fk_name(&table.key(), &column.name),
+                                )
+                            });
                             h_flex()
+                                .id(("er-col", ix * 1000 + row))
+                                .when_some(column_menu, |this, (weak, key, name, fk)| {
+                                    this.context_menu(move |menu, _, _| {
+                                        crate::edit::column_menu(
+                                            menu,
+                                            weak.clone(),
+                                            key.clone(),
+                                            name.clone(),
+                                            fk.clone(),
+                                        )
+                                    })
+                                })
                                 .when(spotted, |this| this.bg(colors.accent.opacity(0.22)))
                                 .h(px(ROW * zoom))
                                 .px(px(8. * zoom))
@@ -1365,6 +1389,9 @@ impl SchemaDiagram {
                     }))
                     .context_menu({
                         let weak = cx.entity().downgrade();
+                        let editable = can_edit;
+                        let table_key = table.key();
+                        let table_name = table.name.clone();
                         move |menu, _, _| {
                             let (data, structure, hide) =
                                 (weak.clone(), weak.clone(), weak.clone());
@@ -1388,6 +1415,59 @@ impl SchemaDiagram {
                                     }
                                 },
                             )
+                            .when_editable(editable, |menu| {
+                                let (rename, add, drop) = (weak.clone(), weak.clone(), weak.clone());
+                                let (key_rename, key_add, key_drop) =
+                                    (table_key.clone(), table_key.clone(), table_key.clone());
+                                let (name_rename, name_add) = (table_name.clone(), table_name.clone());
+                                menu.separator()
+                                    .entry(t("Rename table…"), Some(IconName::Pencil), move |window, cx| {
+                                        rename
+                                            .update(cx, |this, cx| {
+                                                this.open_form(
+                                                    crate::edit::FormKind::RenameTable(
+                                                        key_rename.clone(),
+                                                        name_rename.clone(),
+                                                    ),
+                                                    window,
+                                                    cx,
+                                                )
+                                            })
+                                            .ok();
+                                    })
+                                    .entry(t("Add column…"), Some(IconName::Plus), move |window, cx| {
+                                        add.update(cx, |this, cx| {
+                                            this.open_form(
+                                                crate::edit::FormKind::AddColumn(
+                                                    key_add.clone(),
+                                                    name_add.clone(),
+                                                ),
+                                                window,
+                                                cx,
+                                            )
+                                        })
+                                        .ok();
+                                    })
+                                    .item(
+                                        ContextMenuItem::new(t("Drop table"))
+                                            .icon(IconName::Trash)
+                                            .danger()
+                                            .on_click(move |_, cx| {
+                                                drop.update(cx, |this, cx| {
+                                                    let (schema, name) =
+                                                        crate::edit::split_key(&key_drop);
+                                                    this.push_change(
+                                                        session::schema_edit::SchemaChange::DropTable {
+                                                            schema,
+                                                            name,
+                                                        },
+                                                        cx,
+                                                    )
+                                                })
+                                                .ok();
+                                            }),
+                                    )
+                            })
                             .separator()
                             .entry(
                                 t("Hide from this view"),
@@ -1513,6 +1593,8 @@ impl SchemaDiagram {
             .children(notes)
             .children(labels)
             .children(editor)
+            .children(self.render_form(cx))
+            .children(self.render_pending(cx))
             .child(minimap)
             .into_any_element()
     }
@@ -1904,6 +1986,18 @@ impl SchemaDiagram {
                     .tooltip(t("Place related tables next to each other again"))
                     .on_click(cx.listener(|this, _, _, cx| this.auto_arrange(cx))),
             )
+            .when(self.can_edit(cx), |this| {
+                this.child(
+                    Button::new("er-new-table", t("Table"))
+                        .icon(IconName::Plus)
+                        .size(ButtonSize::Compact)
+                        .style(ButtonStyle::Ghost)
+                        .tooltip(t("Add a table to the pending schema changes"))
+                        .on_click(cx.listener(|this, _, window, cx| {
+                            this.open_form(crate::edit::FormKind::NewTable, window, cx)
+                        })),
+                )
+            })
             .child(
                 Button::new("er-add-area", t("Area"))
                     .icon(IconName::Plus)

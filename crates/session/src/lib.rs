@@ -9,6 +9,7 @@ mod notification_center;
 mod ops;
 pub mod paging;
 pub mod roles;
+pub mod schema_edit;
 pub mod schema_sql;
 mod session;
 pub mod sql_text;

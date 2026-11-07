@@ -141,7 +141,9 @@ Everything still missing to match CryoDB and to make every control in the app do
 
 ### Schema diagram (CryoDB parity)
 
-- [ ] Edit from the diagram: create and rename tables, add, alter and drop columns, draw foreign keys (composite with Shift), pending changes with undo/redo, applied atomically
+- [x] Edit from the diagram: create, rename and drop tables; add, rename and drop columns; add (also composite) and drop foreign keys; pending changes shown live with undo/redo, reviewed as SQL and applied in one transaction where the engine allows it
+- [ ] Diagram editing: draw foreign keys by dragging between columns, alter column types from the diagram
+- [ ] Investigate SQLite "no such column" right after ALTER TABLE when the next statement runs on another pooled connection
 - [x] Areas with colours and notes (drag, resize, retitle, recolor, delete; saved per diagram; included in SVG/PNG export)
 - [x] Saved diagram views by name (own positions, notes and hidden tables)
 - [ ] List saved diagram views in Settings
