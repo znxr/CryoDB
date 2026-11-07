@@ -14,7 +14,7 @@ use gpui::{Action, AnyWindowHandle, AppContext, AsyncApp, SharedString};
 use serde_json::Value as Json;
 use session::{
     Session,
-    db::{CancelToken, ExecuteOptions, QueryResult, StatementOutcome},
+    db::{CancelToken, DbError, ExecuteOptions, QueryResult, StatementOutcome},
     sql_text::{qualified_ident, quote_ident, select_rows},
 };
 
@@ -268,6 +268,50 @@ async fn execute(
     task.await.map_err(|error| error.to_string())
 }
 
+fn redact_quoted(text: &str, quotes: &[char]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut open: Option<char> = None;
+    for ch in text.chars() {
+        match open {
+            Some(quote) if ch == quote => {
+                out.push('…');
+                out.push(ch);
+                open = None;
+            }
+            Some(_) => {}
+            None => {
+                out.push(ch);
+                if quotes.contains(&ch) {
+                    open = Some(ch);
+                }
+            }
+        }
+    }
+    if open.is_some() {
+        out.push('…');
+    }
+    out
+}
+
+fn shared_error(error: &DbError, share_rows: bool) -> String {
+    if share_rows {
+        return error.to_string();
+    }
+    match error {
+        DbError::Server { code, message, .. } => {
+            let message = redact_quoted(message, &['\'']);
+            match code {
+                Some(code) => format!("[{code}] {message}"),
+                None => message,
+            }
+        }
+        DbError::Other(message) | DbError::ReadOnlyRejected(message) => {
+            redact_quoted(message, &['\'', '"'])
+        }
+        other => other.to_string(),
+    }
+}
+
 fn outcome_run(outcomes: Vec<StatementOutcome>, share_rows: bool) -> ToolRun {
     let total = outcomes.len();
     if let Some((index, outcome)) = outcomes
@@ -275,7 +319,10 @@ fn outcome_run(outcomes: Vec<StatementOutcome>, share_rows: bool) -> ToolRun {
         .enumerate()
         .find(|(_, outcome)| outcome.error().is_some())
     {
-        let error = outcome.error().map(ToString::to_string).unwrap_or_default();
+        let error = outcome
+            .error()
+            .map(|error| shared_error(error, share_rows))
+            .unwrap_or_default();
         let prefix = if total > 1 {
             format!("Statement {} of {total} failed: ", index + 1)
         } else {
@@ -935,6 +982,26 @@ async fn create_index(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn errors_hide_values_when_rows_are_private() {
+        let unique = DbError::Server {
+            code: Some(String::from("23000")),
+            message: String::from("Duplicate entry 'bob@example.com' for key 'users.email'"),
+            detail: Some(String::from(
+                "Key (email)=(bob@example.com) already exists.",
+            )),
+            hint: None,
+            position: None,
+        };
+        let shared = shared_error(&unique, false);
+        assert!(!shared.contains("bob@example.com"), "{shared}");
+        assert!(shared.starts_with("[23000] Duplicate entry"), "{shared}");
+        assert!(shared_error(&unique, true).contains("bob@example.com"));
+        let native = DbError::Other(String::from("E11000 dup key: { email: \"eve@x.io\" }"));
+        assert!(!shared_error(&native, false).contains("eve@x.io"));
+        assert_eq!(redact_quoted("a 'open", &['\'']), "a '…");
+    }
 
     #[test]
     fn qualified_table_arguments_are_split() {
