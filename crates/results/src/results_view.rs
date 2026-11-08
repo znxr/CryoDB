@@ -91,6 +91,7 @@ pub(crate) struct ResultsNotice {
 }
 
 pub struct ResultsView {
+    pub(crate) toolbar_width: ui::WidthProbe,
     pub(crate) result: Option<Arc<dyn ResultSet>>,
     pub(crate) sets: Vec<Arc<dyn ResultSet>>,
     pub(crate) notice: Option<ResultsNotice>,
@@ -149,6 +150,7 @@ impl ResultsView {
             scroll: UniformListScrollHandle::new(),
             hscroll: ScrollHandle::new(),
             scrollbar_drag: None,
+            toolbar_width: Default::default(),
             focus_handle: cx.focus_handle(),
             filters: Vec::new(),
             filter_bar: false,

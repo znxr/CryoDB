@@ -103,7 +103,7 @@ pub(crate) fn render(cx: &mut Context<SettingsItem>) -> Div {
                         .iter()
                         .enumerate()
                         .map(|(ix, (name, license, about))| {
-                            license_row(ix, name, license, about, cx)
+                            license_row(ix, name, license, t(about), cx)
                         }),
                 ),
         );

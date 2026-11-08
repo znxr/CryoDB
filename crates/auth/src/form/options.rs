@@ -18,7 +18,7 @@ impl ConnectScreen {
         }];
         let timeout = self.text(Field::ConnectTimeout, cx);
         if !timeout.is_empty() {
-            parts.push(format!("{timeout} s timeout"));
+            parts.push(ui::tf("{} s timeout", &[&timeout]));
         }
         parts.join(" · ").into()
     }
@@ -36,7 +36,7 @@ impl ConnectScreen {
         let items = options.iter().map(|option| {
             let option = *option;
             let weak = weak.clone();
-            SelectOption::new(option)
+            SelectOption::new(t(option))
                 .selected(current.as_ref() == option)
                 .on_select(move |_, cx| {
                     weak.update(cx, |this, cx| {
@@ -46,7 +46,7 @@ impl ConnectScreen {
                     .ok();
                 })
         });
-        Select::new(id, current.clone())
+        Select::new(id, i18n::translate(&current))
             .icon(icon)
             .full_width()
             .options(items)
@@ -114,9 +114,11 @@ impl ConnectScreen {
         v_flex()
             .gap_4()
             .child(self.render_switches(cx))
-            .child(row().children(
-                TIMEOUTS.map(|(field, _, label)| self.field(format!("{label} (s)"), field, cx)),
-            ))
+            .child(
+                row().children(TIMEOUTS.map(|(field, _, label)| {
+                    self.field(ui::tf("{} (s)", &[&t(label)]), field, cx)
+                })),
+            )
             .child(selects)
             .when(drivers::has_app_name(driver), |this| {
                 this.child(self.field(t("Application name"), Field::AppName, cx))
@@ -125,7 +127,7 @@ impl ConnectScreen {
                 v_flex()
                     .gap_1p5()
                     .child(self.field(drivers::startup_label(driver), Field::StartupSql, cx))
-                    .child(hint("Runs after every connect.", cx)),
+                    .child(hint(t("Runs after every connect."), cx)),
             )
             .into_any_element()
     }

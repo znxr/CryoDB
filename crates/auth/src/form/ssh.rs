@@ -29,7 +29,7 @@ impl ConnectScreen {
         let segments = SshAuth::ALL
             .iter()
             .fold(
-                SegmentedControl::new("connect-ssh-auth"),
+                SegmentedControl::new("connect-ssh-auth").full_width(),
                 |control, auth| control.option(auth.label(), None),
             )
             .selected(selected)
@@ -41,7 +41,7 @@ impl ConnectScreen {
                 })
                 .ok();
             });
-        control(t("Authentication"), h_flex().child(segments), cx)
+        control(t("Authentication"), h_flex().w_full().child(segments), cx)
     }
 
     pub(crate) fn render_ssh(&self, cx: &mut Context<Self>) -> AnyElement {

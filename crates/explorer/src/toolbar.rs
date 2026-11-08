@@ -63,7 +63,7 @@ impl Explorer {
                         .id("explorer-refresh-spinner")
                         .size(IconSize::Small),
                 )
-                .tooltip(Tooltip::text("Refreshing…"))
+                .tooltip(Tooltip::text(t("Refreshing…")))
                 .into_any_element()
         } else {
             IconButton::new("explorer-refresh", IconName::Refresh)

@@ -52,7 +52,7 @@ impl SettingRow {
         let reset = self.reset;
         let header = v_flex()
             .flex_1()
-            .min_w_0()
+            .min_w(rems_from_px(220.))
             .gap_0p5()
             .child(
                 div()
@@ -75,13 +75,21 @@ impl SettingRow {
                 .child(header)
                 .child(div().w_full().min_w_0().child(self.control))
         } else {
-            h_flex().w_full().gap_6().child(header).child(
-                h_flex()
-                    .flex_none()
-                    .justify_end()
-                    .min_w(rems_from_px(40.))
-                    .child(self.control),
-            )
+            h_flex()
+                .w_full()
+                .flex_wrap()
+                .gap_x_6()
+                .gap_y_2()
+                .child(header)
+                .child(
+                    h_flex()
+                        .flex_none()
+                        .ml_auto()
+                        .justify_end()
+                        .min_w(rems_from_px(40.))
+                        .max_w_full()
+                        .child(self.control),
+                )
         };
         body.id(SharedString::from(format!("setting-{key}")))
             .w_full()

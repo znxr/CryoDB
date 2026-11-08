@@ -162,7 +162,7 @@ fn results(results: &ResultsSettings, inputs: &[Entity<TextInput>]) -> Vec<Setti
         .reset(|s| s.results.page_size = ResultsSettings::default().page_size),
         SettingRow::new(
             "results.null_display",
-            "NULL display",
+            t("NULL display"),
             t("Text shown in cells that hold NULL."),
             input(inputs, Field::NullDisplay),
         )

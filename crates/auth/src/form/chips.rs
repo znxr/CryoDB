@@ -81,7 +81,7 @@ impl ConnectScreen {
             let label = if host.is_empty() {
                 t("SSH tunnel").to_string()
             } else {
-                format!("SSH via {host}")
+                ui::tf("SSH via {}", &[&host])
             };
             out.push(Summary::new(Section::Ssh, label).color(Color::Info));
         }

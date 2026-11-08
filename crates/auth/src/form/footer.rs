@@ -80,7 +80,7 @@ impl ConnectScreen {
                             .medium()
                             .color(Color::Muted),
                     )
-                    .when(masked, |this| this.child(hint("Password hidden", cx))),
+                    .when(masked, |this| this.child(hint(t("Password hidden"), cx))),
             )
             .child(
                 h_flex()
@@ -194,7 +194,21 @@ impl ConnectScreen {
                 .on_click(cx.listener(|this, _, window, cx| this.connect(window, cx)))
                 .into_any_element(),
         };
-        h_flex()
+        let result = self.render_result(cx);
+        let buttons = h_flex()
+            .w_full()
+            .gap_2()
+            .child(test)
+            .child(div().flex_1().min_w_0())
+            .child(
+                Button::new("connect-save", t("Save"))
+                    .style(ButtonStyle::Ghost)
+                    .disabled(busy_state)
+                    .tooltip("Ctrl S")
+                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
+            )
+            .child(connect);
+        v_flex()
             .flex_none()
             .w_full()
             .gap_2()
@@ -203,15 +217,7 @@ impl ConnectScreen {
             .border_t_1()
             .border_color(colors.border_variant)
             .bg(colors.background.opacity(0.35))
-            .child(test)
-            .child(h_flex().flex_1().min_w_0().children(self.render_result(cx)))
-            .child(
-                Button::new("connect-save", t("Save"))
-                    .style(ButtonStyle::Ghost)
-                    .disabled(busy_state)
-                    .tooltip("Ctrl S")
-                    .on_click(cx.listener(|this, _, window, cx| this.save(window, cx))),
-            )
-            .child(connect)
+            .children(result)
+            .child(buttons)
     }
 }

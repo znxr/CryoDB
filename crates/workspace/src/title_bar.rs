@@ -57,7 +57,7 @@ impl Workspace {
                 ),
             )
             .children(palette_key.map(Kbd::new))
-            .tooltip(ui::Tooltip::text("Command palette"))
+            .tooltip(ui::Tooltip::text(t("Command palette")))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(|_, window, cx| {
                 window.dispatch_action(ToggleCommandPalette.boxed_clone(), cx)

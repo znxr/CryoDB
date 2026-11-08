@@ -1,8 +1,8 @@
-use std::rc::Rc;
+use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    App, ElementId, IntoElement, RenderOnce, SharedString, Window, point, prelude::FluentBuilder,
-    px,
+    App, Bounds, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled,
+    Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 
 use crate::{Button, ButtonSize, ButtonStyle, ContextMenuItem, IconName, deploy_context_menu};
@@ -141,26 +141,51 @@ impl Select {
 }
 
 impl RenderOnce for Select {
-    fn render(self, _window: &mut Window, _cx: &mut App) -> impl IntoElement {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let options: Rc<[SelectOption]> = self.options.into();
-        let menu_offset = point(px(0.), px(10.));
+        let anchor = window
+            .use_keyed_state(self.id.clone(), cx, |_, _| {
+                Rc::new(Cell::new(Bounds::<Pixels>::default()))
+            })
+            .read(cx)
+            .clone();
+        let probe = anchor.clone();
+        let full_width = self.full_width;
 
-        Button::new(self.id, self.label)
+        let button = Button::new(self.id, self.label)
             .style(self.style)
             .size(self.size)
             .end_icon(IconName::ChevronDown)
             .muted(self.placeholder)
             .disabled(self.disabled)
-            .when(self.full_width, |this| this.full_width().spread())
+            .when(full_width, |this| this.full_width().spread())
             .when_some(self.icon, |this, icon| this.icon(icon))
             .when_some(self.tooltip, |this, tooltip| this.tooltip(tooltip))
             .on_click(move |event, window, cx| {
                 let options = options.clone();
-                deploy_context_menu(event.position() + menu_offset, window, cx, |menu, _, _| {
+                let bounds = anchor.get();
+                let position = if bounds.size.width > px(0.) {
+                    point(bounds.left(), bounds.bottom() + px(4.))
+                } else {
+                    event.position() + point(px(0.), px(10.))
+                };
+                deploy_context_menu(position, window, cx, |menu, _, _| {
                     options
                         .iter()
                         .fold(menu, |menu, option| menu.item(option.menu_item()))
                 });
-            })
+            });
+        div()
+            .relative()
+            .min_w_0()
+            .when(full_width, |this| this.w_full())
+            .child(button)
+            .child(
+                canvas(move |bounds, _, _| probe.set(bounds), |_, _, _, _| {})
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+            )
     }
 }

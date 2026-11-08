@@ -48,7 +48,7 @@ impl CommandPalette {
                         .size(IconSize::XSmall)
                         .color(Color::Muted),
                 )
-                .tooltip(Tooltip::text("Search everything"))
+                .tooltip(Tooltip::text(t("Search everything")))
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.set_mode(Mode::All, window, cx)
                 }))
@@ -301,7 +301,7 @@ impl CommandPalette {
                 .hover(|style| style.bg(colors.element_hover))
                 .child(Kbd::new(mode.prefix()))
                 .child(
-                    Label::new(mode.short_label())
+                    Label::new(t(mode.short_label()))
                         .size(LabelSize::XSmall)
                         .color(if active { Color::Accent } else { Color::Muted }),
                 )
@@ -336,7 +336,7 @@ impl CommandPalette {
 
 fn key_hint(keys: &'static str, label: &'static str) -> Div {
     h_flex().gap_1().child(Kbd::new(keys)).child(
-        Label::new(label)
+        Label::new(t(label))
             .size(LabelSize::XSmall)
             .color(Color::Placeholder),
     )

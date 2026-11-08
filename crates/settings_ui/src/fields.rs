@@ -38,7 +38,7 @@ impl Field {
         match self {
             Field::FontFamily => t("Editor font"),
             Field::PageSize => t("Page size"),
-            Field::NullDisplay => "NULL display",
+            Field::NullDisplay => t("NULL display"),
             Field::MaxCellChars => t("Max cell characters"),
             Field::ConnectTimeout => t("Connect timeout"),
             Field::Keepalive => t("Keepalive interval"),

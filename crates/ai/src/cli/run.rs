@@ -157,7 +157,8 @@ fn arguments(
             private_file(&system, &driver.system)?;
             args.push(system.display().to_string());
             if let Some(bridge) = bridge {
-                let config = json!({"mcpServers": {SERVER_NAME: {"type": "http", "url": bridge.url()}}});
+                let config =
+                    json!({"mcpServers": {SERVER_NAME: {"type": "http", "url": bridge.url()}}});
                 let path = dir.join("mcp.json");
                 private_file(&path, &config.to_string())?;
                 args.push(String::from("--mcp-config"));
@@ -195,7 +196,10 @@ fn arguments(
             args.push(dir.display().to_string());
             if let Some(bridge) = bridge {
                 args.push(String::from("-c"));
-                args.push(format!("mcp_servers.{SERVER_NAME}.url=\"{}\"", bridge.base()));
+                args.push(format!(
+                    "mcp_servers.{SERVER_NAME}.url=\"{}\"",
+                    bridge.base()
+                ));
                 args.push(String::from("-c"));
                 args.push(format!(
                     "mcp_servers.{SERVER_NAME}.bearer_token_env_var=\"{TOKEN_ENV}\""
@@ -370,7 +374,10 @@ async fn run_in(
         .current_dir(dir)
         .env("PATH", path_env())
         .env("NO_COLOR", "1")
-        .env(TOKEN_ENV, bridge.as_ref().map(Bridge::token).unwrap_or_default())
+        .env(
+            TOKEN_ENV,
+            bridge.as_ref().map(Bridge::token).unwrap_or_default(),
+        )
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

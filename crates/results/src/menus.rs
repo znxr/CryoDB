@@ -152,7 +152,10 @@ pub(crate) fn cell_menu(
         let inspect_view = view.clone();
         let similar_view = view.clone();
         let menu = menu
-            .header(format!("{} · row {}", info.column, thousands(info.row + 1)))
+            .header(ui::tf(
+                "{} · row {}",
+                &[&info.column, &thousands(info.row + 1)],
+            ))
             .item(
                 ContextMenuItem::new(t("Copy"))
                     .icon(IconName::Copy)

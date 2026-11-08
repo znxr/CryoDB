@@ -64,11 +64,7 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
                     } else {
                         tool_icon(tool.name, tool.category)
                     })
-                    .detail(if tool.requires_approval {
-                        SharedString::from(ui::tf("{} · approval", &[&t(tool.description)]))
-                    } else {
-                        SharedString::from(t(tool.description))
-                    })
+                    .detail(SharedString::from(t(tool.description)))
                     .checked(enabled.contains(name))
                     .on_click(move |_, cx| {
                         panel.update(cx, |this, cx| this.toggle_tool(name, cx)).ok();
@@ -249,7 +245,7 @@ impl AssistantPanel {
             });
 
         let tools_weak = weak.clone();
-        let tools = Button::new("assistant-tools", ui::tf("Tools {}", &[&tool_count]))
+        let tools = Button::new("assistant-tools", tool_count.to_string())
             .icon(IconName::Wrench)
             .style(ButtonStyle::Ghost)
             .size(ButtonSize::Compact)

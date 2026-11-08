@@ -27,6 +27,7 @@ mod tab;
 mod tag;
 mod text_input;
 mod tooltip;
+mod width_probe;
 
 pub use avatar::Avatar;
 pub use button::{Button, ButtonSize, ButtonStyle};
@@ -60,6 +61,7 @@ pub use tab::Tab;
 pub use tag::Tag;
 pub use text_input::{TextInput, TextInputEvent, input_actions};
 pub use tooltip::Tooltip;
+pub use width_probe::WidthProbe;
 
 pub(crate) const DISABLED_OPACITY: f32 = 0.45;
 

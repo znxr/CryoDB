@@ -28,7 +28,11 @@ pub(crate) async fn options(params: &ConnectParams) -> Result<PgConnectOptions, 
         .port(params.effective_port().unwrap_or(5432))
         .ssl_mode(ssl_mode(params.ssl_mode))
         .statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
-    if let Some(dir) = params.tunnel_socket.as_deref().and_then(|path| path.parent()) {
+    if let Some(dir) = params
+        .tunnel_socket
+        .as_deref()
+        .and_then(|path| path.parent())
+    {
         options = options.socket(dir);
     }
     if let Some(user) = params.user_name() {
@@ -58,7 +62,10 @@ pub(crate) async fn options(params: &ConnectParams) -> Result<PgConnectOptions, 
         .options
         .iter()
         .filter(|(key, _)| is_setting_name(key.trim()))
-        .filter(|(key, _)| !key.trim().eq_ignore_ascii_case("standard_conforming_strings"))
+        .filter(|(key, _)| {
+            !key.trim()
+                .eq_ignore_ascii_case("standard_conforming_strings")
+        })
         .map(|(key, value)| (key.trim(), value.as_str()))
         .collect();
     settings.push(("standard_conforming_strings", "on"));
@@ -148,7 +155,10 @@ mod tests {
             );
             assert!(rendered.contains("search_path=app"), "{rendered}");
             assert!(!rendered.contains("bad"), "{rendered}");
-            assert!(rendered.contains("standard_conforming_strings=on"), "{rendered}");
+            assert!(
+                rendered.contains("standard_conforming_strings=on"),
+                "{rendered}"
+            );
             assert!(!rendered.contains("=off"), "{rendered}");
         });
     }

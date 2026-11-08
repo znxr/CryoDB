@@ -109,7 +109,7 @@ impl Drop for Tunnel {
 }
 
 fn tunnel_error(message: impl Into<String>) -> DbError {
-    DbError::Other(format!("SSH tunnel: {}", message.into()))
+    DbError::Other(i18n::tf("SSH tunnel: {}", &[&message.into()]))
 }
 
 fn safe_token(value: &str, what: &str, extra: &[char]) -> Result<(), DbError> {
@@ -146,7 +146,9 @@ pub fn validate(params: &SshParams, target_host: &str) -> Result<(), DbError> {
     }
     safe_token(target_host.trim(), "database host", &[':', '[', ']', '%'])?;
     if params.port == 0 {
-        return Err(tunnel_error("the SSH port must be between 1 and 65535."));
+        return Err(tunnel_error(i18n::t(
+            "the SSH port must be between 1 and 65535.",
+        )));
     }
     if cfg!(not(unix))
         && params.auth != SshAuth::Agent
@@ -159,14 +161,14 @@ pub fn validate(params: &SshParams, target_host: &str) -> Result<(), DbError> {
             .as_deref()
             .is_some_and(|secret| !secret.is_empty())
     {
-        return Err(tunnel_error(
+        return Err(tunnel_error(i18n::t(
             "jump hosts with an SSH password or passphrase are not supported on this system yet. Use ssh-agent instead.",
-        ));
+        )));
     }
     match params.auth {
         SshAuth::Key => {
             let Some(path) = params.key_path.as_deref() else {
-                return Err(tunnel_error("choose a private key file."));
+                return Err(tunnel_error(i18n::t("choose a private key file.")));
             };
             if !path.is_file() {
                 return Err(tunnel_error(format!(
@@ -176,7 +178,7 @@ pub fn validate(params: &SshParams, target_host: &str) -> Result<(), DbError> {
             }
         }
         SshAuth::Password if params.secret.as_deref().is_none_or(str::is_empty) => {
-            return Err(tunnel_error("enter the SSH password."));
+            return Err(tunnel_error(i18n::t("enter the SSH password.")));
         }
         _ => {}
     }
@@ -338,8 +340,7 @@ fn create_socket(name: &str) -> Option<(PathBuf, PathBuf)> {
     ));
     let path = dir.join(name);
     let text = path.to_str()?;
-    if text.len() >= SOCKET_PATH_LIMIT || text.contains(':') || text.contains(char::is_whitespace)
-    {
+    if text.len() >= SOCKET_PATH_LIMIT || text.contains(':') || text.contains(char::is_whitespace) {
         return None;
     }
     private_dir(&dir, false).ok()?;
@@ -436,34 +437,38 @@ pub fn explain_failure(stderr: &str) -> String {
     if lower.contains("remote host identification has changed")
         || lower.contains("host key for") && lower.contains("has changed")
     {
-        return String::from(
+        return String::from(i18n::t(
             "the server's host key changed since the last connection. This can mean someone is intercepting the connection. If the server was really reinstalled, remove its old entry from ~/.ssh/known_hosts and try again.",
-        );
+        ));
     }
     if lower.contains("host key verification failed") {
-        return String::from(
+        return String::from(i18n::t(
             "the server's host key could not be verified against ~/.ssh/known_hosts.",
-        );
+        ));
     }
     if lower.contains("permission denied") {
-        return String::from("authentication failed. Check the SSH user, password or key.");
+        return String::from(i18n::t(
+            "authentication failed. Check the SSH user, password or key.",
+        ));
     }
     if lower.contains("could not resolve hostname") {
-        return String::from("could not resolve the SSH host.");
+        return String::from(i18n::t("could not resolve the SSH host."));
     }
     if lower.contains("connection refused") {
-        return String::from("the SSH server refused the connection. Check the host and port.");
+        return String::from(i18n::t(
+            "the SSH server refused the connection. Check the host and port.",
+        ));
     }
     if lower.contains("connection timed out") || lower.contains("operation timed out") {
-        return String::from("the SSH server did not answer in time.");
+        return String::from(i18n::t("the SSH server did not answer in time."));
     }
     if lower.contains("bad permissions") || lower.contains("unprotected private key") {
-        return String::from(
+        return String::from(i18n::t(
             "the private key file is readable by other users. Restrict it with chmod 600.",
-        );
+        ));
     }
     if lower.contains("address already in use") {
-        return String::from("the local port is busy.");
+        return String::from(i18n::t("the local port is busy."));
     }
     let line = stderr
         .lines()
@@ -557,7 +562,7 @@ pub async fn open(
     if let (Some(path), Some(secret)) = (secret_file.as_ref(), params.secret.as_deref()) {
         let bound = child
             .id()
-            .ok_or_else(|| tunnel_error("ssh exited before it could be authenticated."))
+            .ok_or_else(|| tunnel_error(i18n::t("ssh exited before it could be authenticated.")))
             .and_then(|pid| bind_secret(path, pid, secret));
         if let Err(error) = bound {
             let _ = std::fs::remove_file(path);
@@ -598,7 +603,7 @@ pub async fn open(
             return Ok(tunnel);
         }
         if Instant::now() >= deadline {
-            return Err(tunnel_error("timed out while opening the tunnel."));
+            return Err(tunnel_error(i18n::t("timed out while opening the tunnel.")));
         }
         tokio::time::sleep(PROBE_INTERVAL).await;
     }
@@ -702,7 +707,13 @@ mod tests {
         assert!(joined.contains("-L 127.0.0.1:40000:10.0.0.5:5432"));
         assert_eq!(args[args.len() - 2], "--");
         assert_eq!(args.last().map(String::as_str), Some("bastion.example.com"));
-        let ipv6 = ssh_arguments(&params(), Listen::Port(1), "::1", 5432, Duration::from_secs(10));
+        let ipv6 = ssh_arguments(
+            &params(),
+            Listen::Port(1),
+            "::1",
+            5432,
+            Duration::from_secs(10),
+        );
         let socket = Path::new("/run/user/1000/cryo-ssh/s1/.s.PGSQL.5432");
         let local = ssh_arguments(
             &params(),
@@ -712,7 +723,9 @@ mod tests {
             Duration::from_secs(10),
         );
         let joined_local = local.join(" ");
-        assert!(joined_local.contains("-L /run/user/1000/cryo-ssh/s1/.s.PGSQL.5432:db.internal:5432"));
+        assert!(
+            joined_local.contains("-L /run/user/1000/cryo-ssh/s1/.s.PGSQL.5432:db.internal:5432")
+        );
         assert!(joined_local.contains("StreamLocalBindMask=0177"));
         assert!(!joined.contains("StreamLocalBindMask"));
         assert!(ipv6.iter().any(|arg| arg == "127.0.0.1:1:[::1]:5432"));

@@ -578,10 +578,17 @@ impl ContextMenu {
                     .flex_1()
                     .min_w_0()
                     .gap_2()
-                    .child(div().min_w_0().ellipsis().child(item.label.clone()))
+                    .child(
+                        div()
+                            .when(item.detail.is_some(), |this| this.flex_none())
+                            .min_w_0()
+                            .ellipsis()
+                            .child(item.label.clone()),
+                    )
                     .when_some(item.detail.clone(), |this, detail| {
                         this.child(
                             div()
+                                .flex_1()
                                 .min_w_0()
                                 .ellipsis()
                                 .text_size(rems_from_px(12.))

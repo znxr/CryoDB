@@ -78,7 +78,7 @@ impl TableStructureItem {
                 .border_1()
                 .border_color(colors.border)
                 .child(Spinner::new().size(IconSize::XSmall).id(id))
-                .child(Label::new(format!("{}…", kind.label())).size(LabelSize::Small))
+                .child(Label::new(format!("{}…", t(kind.label()))).size(LabelSize::Small))
                 .into_any_element();
         }
         Button::new(id, label)

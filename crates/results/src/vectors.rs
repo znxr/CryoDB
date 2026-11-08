@@ -604,7 +604,7 @@ impl ResultsView {
             let input = cx.new(|cx| {
                 TextInput::new(cx)
                     .compact()
-                    .placeholder("Describe the rows you are looking for")
+                    .placeholder(t("Describe the rows you are looking for"))
             });
             let subscription = cx.subscribe_in(
                 &input,

@@ -158,7 +158,7 @@ impl TableStructureItem {
                 .child(if !tracked {
                     cell(None)
                         .child(
-                            Label::new("not tracked")
+                            Label::new(t("not tracked"))
                                 .size(LabelSize::XSmall)
                                 .color(Color::Placeholder),
                         )

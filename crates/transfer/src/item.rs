@@ -24,8 +24,8 @@ impl Mode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Copy => "Copy to connection",
-            Self::Export => "Export to SQL file",
+            Self::Copy => t("Copy to connection"),
+            Self::Export => t("Export to SQL file"),
             Self::Import => t("Import SQL file"),
         }
     }

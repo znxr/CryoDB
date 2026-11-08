@@ -10,7 +10,7 @@ const KEY_WIDTH: Pixels = px(180.);
 pub(crate) fn parameter_count(count: usize) -> SharedString {
     match count {
         0 => SharedString::new_static(t("None")),
-        1 => SharedString::new_static("1 parameter"),
+        1 => SharedString::new_static(t("1 parameter")),
         count => format!("{count} parameters").into(),
     }
 }
@@ -95,7 +95,7 @@ impl ConnectScreen {
                             ),
                     )
                     .child(hint(
-                        "Appended to the connection URL as query parameters.",
+                        t("Appended to the connection URL as query parameters."),
                         cx,
                     )),
             )

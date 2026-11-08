@@ -20,7 +20,7 @@ pub(crate) fn segmented<T: PartialEq + Copy + 'static>(
         .iter()
         .fold(
             SegmentedControl::new(id).size(ButtonSize::Compact),
-            |control, (label, _)| control.option(*label, None),
+            |control, (label, _)| control.option(t(label), None),
         )
         .selected(selected)
         .on_select(move |ix, _, cx| {

@@ -400,16 +400,18 @@ impl ResultsView {
         let label = if fetched == 0 {
             ui::tf("No rows · of {}", &[&total_label])
         } else {
-            format!(
-                "Rows {}–{} of {total_label}{}",
-                thousands(offset + 1),
-                thousands(offset + fetched),
-                if server.applied.filters.is_empty() {
-                    ""
-                } else {
-                    " · filtered"
-                }
-            )
+            let mut label = ui::tf(
+                "Rows {}–{} of {}",
+                &[
+                    &thousands(offset + 1),
+                    &thousands(offset + fetched),
+                    &total_label,
+                ],
+            );
+            if !server.applied.filters.is_empty() {
+                label.push_str(ui::t(" · filtered"));
+            }
+            label
         };
         let page = offset / limit;
         let last_offset = server

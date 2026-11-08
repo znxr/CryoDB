@@ -136,7 +136,13 @@ impl ConnectScreen {
     fn render_panel_header(&self, cx: &mut Context<Self>) -> Div {
         let colors = cx.theme().colors;
         let expanded = self.all_expanded();
-        let subtitle = format!("{} · {}", self.form.driver.name(), self.connection_name(cx));
+        let name = self.connection_name(cx);
+        let driver = self.form.driver.name();
+        let subtitle = if name.starts_with(driver) {
+            name
+        } else {
+            format!("{driver} · {name}")
+        };
         h_flex()
             .flex_none()
             .w_full()

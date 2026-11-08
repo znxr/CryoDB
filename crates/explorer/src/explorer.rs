@@ -366,7 +366,15 @@ impl Explorer {
                 } else {
                     color
                 }))
-                .child(Label::new(row.label.clone()).truncate().color(label_color))
+                .child(
+                    Label::new(if kind == ObjectKind::Group {
+                        SharedString::from(ui::translate(&row.label))
+                    } else {
+                        row.label.clone()
+                    })
+                    .truncate()
+                    .color(label_color),
+                )
                 .when_some(row.detail.clone(), |item, detail| {
                     item.end_slot(
                         Label::new(detail)

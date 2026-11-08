@@ -69,7 +69,7 @@ impl Workspace {
                     item("status-server")
                         .child(Icon::new(IconName::Server).size(IconSize::XSmall))
                         .child(muted(version))
-                        .tooltip(Tooltip::text("Server version")),
+                        .tooltip(Tooltip::text(t("Server version"))),
                 )
             })
     }

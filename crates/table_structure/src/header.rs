@@ -164,7 +164,7 @@ impl TableStructureItem {
                                             .semibold(),
                                     ),
                             )
-                            .child(Tag::new(structure.kind.label()).color(Color::Accent))
+                            .child(Tag::new(t(structure.kind.label())).color(Color::Accent))
                             .child(Tag::new(self.connection_name(cx)).color(Color::Muted)),
                     )
                     .when(loaded, |this| {

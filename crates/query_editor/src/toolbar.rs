@@ -172,7 +172,7 @@ impl QueryItem {
         )
     }
 
-    fn render_run(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_run(&self, tiny: bool, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         if let Some(running) = self.running.as_ref() {
             let label = if running.is_cancelling() {
@@ -208,6 +208,14 @@ impl QueryItem {
             "Run statement" => t("Run the statement under the cursor"),
             _ => t("Run the query"),
         };
+        if tiny {
+            return IconButton::new("toolbar-run", IconName::Play)
+                .disabled(!self.has_statement())
+                .icon_color(Color::Accent)
+                .tooltip_with_action(tooltip, &RunQuery, cx)
+                .on_click(dispatch(RunQuery))
+                .into_any_element();
+        }
         Button::new("toolbar-run", label)
             .icon(IconName::Play)
             .style(ButtonStyle::Filled)
@@ -218,7 +226,7 @@ impl QueryItem {
             .into_any_element()
     }
 
-    fn render_auto_commit(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_auto_commit(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
         let blocker = self.auto_commit_blocker(cx);
         let on = self.effective_auto_commit(cx);
         let tooltip = blocker.clone().unwrap_or_else(|| {
@@ -233,10 +241,14 @@ impl QueryItem {
             .id("toolbar-autocommit")
             .px_2()
             .when(disabled, |this| this.opacity(0.5).cursor_not_allowed())
-            .tooltip(Tooltip::text(tooltip))
+            .tooltip(Tooltip::text(if compact {
+                format!("{} · {tooltip}", t("Auto-commit"))
+            } else {
+                tooltip
+            }))
             .child(
                 Switch::new("toolbar-autocommit-switch", on)
-                    .label(t("Auto-commit"))
+                    .when(!compact, |switch| switch.label(t("Auto-commit")))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         if !disabled {
                             this.toggle_auto_commit(cx);
@@ -267,7 +279,7 @@ impl QueryItem {
                         .border_color(colors.warning)
                         .bg(colors.warning.opacity(0.12))
                         .tooltip(Tooltip::text(
-                            "This tab holds uncommitted changes. Closing it or disconnecting rolls them back.",
+                            t("This tab holds uncommitted changes. Closing it or disconnecting rolls them back."),
                         ))
                         .child(
                             Icon::new(if busy { IconName::Loader } else { IconName::GitBranch })
@@ -302,8 +314,12 @@ impl QueryItem {
 
     pub(crate) fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
-        let run = self.render_run(cx);
-        let auto_commit = self.render_auto_commit(cx);
+        let compact = self.toolbar_width.below(900.);
+        let tight = self.toolbar_width.below(640.);
+        let tiny = self.toolbar_width.below(460.);
+        let probe = self.toolbar_width.probe(cx.entity_id());
+        let run = self.render_run(tiny, cx);
+        let auto_commit = self.render_auto_commit(compact, cx);
         let transaction = self.render_transaction(cx);
         let target = self.render_target(cx);
         let database = self.render_database(cx);
@@ -314,17 +330,54 @@ impl QueryItem {
         let weak = cx.entity().downgrade();
         let title = SharedString::from(&self.document.doc.title);
 
+        let explain: AnyElement = if compact {
+            IconButton::new("toolbar-explain", IconName::Zap)
+                .disabled(!has_statement)
+                .tooltip_with_action(t("Explain"), &ExplainQuery, cx)
+                .on_click(dispatch(ExplainQuery))
+                .into_any_element()
+        } else {
+            Button::new("toolbar-explain", t("Explain"))
+                .icon(IconName::Zap)
+                .style(ButtonStyle::Ghost)
+                .disabled(!has_statement)
+                .on_click(dispatch(ExplainQuery))
+                .into_any_element()
+        };
+        let format_tooltip = if can_format {
+            t("Format statement")
+        } else {
+            t("Formatting supports SQL and CQL")
+        };
+        let format: AnyElement = if compact {
+            IconButton::new("toolbar-format", IconName::Wand)
+                .disabled(!can_format)
+                .tooltip(format_tooltip)
+                .on_click(dispatch(FormatQuery))
+                .into_any_element()
+        } else {
+            Button::new("toolbar-format", t("Format"))
+                .icon(IconName::Wand)
+                .style(ButtonStyle::Ghost)
+                .disabled(!can_format)
+                .tooltip(format_tooltip)
+                .on_click(dispatch(FormatQuery))
+                .into_any_element()
+        };
         h_flex()
             .id("query-toolbar")
+            .relative()
             .w_full()
             .flex_none()
             .h(px(42.))
             .px_2()
             .gap_1()
+            .overflow_hidden()
             .bg(colors.editor)
             .border_b_1()
             .border_color(colors.border_variant)
-            .child(run)
+            .child(probe)
+            .child(div().flex_none().child(run))
             .child(
                 IconButton::new("toolbar-run-all", IconName::PlayCircle)
                     .disabled(running || !has_statement)
@@ -338,59 +391,60 @@ impl QueryItem {
                     .tooltip_with_action(t("Cancel query"), &CancelQuery, cx)
                     .on_click(dispatch(CancelQuery)),
             )
-            .child(div().mx_1().h(px(18.)).child(Divider::vertical().strong()))
+            .when(!tight, |this| {
+                this.child(div().mx_1().h(px(18.)).child(Divider::vertical().strong()))
+                    .child(explain)
+                    .child(format)
+            })
+            .child(div().flex_1().min_w_0())
+            .when(!tiny, |this| {
+                this.children(transaction)
+                    .child(
+                        h_flex()
+                            .min_w_0()
+                            .flex_shrink()
+                            .gap_1()
+                            .overflow_hidden()
+                            .children(target)
+                            .children(database),
+                    )
+                    .child(div().flex_none().child(auto_commit))
+            })
             .child(
-                Button::new("toolbar-explain", t("Explain"))
-                    .icon(IconName::Zap)
-                    .style(ButtonStyle::Ghost)
-                    .disabled(!has_statement)
-                    .on_click(dispatch(ExplainQuery)),
-            )
-            .child(
-                Button::new("toolbar-format", t("Format"))
-                    .icon(IconName::Wand)
-                    .style(ButtonStyle::Ghost)
-                    .disabled(!can_format)
-                    .tooltip(if can_format {
-                        t("Format statement")
-                    } else {
-                        t("Formatting supports SQL and CQL")
+                h_flex()
+                    .flex_none()
+                    .gap_1()
+                    .when(!tiny, |this| {
+                        this.child(
+                            IconButton::new("toolbar-results", IconName::PanelBottom)
+                                .selected(results_open)
+                                .tooltip_with_action(t("Toggle results"), &ToggleResults, cx)
+                                .on_click(dispatch(ToggleResults)),
+                        )
+                        .child(
+                            IconButton::new("toolbar-save", IconName::Save)
+                                .tooltip_with_action(t("Save query"), &SaveQuery, cx)
+                                .on_click(dispatch(SaveQuery)),
+                        )
                     })
-                    .on_click(dispatch(FormatQuery)),
-            )
-            .child(div().flex_1())
-            .children(transaction)
-            .children(target)
-            .children(database)
-            .child(auto_commit)
-            .child(
-                IconButton::new("toolbar-results", IconName::PanelBottom)
-                    .selected(results_open)
-                    .tooltip_with_action(t("Toggle results"), &ToggleResults, cx)
-                    .on_click(dispatch(ToggleResults)),
-            )
-            .child(
-                IconButton::new("toolbar-save", IconName::Save)
-                    .tooltip_with_action(t("Save query"), &SaveQuery, cx)
-                    .on_click(dispatch(SaveQuery)),
-            )
-            .child(
-                IconButton::new("toolbar-more", IconName::Ellipsis)
-                    .tooltip(t("More actions"))
-                    .on_click({
-                        let weak = weak.clone();
-                        let title = title.clone();
-                        move |event, window, cx| {
-                            let weak = weak.clone();
-                            let title = title.clone();
-                            deploy_context_menu(
-                                event.position(),
-                                window,
-                                cx,
-                                move |menu, _, cx| more_menu(menu, weak, title, cx),
-                            );
-                        }
-                    }),
+                    .child(
+                        IconButton::new("toolbar-more", IconName::Ellipsis)
+                            .tooltip(t("More actions"))
+                            .on_click({
+                                let weak = weak.clone();
+                                let title = title.clone();
+                                move |event, window, cx| {
+                                    let weak = weak.clone();
+                                    let title = title.clone();
+                                    deploy_context_menu(
+                                        event.position(),
+                                        window,
+                                        cx,
+                                        move |menu, _, cx| more_menu(menu, weak, title, cx),
+                                    );
+                                }
+                            }),
+                    ),
             )
             .context_menu(move |menu, _, cx| more_menu(menu, weak.clone(), title.clone(), cx))
     }

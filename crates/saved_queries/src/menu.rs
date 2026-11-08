@@ -36,7 +36,7 @@ pub(crate) fn query_menu(
         )
         .separator()
         .entry(
-            "Rename\u{2026}",
+            t("Rename\u{2026}"),
             Some(IconName::Pencil),
             move |window, cx| {
                 rename_panel
@@ -134,7 +134,7 @@ pub(crate) fn section_menu(
             )
             .separator()
             .entry(
-                "Rename folder\u{2026}",
+                t("Rename folder\u{2026}"),
                 Some(IconName::Pencil),
                 move |window, cx| {
                     panel

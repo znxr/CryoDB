@@ -373,7 +373,7 @@ fn render_completion(
                         .color(Color::Muted),
                 )
                 .child(
-                    Label::new("↑↓ select · Enter insert · Esc close")
+                    Label::new(t("↑↓ select · Enter insert · Esc close"))
                         .size(LabelSize::XSmall)
                         .color(Color::Placeholder),
                 ),

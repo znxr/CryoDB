@@ -29,12 +29,12 @@ impl Section {
 
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Self::Connection => "Connection method",
-            Self::Authentication => "Authentication",
+            Self::Connection => t("Connection method"),
+            Self::Authentication => t("Authentication"),
             Self::Security => "SSL/TLS",
-            Self::Ssh => "SSH tunnel",
-            Self::Options => "Session & timeouts",
-            Self::Advanced => "Driver parameters",
+            Self::Ssh => t("SSH tunnel"),
+            Self::Options => t("Session & timeouts"),
+            Self::Advanced => t("Driver parameters"),
             Self::General => t("Group & color"),
         }
     }
@@ -197,8 +197,8 @@ impl SshAuth {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Password => "Password",
-            Self::Key => "Private key",
+            Self::Password => t("Password"),
+            Self::Key => t("Private key"),
             Self::Agent => t("Agent"),
         }
     }
@@ -399,9 +399,9 @@ impl Field {
                 .placeholder(t("Password"))
                 .icon(IconName::Lock)
                 .masked(),
-            Self::CaCert => input.placeholder("~/.postgresql/root.crt").mono(),
-            Self::ClientCert => input.placeholder("~/.postgresql/client.crt").mono(),
-            Self::ClientKey => input.placeholder("~/.postgresql/client.key").mono(),
+            Self::CaCert => input.placeholder("/path/to/ca.pem").mono(),
+            Self::ClientCert => input.placeholder("/path/to/client.crt").mono(),
+            Self::ClientKey => input.placeholder("/path/to/client.key").mono(),
             Self::SshHost => input.placeholder("bastion.example.com"),
             Self::SshPort => input.placeholder(DEFAULT_SSH_PORT).mono(),
             Self::SshUser => input.placeholder("ubuntu").icon(IconName::User),

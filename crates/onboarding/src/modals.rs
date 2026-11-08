@@ -111,6 +111,7 @@ impl Welcome {
                     .child(settings_ui::theme_cards(&settings.theme, cx))
                     .child(
                         h_flex()
+                            .items_start()
                             .gap_6()
                             .flex_wrap()
                             .child(
@@ -406,9 +407,12 @@ impl Render for WhatsNew {
                     .child(
                         v_flex()
                             .child(
-                                Label::new(ui::tf("What's new in Cryo {}", &[&self.release.version]))
-                                    .size(LabelSize::Large)
-                                    .medium(),
+                                Label::new(ui::tf(
+                                    "What's new in Cryo {}",
+                                    &[&self.release.version],
+                                ))
+                                .size(LabelSize::Large)
+                                .medium(),
                             )
                             .child(
                                 Label::new(self.release.date.clone())

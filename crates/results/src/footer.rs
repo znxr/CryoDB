@@ -30,13 +30,18 @@ impl ResultsView {
                 .result
                 .as_ref()
                 .is_some_and(|result| result.is_truncated());
-            format!(
-                "Rows {}–{} of {}{}",
-                thousands(range.start + 1),
-                thousands(range.end),
-                thousands(rows),
-                if truncated { "+ (row limit)" } else { "" }
-            )
+            let mut label = ui::tf(
+                "Rows {}–{} of {}",
+                &[
+                    &thousands(range.start + 1),
+                    &thousands(range.end),
+                    &thousands(rows),
+                ],
+            );
+            if truncated {
+                label.push_str(ui::t("+ (row limit)"));
+            }
+            label
         };
         let filter_count = self.filters.len();
         let filtered_label = (filter_count > 0).then(|| {
@@ -135,9 +140,9 @@ impl ResultsView {
                         .rounded_sm()
                         .cursor_pointer()
                         .hover(|this| this.bg(colors.element_hover))
-                        .tooltip(ui::Tooltip::text(
+                        .tooltip(ui::Tooltip::text(t(
                             "Show or hide the filter bar. Right-click to clear.",
-                        ))
+                        )))
                         .on_click(cx.listener(|this, _, _, cx| this.toggle_filter_bar(cx)))
                         .context_menu({
                             let view = weak.clone();

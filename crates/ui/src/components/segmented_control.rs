@@ -2,12 +2,12 @@ use std::rc::Rc;
 
 use gpui::{
     App, ElementId, FontWeight, InteractiveElement, IntoElement, ParentElement, RenderOnce,
-    SharedString, StatefulInteractiveElement, Styled, Window, prelude::FluentBuilder, px,
+    SharedString, StatefulInteractiveElement, Styled, Window, div, prelude::FluentBuilder, px,
 };
 use smallvec::SmallVec;
 use theme::ActiveTheme;
 
-use crate::{ButtonSize, Color, Icon, IconName, IconSize, h_flex, rems_from_px};
+use crate::{ButtonSize, Color, Icon, IconName, IconSize, StyledExt, h_flex, rems_from_px};
 
 type SegmentHandler = Rc<dyn Fn(usize, &mut Window, &mut App)>;
 
@@ -93,7 +93,7 @@ impl RenderOnce for SegmentedControl {
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(fg)
                     .cursor_pointer()
-                    .when(full_width, |this| this.flex_1())
+                    .when(full_width, |this| this.flex_1().min_w_0())
                     .map(|this| {
                         if active {
                             this.bg(colors.tab_active)
@@ -110,7 +110,9 @@ impl RenderOnce for SegmentedControl {
                                 .color(Color::Custom(fg)),
                         )
                     })
-                    .when(!label.is_empty(), |this| this.child(label))
+                    .when(!label.is_empty(), |this| {
+                        this.child(div().min_w_0().ellipsis().child(label))
+                    })
                     .when_some(handler, |this, handler| {
                         this.on_click(move |_, window, cx| handler(ix, window, cx))
                     })

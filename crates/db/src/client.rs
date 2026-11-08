@@ -74,7 +74,10 @@ fn dials_tunnel_itself(params: &ConnectParams) -> bool {
             let host = params.host_name();
             params.ssl_mode == crate::params::SslMode::VerifyFull
                 && !host.contains("://")
-                && host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_err()
+                && host
+                    .trim_matches(['[', ']'])
+                    .parse::<std::net::IpAddr>()
+                    .is_err()
         }
         _ => false,
     }

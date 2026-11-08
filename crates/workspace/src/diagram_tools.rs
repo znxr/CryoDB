@@ -30,6 +30,5 @@ pub fn set_diagram_tools(handler: DiagramToolHandler, cx: &mut App) {
 }
 
 pub fn diagram_tools(cx: &App) -> Option<DiagramToolHandler> {
-    cx.try_global::<DiagramTools>()
-        .map(|tools| tools.0.clone())
+    cx.try_global::<DiagramTools>().map(|tools| tools.0.clone())
 }

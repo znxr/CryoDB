@@ -14,6 +14,8 @@ impl ResultsView {
     pub(crate) fn render_toolbar(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
         let weak = cx.entity().downgrade();
+        let compact = self.toolbar_width.below(700.);
+        let probe = self.toolbar_width.probe(cx.entity_id());
         let data_tab = self.tab == ResultsTab::Data;
         let statement = self
             .result
@@ -37,12 +39,23 @@ impl ResultsView {
                 })
             })
             .children(TABS.into_iter().map(|(tab, label, icon)| {
-                Button::new(label, t(label))
-                    .icon(icon)
-                    .size(ButtonSize::Compact)
-                    .style(ButtonStyle::Ghost)
-                    .selected(self.tab == tab)
-                    .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
+                let selected = self.tab == tab;
+                if compact {
+                    IconButton::new(label, icon)
+                        .size(ButtonSize::Compact)
+                        .selected(selected)
+                        .tooltip(t(label))
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
+                        .into_any_element()
+                } else {
+                    Button::new(label, t(label))
+                        .icon(icon)
+                        .size(ButtonSize::Compact)
+                        .style(ButtonStyle::Ghost)
+                        .selected(selected)
+                        .on_click(cx.listener(move |this, _, _, cx| this.set_tab(tab, cx)))
+                        .into_any_element()
+                }
             }));
 
         let export = Select::new("results-export", t("Export"))
@@ -98,17 +111,20 @@ impl ResultsView {
             .flatten();
 
         h_flex()
+            .relative()
             .w_full()
             .flex_none()
             .h(ui::density_rems(38., 32., cx))
             .px_2()
             .gap_1()
+            .overflow_hidden()
             .border_b_1()
             .border_color(colors.border_variant)
-            .child(tab_strip)
-            .children(sets)
-            .children(edit_status)
-            .child(div().flex_1())
+            .child(probe)
+            .child(div().flex_none().child(tab_strip))
+            .children(sets.map(|sets| div().min_w_0().overflow_hidden().child(sets)))
+            .children(edit_status.map(|status| div().min_w_0().overflow_hidden().child(status)))
+            .child(div().flex_1().min_w_0())
             .when_some(self.exporting.clone(), |this, label| {
                 this.child(
                     h_flex()
@@ -127,9 +143,9 @@ impl ResultsView {
                         ),
                 )
             })
-            .when_some(self.result.as_ref(), |this, result| {
+            .when_some(self.result.as_ref().filter(|_| !compact), |this, result| {
                 this.child(
-                    div().pr_2().child(
+                    div().flex_none().pr_2().child(
                         Label::new(format!("{} ms", result.elapsed().as_millis()))
                             .size(LabelSize::Small)
                             .color(Color::Muted)
@@ -145,7 +161,7 @@ impl ResultsView {
                 )
                 .when(hidden > 0, |this| {
                     this.child(
-                        Button::new("results-hidden", format!("{hidden} hidden"))
+                        Button::new("results-hidden", ui::tf("{} hidden", &[&hidden]))
                             .icon(IconName::EyeOff)
                             .size(ButtonSize::Compact)
                             .style(ButtonStyle::Ghost)

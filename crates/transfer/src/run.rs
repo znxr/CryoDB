@@ -467,8 +467,9 @@ pub(crate) async fn run_import(
             let done = group * IMPORT_GROUP;
             this.update(cx, |this, cx| {
                 this.import_progress = Some((done, total, failed));
-                this.phase =
-                    Phase::Running(ui::tf("Running statement {} of {}…", &[&(done + 1), &total]).into());
+                this.phase = Phase::Running(
+                    ui::tf("Running statement {} of {}…", &[&(done + 1), &total]).into(),
+                );
                 cx.notify();
             })
             .map_err(|_| closed())?;

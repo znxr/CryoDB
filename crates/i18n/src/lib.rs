@@ -117,6 +117,16 @@ pub fn t(text: &'static str) -> &'static str {
     dictionary(index).get(text).copied().unwrap_or(text)
 }
 
+pub fn translate(text: &str) -> String {
+    let index = CURRENT.load(Ordering::Relaxed);
+    if index == 0 {
+        return text.to_string();
+    }
+    dictionary(index)
+        .get(text)
+        .map_or_else(|| text.to_string(), |found| found.to_string())
+}
+
 pub fn tf(template: &'static str, args: &[&dyn std::fmt::Display]) -> String {
     let source = t(template);
     let mut out = String::with_capacity(source.len() + args.len() * 8);

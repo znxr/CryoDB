@@ -486,7 +486,11 @@ impl SchemaDiagram {
             }
             FormKind::AddForeignKey(_, column, Some((target, target_column))) => (
                 input(column.clone(), t("Columns, comma separated"), cx),
-                Some(input(target.clone(), t("Referenced table (schema.table)"), cx)),
+                Some(input(
+                    target.clone(),
+                    t("Referenced table (schema.table)"),
+                    cx,
+                )),
                 Some(input(target_column.clone(), t("Referenced columns"), cx)),
             ),
             FormKind::AddForeignKey(_, column, None) => {
@@ -581,7 +585,11 @@ impl SchemaDiagram {
             Some(Ok(_)) => self.push_change(change, cx),
             checked => {
                 self.open_form(
-                    FormKind::AddForeignKey(source.0, source.1.name, Some((target.0, target.1.name))),
+                    FormKind::AddForeignKey(
+                        source.0,
+                        source.1.name,
+                        Some((target.0, target.1.name)),
+                    ),
                     window,
                     cx,
                 );
@@ -667,7 +675,9 @@ impl SchemaDiagram {
                     nullable: form.nullable,
                     default: before.default.clone(),
                 };
-                if after.data_type.eq_ignore_ascii_case(before.data_type.trim())
+                if after
+                    .data_type
+                    .eq_ignore_ascii_case(before.data_type.trim())
                     && after.nullable == before.nullable
                 {
                     self.edit.form = None;
@@ -836,7 +846,10 @@ impl SchemaDiagram {
             _ => (t("New name"), "", ""),
         };
         let nullable = form.nullable;
-        let show_nullable = matches!(form.kind, FormKind::AddColumn(..) | FormKind::AlterColumn(..));
+        let show_nullable = matches!(
+            form.kind,
+            FormKind::AddColumn(..) | FormKind::AlterColumn(..)
+        );
         Some(
             div()
                 .absolute()

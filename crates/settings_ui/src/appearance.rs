@@ -330,7 +330,7 @@ fn swatch(
                 }),
         )
         .child(
-            Label::new(accent.label())
+            Label::new(t(accent.label()))
                 .size(LabelSize::XSmall)
                 .color(if selected {
                     Color::Default

@@ -106,7 +106,10 @@ fn mongo_signs_in_with_an_x509_certificate() {
             .await
             .expect("run");
         client.close().await;
-        assert!(outcomes.iter().all(|outcome| outcome.is_ok()), "{outcomes:?}");
+        assert!(
+            outcomes.iter().all(|outcome| outcome.is_ok()),
+            "{outcomes:?}"
+        );
         let mut without = params;
         without.auth = AuthMode::Password;
         let client = Client::connect(without).await.expect("TLS without sign-in");

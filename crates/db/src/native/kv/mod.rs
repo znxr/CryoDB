@@ -340,10 +340,8 @@ impl Driver {
             .set_connection_timeout(Some(params.connect_timeout.max(Duration::from_secs(1))))
             .set_response_timeout(None);
         if let Some(local) = params.tunnel_port {
-            config = config.set_dns_resolver(Tunnel(std::net::SocketAddr::from((
-                [127, 0, 0, 1],
-                local,
-            ))));
+            config = config
+                .set_dns_resolver(Tunnel(std::net::SocketAddr::from(([127, 0, 0, 1], local))));
         }
         let mut conn = client
             .get_multiplexed_async_connection_with_config(&config)

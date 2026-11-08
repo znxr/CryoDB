@@ -146,12 +146,18 @@ impl ConnectScreen {
 
     fn render_environment_row(&self, cx: &mut Context<Self>) -> AnyElement {
         h_flex()
-            .gap_4()
+            .flex_wrap()
+            .gap_x_4()
+            .gap_y_2()
             .items_end()
             .justify_between()
-            .child(control(t("Environment"), self.render_environments(cx), cx))
+            .child(div().flex_1().min_w(rems_from_px(200.)).child(control(
+                t("Environment"),
+                self.render_environments(cx),
+                cx,
+            )))
             .child(
-                h_flex().flex_none().h(rems_from_px(28.)).child(
+                h_flex().flex_none().ml_auto().h(rems_from_px(28.)).child(
                     Switch::new("connect-read-only", self.form.read_only)
                         .label(t("Read-only"))
                         .on_click(cx.listener(|this, _, _, cx| {

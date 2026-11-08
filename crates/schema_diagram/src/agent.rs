@@ -56,7 +56,9 @@ fn run(
                 (_, Some(error)) => return Err(format!("The diagram couldn't load: {error}")),
                 (false, None) => break,
                 (true, None) if waited >= LOAD_TIMEOUT => {
-                    return Err(String::from("The diagram is still loading. Try again shortly."));
+                    return Err(String::from(
+                        "The diagram is still loading. Try again shortly.",
+                    ));
                 }
                 (true, None) => {
                     cx.background_executor().timer(POLL).await;
@@ -65,7 +67,7 @@ fn run(
             }
         }
         cx.update(|_, cx| entity.update(cx, |diagram, cx| diagram.agent(&name, &arguments, cx)))
-        .map_err(|_| String::from("The diagram was closed."))?
+            .map_err(|_| String::from("The diagram was closed."))?
     })
 }
 
@@ -87,7 +89,8 @@ fn target(
             move |window, cx| SchemaDiagram::new(connection, schema, window, cx),
         )
     };
-    let no_connection = || String::from("No connection is active. Pick one with list_connections first.");
+    let no_connection =
+        || String::from("No connection is active. Pick one with list_connections first.");
     if call.name == "diagram_open" {
         let connection = call.connection.ok_or_else(no_connection)?;
         return Ok(open(workspace, connection, call.schema.clone(), window, cx));
@@ -133,7 +136,10 @@ fn texts(arguments: &Value, list: &str, single: &str) -> Vec<String> {
             .filter(|item| !item.is_empty())
             .map(str::to_string)
             .collect(),
-        _ => text(arguments, single).map(str::to_string).into_iter().collect(),
+        _ => text(arguments, single)
+            .map(str::to_string)
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -374,9 +380,7 @@ impl SchemaDiagram {
             .filter(|ix| !members.contains(ix))
             .collect();
         let rect = self.area_rect(&members);
-        let crowded = others
-            .iter()
-            .any(|ix| overlaps(rect, self.table_rect(*ix)));
+        let crowded = others.iter().any(|ix| overlaps(rect, self.table_rect(*ix)));
         let moved = crowded;
         if crowded {
             self.pack(&members, &others);
@@ -402,12 +406,14 @@ impl SchemaDiagram {
                 })? as u8,
             None => match existing {
                 Some(ix) => self.annotations[ix].color,
-                None => (self
-                    .annotations
-                    .iter()
-                    .filter(|note| note.kind == AnnotationKind::Area)
-                    .count()
-                    % COLORS.len()) as u8,
+                None => {
+                    (self
+                        .annotations
+                        .iter()
+                        .filter(|note| note.kind == AnnotationKind::Area)
+                        .count()
+                        % COLORS.len()) as u8
+                }
             },
         };
         let area = Annotation {
@@ -473,7 +479,11 @@ impl SchemaDiagram {
         let top = (0..self.tables.len())
             .map(|ix| self.positions[ix].1)
             .fold(f32::MAX, f32::min);
-        let origin_x = if right == f32::MIN { 0. } else { right + AREA_PAD * 4. };
+        let origin_x = if right == f32::MIN {
+            0.
+        } else {
+            right + AREA_PAD * 4.
+        };
         let origin_y = if top == f32::MAX { 0. } else { top };
         let columns = (members.len() as f32).sqrt().ceil().max(1.) as usize;
         let mut y = origin_y + AREA_HEADER;
@@ -521,7 +531,8 @@ impl SchemaDiagram {
             let rect = (x, y, note.w, note.h);
             let tables = (0..self.tables.len()).any(|ix| overlaps(rect, self.table_rect(ix)));
             let notes = self.annotations.iter().any(|other| {
-                other.kind == AnnotationKind::Note && overlaps(rect, (other.x, other.y, other.w, other.h))
+                other.kind == AnnotationKind::Note
+                    && overlaps(rect, (other.x, other.y, other.w, other.h))
             });
             if !tables && !notes {
                 break;
@@ -546,14 +557,20 @@ impl SchemaDiagram {
         })
     }
 
-    fn agent_change(&mut self, arguments: &Value, cx: &mut Context<Self>) -> Result<String, String> {
+    fn agent_change(
+        &mut self,
+        arguments: &Value,
+        cx: &mut Context<Self>,
+    ) -> Result<String, String> {
         if !self.can_edit(cx) {
             return Err(String::from(
                 "This connection can't be edited from the diagram (it is read-only or the engine isn't supported).",
             ));
         }
         if self.edit.applying.is_some() {
-            return Err(String::from("Pending changes are being applied. Try again shortly."));
+            return Err(String::from(
+                "Pending changes are being applied. Try again shortly.",
+            ));
         }
         let driver = Session::global(cx)
             .read(cx)
@@ -574,13 +591,8 @@ impl SchemaDiagram {
         let mut batch: Vec<SchemaChange> = Vec::new();
         let mut touched = Vec::new();
         for (ix, item) in items.iter().enumerate() {
-            let pending: Vec<SchemaChange> = self
-                .edit
-                .pending
-                .iter()
-                .chain(&batch)
-                .cloned()
-                .collect();
+            let pending: Vec<SchemaChange> =
+                self.edit.pending.iter().chain(&batch).cloned().collect();
             let state = simulate(&self.structures, &pending, template.as_ref());
             let change = self
                 .agent_parse(item, &state)
@@ -590,7 +602,8 @@ impl SchemaDiagram {
             touched.push(changed_key(&change));
             batch.push(change);
         }
-        let sql = changes_sql(driver, &batch).map_err(|error| format!("{error} Nothing was queued."))?;
+        let sql =
+            changes_sql(driver, &batch).map_err(|error| format!("{error} Nothing was queued."))?;
         let count = batch.len();
         self.edit.pending.extend(batch);
         self.edit.redo.clear();
@@ -752,10 +765,14 @@ impl SchemaDiagram {
                     nullable: bool_arg(item, "nullable").unwrap_or(before.nullable),
                     default: before.default.clone(),
                 };
-                if after.data_type.eq_ignore_ascii_case(before.data_type.trim())
+                if after
+                    .data_type
+                    .eq_ignore_ascii_case(before.data_type.trim())
                     && after.nullable == before.nullable
                 {
-                    return Err(format!("{key}.{column} already has that type and NULL setting."));
+                    return Err(format!(
+                        "{key}.{column} already has that type and NULL setting."
+                    ));
                 }
                 SchemaChange::AlterColumn {
                     schema,
@@ -814,7 +831,11 @@ impl SchemaDiagram {
                 }
                 .filter(|name| !name.is_empty() && name != "pending")
                 .ok_or_else(|| format!("{key} has no such saved foreign key."))?;
-                SchemaChange::DropForeignKey { schema, table, name }
+                SchemaChange::DropForeignKey {
+                    schema,
+                    table,
+                    name,
+                }
             }
             other => return Err(format!("unknown action {other}.")),
         })

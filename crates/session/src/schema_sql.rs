@@ -58,13 +58,22 @@ fn is_mysql_time_function(text: &str) -> bool {
     };
     let known = matches!(
         name,
-        "CURRENT_TIMESTAMP" | "NOW" | "LOCALTIME" | "LOCALTIMESTAMP" | "UTC_TIMESTAMP"
-            | "CURRENT_DATE" | "CURRENT_TIME" | "CURDATE" | "CURTIME"
+        "CURRENT_TIMESTAMP"
+            | "NOW"
+            | "LOCALTIME"
+            | "LOCALTIMESTAMP"
+            | "UTC_TIMESTAMP"
+            | "CURRENT_DATE"
+            | "CURRENT_TIME"
+            | "CURDATE"
+            | "CURTIME"
     );
     let arguments = rest.is_empty()
         || (rest.starts_with('(')
             && rest.ends_with(')')
-            && rest[1..rest.len() - 1].chars().all(|ch| ch.is_ascii_digit()));
+            && rest[1..rest.len() - 1]
+                .chars()
+                .all(|ch| ch.is_ascii_digit()));
     known && arguments
 }
 
@@ -75,7 +84,13 @@ fn stored_mysql_default(default: &str) -> String {
         .unwrap_or(default)
         .split_once('.')
         .map_or_else(
-            || !default.trim_start_matches('-').is_empty() && default.trim_start_matches('-').chars().all(|ch| ch.is_ascii_digit()),
+            || {
+                !default.trim_start_matches('-').is_empty()
+                    && default
+                        .trim_start_matches('-')
+                        .chars()
+                        .all(|ch| ch.is_ascii_digit())
+            },
             |(whole, fraction)| {
                 !whole.is_empty()
                     && whole.chars().all(|ch| ch.is_ascii_digit())
@@ -89,10 +104,7 @@ fn stored_mysql_default(default: &str) -> String {
     {
         return default.to_string();
     }
-    format!(
-        "'{}'",
-        default.replace('\\', "\\\\").replace('\'', "''")
-    )
+    format!("'{}'", default.replace('\\', "\\\\").replace('\'', "''"))
 }
 
 pub fn supports_alter_column(driver: DriverKind) -> bool {
@@ -356,7 +368,10 @@ mod tests {
         alter.after = shape("varchar(64)", false, Some("0;DROP TABLE users"));
         let sql = alter_column_sql(&alter).unwrap().join("\n");
         assert!(sql.contains("DEFAULT '0;DROP TABLE users'"), "{sql}");
-        assert!(!sql.contains("COMMENT 'x ON UPDATE NOW();DROP/**/TABLE/**/t;#' ON UPDATE"), "{sql}");
+        assert!(
+            !sql.contains("COMMENT 'x ON UPDATE NOW();DROP/**/TABLE/**/t;#' ON UPDATE"),
+            "{sql}"
+        );
         assert!(sql.ends_with("t;#';"), "{sql}");
         for (stored, rendered) in [
             ("'x'", "'x'"),

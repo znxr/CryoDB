@@ -163,7 +163,7 @@ impl ResultsView {
                     .child(self.render_plan_toolbar(None, cx))
                     .child(EmptyState::new(
                         IconName::AlertTriangle,
-                        "EXPLAIN failed",
+                        t("EXPLAIN failed"),
                         message.clone(),
                     ))
                     .into_any_element();

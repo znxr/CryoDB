@@ -82,6 +82,7 @@ pub struct SchemaDiagram {
     search: Entity<TextInput>,
     task: Option<Task<()>>,
     focus_handle: FocusHandle,
+    toolbar_width: ui::WidthProbe,
     pub(crate) focus_request: Option<Vec<usize>>,
 }
 
@@ -304,6 +305,7 @@ impl SchemaDiagram {
             search,
             task: None,
             focus_handle: cx.focus_handle(),
+            toolbar_width: Default::default(),
             focus_request: None,
         };
         this.load(cx);
@@ -740,18 +742,30 @@ impl SchemaDiagram {
         cx: &mut Context<Self>,
     ) {
         let (x, y) = self.to_world(event.position);
+        let inside = |note: &&Annotation| {
+            x >= note.x && x <= note.x + note.w && y >= note.y && y <= note.y + note.h
+        };
+        let over_table = self.node_at(event.position).is_some();
         let hit = self
             .annotations
             .iter()
             .enumerate()
             .rev()
-            .find(|(_, note)| {
-                x >= note.x && x <= note.x + note.w && y >= note.y && y <= note.y + note.h
+            .filter(|(_, note)| note.kind == AnnotationKind::Note)
+            .find(|(_, note)| inside(note))
+            .or_else(|| {
+                (!over_table)
+                    .then(|| {
+                        self.annotations
+                            .iter()
+                            .enumerate()
+                            .rev()
+                            .find(|(_, note)| inside(note))
+                    })
+                    .flatten()
             })
             .map(|(ix, _)| ix);
-        if let Some(ix) = hit
-            && self.node_at(event.position).is_none()
-        {
+        if let Some(ix) = hit {
             cx.stop_propagation();
             self.annotation_menu(ix, event.position, window, cx);
         }
@@ -1023,11 +1037,9 @@ impl SchemaDiagram {
             self.commit_edit(cx);
         }
         let (x, y) = self.to_world(event.position);
-        let note = if self.node_at(event.position).is_none() {
-            crate::annotations::hit(&self.annotations, x, y)
-        } else {
-            None
-        };
+        let over_table = self.node_at(event.position).is_some();
+        let note = crate::annotations::hit(&self.annotations, x, y)
+            .filter(|(ix, _)| !over_table || self.annotations[*ix].kind == AnnotationKind::Note);
         if let Some((ix, part)) = note {
             if event.click_count >= 2 {
                 self.start_edit(ix, window, cx);
@@ -1486,7 +1498,7 @@ impl SchemaDiagram {
                                 .px(px(8. * zoom))
                                 .text_size(small)
                                 .text_color(colors.text_placeholder)
-                                .child(format!("+{} more", table.hidden_rows()))
+                                .child(tf("+{} more", &[&table.hidden_rows()]))
                                 .into_any_element()
                         }))
                         .collect()
@@ -1667,7 +1679,8 @@ impl SchemaDiagram {
             })
             .collect::<Vec<_>>();
 
-        let minimap = self.render_minimap(cx);
+        let roomy = viewport.size.width >= px(760.) && viewport.size.height >= px(460.);
+        let minimap = roomy.then(|| self.render_minimap(cx));
         div()
             .id("er-canvas")
             .relative()
@@ -1695,11 +1708,9 @@ impl SchemaDiagram {
                     this.secondary_down(event, window, cx)
                 }),
             )
-            .on_mouse_move(
-                cx.listener(|this, event: &MouseMoveEvent, window, cx| {
-                    this.mouse_move(event, window, cx)
-                }),
-            )
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                this.mouse_move(event, window, cx)
+            }))
             .on_mouse_up(
                 MouseButton::Left,
                 cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
@@ -1728,7 +1739,7 @@ impl SchemaDiagram {
             .children(editor)
             .children(self.render_form(cx))
             .children(self.render_pending(cx))
-            .child(minimap)
+            .children(minimap)
             .into_any_element()
     }
 
@@ -1802,6 +1813,13 @@ impl SchemaDiagram {
                         .shadow_sm()
                         .overflow_hidden()
                         .cursor_move()
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                cx.stop_propagation();
+                                this.annotation_menu(ix, event.position, window, cx);
+                            }),
+                        )
                         .text_size(px(12. * zoom))
                         .text_color(colors.text)
                         .when(editing != Some(ix), |this| {
@@ -1978,10 +1996,15 @@ impl SchemaDiagram {
                             ));
                         }
                         let (x, y, w, h) = view;
+                        let (left, top) = (x.max(0.), y.max(0.));
+                        let (right, bottom) = ((x + w).min(MINIMAP_W), (y + h).min(MINIMAP_H));
+                        if right <= left || bottom <= top {
+                            return;
+                        }
                         window.paint_quad(quad(
                             Bounds::new(
-                                bounds.origin + point(px(x), px(y)),
-                                gpui::size(px(w), px(h)),
+                                bounds.origin + point(px(left), px(top)),
+                                gpui::size(px(right - left), px(bottom - top)),
                             ),
                             px(2.),
                             gpui::transparent_black(),
@@ -1998,38 +2021,48 @@ impl SchemaDiagram {
     fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
         let hit_count = self.hits(cx).len();
+        let compact = self.toolbar_width.below(1500.);
+        let narrow = self.toolbar_width.below(1100.);
+        let probe = self.toolbar_width.probe(cx.entity_id());
         let title = format!(
             "{} · {}",
             self.connection_name(cx),
             self.schema
                 .clone()
-                .unwrap_or_else(|| String::from("all schemas"))
+                .unwrap_or_else(|| String::from(t("all schemas")))
         );
-        let summary = format!(
-            "{} tables · {} relations{}",
-            self.tables.len(),
-            self.edges.len(),
-            if self.truncated > 0 {
-                format!(" · {} more not shown", self.truncated)
-            } else {
-                String::new()
-            }
+        let mut summary = tf(
+            "{} tables · {} relations",
+            &[&self.tables.len(), &self.edges.len()],
         );
+        if self.truncated > 0 {
+            summary.push_str(&tf(" · {} more not shown", &[&self.truncated]));
+        }
         h_flex()
+            .relative()
             .w_full()
             .flex_none()
+            .flex_wrap()
             .gap_2()
             .px_3()
             .py_1p5()
             .border_b_1()
             .border_color(colors.border_variant)
             .bg(ui::chrome_background(cx))
-            .child(Label::new(title).size(LabelSize::Small).medium())
+            .child(probe)
             .child(
-                Label::new(summary)
-                    .size(LabelSize::XSmall)
-                    .color(Color::Muted),
+                div()
+                    .min_w_0()
+                    .max_w(rems_from_px(320.))
+                    .child(Label::new(title).size(LabelSize::Small).medium().truncate()),
             )
+            .when(!narrow, |this| {
+                this.child(
+                    Label::new(summary)
+                        .size(LabelSize::XSmall)
+                        .color(Color::Muted),
+                )
+            })
             .child(self.render_view_select(cx))
             .children(
                 self.naming
@@ -2037,7 +2070,11 @@ impl SchemaDiagram {
                     .map(|input| div().w(rems_from_px(180.)).child(input)),
             )
             .child(div().flex_1())
-            .child(div().w(rems_from_px(220.)).child(self.search.clone()))
+            .child(
+                div()
+                    .w(rems_from_px(if narrow { 160. } else { 220. }))
+                    .child(self.search.clone()),
+            )
             .when(hit_count > 0, |this| {
                 this.child(
                     Label::new(format!(
@@ -2111,66 +2148,93 @@ impl SchemaDiagram {
                         cx.notify();
                     })),
             )
-            .child(
-                Button::new("er-arrange", t("Auto layout"))
-                    .icon(IconName::Wand)
-                    .size(ButtonSize::Compact)
-                    .style(ButtonStyle::Ghost)
-                    .tooltip(t("Place related tables next to each other again"))
-                    .on_click(cx.listener(|this, _, _, cx| this.auto_arrange(cx))),
-            )
+            .child(compact_button(
+                compact,
+                "er-arrange",
+                t("Auto layout"),
+                IconName::Wand,
+                t("Place related tables next to each other again"),
+                cx.listener(|this, _, _, cx| this.auto_arrange(cx)),
+            ))
             .when(self.can_edit(cx), |this| {
-                this.child(
-                    Button::new("er-new-table", t("Table"))
-                        .icon(IconName::Plus)
-                        .size(ButtonSize::Compact)
-                        .style(ButtonStyle::Ghost)
-                        .tooltip(t("Add a table to the pending schema changes"))
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_form(crate::edit::FormKind::NewTable, window, cx)
-                        })),
-                )
+                this.child(compact_button(
+                    compact,
+                    "er-new-table",
+                    t("Table"),
+                    IconName::Table,
+                    t("Add a table to the pending schema changes"),
+                    cx.listener(|this, _, window, cx| {
+                        this.open_form(crate::edit::FormKind::NewTable, window, cx)
+                    }),
+                ))
             })
-            .child(
-                Button::new("er-add-area", t("Area"))
-                    .icon(IconName::Plus)
-                    .size(ButtonSize::Compact)
-                    .style(ButtonStyle::Ghost)
-                    .tooltip(t("Add a colored area to group tables"))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.add_annotation(AnnotationKind::Area, window, cx)
-                    })),
-            )
-            .child(
-                Button::new("er-add-note", t("Note"))
-                    .icon(IconName::Plus)
-                    .size(ButtonSize::Compact)
-                    .style(ButtonStyle::Ghost)
-                    .tooltip(t("Add a note"))
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.add_annotation(AnnotationKind::Note, window, cx)
-                    })),
-            )
-            .child(
-                Button::new("er-export-png", t("Export PNG"))
-                    .icon(IconName::Download)
-                    .size(ButtonSize::Compact)
-                    .style(ButtonStyle::Ghost)
-                    .on_click(cx.listener(|this, _, _, cx| this.export_png(cx))),
-            )
-            .child(
-                Button::new("er-export", t("Export SVG"))
-                    .icon(IconName::Download)
-                    .size(ButtonSize::Compact)
-                    .style(ButtonStyle::Ghost)
-                    .on_click(cx.listener(|this, _, _, cx| this.export_svg(cx))),
-            )
+            .child(compact_button(
+                compact,
+                "er-add-area",
+                t("Area"),
+                IconName::Layers,
+                t("Add a colored area to group tables"),
+                cx.listener(|this, _, window, cx| {
+                    this.add_annotation(AnnotationKind::Area, window, cx)
+                }),
+            ))
+            .child(compact_button(
+                compact,
+                "er-add-note",
+                t("Note"),
+                IconName::MessageSquare,
+                t("Add a note"),
+                cx.listener(|this, _, window, cx| {
+                    this.add_annotation(AnnotationKind::Note, window, cx)
+                }),
+            ))
+            .child(compact_button(
+                compact,
+                "er-export-png",
+                t("Export PNG"),
+                IconName::Download,
+                t("Export PNG"),
+                cx.listener(|this, _, _, cx| this.export_png(cx)),
+            ))
+            .child(compact_button(
+                compact,
+                "er-export",
+                t("Export SVG"),
+                IconName::FileCode,
+                t("Export SVG"),
+                cx.listener(|this, _, _, cx| this.export_svg(cx)),
+            ))
             .child(
                 IconButton::new("er-reload", IconName::Refresh)
                     .size(ButtonSize::Compact)
                     .tooltip(t("Reload the schema"))
                     .on_click(cx.listener(|this, _, _, cx| this.load(cx))),
             )
+    }
+}
+
+fn compact_button(
+    compact: bool,
+    id: &'static str,
+    label: &'static str,
+    icon: IconName,
+    tooltip: &'static str,
+    handler: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> AnyElement {
+    if compact {
+        IconButton::new(id, icon)
+            .size(ButtonSize::Compact)
+            .tooltip(tooltip)
+            .on_click(handler)
+            .into_any_element()
+    } else {
+        Button::new(id, label)
+            .icon(icon)
+            .size(ButtonSize::Compact)
+            .style(ButtonStyle::Ghost)
+            .tooltip(tooltip)
+            .on_click(handler)
+            .into_any_element()
     }
 }
 
@@ -2226,7 +2290,11 @@ impl Render for SchemaDiagram {
         } else {
             self.render_canvas(cx)
         };
-        let hint = (self.loading.is_none() && !self.tables.is_empty()).then(|| {
+        let hint = (self.loading.is_none()
+            && !self.tables.is_empty()
+            && self.edit.pending.is_empty()
+            && !self.toolbar_width.below(1100.))
+        .then(|| {
             div().absolute().bottom_2().left_3().child(
                 Label::new(t("Drag tables to arrange · Drag the background to pan · Ctrl + scroll to zoom · Double-click a table to open it"))
                     .size(LabelSize::XSmall)
@@ -2254,11 +2322,12 @@ impl Render for SchemaDiagram {
 
 impl Item for SchemaDiagram {
     fn tab_content(&self, cx: &App) -> TabContent {
-        TabContent::new(format!(
+        TabContent::new(tf(
             "{} · diagram",
-            self.schema
+            &[&self
+                .schema
                 .clone()
-                .unwrap_or_else(|| self.connection_name(cx))
+                .unwrap_or_else(|| self.connection_name(cx))],
         ))
         .icon(IconName::Workflow, Color::Accent)
     }

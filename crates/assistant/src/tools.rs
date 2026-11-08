@@ -260,7 +260,12 @@ fn open_in_editor_spec() -> ToolSpec {
 pub(crate) fn is_diagram_tool(name: &str) -> bool {
     matches!(
         name,
-        DIAGRAM_OPEN | DIAGRAM_FOCUS | DIAGRAM_ARRANGE | DIAGRAM_AREA | DIAGRAM_NOTE | DIAGRAM_CHANGE
+        DIAGRAM_OPEN
+            | DIAGRAM_FOCUS
+            | DIAGRAM_ARRANGE
+            | DIAGRAM_AREA
+            | DIAGRAM_NOTE
+            | DIAGRAM_CHANGE
     )
 }
 
@@ -474,7 +479,10 @@ pub(crate) fn tool_title(name: &str, arguments: &Value) -> String {
                         .join(", ")
                 })
                 .unwrap_or_default();
-            ui::tf("Create index on {} ({})", &[&qualified(arguments), &columns])
+            ui::tf(
+                "Create index on {} ({})",
+                &[&qualified(arguments), &columns],
+            )
         }
         "use_database" => match text_arg(arguments, "database") {
             Some(database) => ui::tf("Open database {}", &[&database]),

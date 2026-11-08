@@ -106,14 +106,18 @@ fn verify_full_checks_the_real_host_through_a_tunnel() {
             .expect("certificate matches the database host");
         let mut wrong = base.clone();
         wrong.host = env("CRYO_SSH_TLS_OTHER_HOST").unwrap_or_else(|| String::from("cryo-tls-pg"));
-        let error = select_one(wrong).await.expect_err("host not in the certificate");
+        let error = select_one(wrong)
+            .await
+            .expect_err("host not in the certificate");
         assert!(
             error.to_lowercase().contains("certificate") || error.to_lowercase().contains("name"),
             "{error}"
         );
         let mut ca_only = base;
         ca_only.ssl_mode = db::SslMode::VerifyCa;
-        select_one(ca_only).await.expect("verify-ca through the tunnel");
+        select_one(ca_only)
+            .await
+            .expect("verify-ca through the tunnel");
     });
 }
 
@@ -141,7 +145,9 @@ fn verify_identity_checks_the_real_host_through_a_tunnel_on_mariadb() {
             .expect("certificate matches the database host");
         let mut wrong = base;
         wrong.host = String::from("cryo-tls-maria");
-        select_one(wrong).await.expect_err("host not in the certificate");
+        select_one(wrong)
+            .await
+            .expect_err("host not in the certificate");
     });
 }
 
@@ -172,7 +178,9 @@ fn verify_full_checks_the_real_host_through_a_tunnel_on_redis() {
             .expect_err("host not in the certificate");
         let mut ca_only = base;
         ca_only.ssl_mode = db::SslMode::VerifyCa;
-        run_one(ca_only, "PING").await.expect("verify-ca through the tunnel");
+        run_one(ca_only, "PING")
+            .await
+            .expect("verify-ca through the tunnel");
     });
 }
 
@@ -202,7 +210,8 @@ fn verify_full_checks_the_real_host_through_a_tunnel_on_clickhouse() {
             .expect_err("not a ClickHouse server");
         assert!(!tls(&error), "TLS should pass: {error}");
         let mut wrong = base;
-        wrong.host = env("CRYO_SSH_TLS_HTTPS_OTHER").unwrap_or_else(|| String::from("cryo-tls-https"));
+        wrong.host =
+            env("CRYO_SSH_TLS_HTTPS_OTHER").unwrap_or_else(|| String::from("cryo-tls-https"));
         let error = run_one(wrong, "SELECT 1")
             .await
             .expect_err("host not in the certificate");

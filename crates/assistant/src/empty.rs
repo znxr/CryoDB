@@ -69,9 +69,9 @@ impl AssistantPanel {
                             .unwrap_or(0)
                     })
                     .map(|table| table.object.name.to_string());
-                out.push(format!(
+                out.push(ui::tf(
                     "Summarize the {} schema and how its tables relate",
-                    connection.name
+                    &[&connection.name],
                 ));
                 if let Some(table) = largest {
                     out.push(ui::tf("Describe {} and show a few sample rows", &[&table]));
@@ -141,8 +141,9 @@ impl AssistantPanel {
         let ready = self.is_ready(cx);
         let greeting = match (ready, self.connection_name(cx)) {
             (false, _) => SharedString::from(t("Connect a model to start chatting.")),
-            (true, Some(name)) => SharedString::from(format!(
-                "Ask about schema, data, performance or SQL on {name}."
+            (true, Some(name)) => SharedString::from(ui::tf(
+                "Ask about schema, data, performance or SQL on {}.",
+                &[&name],
             )),
             (true, None) => {
                 SharedString::from(t("Connect to a database to ask about its schema and data."))

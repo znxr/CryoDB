@@ -56,6 +56,7 @@ pub(crate) fn collect(cx: &App) -> Rc<[Shortcut]> {
         let keys = key_binding_text(binding);
         let context = raw_context
             .clone()
+            .map(|context| i18n::translate(&humanize(&context)))
             .unwrap_or_else(|| t("Global").to_string());
         if let Some(existing) = shortcuts
             .iter_mut()
@@ -70,12 +71,13 @@ pub(crate) fn collect(cx: &App) -> Rc<[Shortcut]> {
             continue;
         }
         let (namespace, action) = name.split_once("::").unwrap_or(("", name));
-        let action = humanize(action);
+        let english = humanize(action);
+        let action = i18n::translate(&english);
         let rank = NAMESPACES
             .iter()
             .position(|known| *known == namespace)
             .unwrap_or(NAMESPACES.len());
-        let search = format!("{action} {name} {keys} {context}").to_lowercase();
+        let search = format!("{action} {english} {name} {keys} {context}").to_lowercase();
         shortcuts.push(Shortcut {
             action: action.into(),
             name: SharedString::new_static(name),
@@ -125,11 +127,18 @@ pub(crate) fn header(cx: &App) -> Div {
         .bg(colors.grid_header)
         .border_b_1()
         .border_color(colors.border_variant)
-        .child(div().flex_1().min_w_0().child(column(t("Action"))))
+        .child(
+            div()
+                .flex_1()
+                .min_w(rems_from_px(140.))
+                .child(column(t("Action"))),
+        )
         .child(
             div()
                 .w(CONTEXT_WIDTH)
-                .flex_none()
+                .flex_shrink()
+                .min_w(rems_from_px(64.))
+                .overflow_hidden()
                 .child(column(t("Context"))),
         )
         .child(
@@ -202,7 +211,7 @@ pub(crate) fn render(
         .child(
             v_flex()
                 .flex_1()
-                .min_w_0()
+                .min_w(rems_from_px(140.))
                 .child(Label::new(shortcut.action.clone()).truncate())
                 .child(
                     Label::new(shortcut.name.clone())
@@ -213,12 +222,17 @@ pub(crate) fn render(
                 ),
         )
         .child(
-            div().w(CONTEXT_WIDTH).flex_none().child(
-                Label::new(shortcut.context.clone())
-                    .size(LabelSize::Small)
-                    .color(Color::Muted)
-                    .truncate(),
-            ),
+            div()
+                .w(CONTEXT_WIDTH)
+                .flex_shrink()
+                .min_w(rems_from_px(64.))
+                .overflow_hidden()
+                .child(
+                    Label::new(shortcut.context.clone())
+                        .size(LabelSize::Small)
+                        .color(Color::Muted)
+                        .truncate(),
+                ),
         )
         .child(h_flex().w(KEYS_WIDTH).flex_none().child(keys_cell))
         .context_menu(move |menu, _, _| {

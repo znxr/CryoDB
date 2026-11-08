@@ -86,8 +86,8 @@ impl ConnectScreen {
         match (self.form.driver, drivers::database_field(self.form.driver)) {
             (DriverKind::Oracle, _) if self.form.oracle_sid => "SID",
             (DriverKind::Oracle, _) => t("Service name"),
-            (_, Some(field)) => field.label(),
-            (_, None) => ConnectionField::Database.label(),
+            (_, Some(field)) => t(field.label()),
+            (_, None) => t(ConnectionField::Database.label()),
         }
     }
 
@@ -164,7 +164,7 @@ impl ConnectScreen {
                     ),
             )
             .child(hint(
-                "Use :memory: as the path for an in-memory database.",
+                t("Use :memory: as the path for an in-memory database."),
                 cx,
             ))
             .into_any_element()
@@ -182,7 +182,7 @@ impl ConnectScreen {
             .children(method)
             .children(extras)
             .when(empty, |this| {
-                this.child(hint("This driver only connects with host and port.", cx))
+                this.child(hint(t("This driver only connects with host and port."), cx))
             })
             .into_any_element()
     }

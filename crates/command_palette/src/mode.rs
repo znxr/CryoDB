@@ -26,9 +26,9 @@ impl Mode {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Mode::All => "Everything",
-            Mode::Commands => "Commands",
-            Mode::Tables => "Tables & views",
+            Mode::All => t("Everything"),
+            Mode::Commands => t("Commands"),
+            Mode::Tables => t("Tables & views"),
             Mode::Saved => t("Saved queries"),
             Mode::History => t("History"),
         }

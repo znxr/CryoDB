@@ -218,7 +218,7 @@ impl FeedbackPrompt {
     fn new(panel: WeakEntity<AssistantPanel>, message: u32, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder("e.g. show the SQL first, use CTEs, answer in Spanish")
+                .placeholder(t("e.g. show the SQL first, use CTEs, answer in Spanish"))
                 .compact()
         });
         let subscription = cx.subscribe(&input, |this, _, event: &TextInputEvent, cx| {

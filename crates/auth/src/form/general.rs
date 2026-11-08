@@ -61,7 +61,7 @@ impl ConnectScreen {
                     .into_any_element()
             })
             .collect();
-        h_flex().gap_1().children(chips)
+        h_flex().flex_wrap().gap_1().children(chips)
     }
 
     fn render_colors(&self, cx: &mut Context<Self>) -> Div {
@@ -123,7 +123,7 @@ impl ConnectScreen {
         let current = self.form.group.clone();
         let options = drivers::GROUPS.into_iter().map(|group| {
             let weak = weak.clone();
-            SelectOption::new(group)
+            SelectOption::new(t(group))
                 .icon(IconName::Folder)
                 .selected(current.as_ref() == group)
                 .on_select(move |_, cx| {
@@ -134,7 +134,7 @@ impl ConnectScreen {
                     .ok();
                 })
         });
-        Select::new("connect-group", current.clone())
+        Select::new("connect-group", i18n::translate(&current))
             .icon(IconName::Folder)
             .full_width()
             .options(options)

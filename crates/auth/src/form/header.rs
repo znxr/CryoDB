@@ -16,7 +16,7 @@ impl ConnectScreen {
         let name = SharedString::from(&connection.name);
         let last = ConnectStore::global(cx)
             .last_used(id)
-            .map(|label| format!(" · last used {}", label.to_lowercase()))
+            .map(|label| ui::tf(" · last used {}", &[&label.to_lowercase()]))
             .unwrap_or_default();
         let subtitle = format!(
             "{} · {}{last}",

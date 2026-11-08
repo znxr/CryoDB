@@ -392,6 +392,10 @@ mod tests {
         let forged = post_as(bridge.base(), "Authorization: Bearer nope\r\n", list).await;
         assert!(forged.starts_with("HTTP/1.1 404"));
         let header = format!("Authorization: Bearer {}\r\n", bridge.token());
-        assert!(post_as(bridge.base(), &header, list).await.starts_with("HTTP/1.1 200"));
+        assert!(
+            post_as(bridge.base(), &header, list)
+                .await
+                .starts_with("HTTP/1.1 200")
+        );
     }
 }

@@ -296,11 +296,13 @@ impl ConnectScreen {
                 .children(rows)
                 .when(count == 0, |this| {
                     this.children(hint.map(|hint| {
-                        div().px_3().pb_2().child(
-                            Label::new(hint)
-                                .size(LabelSize::XSmall)
-                                .color(Color::Placeholder),
-                        )
+                        div()
+                            .px_3()
+                            .pb_2()
+                            .text_size(LabelSize::XSmall.px())
+                            .line_height(rems_from_px(15.))
+                            .text_color(Color::Placeholder.hsla(cx))
+                            .child(hint)
                     }))
                 }),
         )
