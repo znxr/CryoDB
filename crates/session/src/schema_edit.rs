@@ -1,6 +1,9 @@
 use domain::DriverKind;
 
-use crate::sql_text::{qualified_ident, quote_ident};
+use crate::{
+    schema_sql::{AlterColumn, ColumnShape, alter_column_sql},
+    sql_text::{qualified_ident, quote_ident},
+};
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct NewColumn {
@@ -42,6 +45,14 @@ pub enum SchemaChange {
         table: String,
         column: String,
     },
+    AlterColumn {
+        schema: String,
+        table: String,
+        column: String,
+        before: ColumnShape,
+        after: ColumnShape,
+        ddl: String,
+    },
     AddForeignKey {
         schema: String,
         table: String,
@@ -72,6 +83,22 @@ impl SchemaChange {
                 table, from, to, ..
             } => format!("Rename column {table}.{from} → {to}"),
             Self::DropColumn { table, column, .. } => format!("Drop column {table}.{column}"),
+            Self::AlterColumn {
+                table,
+                column,
+                before,
+                after,
+                ..
+            } => {
+                let null = |shape: &ColumnShape| if shape.nullable { "NULL" } else { "NOT NULL" };
+                format!(
+                    "Change column {table}.{column} {} {} → {} {}",
+                    before.data_type,
+                    null(before),
+                    after.data_type,
+                    null(after)
+                )
+            }
             Self::AddForeignKey {
                 table,
                 columns,
@@ -92,7 +119,10 @@ impl SchemaChange {
     pub fn is_destructive(&self) -> bool {
         matches!(
             self,
-            Self::DropTable { .. } | Self::DropColumn { .. } | Self::DropForeignKey { .. }
+            Self::DropTable { .. }
+                | Self::DropColumn { .. }
+                | Self::DropForeignKey { .. }
+                | Self::AlterColumn { .. }
         )
     }
 }
@@ -292,6 +322,33 @@ pub fn change_sql(driver: DriverKind, change: &SchemaChange) -> Result<Vec<Strin
             qualified_ident(driver, schema, table),
             quote_ident(driver, column)
         ),
+        SchemaChange::AlterColumn {
+            schema,
+            table,
+            column,
+            before,
+            after,
+            ddl,
+        } => {
+            if !valid_type(&after.data_type) {
+                return Err(format!("“{}” is not a valid type.", after.data_type));
+            }
+            return alter_column_sql(&AlterColumn {
+                driver,
+                schema,
+                table,
+                column,
+                before: before.clone(),
+                after: after.clone(),
+                ddl,
+            })
+            .map(|statements| {
+                statements
+                    .into_iter()
+                    .map(|statement| statement.trim_end_matches(';').to_string())
+                    .collect()
+            });
+        }
         SchemaChange::AddForeignKey {
             schema,
             table,
@@ -438,6 +495,37 @@ mod tests {
             name: "fk".into(),
         };
         assert!(change_sql(DriverKind::MariaDb, &drop).unwrap()[0].contains("DROP FOREIGN KEY"));
+    }
+
+    #[test]
+    fn alters_column_types() {
+        let shape = |data_type: &str, nullable: bool| ColumnShape {
+            data_type: data_type.into(),
+            nullable,
+            default: None,
+        };
+        let change = |data_type: &str, nullable: bool| SchemaChange::AlterColumn {
+            schema: "public".into(),
+            table: "orders".into(),
+            column: "note".into(),
+            before: shape("text", true),
+            after: shape(data_type, nullable),
+            ddl: String::new(),
+        };
+        assert_eq!(
+            change_sql(DriverKind::Postgres, &change("varchar(80)", false)).unwrap(),
+            vec![
+                "ALTER TABLE \"public\".\"orders\" ALTER COLUMN \"note\" TYPE varchar(80) USING \"note\"::varchar(80)",
+                "ALTER TABLE \"public\".\"orders\" ALTER COLUMN \"note\" SET NOT NULL",
+            ]
+        );
+        assert_eq!(
+            change_sql(DriverKind::MySql, &change("varchar(80)", true)).unwrap(),
+            vec!["ALTER TABLE `public`.`orders` MODIFY COLUMN `note` varchar(80) NULL"]
+        );
+        assert!(change_sql(DriverKind::Postgres, &change("int; DROP TABLE t", true)).is_err());
+        assert!(change_sql(DriverKind::Sqlite, &change("integer", true)).is_err());
+        assert!(change("integer", true).is_destructive());
     }
 }
 

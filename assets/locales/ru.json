@@ -1250,5 +1250,8 @@
  "Table positions, named views, notes and hidden tables of schema diagrams.": "Положение таблиц, именованные виды, заметки и скрытые таблицы диаграмм.",
  "Open referenced row": "Открыть связанную строку",
  "Insert into editor": "Вставить в редактор",
- "Insert at the cursor of the active editor": "Вставить в позицию курсора активного редактора"
+ "Insert at the cursor of the active editor": "Вставить в позицию курсора активного редактора",
+ "Change type…": "Изменить тип…",
+ "Change column {}": "Изменить столбец {}",
+ "Drag to another column to add a foreign key": "Перетащите на другой столбец, чтобы добавить внешний ключ"
 }

@@ -8,6 +8,7 @@ use gpui::{MouseButton, Subscription};
 use session::{
     Session,
     schema_edit::{NewColumn, SchemaChange, changes_sql, supports_schema_edit, transactional_ddl},
+    schema_sql::ColumnShape,
 };
 use ui::{Checkbox, ContextMenu, ContextMenuItem, TextInput, TextInputEvent, prelude::*};
 
@@ -19,7 +20,8 @@ pub(crate) enum FormKind {
     RenameTable(String, String),
     AddColumn(String, String),
     RenameColumn(String, String, String),
-    AddForeignKey(String, String),
+    AlterColumn(String, String),
+    AddForeignKey(String, String, Option<(String, String)>),
 }
 
 pub(crate) struct EditForm {
@@ -175,6 +177,22 @@ pub(crate) fn simulate(
                         .retain(|fk| !fk.columns.iter().any(|c| c.as_ref() == column));
                 }
             }
+            SchemaChange::AlterColumn {
+                schema,
+                table,
+                column,
+                after,
+                ..
+            } => {
+                if let Some(target) = tables.iter_mut().find(|t| same(schema, table, t)) {
+                    for definition in &mut target.columns {
+                        if definition.name.as_ref() == column {
+                            definition.data_type = Arc::from(after.data_type.trim());
+                            definition.nullable = after.nullable;
+                        }
+                    }
+                }
+            }
             SchemaChange::AddForeignKey {
                 schema,
                 table,
@@ -244,9 +262,12 @@ pub(crate) fn column_menu(
     column: String,
     fk: Option<String>,
 ) -> ContextMenu {
-    let (rename, fk_add, drop, fk_drop) = (weak.clone(), weak.clone(), weak.clone(), weak);
-    let (key_rename, key_fk, key_drop, key_fk_drop) = (key.clone(), key.clone(), key.clone(), key);
-    let (column_rename, column_fk, column_drop) = (column.clone(), column.clone(), column);
+    let (rename, alter, fk_add, drop, fk_drop) =
+        (weak.clone(), weak.clone(), weak.clone(), weak.clone(), weak);
+    let (key_rename, key_alter, key_fk, key_drop, key_fk_drop) =
+        (key.clone(), key.clone(), key.clone(), key.clone(), key);
+    let (column_rename, column_alter, column_fk, column_drop) =
+        (column.clone(), column.clone(), column.clone(), column);
     let menu = menu
         .entry(
             t("Rename column…"),
@@ -269,13 +290,28 @@ pub(crate) fn column_menu(
             },
         )
         .entry(
+            t("Change type…"),
+            Some(IconName::Hash),
+            move |window, cx| {
+                alter
+                    .update(cx, |this, cx| {
+                        this.open_form(
+                            FormKind::AlterColumn(key_alter.clone(), column_alter.clone()),
+                            window,
+                            cx,
+                        )
+                    })
+                    .ok();
+            },
+        )
+        .entry(
             t("Add foreign key…"),
             Some(IconName::Link),
             move |window, cx| {
                 fk_add
                     .update(cx, |this, cx| {
                         this.open_form(
-                            FormKind::AddForeignKey(key_fk.clone(), column_fk.clone()),
+                            FormKind::AddForeignKey(key_fk.clone(), column_fk.clone(), None),
                             window,
                             cx,
                         )
@@ -339,6 +375,32 @@ impl SchemaDiagram {
             .filter(|name| !name.is_empty() && name != "pending")
     }
 
+    fn simulated_table(&self, key: &str) -> Option<TableStructure> {
+        let (schema, table) = split_key(key);
+        simulate(&self.structures, &self.edit.pending, None)
+            .into_iter()
+            .find(|structure| same(&schema, &table, structure))
+    }
+
+    pub(crate) fn column_shape(&self, key: &str, column: &str) -> Option<ColumnShape> {
+        let table = self.simulated_table(key)?;
+        let definition = table
+            .columns
+            .iter()
+            .find(|definition| definition.name.as_ref() == column)?;
+        Some(ColumnShape {
+            data_type: definition.data_type.to_string(),
+            nullable: definition.nullable,
+            default: definition.default.as_deref().map(str::to_string),
+        })
+    }
+
+    fn table_ddl(&self, key: &str) -> String {
+        self.simulated_table(key)
+            .map(|table| table.ddl.to_string())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn can_edit(&self, cx: &App) -> bool {
         Session::global(cx)
             .read(cx)
@@ -393,6 +455,7 @@ impl SchemaDiagram {
                     .with_text(text)
             })
         };
+        let mut nullable = true;
         let (first, second, third) = match &kind {
             FormKind::NewTable => (
                 input(String::new(), t("Table name"), cx),
@@ -408,7 +471,25 @@ impl SchemaDiagram {
             FormKind::RenameColumn(_, _, column) => {
                 (input(column.clone(), t("New name"), cx), None, None)
             }
-            FormKind::AddForeignKey(_, column) => {
+            FormKind::AlterColumn(key, column) => {
+                let current = self.column_shape(key, column);
+                nullable = current.as_ref().is_none_or(|shape| shape.nullable);
+                (
+                    input(
+                        current.map(|shape| shape.data_type).unwrap_or_default(),
+                        t("Type"),
+                        cx,
+                    ),
+                    None,
+                    None,
+                )
+            }
+            FormKind::AddForeignKey(_, column, Some((target, target_column))) => (
+                input(column.clone(), t("Columns, comma separated"), cx),
+                Some(input(target.clone(), t("Referenced table (schema.table)"), cx)),
+                Some(input(target_column.clone(), t("Referenced columns"), cx)),
+            ),
+            FormKind::AddForeignKey(_, column, None) => {
                 let target = self
                     .tables
                     .iter()
@@ -458,11 +539,59 @@ impl SchemaDiagram {
             first,
             second,
             third,
-            nullable: true,
+            nullable,
             error: None,
             _subscriptions: subscriptions,
         });
         cx.notify();
+    }
+
+    pub(crate) fn link_columns(
+        &mut self,
+        from: (usize, usize),
+        to: (usize, usize),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let column = |(ix, row): (usize, usize)| {
+            let table = self.tables.get(ix)?;
+            Some((table.key(), table.columns.get(row)?.clone()))
+        };
+        let (Some(mut source), Some(mut target)) = (column(from), column(to)) else {
+            return;
+        };
+        if source.1.key && !target.1.key && !target.1.link {
+            std::mem::swap(&mut source, &mut target);
+        }
+        let (schema, table) = split_key(&source.0);
+        let (target_schema, target_table) = split_key(&target.0);
+        let change = SchemaChange::AddForeignKey {
+            schema,
+            table,
+            columns: vec![source.1.name.clone()],
+            target_schema,
+            target_table,
+            target_columns: vec![target.1.name.clone()],
+        };
+        let driver = Session::global(cx)
+            .read(cx)
+            .connection(self.connection)
+            .map(|connection| connection.driver);
+        match driver.map(|driver| changes_sql(driver, std::slice::from_ref(&change))) {
+            Some(Ok(_)) => self.push_change(change, cx),
+            checked => {
+                self.open_form(
+                    FormKind::AddForeignKey(source.0, source.1.name, Some((target.0, target.1.name))),
+                    window,
+                    cx,
+                );
+                if let Some(Err(error)) = checked
+                    && let Some(form) = self.edit.form.as_mut()
+                {
+                    form.error = Some(error.into());
+                }
+            }
+        }
     }
 
     pub(crate) fn close_form(&mut self, cx: &mut Context<Self>) {
@@ -526,7 +655,35 @@ impl SchemaDiagram {
                     to: first,
                 }
             }
-            FormKind::AddForeignKey(key, _) => {
+            FormKind::AlterColumn(key, column) => {
+                let (schema, table) = split_key(key);
+                let Some(before) = self.column_shape(key, column) else {
+                    self.edit.form = None;
+                    cx.notify();
+                    return;
+                };
+                let after = ColumnShape {
+                    data_type: first,
+                    nullable: form.nullable,
+                    default: before.default.clone(),
+                };
+                if after.data_type.eq_ignore_ascii_case(before.data_type.trim())
+                    && after.nullable == before.nullable
+                {
+                    self.edit.form = None;
+                    cx.notify();
+                    return;
+                }
+                SchemaChange::AlterColumn {
+                    schema,
+                    table,
+                    column: column.clone(),
+                    before,
+                    after,
+                    ddl: self.table_ddl(key),
+                }
+            }
+            FormKind::AddForeignKey(key, ..) => {
                 let (schema, table) = split_key(key);
                 let (target_schema, target_table) = split_key(&second);
                 SchemaChange::AddForeignKey {
@@ -654,7 +811,8 @@ impl SchemaDiagram {
             FormKind::RenameTable(_, name) => tf("Rename table {}", &[name]).into(),
             FormKind::AddColumn(_, name) => tf("Add a column to {}", &[name]).into(),
             FormKind::RenameColumn(_, _, column) => tf("Rename column {}", &[column]).into(),
-            FormKind::AddForeignKey(_, name) => tf("Foreign key from {}", &[name]).into(),
+            FormKind::AlterColumn(_, column) => tf("Change column {}", &[column]).into(),
+            FormKind::AddForeignKey(_, name, _) => tf("Foreign key from {}", &[name]).into(),
         };
         let labeled = |label: &'static str, input: &Entity<TextInput>| {
             v_flex()
@@ -669,6 +827,7 @@ impl SchemaDiagram {
         let (first_label, second_label, third_label) = match &form.kind {
             FormKind::NewTable => (t("Table name"), t("Key column"), t("Key type")),
             FormKind::AddColumn(..) => (t("Column name"), t("Type"), ""),
+            FormKind::AlterColumn(..) => (t("Type"), "", ""),
             FormKind::AddForeignKey(..) => (
                 t("Columns, comma separated"),
                 t("Referenced table (schema.table)"),
@@ -677,7 +836,7 @@ impl SchemaDiagram {
             _ => (t("New name"), "", ""),
         };
         let nullable = form.nullable;
-        let show_nullable = matches!(form.kind, FormKind::AddColumn(..));
+        let show_nullable = matches!(form.kind, FormKind::AddColumn(..) | FormKind::AlterColumn(..));
         Some(
             div()
                 .absolute()

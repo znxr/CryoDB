@@ -7,7 +7,7 @@ use gpui::{
     MouseMoveEvent, PathBuilder, Point, ScrollWheelEvent, Task, canvas, point, px, quad,
 };
 use session::Session;
-use ui::{EmptyState, Spinner, prelude::*};
+use ui::{EmptyState, Spinner, Tooltip, prelude::*};
 use workspace::{Item, ItemEvent, ItemState, ItemStatus, TabContent};
 
 use crate::annotations::{Annotation, AnnotationKind, NotesStore, Part};
@@ -17,6 +17,8 @@ use crate::model::{
 };
 
 const MIN_ZOOM: f32 = 0.1;
+const HANDLE: f32 = 18.;
+const DETAILED_ZOOM: f32 = 0.45;
 const MAX_ZOOM: f32 = 2.;
 const MAX_TABLES: usize = 250;
 const MINIMAP_W: f32 = 200.;
@@ -42,6 +44,11 @@ enum Drag {
         start: Point<Pixels>,
         origin: (f32, f32),
         moved: bool,
+    },
+    Link {
+        from: (usize, usize),
+        cursor: Point<Pixels>,
+        target: Option<(usize, usize)>,
     },
 }
 
@@ -994,6 +1001,21 @@ impl SchemaDiagram {
             .map(|(ix, _)| ix)
     }
 
+    fn column_at(&self, position: Point<Pixels>) -> Option<(usize, usize, bool)> {
+        if self.zoom < DETAILED_ZOOM {
+            return None;
+        }
+        let ix = self.node_at(position)?;
+        let (x, y) = self.to_world(position);
+        let (nx, ny) = self.positions[ix];
+        let offset = y - ny - HEADER;
+        if offset < 0. {
+            return None;
+        }
+        let row = (offset / ROW) as usize;
+        (row < self.tables[ix].shown_rows()).then_some((ix, row, x >= nx + BOX_W - HANDLE))
+    }
+
     fn mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if self.editing.is_some() {
             self.commit_edit(cx);
@@ -1020,6 +1042,17 @@ impl SchemaDiagram {
             cx.notify();
             return;
         }
+        if let Some((ix, row, true)) = self.column_at(event.position)
+            && self.can_edit(cx)
+        {
+            self.drag = Some(Drag::Link {
+                from: (ix, row),
+                cursor: event.position,
+                target: None,
+            });
+            cx.notify();
+            return;
+        }
         if let Some(ix) = self.node_at(event.position) {
             if event.click_count >= 2 {
                 return;
@@ -1039,9 +1072,23 @@ impl SchemaDiagram {
         cx.notify();
     }
 
-    fn mouse_move(&mut self, event: &MouseMoveEvent, cx: &mut Context<Self>) {
+    fn mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         let pressed = event.pressed_button == Some(MouseButton::Left);
+        let column = matches!(self.drag, Some(Drag::Link { .. }))
+            .then(|| self.column_at(event.position))
+            .flatten();
         match self.drag.as_mut() {
+            Some(Drag::Link {
+                from,
+                cursor,
+                target,
+            }) if pressed => {
+                *cursor = event.position;
+                *target = column
+                    .map(|(ix, row, _)| (ix, row))
+                    .filter(|hit| hit != from);
+                cx.notify();
+            }
             Some(Drag::Note {
                 ix,
                 start,
@@ -1093,7 +1140,7 @@ impl SchemaDiagram {
                 self.positions[*ix] = ((origin.0 + dx).round(), (origin.1 + dy).round());
                 cx.notify();
             }
-            Some(_) => self.finish_drag(cx),
+            Some(_) => self.finish_drag(window, cx),
             None => {
                 let hovered = self.node_at(event.position);
                 if hovered != self.hovered {
@@ -1104,13 +1151,17 @@ impl SchemaDiagram {
         }
     }
 
-    fn finish_drag(&mut self, cx: &mut Context<Self>) {
-        match self.drag {
+    fn finish_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.drag.take() {
             Some(Drag::Node { moved: true, .. }) => self.save_layout(cx),
             Some(Drag::Note { moved: true, .. }) => self.save_annotations(cx),
+            Some(Drag::Link {
+                from,
+                target: Some(target),
+                ..
+            }) => self.link_columns(from, target, window, cx),
             _ => {}
         }
-        self.drag = None;
         cx.notify();
     }
 
@@ -1184,6 +1235,29 @@ impl SchemaDiagram {
                 )
             })
             .collect();
+        let (link, link_ends) = match &self.drag {
+            Some(Drag::Link {
+                from,
+                cursor,
+                target,
+            }) => {
+                let (fx, fy) = self.positions[from.0];
+                let start = to_screen(fx + BOX_W, fy + HEADER + from.1 as f32 * ROW + ROW / 2.);
+                let end = match target {
+                    Some((ix, row)) => {
+                        let (tx, ty) = self.positions[*ix];
+                        let right = tx + BOX_W / 2. >= fx + BOX_W;
+                        to_screen(
+                            if right { tx } else { tx + BOX_W },
+                            ty + HEADER + *row as f32 * ROW + ROW / 2.,
+                        )
+                    }
+                    None => *cursor - viewport.origin,
+                };
+                (Some((start, end)), vec![Some(*from), *target])
+            }
+            _ => (None, Vec::new()),
+        };
         let viewport_cell = self.viewport.clone();
         let accent = colors.accent;
         let muted = colors.text_muted.opacity(0.4);
@@ -1196,6 +1270,21 @@ impl SchemaDiagram {
         let wire_layer = canvas(
             move |bounds, _, _| viewport_cell.set(bounds),
             move |bounds, _, window, _| {
+                if let Some((start, end)) = link {
+                    let (start, end) = (bounds.origin + start, bounds.origin + end);
+                    let bend = ((end.x - start.x).abs() / 2.).max(px(40. * zoom));
+                    let back = if end.x >= start.x { bend } else { -bend };
+                    let mut path = PathBuilder::stroke(px(2.));
+                    path.move_to(start);
+                    path.cubic_bezier_to(
+                        end,
+                        point(start.x + bend, start.y),
+                        point(end.x - back, end.y),
+                    );
+                    if let Ok(path) = path.build() {
+                        window.paint_path(path, accent);
+                    }
+                }
                 for (ix, (from, to, direction, active, one_to_one)) in wires.iter().enumerate() {
                     let color = if *active { accent } else { muted };
                     let width = px(if *active { 2. } else { 1.2 });
@@ -1260,8 +1349,9 @@ impl SchemaDiagram {
 
         let text = px(12. * zoom);
         let small = px(11. * zoom);
-        let detailed = zoom >= 0.45;
+        let detailed = zoom >= DETAILED_ZOOM;
         let can_edit = self.can_edit(cx);
+        let linking = !link_ends.is_empty();
         let boxes: Vec<AnyElement> = self
             .tables
             .iter()
@@ -1280,6 +1370,8 @@ impl SchemaDiagram {
                         .enumerate()
                         .map(|(row, column)| {
                             let spotted = current == Some((ix, Some(row)));
+                            let linked = link_ends.contains(&Some((ix, row)));
+                            let handle = can_edit && (active || linking);
                             let column_menu = can_edit.then(|| {
                                 (
                                     cx.entity().downgrade(),
@@ -1302,8 +1394,11 @@ impl SchemaDiagram {
                                     })
                                 })
                                 .when(spotted, |this| this.bg(colors.accent.opacity(0.22)))
+                                .when(linked, |this| this.bg(colors.accent.opacity(0.3)))
+                                .relative()
                                 .h(px(ROW * zoom))
-                                .px(px(8. * zoom))
+                                .pl(px(8. * zoom))
+                                .pr(px(if can_edit { HANDLE } else { 8. } * zoom))
                                 .gap(px(6. * zoom))
                                 .text_size(small)
                                 .child(
@@ -1348,6 +1443,32 @@ impl SchemaDiagram {
                                         .text_color(colors.text_placeholder)
                                         .child(column.ty.clone()),
                                 )
+                                .when(handle, |this| {
+                                    this.child(
+                                        div()
+                                            .id(("er-link", ix * 1000 + row))
+                                            .absolute()
+                                            .top_0()
+                                            .right_0()
+                                            .w(px(HANDLE * zoom))
+                                            .h_full()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .cursor(gpui::CursorStyle::Crosshair)
+                                            .tooltip(Tooltip::text(t(
+                                                "Drag to another column to add a foreign key",
+                                            )))
+                                            .child(
+                                                div()
+                                                    .size(px(7. * zoom))
+                                                    .rounded_full()
+                                                    .border_1()
+                                                    .border_color(colors.accent)
+                                                    .when(linked, |dot| dot.bg(colors.accent)),
+                                            ),
+                                    )
+                                })
                                 .into_any_element()
                         })
                         .chain((table.hidden_rows() > 0).then(|| {
@@ -1550,6 +1671,7 @@ impl SchemaDiagram {
                 Some(Drag::Pan { .. }) | Some(Drag::Node { .. }) | Some(Drag::Note { .. }) => {
                     gpui::CursorStyle::ClosedHand
                 }
+                Some(Drag::Link { .. }) => gpui::CursorStyle::Crosshair,
                 None => gpui::CursorStyle::Arrow,
             })
             .on_mouse_down(
@@ -1565,15 +1687,17 @@ impl SchemaDiagram {
                 }),
             )
             .on_mouse_move(
-                cx.listener(|this, event: &MouseMoveEvent, _, cx| this.mouse_move(event, cx)),
+                cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                    this.mouse_move(event, window, cx)
+                }),
             )
             .on_mouse_up(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.finish_drag(cx)),
+                cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
             )
             .on_mouse_up_out(
                 MouseButton::Left,
-                cx.listener(|this, _, _, cx| this.finish_drag(cx)),
+                cx.listener(|this, _, window, cx| this.finish_drag(window, cx)),
             )
             .on_scroll_wheel(cx.listener(|this, event: &ScrollWheelEvent, _, cx| {
                 let delta = event.delta.pixel_delta(px(24.));

@@ -1250,5 +1250,8 @@
  "Table positions, named views, notes and hidden tables of schema diagrams.": "スキーマダイアグラムのテーブル位置、名前付きビュー、メモ、非表示テーブル。",
  "Open referenced row": "参照先の行を開く",
  "Insert into editor": "エディターに挿入",
- "Insert at the cursor of the active editor": "アクティブなエディターのカーソル位置に挿入"
+ "Insert at the cursor of the active editor": "アクティブなエディターのカーソル位置に挿入",
+ "Change type…": "型を変更…",
+ "Change column {}": "列 {} を変更",
+ "Drag to another column to add a foreign key": "別の列へドラッグして外部キーを追加"
 }

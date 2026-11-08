@@ -1250,5 +1250,8 @@
  "Table positions, named views, notes and hidden tables of schema diagrams.": "Posiciones de tablas, vistas con nombre, notas y tablas ocultas de los diagramas.",
  "Open referenced row": "Abrir fila referenciada",
  "Insert into editor": "Insertar en el editor",
- "Insert at the cursor of the active editor": "Insertar en el cursor del editor activo"
+ "Insert at the cursor of the active editor": "Insertar en el cursor del editor activo",
+ "Change type…": "Cambiar tipo…",
+ "Change column {}": "Cambiar columna {}",
+ "Drag to another column to add a foreign key": "Arrastra a otra columna para agregar una clave foránea"
 }
