@@ -138,7 +138,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Translate the dynamic messages in the explorer, transfer, compare, table structure, console, history, saved queries and roles
 - [ ] Translate the long tail of dynamic messages (errors built from driver messages, AI tool descriptions shown to users)
 
-- [ ] Hide the tab tooltip when its context menu opens (the tooltip covers the first menu entry)
+- [x] Hide the tab tooltip when its context menu opens (the tooltip covers the first menu entry); checked with the mouse
 
 ### Schema diagram (CryoDB parity)
 

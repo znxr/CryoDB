@@ -2,7 +2,7 @@ use actions::{
     assistant::ToggleAssistant,
     workspace::{NewConnection, NewQuery, ToggleCommandPalette, ToggleLeftDock},
 };
-use gpui::{Action, ClipboardItem, DragMoveEvent, EntityId, MouseButton, point};
+use gpui::{Action, ClipboardItem, DragMoveEvent, EntityId, MouseButton, Point, point};
 use settings::Settings;
 use ui::{ContextMenu, Tab, Tooltip, prelude::*};
 
@@ -50,29 +50,36 @@ pub(crate) struct TabDrop {
 
 const TAB_EDGE_SCROLL: f32 = 36.;
 
-struct DraggedTabView(DraggedTab);
+struct DraggedTabView(DraggedTab, Point<Pixels>);
 
 impl Render for DraggedTabView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
-        h_flex()
-            .h(rems_from_px(28.))
-            .px_3()
-            .gap_1p5()
-            .rounded_md()
-            .border_1()
-            .border_color(colors.border_focused)
-            .bg(colors.elevated)
-            .text_size(rems_from_px(12.5))
-            .text_color(colors.text)
-            .shadow_lg()
-            .cursor_grabbing()
-            .children(
-                self.0
-                    .icon
-                    .map(|(icon, color)| Icon::new(icon).size(IconSize::Small).color(color)),
-            )
-            .child(self.0.label.clone())
+        let offset = self.1;
+        div().size_0().child(
+            h_flex()
+                .absolute()
+                .left(offset.x + px(10.))
+                .top(offset.y + px(8.))
+                .h(rems_from_px(28.))
+                .px_3()
+                .gap_1p5()
+                .rounded_md()
+                .border_1()
+                .border_color(colors.border_focused)
+                .bg(colors.elevated)
+                .text_size(rems_from_px(12.5))
+                .text_color(colors.text)
+                .whitespace_nowrap()
+                .shadow_lg()
+                .cursor_grabbing()
+                .children(
+                    self.0
+                        .icon
+                        .map(|(icon, color)| Icon::new(icon).size(IconSize::Small).color(color)),
+                )
+                .child(self.0.label.clone()),
+        )
     }
 }
 
@@ -211,11 +218,13 @@ impl Workspace {
         let strip = self.pane.tab_scroll.clone();
 
         div()
-            .id(("pane-tab-slot", ix))
+            .id(("pane-tab-slot", item_id.as_u64() as usize))
             .h_full()
             .flex_none()
             .when_some(
-                content.tooltip.filter(|_| self.tab_menu != Some(item_id)),
+                content
+                    .tooltip
+                    .filter(|_| !dragging && self.tab_menu != Some(item_id)),
                 |this, tooltip| this.tooltip(Tooltip::text(tooltip)),
             )
             .on_mouse_down(
@@ -233,8 +242,8 @@ impl Workspace {
             }))
             .relative()
             .when(lifted, |this| this.opacity(0.45))
-            .on_drag(dragged, |tab, _, _, cx| {
-                cx.new(|_| DraggedTabView(tab.clone()))
+            .on_drag(dragged, |tab, offset, _, cx| {
+                cx.new(|_| DraggedTabView(tab.clone(), offset))
             })
             .on_drag_move(cx.listener(
                 move |this, event: &DragMoveEvent<DraggedTab>, _, cx| {
@@ -250,6 +259,14 @@ impl Workspace {
                     this.set_tab_drop(Some(drop), cx);
                 },
             ))
+            .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
+            .when(!pinned, |this| {
+                this.on_mouse_up(
+                    MouseButton::Middle,
+                    cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)),
+                )
+            })
+            .child(tab)
             .when_some(marker, |this, after| {
                 this.child(
                     div()
@@ -262,14 +279,6 @@ impl Workspace {
                         .map(|bar| if after { bar.right(px(-1.)) } else { bar.left(px(-1.)) }),
                 )
             })
-            .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
-            .when(!pinned, |this| {
-                this.on_mouse_up(
-                    MouseButton::Middle,
-                    cx.listener(move |this, _, window, cx| this.close_item(item_id, window, cx)),
-                )
-            })
-            .child(tab)
             .into_any_element()
     }
 
