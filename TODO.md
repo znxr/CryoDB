@@ -53,6 +53,11 @@ of the new design for real. No design feature is dropped.
 - [x] Tools executed against the active connection, approvals for writes
 - [x] Context chips from the active tab and schema (results rows and editor selection pending)
 - [x] Conversation persistence and titles
+- [x] Charts in the chat (bar, line, pie) from a read-only query, saved with the conversation
+- [x] Save query rows to a file the user picks (Excel, CSV, TSV, JSON, Markdown)
+- [x] Import a CSV, TSV, JSON or Excel file into a new or existing table (approved like other writes)
+- [x] Tool calls written as JSON text by small local models run as real calls
+- [ ] More CryoAI reach: create and edit connections, save queries and search history, copy data between connections, compare schemas and back up, users and permissions
 
 ## Phase 5 — Drivers beyond CryoDB
 
