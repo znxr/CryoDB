@@ -481,12 +481,10 @@ impl Workspace {
                     Some((icon, _)) => option.icon(icon),
                     None => option,
                 };
-                option
-                    .selected(ix == active)
-                    .on_select(move |window, cx| {
-                        weak.update(cx, |this, cx| this.activate_item(ix, window, cx))
-                            .ok();
-                    })
+                option.selected(ix == active).on_select(move |window, cx| {
+                    weak.update(cx, |this, cx| this.activate_item(ix, window, cx))
+                        .ok();
+                })
             })
             .collect();
         Select::new("pane-tab-list", format!("+{hidden}"))

@@ -217,11 +217,7 @@ fn open_related(
     workspace.add_item(item, window, cx);
 }
 
-fn replace_blank_tabs(
-    workspace: &mut Workspace,
-    window: &mut Window,
-    cx: &mut Context<Workspace>,
-) {
+fn replace_blank_tabs(workspace: &mut Workspace, window: &mut Window, cx: &mut Context<Workspace>) {
     let Some(connection) = workspace.session().read(cx).active_id() else {
         return;
     };

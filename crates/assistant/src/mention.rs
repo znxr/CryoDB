@@ -74,7 +74,9 @@ impl AssistantPanel {
             .map(|(range, query)| (range, query.to_string()));
         let next = found.and_then(|(range, query)| {
             let session = Session::global(cx).read(cx);
-            let connection = self.sql_connection().and_then(|id| session.connection(id))?;
+            let connection = self
+                .sql_connection()
+                .and_then(|id| session.connection(id))?;
             let names = queryable_objects(connection, CATALOG_SCAN);
             let candidates = rank(&names, &query);
             (!candidates.is_empty()).then_some(Mention {
@@ -124,7 +126,12 @@ impl AssistantPanel {
         cx.notify();
     }
 
-    pub(crate) fn accept_mention(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn accept_mention(
+        &mut self,
+        index: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let Some(mention) = self.mention.take() else {
             return;
         };
@@ -184,9 +191,9 @@ impl AssistantPanel {
                             .color(Color::Placeholder),
                     )
                 })
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    this.accept_mention(ix, window, cx)
-                }))
+                .on_click(
+                    cx.listener(move |this, _, window, cx| this.accept_mention(ix, window, cx)),
+                )
         });
         Some(
             v_flex()
@@ -224,7 +231,10 @@ mod tests {
         assert_eq!(mention_at("@", 1), Some((0..1, "")));
         assert_eq!(mention_at("mail me@host", 12), None);
         assert_eq!(mention_at("@cus tomers", 11), None);
-        assert_eq!(mention_at("rows of @public.orders", 22), Some((8..22, "public.orders")));
+        assert_eq!(
+            mention_at("rows of @public.orders", 22),
+            Some((8..22, "public.orders"))
+        );
     }
 
     #[test]

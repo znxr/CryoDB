@@ -1,6 +1,6 @@
 use gpui::{
-    Action, AnyView, App, Context, Entity, EntityId, EventEmitter, FocusHandle,
-    Focusable, Render, Window,
+    Action, AnyView, App, Context, Entity, EntityId, EventEmitter, FocusHandle, Focusable, Render,
+    Window,
 };
 use gpui::{Pixels, SharedString};
 use ui::IconName;
