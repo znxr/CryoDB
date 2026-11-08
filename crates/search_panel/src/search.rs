@@ -57,7 +57,7 @@ const TIPS: [Tip; 4] = [
 pub struct SearchPanel {
     session: Entity<Session>,
     saved: Entity<SavedQueryStore>,
-    input: Entity<TextInput>,
+    pub(crate) input: Entity<TextInput>,
     filters: Filters,
     collapsed: Vec<GroupKey>,
     rows: Rc<[Row]>,
@@ -547,14 +547,20 @@ impl SearchPanel {
                 })
         });
 
+        let hover = cx.theme().colors.element_hover;
         let tips = TIPS.iter().enumerate().filter_map(|(ix, tip)| {
             let keys = ui::action_key(tip.action, cx)?;
+            let action = tip.action.boxed_clone();
             let row = h_flex()
                 .id(("search-tip", ix))
                 .w_full()
                 .px_2()
                 .py_1p5()
                 .gap_2()
+                .rounded_md()
+                .cursor_pointer()
+                .hover(|style| style.bg(hover))
+                .on_click(move |_, window, cx| window.dispatch_action(action.boxed_clone(), cx))
                 .child(
                     div().flex_none().child(
                         Icon::new(tip.icon)

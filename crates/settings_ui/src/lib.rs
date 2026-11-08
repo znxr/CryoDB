@@ -25,6 +25,7 @@ pub fn init(cx: &mut App) {
             return;
         }
         workspace.register_action(|workspace, _: &OpenSettings, window, cx| {
+            workspace.exit_zoom();
             workspace.open_or_activate(
                 SharedString::from(SettingsItem::KEY),
                 window,

@@ -26,6 +26,10 @@ impl Panel for Explorer {
         px(296.)
     }
 
+    fn reset(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.filter.update(cx, |input, cx| input.clear(cx));
+    }
+
     fn focus_action(&self) -> Option<Box<dyn Action>> {
         Some(Box::new(FocusExplorer))
     }

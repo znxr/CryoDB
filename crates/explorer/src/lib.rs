@@ -23,6 +23,10 @@ pub fn init(cx: &mut App) {
         workspace.add_panel(explorer, window, cx);
         workspace.register_action(|workspace, _: &FocusExplorer, window, cx| {
             workspace.activate_panel::<Explorer>(window, cx);
+            if let Some(explorer) = workspace.panel::<Explorer>(cx) {
+                let filter = gpui::Focusable::focus_handle(&explorer.read(cx).filter, cx);
+                window.focus(&filter);
+            }
         });
     })
     .detach();

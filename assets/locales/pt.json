@@ -1598,5 +1598,6 @@
  "Creates databases": "Cria bancos de dados",
  "Creates roles": "Cria papéis",
  "Replication": "Replicação",
- "Bypasses row security": "Ignora a segurança de linhas"
+ "Bypasses row security": "Ignora a segurança de linhas",
+ "{} more tabs": "Mais {} abas"
 }

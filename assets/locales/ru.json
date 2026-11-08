@@ -1598,5 +1598,6 @@
  "Creates databases": "Создаёт базы данных",
  "Creates roles": "Создаёт роли",
  "Replication": "Репликация",
- "Bypasses row security": "Обходит защиту строк"
+ "Bypasses row security": "Обходит защиту строк",
+ "{} more tabs": "Ещё вкладок: {}"
 }

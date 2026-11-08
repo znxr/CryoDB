@@ -1598,5 +1598,6 @@
  "Creates databases": "データベースを作成可能",
  "Creates roles": "ロールを作成可能",
  "Replication": "レプリケーション",
- "Bypasses row security": "行セキュリティを回避"
+ "Bypasses row security": "行セキュリティを回避",
+ "{} more tabs": "他 {} 個のタブ"
 }

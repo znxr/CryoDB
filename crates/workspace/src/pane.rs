@@ -1,6 +1,6 @@
-use std::{cell::Cell, collections::HashSet};
+use std::{cell::Cell, collections::HashSet, rc::Rc};
 
-use gpui::{EntityId, ScrollHandle, Subscription};
+use gpui::{EntityId, ScrollHandle, Subscription, px};
 
 use crate::ItemHandle;
 
@@ -16,6 +16,23 @@ pub(crate) struct Pane {
     pub tab_scroll: ScrollHandle,
     pub revealed_tab: Cell<Option<EntityId>>,
     pub pinned: HashSet<EntityId>,
+    pub hidden_tabs: Rc<Cell<usize>>,
+}
+
+pub(crate) fn hidden_tabs(scroll: &ScrollHandle) -> usize {
+    if scroll.max_offset().width <= px(0.5) {
+        return 0;
+    }
+    let view = scroll.bounds();
+    let mut hidden = 0;
+    let mut ix = 0;
+    while let Some(bounds) = scroll.bounds_for_item(ix) {
+        if bounds.left() < view.left() - px(1.) || bounds.right() > view.right() + px(1.) {
+            hidden += 1;
+        }
+        ix += 1;
+    }
+    hidden
 }
 
 impl Pane {

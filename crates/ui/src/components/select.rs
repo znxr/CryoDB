@@ -1,11 +1,14 @@
 use std::{cell::Cell, rc::Rc};
 
 use gpui::{
-    App, Bounds, ElementId, IntoElement, ParentElement, Pixels, RenderOnce, SharedString, Styled,
-    Window, canvas, div, point, prelude::FluentBuilder, px,
+    App, Bounds, Corner, ElementId, EntityId, IntoElement, ParentElement, Pixels, RenderOnce,
+    SharedString, Styled, Window, canvas, div, point, prelude::FluentBuilder, px,
 };
 
-use crate::{Button, ButtonSize, ButtonStyle, ContextMenuItem, IconName, deploy_context_menu};
+use crate::{
+    Button, ButtonSize, ButtonStyle, ContextMenu, ContextMenuItem, IconName, is_overlay_view_open,
+    show_overlay,
+};
 
 type SelectHandler = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -143,13 +146,18 @@ impl Select {
 impl RenderOnce for Select {
     fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let options: Rc<[SelectOption]> = self.options.into();
-        let anchor = window
+        let (anchor, menu) = window
             .use_keyed_state(self.id.clone(), cx, |_, _| {
-                Rc::new(Cell::new(Bounds::<Pixels>::default()))
+                (
+                    Rc::new(Cell::new(Bounds::<Pixels>::default())),
+                    Rc::new(Cell::new(None::<EntityId>)),
+                )
             })
             .read(cx)
             .clone();
         let probe = anchor.clone();
+        let open = menu.get().is_some_and(|id| is_overlay_view_open(id, cx));
+        let tooltip = self.tooltip.filter(|_| !open);
         let full_width = self.full_width;
 
         let button = Button::new(self.id, self.label)
@@ -160,7 +168,7 @@ impl RenderOnce for Select {
             .disabled(self.disabled)
             .when(full_width, |this| this.full_width().spread())
             .when_some(self.icon, |this, icon| this.icon(icon))
-            .when_some(self.tooltip, |this, tooltip| this.tooltip(tooltip))
+            .when_some(tooltip, |this, tooltip| this.tooltip(tooltip))
             .on_click(move |event, window, cx| {
                 let options = options.clone();
                 let bounds = anchor.get();
@@ -169,11 +177,13 @@ impl RenderOnce for Select {
                 } else {
                     event.position() + point(px(0.), px(10.))
                 };
-                deploy_context_menu(position, window, cx, |menu, _, _| {
+                let view = ContextMenu::build(window, cx, |list, _, _| {
                     options
                         .iter()
-                        .fold(menu, |menu, option| menu.item(option.menu_item()))
+                        .fold(list, |list, option| list.item(option.menu_item()))
                 });
+                menu.set(Some(view.entity_id()));
+                show_overlay(view, position, Corner::TopLeft, window, cx);
             });
         div()
             .relative()

@@ -26,6 +26,10 @@ impl Panel for HistoryPanel {
         px(320.)
     }
 
+    fn reset(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.reset_filters(cx);
+    }
+
     fn focus_action(&self) -> Option<Box<dyn Action>> {
         Some(Box::new(FocusHistory))
     }

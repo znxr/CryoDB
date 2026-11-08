@@ -27,7 +27,7 @@ struct Rename {
 pub struct SavedQueriesPanel {
     store: Entity<SavedQueryStore>,
     session: Entity<Session>,
-    input: Entity<TextInput>,
+    pub(crate) input: Entity<TextInput>,
     needle: String,
     sort: Sort,
     collapsed: Vec<SectionKey>,

@@ -138,19 +138,12 @@ impl AssistantPanel {
 
         h_flex()
             .id("assistant-header")
-            .h(rems_from_px(40.))
+            .h(ui::toolbar_height(cx))
             .flex_none()
             .px_2()
             .gap_1()
             .border_b_1()
             .border_color(colors.border_variant)
-            .when(!zoomed, |this| {
-                this.child(
-                    Icon::new(IconName::Sparkles)
-                        .size(IconSize::Small)
-                        .color(Color::Accent),
-                )
-            })
             .child(if zoomed {
                 h_flex()
                     .flex_1()

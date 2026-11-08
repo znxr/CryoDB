@@ -6,7 +6,7 @@ use domain::{
 };
 use gpui::{EventEmitter, FocusHandle, Focusable, ScrollHandle, Subscription, Task};
 use results::ResultsView;
-use session::{OpenTab, SavedQueryStore, Session};
+use session::{SavedQueryStore, Session};
 use ui::prelude::*;
 use workspace::{Item, ItemEvent, ItemState, ItemStatus, TabContent};
 
@@ -164,32 +164,12 @@ impl QueryItem {
         SharedString::from(format!("table:{}:{name}", connection.0))
     }
 
+    pub(crate) fn is_saved(&self) -> bool {
+        self.saved_id.is_some()
+    }
+
     pub fn document(&self) -> &QueryDocument {
         &self.document.doc
-    }
-
-    pub(crate) fn open_tab(&self, cx: &App) -> OpenTab {
-        let doc = &self.document.doc;
-        OpenTab {
-            title: doc.title.clone(),
-            connection: Some(doc.connection),
-            sql: doc.text.clone(),
-            database: self
-                .session
-                .read(cx)
-                .connection(doc.connection)
-                .and_then(|connection| connection.database.clone()),
-            saved_query: self.saved_id,
-            pinned: false,
-            cursor: Some(self.document.cursor_offset()),
-        }
-    }
-
-    pub(crate) fn restore(&mut self, tab: &OpenTab) {
-        self.saved_id = tab.saved_query;
-        if let Some(offset) = tab.cursor {
-            self.document.move_to_offset(offset);
-        }
     }
 
     pub(crate) fn set_connection(&mut self, connection: ConnectionId, cx: &mut Context<Self>) {

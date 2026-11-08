@@ -13,7 +13,6 @@ use crate::{
     mapping::{profile_from_stored, stored_from_profile},
     stores::console_log,
     time::now_unix,
-    workspace_state::{self, OpenTab},
 };
 
 pub const CONSOLE_SOURCE: &str = "Cryo";
@@ -520,16 +519,12 @@ impl Session {
         ids
     }
 
-    pub fn saved_tabs(&self) -> Vec<OpenTab> {
-        workspace_state::tabs(&self.workspace)
-    }
-
-    pub fn saved_active_tab(&self) -> Option<usize> {
-        self.workspace.active_tab
-    }
-
-    pub fn save_tabs(&mut self, tabs: &[OpenTab], active: Option<usize>) {
-        workspace_state::set_tabs(&mut self.workspace, tabs, active);
+    pub fn forget_open_tabs(&mut self) {
+        if self.workspace.tabs.is_empty() && self.workspace.active_tab.is_none() {
+            return;
+        }
+        self.workspace.tabs.clear();
+        self.workspace.active_tab = None;
         self.persist_workspace();
     }
 

@@ -1,4 +1,7 @@
-use gpui::{Action, AnyView, App, Entity, EntityId, EventEmitter, FocusHandle, Focusable, Render};
+use gpui::{
+    Action, AnyView, App, Context, Entity, EntityId, EventEmitter, FocusHandle,
+    Focusable, Render, Window,
+};
 use gpui::{Pixels, SharedString};
 use ui::IconName;
 
@@ -28,6 +31,8 @@ pub trait Panel: Render + Focusable + EventEmitter<PanelEvent> {
     fn badge(&self, _cx: &App) -> Option<usize> {
         None
     }
+
+    fn reset(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {}
 }
 
 pub trait PanelHandle: 'static {
@@ -41,6 +46,8 @@ pub trait PanelHandle: 'static {
     fn key_hint(&self, cx: &App) -> Option<SharedString>;
     fn badge(&self, cx: &App) -> Option<usize>;
     fn focus_handle(&self, cx: &App) -> FocusHandle;
+    fn reset(&self, window: &mut Window, cx: &mut App);
+    fn boxed_clone(&self) -> Box<dyn PanelHandle>;
 }
 
 impl<P: Panel> PanelHandle for Entity<P> {
@@ -84,6 +91,14 @@ impl<P: Panel> PanelHandle for Entity<P> {
 
     fn focus_handle(&self, cx: &App) -> FocusHandle {
         self.read(cx).focus_handle(cx)
+    }
+
+    fn reset(&self, window: &mut Window, cx: &mut App) {
+        self.update(cx, |panel, cx| panel.reset(window, cx));
+    }
+
+    fn boxed_clone(&self) -> Box<dyn PanelHandle> {
+        Box::new(self.clone())
     }
 }
 

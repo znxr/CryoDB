@@ -26,6 +26,10 @@ impl Panel for SavedQueriesPanel {
         px(320.)
     }
 
+    fn reset(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        self.input.update(cx, |input, cx| input.clear(cx));
+    }
+
     fn focus_action(&self) -> Option<Box<dyn Action>> {
         Some(Box::new(FocusSavedQueries))
     }

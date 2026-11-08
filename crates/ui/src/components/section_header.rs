@@ -33,7 +33,7 @@ impl RenderOnce for SectionHeader {
         h_flex()
             .flex_none()
             .w_full()
-            .h(rems_from_px(36.))
+            .h(crate::toolbar_height(cx))
             .pl_3()
             .pr_1p5()
             .gap_3()

@@ -1,5 +1,5 @@
 use actions::workspace::{OpenConsole, OpenSettings, SignOut};
-use gpui::{Action, EntityId};
+use gpui::{Action, EntityId, WeakEntity};
 use ui::{CountBadge, prelude::*};
 
 use crate::{DockPosition, Workspace, layout::ACTIVITY_BAR_WIDTH};
@@ -16,7 +16,9 @@ struct ActivityEntry {
 impl Workspace {
     fn activity_entries(&self, cx: &App) -> Vec<ActivityEntry> {
         let dock = &self.left_dock;
-        let active = dock.open.then(|| dock.active_panel_id()).flatten();
+        let active = (dock.open && !self.right_dock.is_zoomed())
+            .then(|| dock.active_panel_id())
+            .flatten();
         dock.panels
             .iter()
             .map(|panel| {
@@ -35,6 +37,10 @@ impl Workspace {
     }
 
     fn click_activity(&mut self, id: EntityId, window: &mut Window, cx: &mut Context<Self>) {
+        if self.exit_zoom() {
+            self.activate_panel_by_id(id, window, cx);
+            return;
+        }
         let dock = &self.left_dock;
         if dock.open && dock.active_panel_id() == Some(id) {
             self.close_dock(DockPosition::Left, window, cx);
@@ -45,6 +51,7 @@ impl Workspace {
 
     pub(crate) fn render_activity_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
+        let weak = self.weak_handle();
         let entries: Vec<AnyElement> = self
             .activity_entries(cx)
             .into_iter()
@@ -64,6 +71,7 @@ impl Workspace {
             .children(entries)
             .child(div().flex_1())
             .child(activity_action(
+                weak.clone(),
                 "activity-console",
                 IconName::Terminal,
                 t("Console"),
@@ -71,6 +79,7 @@ impl Workspace {
                 cx,
             ))
             .child(activity_action(
+                weak.clone(),
                 "activity-settings",
                 IconName::Settings,
                 t("Settings"),
@@ -78,6 +87,7 @@ impl Workspace {
                 cx,
             ))
             .child(activity_action(
+                weak.clone(),
                 "activity-disconnect",
                 IconName::Unplug,
                 t("Disconnect"),
@@ -139,6 +149,7 @@ impl Workspace {
 }
 
 fn activity_action(
+    workspace: WeakEntity<Workspace>,
     id: &'static str,
     icon: IconName,
     title: &'static str,
@@ -151,5 +162,14 @@ fn activity_action(
         .icon_size(IconSize::Medium)
         .icon_color(Color::IconMuted)
         .tooltip_with_action(title, action, cx)
-        .on_click(move |_, window, cx| window.dispatch_action(dispatch.boxed_clone(), cx))
+        .on_click(move |_, window, cx| {
+            workspace
+                .update(cx, |this, cx| {
+                    if this.exit_zoom() {
+                        cx.notify();
+                    }
+                })
+                .ok();
+            window.dispatch_action(dispatch.boxed_clone(), cx)
+        })
 }

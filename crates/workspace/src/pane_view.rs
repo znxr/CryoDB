@@ -2,7 +2,7 @@ use actions::{
     assistant::ToggleAssistant,
     workspace::{NewConnection, NewQuery, ToggleCommandPalette, ToggleLeftDock},
 };
-use gpui::{Action, ClipboardItem, DragMoveEvent, EntityId, MouseButton, Point, point};
+use gpui::{Action, ClipboardItem, DragMoveEvent, EntityId, MouseButton, Point, canvas, point};
 use settings::Settings;
 use ui::{ContextMenu, Tab, Tooltip, prelude::*};
 
@@ -337,6 +337,8 @@ impl Workspace {
             .find(|(_, item)| self.is_item_visible(item.handle.item_id()))
             .map(|(ix, _)| ix);
         let scroll = self.pane.tab_scroll.clone();
+        let hidden = self.pane.hidden_tabs.get();
+        let tab_list = (hidden > 0 && !gated).then(|| self.render_tab_list(hidden, cx));
         let tabs: Vec<AnyElement> = self
             .pane
             .items
@@ -409,6 +411,23 @@ impl Workspace {
                     ))
                     .children(tabs),
             )
+            .child({
+                let scroll = self.pane.tab_scroll.clone();
+                let hidden = self.pane.hidden_tabs.clone();
+                let entity = cx.entity_id();
+                canvas(
+                    move |_, _, cx| {
+                        let count = crate::pane::hidden_tabs(&scroll);
+                        if hidden.get() != count {
+                            hidden.set(count);
+                            cx.notify(entity);
+                        }
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_0()
+            })
             .child(
                 h_flex()
                     .id("pane-tab-tail")
@@ -427,6 +446,9 @@ impl Workspace {
                             this.set_tab_drop(drop, cx);
                         },
                     ))
+                    .when_some(tab_list, |this, list| {
+                        this.child(h_flex().flex_none().h_full().pl_1().child(list))
+                    })
                     .when(!gated, |this| {
                         this.child(
                             h_flex().flex_none().h_full().px_1().child(
@@ -440,6 +462,39 @@ impl Workspace {
                         )
                     }),
             )
+    }
+
+    fn render_tab_list(&self, hidden: usize, cx: &mut Context<Self>) -> AnyElement {
+        let weak = self.weak_handle();
+        let active = self.pane.active;
+        let options: Vec<SelectOption> = self
+            .pane
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| self.is_item_visible(item.handle.item_id()))
+            .map(|(ix, item)| {
+                let content = item.handle.tab_content(cx);
+                let weak = weak.clone();
+                let option = SelectOption::new(content.label);
+                let option = match content.icon {
+                    Some((icon, _)) => option.icon(icon),
+                    None => option,
+                };
+                option
+                    .selected(ix == active)
+                    .on_select(move |window, cx| {
+                        weak.update(cx, |this, cx| this.activate_item(ix, window, cx))
+                            .ok();
+                    })
+            })
+            .collect();
+        Select::new("pane-tab-list", format!("+{hidden}"))
+            .size(ButtonSize::Compact)
+            .style(ButtonStyle::Ghost)
+            .tooltip(tf("{} more tabs", &[&hidden]))
+            .options(options)
+            .into_any_element()
     }
 
     fn render_empty_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {

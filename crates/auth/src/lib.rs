@@ -72,6 +72,7 @@ pub fn init(cx: &mut App) {
                     return;
                 }
                 disconnect(workspace, cx);
+                workspace.reset(window, cx);
                 gate(workspace, window, cx);
             })
             .register_action(|workspace, _: &ToggleLeftDock, _, cx| {

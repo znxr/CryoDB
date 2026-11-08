@@ -55,8 +55,12 @@ pub struct Workspace {
     pub(crate) renaming: Option<crate::tab_rename::TabRename>,
     pub(crate) tab_menu: Option<EntityId>,
     pub(crate) tab_drop: Option<crate::pane_view::TabDrop>,
+    reset_hooks: Vec<ResetHook>,
+    enter_hooks: Vec<ResetHook>,
     _subscriptions: Vec<Subscription>,
 }
+
+type ResetHook = std::rc::Rc<dyn Fn(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
 impl Focusable for Workspace {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
@@ -92,6 +96,8 @@ impl Workspace {
             renaming: None,
             tab_menu: None,
             tab_drop: None,
+            reset_hooks: Vec::new(),
+            enter_hooks: Vec::new(),
             _subscriptions: subscriptions,
         };
         builtin_actions::register(&mut this);
@@ -115,6 +121,9 @@ impl Workspace {
     pub fn clear_gate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.gate.take().is_some() {
             window.focus(&self.focus_handle);
+            for hook in self.enter_hooks.clone() {
+                hook(self, window, cx);
+            }
             cx.notify();
         }
     }
@@ -300,6 +309,9 @@ impl Workspace {
         } else {
             return;
         };
+        if !self.dock(position).is_zoomed() {
+            self.exit_zoom();
+        }
         let dock = self.dock_mut(position);
         dock.active = Some(id);
         dock.open = true;
@@ -365,6 +377,49 @@ impl Workspace {
         dock.open = true;
         self.focus_dock(position, window, cx);
         cx.notify();
+    }
+
+    pub fn on_reset(
+        &mut self,
+        hook: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+    ) {
+        self.reset_hooks.push(std::rc::Rc::new(hook));
+    }
+
+    pub fn on_enter(
+        &mut self,
+        hook: impl Fn(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
+    ) {
+        self.enter_hooks.push(std::rc::Rc::new(hook));
+    }
+
+    pub fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.renaming = None;
+        self.modal = None;
+        self.exit_zoom();
+        self.pane.pinned.clear();
+        self.retain_items(|_, _| false, None, window, cx);
+        let panels: Vec<_> = self
+            .left_dock
+            .panels
+            .iter()
+            .chain(self.right_dock.panels.iter())
+            .map(|panel| panel.handle.boxed_clone())
+            .collect();
+        for panel in panels {
+            panel.reset(window, cx);
+        }
+        for hook in self.reset_hooks.clone() {
+            hook(self, window, cx);
+        }
+        cx.notify();
+    }
+
+    pub fn exit_zoom(&mut self) -> bool {
+        let zoomed = self.left_dock.zoomed || self.right_dock.zoomed;
+        self.left_dock.zoomed = false;
+        self.right_dock.zoomed = false;
+        zoomed
     }
 
     pub fn is_zoomed(&self, position: DockPosition) -> bool {

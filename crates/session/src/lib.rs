@@ -18,7 +18,6 @@ mod time;
 mod transaction;
 pub mod transfer;
 pub mod vectors;
-mod workspace_state;
 
 pub use db;
 use i18n::t;
@@ -46,7 +45,6 @@ pub use stores::{
 };
 pub use time::{clock_label, clock_time, history_day, history_time_label, now_unix, relative_time};
 pub use transaction::TransactionStep;
-pub use workspace_state::OpenTab;
 
 use domain::NotificationLevel;
 use gpui::{App, AppContext, SharedString};

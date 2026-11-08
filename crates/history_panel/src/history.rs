@@ -127,7 +127,7 @@ impl HistoryPanel {
         self.rebuild(false, cx);
     }
 
-    fn reset_filters(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn reset_filters(&mut self, cx: &mut Context<Self>) {
         self.filters.status = StatusFilter::All;
         self.filters.connection = None;
         self.input.update(cx, |input, cx| input.clear(cx));

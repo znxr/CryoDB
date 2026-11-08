@@ -1598,5 +1598,6 @@
  "Creates databases": "Crea bases de datos",
  "Creates roles": "Crea roles",
  "Replication": "Replicación",
- "Bypasses row security": "Omite la seguridad de filas"
+ "Bypasses row security": "Omite la seguridad de filas",
+ "{} more tabs": "{} pestañas más"
 }
