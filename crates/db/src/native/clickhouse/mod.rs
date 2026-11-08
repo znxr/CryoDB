@@ -216,6 +216,16 @@ impl Driver {
             }
             (None, None) => {}
         }
+        let mut base = base_url(params);
+        if let Some(local) = params.tunnel_port {
+            let mut through = params.clone();
+            through.port = Some(local);
+            base = base_url(&through);
+            builder = builder.resolve(
+                params.host_name(),
+                std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
+            );
+        }
         let http = builder.build().map_err(|error| DbError::Tls {
             driver: KIND.name(),
             detail: error.to_string(),
@@ -228,7 +238,7 @@ impl Driver {
             .collect();
         let driver = Self {
             http,
-            base: base_url(params),
+            base,
             user: params.user_name().map(str::to_owned),
             password: params.secret().map(str::to_owned),
             database: params.database_name().unwrap_or("default").to_owned(),

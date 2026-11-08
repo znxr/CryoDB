@@ -104,7 +104,7 @@ fn filter_commands(commands: &[PaletteEntry], query: &str, ai: bool) -> Vec<Pale
         .zip(COMMANDS)
         .filter(|(_, spec)| ai || !(spec.build)().name().starts_with("assistant::"))
         .filter_map(|(command, spec)| {
-            match_fields(query, &command.title, &[spec.keywords]).map(|highlight| {
+            match_fields(query, &command.title, &[spec.keywords, spec.title]).map(|highlight| {
                 let mut entry = command.clone();
                 entry.highlight = highlight;
                 entry

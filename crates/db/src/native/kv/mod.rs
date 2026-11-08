@@ -245,6 +245,22 @@ fn info_field<'a>(info: &'a str, field: &str) -> Option<&'a str> {
         .map(str::trim)
 }
 
+struct Tunnel(std::net::SocketAddr);
+
+impl redis::io::AsyncDNSResolver for Tunnel {
+    fn resolve<'a, 'b: 'a>(
+        &'a self,
+        _host: &'b str,
+        _port: u16,
+    ) -> redis::RedisFuture<'a, Box<dyn Iterator<Item = std::net::SocketAddr> + Send + 'a>> {
+        let address = self.0;
+        Box::pin(async move {
+            Ok(Box::new(std::iter::once(address))
+                as Box<dyn Iterator<Item = std::net::SocketAddr> + Send>)
+        })
+    }
+}
+
 impl Driver {
     pub(crate) async fn connect(params: &ConnectParams) -> Result<Self, DbError> {
         let host = params.host_name().to_owned();
@@ -307,13 +323,28 @@ impl Driver {
                     root_cert,
                 },
             )
+            .and_then(|client| {
+                if params.ssl_mode != SslMode::VerifyCa {
+                    return Ok(client);
+                }
+                let info = client.get_connection_info().clone();
+                let mut addr = info.addr().clone();
+                addr.set_danger_accept_invalid_hostnames(true);
+                redis::Client::open(info.set_addr(addr))
+            })
         } else {
             redis::Client::open(info)
         }
         .map_err(connect_error)?;
-        let config = AsyncConnectionConfig::new()
+        let mut config = AsyncConnectionConfig::new()
             .set_connection_timeout(Some(params.connect_timeout.max(Duration::from_secs(1))))
             .set_response_timeout(None);
+        if let Some(local) = params.tunnel_port {
+            config = config.set_dns_resolver(Tunnel(std::net::SocketAddr::from((
+                [127, 0, 0, 1],
+                local,
+            ))));
+        }
         let mut conn = client
             .get_multiplexed_async_connection_with_config(&config)
             .await

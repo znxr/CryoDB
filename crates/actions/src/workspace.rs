@@ -26,6 +26,7 @@ actions!(
         Quit,
         ShowWhatsNew,
         ShowWelcome,
+        OpenActiveDiagram,
     ]
 );
 

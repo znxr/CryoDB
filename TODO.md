@@ -118,7 +118,8 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Apply the keepalive interval (ping idle connections; reconnect automatically when the setting is on)
 - [x] SSH tunnels through the system OpenSSH client (password, key file with passphrase, ssh-agent, jump host): host keys checked against known_hosts (new hosts trusted on first use, changed keys refused), hardened options, no option injection, askpass never answers host-key prompts, secrets in a 0600 file removed right after use, tunnel killed with Cryo, automatic reconnect
 - [x] SSH tunnels: TLS verify-full through a tunnel checks the certificate against the real database host (PostgreSQL, CockroachDB, MySQL, MariaDB forward to a private Unix socket; SQL Server dials the tunnel itself). Verified live for PostgreSQL and MariaDB behind an SSH bastion
-- [ ] SSH tunnels: verify-full through a tunnel for MongoDB, Redis, ClickHouse, Oracle, Cassandra and on Windows (still checked against 127.0.0.1); live check for SQL Server
+- [x] SSH tunnels: verify-full through a tunnel for Redis (tunnel address given to the client's resolver) and ClickHouse (DNS override for host names); verified live behind an SSH bastion. Redis verify-ca with a CA file no longer checks the host name
+- [ ] SSH tunnels: verify-full through a tunnel for MongoDB and Oracle (their drivers dial the host themselves) and on Windows (no Unix socket); Cassandra's driver checks certificates against node IPs by design; live check for SQL Server
 - [x] Cloud/IAM tokens (static or from a command run without a shell on every connect; Entra ID tokens for SQL Server), LDAP and client-certificate sign-in, all forced over SSL/TLS
 - [ ] Kerberos/GSSAPI, Windows integrated (SQL Server), MongoDB X.509 and AWS IAM, Oracle Wallet (hidden from the form until supported)
 

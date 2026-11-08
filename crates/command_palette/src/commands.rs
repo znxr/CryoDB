@@ -69,6 +69,12 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::ToggleLeftDock),
     },
     CommandSpec {
+        title: "Open schema diagram",
+        icon: IconName::Workflow,
+        keywords: "er erd entity relationship tables foreign keys model",
+        build: || Box::new(ws::OpenActiveDiagram),
+    },
+    CommandSpec {
         title: "Transfer data between connections",
         icon: IconName::ArrowLeftRight,
         keywords: "copy migrate export import dump sql file move tables",
@@ -201,7 +207,7 @@ pub(crate) fn command_entries(window: &Window, focus: Option<&FocusHandle>) -> V
                 key: SharedString::new_static(spec.title),
                 section: Section::Commands,
                 leading: Leading::Icon(spec.icon, Color::Muted),
-                title: SharedString::new_static(spec.title),
+                title: SharedString::new_static(ui::t(spec.title)),
                 detail: None,
                 hint: binding.as_ref().map(ui::key_binding_text),
                 highlight: None,

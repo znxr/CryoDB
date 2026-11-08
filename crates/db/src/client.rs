@@ -67,7 +67,17 @@ fn tunnel_socket_name(params: &ConnectParams, port: u16) -> Option<String> {
 }
 
 fn dials_tunnel_itself(params: &ConnectParams) -> bool {
-    params.driver == DriverKind::SqlServer && params.ssl_mode.verifies_certificate()
+    match params.driver {
+        DriverKind::SqlServer => params.ssl_mode.verifies_certificate(),
+        DriverKind::Redis => params.ssl_mode == crate::params::SslMode::VerifyFull,
+        DriverKind::ClickHouse => {
+            let host = params.host_name();
+            params.ssl_mode == crate::params::SslMode::VerifyFull
+                && !host.contains("://")
+                && host.trim_matches(['[', ']']).parse::<std::net::IpAddr>().is_err()
+        }
+        _ => false,
+    }
 }
 
 impl Client {
