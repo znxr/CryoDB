@@ -233,7 +233,8 @@ fn start_card(
                 .child(Label::new(title.into()).medium())
                 .child(
                     div()
-                        .text_sm()
+                        .text_size(LabelSize::Small.px())
+                        .line_height(rems_from_px(16.))
                         .text_color(colors.text_muted)
                         .child(detail.into()),
                 ),
@@ -363,17 +364,18 @@ impl Render for WhatsNew {
                         .gap_2()
                         .child(
                             div()
-                                .mt(px(7.))
-                                .size(px(4.))
                                 .flex_none()
-                                .rounded_full()
-                                .bg(colors.text_muted),
+                                .h(rems_from_px(20.))
+                                .flex()
+                                .items_center()
+                                .child(div().size(px(4.)).rounded_full().bg(colors.text_muted)),
                         )
                         .child(
                             div()
                                 .flex_1()
                                 .min_w_0()
                                 .text_sm()
+                                .line_height(rems_from_px(20.))
                                 .text_color(colors.text)
                                 .child(item.clone()),
                         )

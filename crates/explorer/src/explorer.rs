@@ -332,26 +332,37 @@ impl Explorer {
                                 .when(!online, |this| this.opacity(0.6))
                                 .child(domain_ui::environment_tag(environment)),
                         )
-                        .map(|this| match status {
-                            ConnectionStatus::Connecting => this.child(
-                                Spinner::new()
-                                    .id(("explorer-connecting", id.0))
-                                    .size(IconSize::XSmall),
-                            ),
-                            ConnectionStatus::Failed => this
-                                .child(
-                                    Button::new(("explorer-retry", id.0), t("Retry"))
-                                        .icon(IconName::RotateCcw)
+                        .child(
+                            h_flex()
+                                .flex_none()
+                                .w(rems_from_px(20.))
+                                .justify_center()
+                                .map(|this| match status {
+                                    ConnectionStatus::Connecting => this.child(
+                                        Spinner::new()
+                                            .id(("explorer-connecting", id.0))
+                                            .size(IconSize::XSmall),
+                                    ),
+                                    ConnectionStatus::Failed => this.child(
+                                        IconButton::new(
+                                            ("explorer-retry", id.0),
+                                            IconName::RotateCcw,
+                                        )
                                         .size(ButtonSize::Compact)
-                                        .style(ButtonStyle::Outlined)
-                                        .on_click(move |_, _, cx| {
-                                            cx.stop_propagation();
-                                            ops::connect(id, None, cx)
-                                        }),
-                                )
-                                .child(StatusDot::new(domain_ui::status_color(status))),
-                            _ => this.child(StatusDot::new(domain_ui::status_color(status))),
-                        }),
+                                        .icon_color(Color::Danger)
+                                        .tooltip(t("Retry"))
+                                        .on_click(
+                                            move |_, _, cx| {
+                                                cx.stop_propagation();
+                                                ops::connect(id, None, cx)
+                                            },
+                                        ),
+                                    ),
+                                    _ => {
+                                        this.child(StatusDot::new(domain_ui::status_color(status)))
+                                    }
+                                }),
+                        ),
                 )
             }
             RowKind::Object(kind) => {

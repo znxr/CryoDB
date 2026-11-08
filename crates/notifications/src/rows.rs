@@ -101,7 +101,11 @@ impl NotificationPopover {
         let group = SharedString::from(format!("notification-{}", id.0));
         let popover = cx.entity().downgrade();
         let menu_item = notification.clone();
-        let meta = format!("{} \u{b7} {}", notification.source, notification.age);
+        let meta = format!(
+            "{} \u{b7} {}",
+            notification.source,
+            notification.age_label()
+        );
 
         let actions = h_flex()
             .absolute()

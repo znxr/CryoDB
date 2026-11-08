@@ -16,11 +16,21 @@ pub struct Notification {
     pub body: SharedString,
     pub source: SharedString,
     pub age: SharedString,
+    pub created_at: Option<i64>,
     pub read: bool,
     pub muted: bool,
 }
 
 impl Notification {
+    pub fn age_label(&self) -> SharedString {
+        match self.created_at {
+            Some(created) => SharedString::from(
+                crate::relative_time(created, chrono::Utc::now().timestamp()).to_string(),
+            ),
+            None => self.age.clone(),
+        }
+    }
+
     pub fn counts_as_unread(&self) -> bool {
         !self.read && !self.muted
     }
@@ -70,6 +80,7 @@ impl NotificationCenter {
                 body: SharedString::from(seed.body),
                 source: SharedString::from(seed.source),
                 age: SharedString::from(seed.age),
+                created_at: None,
                 read: id > SEEDED_UNREAD,
                 muted: false,
             })
@@ -171,6 +182,7 @@ impl NotificationCenter {
                 body: body.into(),
                 source,
                 age: SharedString::from("now"),
+                created_at: Some(chrono::Utc::now().timestamp()),
                 read: false,
                 muted,
             },
