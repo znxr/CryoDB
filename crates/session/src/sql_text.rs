@@ -9,8 +9,28 @@ pub const PREVIEW_ROWS: usize = 500;
 pub fn quote_ident(driver: DriverKind, name: &str) -> String {
     match driver {
         DriverKind::MySql | DriverKind::MariaDb => format!("`{}`", name.replace('`', "``")),
+        DriverKind::ClickHouse => {
+            format!("`{}`", name.replace('\\', "\\\\").replace('`', "``"))
+        }
         _ => format!("\"{}\"", name.replace('"', "\"\"")),
     }
+}
+
+pub fn redis_quote(text: &str) -> String {
+    let mut quoted = String::from("\"");
+    for ch in text.chars() {
+        match ch {
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            ch if ch.is_ascii_control() => quoted.push_str(&format!("\\x{:02x}", ch as u32)),
+            ch => quoted.push(ch),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 pub fn qualified_ident(driver: DriverKind, schema: &str, table: &str) -> String {
@@ -31,7 +51,9 @@ pub fn select_rows(driver: DriverKind, schema: &str, table: &str, limit: usize) 
         (QueryLanguage::MongoQuery, _) => {
             format!("db.getCollection({table:?}).find({{}}).limit({limit})")
         }
-        (QueryLanguage::RedisCommands, _) => format!("SCAN 0 MATCH {table} COUNT {limit}"),
+        (QueryLanguage::RedisCommands, _) => {
+            format!("SCAN 0 MATCH {} COUNT {limit}", redis_quote(table))
+        }
         (_, DriverKind::SqlServer) => format!("SELECT TOP {limit} *\nFROM {quoted};"),
         (_, DriverKind::Oracle) => {
             format!("SELECT *\nFROM {quoted}\nFETCH FIRST {limit} ROWS ONLY;")
@@ -199,6 +221,22 @@ mod tests {
     use domain::ObjectId;
 
     use super::*;
+
+    #[test]
+    fn opening_keys_and_tables_cannot_inject_commands() {
+        assert_eq!(
+            select_rows(DriverKind::Redis, "", "x\nFLUSHALL\n#", 500),
+            "SCAN 0 MATCH \"x\\nFLUSHALL\\n#\" COUNT 500"
+        );
+        assert_eq!(
+            select_rows(DriverKind::Redis, "", "user:*", 10),
+            "SCAN 0 MATCH \"user:*\" COUNT 10"
+        );
+        assert_eq!(
+            quote_ident(DriverKind::ClickHouse, "t\\\" `x`"),
+            "`t\\\\\" ``x```"
+        );
+    }
 
     fn node(kind: ObjectKind, name: &str, children: Vec<SchemaObject>) -> SchemaObject {
         SchemaObject {

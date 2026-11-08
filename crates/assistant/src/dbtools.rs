@@ -408,6 +408,9 @@ fn text_argument<'a>(arguments: &'a Json, key: &str) -> Option<&'a str> {
 async fn open_table(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> Result<ToolRun, String> {
     let table = text_argument(arguments, "table")
         .ok_or_else(|| String::from("open_table needs a table name."))?;
+    if table.chars().any(char::is_control) {
+        return Err(String::from("Table names with control characters can't be opened."));
+    }
     let target = connected(text_argument(arguments, "connection"), env, cx).await?;
     let (schema, table) = split_table(text_argument(arguments, "schema"), table);
     let name = match &schema {

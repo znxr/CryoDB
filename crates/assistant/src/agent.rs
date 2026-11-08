@@ -479,7 +479,7 @@ impl AssistantPanel {
                 ]
             })
             .collect();
-        let (executor, mut requests) = ChannelExecutor::new(policy.approve_writes, protected);
+        let (executor, mut requests) = ChannelExecutor::new(policy.approve_writes, protected, connection.is_none());
         let agent = AgentConfig {
             max_steps: MAX_STEPS,
             history_token_budget: Some(HISTORY_TOKENS),

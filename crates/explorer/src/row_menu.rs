@@ -369,7 +369,10 @@ fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
     };
     let sql = match target.language() {
         QueryLanguage::MongoQuery => format!("db.{table}.find({{ {name}: \"\" }}).limit(500)"),
-        QueryLanguage::RedisCommands => format!("SCAN 0 MATCH {table}:* COUNT 500"),
+        QueryLanguage::RedisCommands => format!(
+            "SCAN 0 MATCH {} COUNT 500",
+            session::sql_text::redis_quote(&format!("{table}:*"))
+        ),
         QueryLanguage::Sql | QueryLanguage::Cql => {
             format!("SELECT *\nFROM {table}\nWHERE {name} = ''\nLIMIT 500;")
         }

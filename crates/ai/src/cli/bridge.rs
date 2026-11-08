@@ -27,6 +27,8 @@ pub(crate) struct BridgeCall {
 
 pub(crate) struct Bridge {
     url: String,
+    base: String,
+    token: String,
     pub calls: mpsc::UnboundedReceiver<BridgeCall>,
     task: JoinHandle<()>,
 }
@@ -57,6 +59,8 @@ fn token() -> String {
 
 struct Shared {
     path: String,
+    base_path: String,
+    token: String,
     tools: Vec<ToolSpec>,
     calls: mpsc::UnboundedSender<BridgeCall>,
     next_id: AtomicU64,
@@ -66,10 +70,13 @@ impl Bridge {
     pub(crate) async fn start(tools: Vec<ToolSpec>) -> std::io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = listener.local_addr()?.port();
-        let path = format!("/mcp/{}", token());
+        let secret = token();
+        let path = format!("/mcp/{secret}");
         let (sender, calls) = mpsc::unbounded_channel();
         let shared = Arc::new(Shared {
             path: path.clone(),
+            base_path: String::from("/mcp"),
+            token: secret.clone(),
             tools,
             calls: sender,
             next_id: AtomicU64::new(1),
@@ -84,6 +91,8 @@ impl Bridge {
         });
         Ok(Self {
             url: format!("http://127.0.0.1:{port}{path}"),
+            base: format!("http://127.0.0.1:{port}/mcp"),
+            token: secret,
             calls,
             task,
         })
@@ -92,12 +101,42 @@ impl Bridge {
     pub(crate) fn url(&self) -> &str {
         &self.url
     }
+
+    pub(crate) fn base(&self) -> &str {
+        &self.base
+    }
+
+    pub(crate) fn token(&self) -> &str {
+        &self.token
+    }
 }
 
 struct Request {
     method: String,
     path: String,
+    bearer: Option<String>,
     body: Vec<u8>,
+}
+
+fn same(left: &str, right: &str) -> bool {
+    left.len() == right.len()
+        && left
+            .bytes()
+            .zip(right.bytes())
+            .fold(0u8, |diff, (a, b)| diff | (a ^ b))
+            == 0
+}
+
+fn authorized(shared: &Shared, request: &Request) -> bool {
+    let route = request.path.split('?').next().unwrap_or_default();
+    if same(route, &shared.path) {
+        return true;
+    }
+    route == shared.base_path
+        && request
+            .bearer
+            .as_deref()
+            .is_some_and(|bearer| same(bearer, &shared.token))
 }
 
 async fn read_request(reader: &mut BufReader<TcpStream>) -> std::io::Result<Option<Request>> {
@@ -109,6 +148,7 @@ async fn read_request(reader: &mut BufReader<TcpStream>) -> std::io::Result<Opti
     let method = parts.next().unwrap_or_default().to_string();
     let path = parts.next().unwrap_or_default().to_string();
     let mut length = 0usize;
+    let mut bearer = None;
     loop {
         let mut header = String::new();
         if reader.read_line(&mut header).await? == 0 {
@@ -118,10 +158,16 @@ async fn read_request(reader: &mut BufReader<TcpStream>) -> std::io::Result<Opti
         if header.is_empty() {
             break;
         }
-        if let Some((name, value)) = header.split_once(':')
-            && name.trim().eq_ignore_ascii_case("content-length")
-        {
-            length = value.trim().parse().unwrap_or(0);
+        if let Some((name, value)) = header.split_once(':') {
+            let name = name.trim();
+            if name.eq_ignore_ascii_case("content-length") {
+                length = value.trim().parse().unwrap_or(0);
+            } else if name.eq_ignore_ascii_case("authorization") {
+                bearer = value
+                    .trim()
+                    .strip_prefix("Bearer ")
+                    .map(|token| token.trim().to_string());
+            }
         }
     }
     if length > MAX_BODY {
@@ -129,7 +175,12 @@ async fn read_request(reader: &mut BufReader<TcpStream>) -> std::io::Result<Opti
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body).await?;
-    Ok(Some(Request { method, path, body }))
+    Ok(Some(Request {
+        method,
+        path,
+        bearer,
+        body,
+    }))
 }
 
 async fn respond(
@@ -156,8 +207,7 @@ async fn respond(
 async fn serve(stream: TcpStream, shared: Arc<Shared>) -> std::io::Result<()> {
     let mut reader = BufReader::new(stream);
     while let Some(request) = read_request(&mut reader).await? {
-        let route = request.path.split('?').next().unwrap_or_default();
-        if route != shared.path {
+        if !authorized(&shared, &request) {
             respond(&mut reader, "404 Not Found", "", "").await?;
             continue;
         }
@@ -280,11 +330,15 @@ mod tests {
     use tokio::io::AsyncWriteExt;
 
     async fn post(url: &str, body: &str) -> String {
+        post_as(url, "", body).await
+    }
+
+    async fn post_as(url: &str, extra: &str, body: &str) -> String {
         let address = url.trim_start_matches("http://");
         let (host, path) = address.split_once('/').unwrap();
         let mut stream = TcpStream::connect(host).await.unwrap();
         let request = format!(
-            "POST /{path} HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+            "POST /{path} HTTP/1.1\r\nHost: {host}\r\n{extra}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
             body.len()
         );
         stream.write_all(request.as_bytes()).await.unwrap();
@@ -333,5 +387,11 @@ mod tests {
         assert!(answered.contains("1 row"));
         let wrong = url.replace("/mcp/", "/mcp/x");
         assert!(post(&wrong, "{}").await.starts_with("HTTP/1.1 404"));
+        let list = r#"{"jsonrpc":"2.0","id":3,"method":"tools/list"}"#;
+        assert!(post(bridge.base(), list).await.starts_with("HTTP/1.1 404"));
+        let forged = post_as(bridge.base(), "Authorization: Bearer nope\r\n", list).await;
+        assert!(forged.starts_with("HTTP/1.1 404"));
+        let header = format!("Authorization: Bearer {}\r\n", bridge.token());
+        assert!(post_as(bridge.base(), &header, list).await.starts_with("HTTP/1.1 200"));
     }
 }

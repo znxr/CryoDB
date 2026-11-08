@@ -71,9 +71,38 @@ fn workdir() -> std::io::Result<PathBuf> {
             .map(|elapsed| elapsed.as_nanos())
             .unwrap_or_default()
     ));
-    std::fs::create_dir_all(&dir)?;
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(&dir)?;
     Ok(dir)
 }
+
+fn private_file(path: &std::path::Path, contents: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.open(path)?.write_all(contents.as_bytes())
+}
+
+const TOKEN_ENV: &str = "CRYO_MCP_TOKEN";
+const CODEX_FEATURES_OFF: &[&str] = &[
+    "shell_tool",
+    "unified_exec",
+    "apps",
+    "plugins",
+    "browser_use",
+    "browser_use_external",
+    "computer_use",
+    "in_app_browser",
+    "image_generation",
+    "memories",
+    "hooks",
+    "multi_agent",
+    "view_image",
+];
 
 const OPENCODE_LOCKDOWN: &str = r#"{"permission":{"edit":"deny","bash":"deny","webfetch":"deny"},"permissions":[{"action":"*","resource":"*","effect":"deny"}]}"#;
 const CURSOR_LOCKDOWN: &str =
@@ -94,9 +123,9 @@ fn lock_down(agent: CliAgent, dir: &std::path::Path) -> std::io::Result<()> {
 fn arguments(
     agent: CliAgent,
     driver: &Driver,
-    bridge: Option<&str>,
+    bridge: Option<&Bridge>,
     dir: &std::path::Path,
-) -> Vec<String> {
+) -> std::io::Result<Vec<String>> {
     let config = &driver.config.ai;
     let model = config.model.trim();
     let mut args: Vec<String> = Vec::new();
@@ -121,14 +150,18 @@ fn arguments(
                     "--no-session-persistence",
                     "--permission-mode",
                     "dontAsk",
-                    "--system-prompt",
+                    "--system-prompt-file",
                 ],
             );
-            args.push(driver.system.clone());
-            if let Some(url) = bridge {
-                let config = json!({"mcpServers": {SERVER_NAME: {"type": "http", "url": url}}});
+            let system = dir.join("system-prompt.md");
+            private_file(&system, &driver.system)?;
+            args.push(system.display().to_string());
+            if let Some(bridge) = bridge {
+                let config = json!({"mcpServers": {SERVER_NAME: {"type": "http", "url": bridge.url()}}});
+                let path = dir.join("mcp.json");
+                private_file(&path, &config.to_string())?;
                 args.push(String::from("--mcp-config"));
-                args.push(config.to_string());
+                args.push(path.display().to_string());
                 args.push(String::from("--allowed-tools"));
                 args.push(format!("mcp__{SERVER_NAME}"));
             }
@@ -146,15 +179,27 @@ fn arguments(
                     "read-only",
                     "--skip-git-repo-check",
                     "--ephemeral",
+                    "--ignore-user-config",
+                    "--ignore-rules",
                     "-c",
                     "approval_policy=\"never\"",
-                    "-C",
+                    "-c",
+                    "web_search=\"disabled\"",
                 ],
             );
-            args.push(dir.display().to_string());
-            if let Some(url) = bridge {
+            for feature in CODEX_FEATURES_OFF {
                 args.push(String::from("-c"));
-                args.push(format!("mcp_servers.{SERVER_NAME}.url=\"{url}\""));
+                args.push(format!("features.{feature}=false"));
+            }
+            args.push(String::from("-C"));
+            args.push(dir.display().to_string());
+            if let Some(bridge) = bridge {
+                args.push(String::from("-c"));
+                args.push(format!("mcp_servers.{SERVER_NAME}.url=\"{}\"", bridge.base()));
+                args.push(String::from("-c"));
+                args.push(format!(
+                    "mcp_servers.{SERVER_NAME}.bearer_token_env_var=\"{TOKEN_ENV}\""
+                ));
             }
             if !model.is_empty() {
                 push(&mut args, &["-m", model]);
@@ -211,7 +256,7 @@ fn arguments(
     if agent == CliAgent::Codex {
         args.push(String::from("-"));
     }
-    args
+    Ok(args)
 }
 
 fn classify(agent: CliAgent, message: &str) -> AiError {
@@ -304,7 +349,15 @@ async fn run_in(
         });
     }
     let input = prompt(agent, &driver.system, &driver.messages, bridge.is_some());
-    let mut args = arguments(agent, driver, bridge.as_ref().map(Bridge::url), dir);
+    let mut args = match arguments(agent, driver, bridge.as_ref(), dir) {
+        Ok(args) => args,
+        Err(error) => {
+            return driver.fail(AiError::Provider {
+                code: agent.slug().to_string(),
+                message: format!("Could not prepare the agent's workspace: {error}"),
+            });
+        }
+    };
     if agent != CliAgent::Codex && agent != CliAgent::Claude {
         if agent == CliAgent::Copilot {
             args.push(String::from("-p"));
@@ -317,6 +370,7 @@ async fn run_in(
         .current_dir(dir)
         .env("PATH", path_env())
         .env("NO_COLOR", "1")
+        .env(TOKEN_ENV, bridge.as_ref().map(Bridge::token).unwrap_or_default())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())

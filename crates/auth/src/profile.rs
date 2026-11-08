@@ -51,10 +51,9 @@ fn ssl_mode_of(label: &str) -> SslMode {
     match label.to_ascii_lowercase().replace('_', "-").as_str() {
         "disable" | "disabled" => SslMode::Disable,
         "allow" | "prefer" | "preferred" | "encrypt=optional" => SslMode::Prefer,
-        "verify-ca" => SslMode::VerifyCa,
-        "verify-full" | "verify-identity" | "encrypt=strict" | "tcps + verify dn" => {
-            SslMode::VerifyFull
-        }
+        "verify-ca" | "tlsallowinvalidhostnames" => SslMode::VerifyCa,
+        "verify-full" | "verify-identity" | "encrypt=mandatory" | "encrypt=strict"
+        | "tcps + verify dn" | "tls=true" => SslMode::VerifyFull,
         _ => SslMode::Require,
     }
 }
@@ -127,10 +126,18 @@ impl ConnectScreen {
             };
             profile.read_only = self.form.read_only;
             profile.ssl.mode = if self.form.ssl {
-                drivers::ssl_modes(driver)
+                let mode = drivers::ssl_modes(driver)
                     .get(self.form.ssl_mode)
                     .map(|label| ssl_mode_of(label))
-                    .unwrap_or(SslMode::Require)
+                    .unwrap_or(SslMode::Require);
+                if driver == domain::DriverKind::SqlServer
+                    && matches!(mode, SslMode::VerifyCa | SslMode::VerifyFull)
+                    && self.form.trust_server_cert
+                {
+                    SslMode::Require
+                } else {
+                    mode
+                }
             } else {
                 SslMode::Disable
             };
@@ -207,7 +214,12 @@ impl ConnectScreen {
         form.read_only = profile.read_only;
         form.open_read_only = profile.is_file_based() && profile.read_only;
         form.ssl = profile.ssl.mode != SslMode::Disable;
-        if let Some(index) = ssl_index(driver, profile.ssl.mode) {
+        if driver == domain::DriverKind::SqlServer && profile.ssl.mode == SslMode::Require {
+            form.trust_server_cert = true;
+            if let Some(index) = ssl_index(driver, SslMode::VerifyFull) {
+                form.ssl_mode = index;
+            }
+        } else if let Some(index) = ssl_index(driver, profile.ssl.mode) {
             form.ssl_mode = index;
         }
         form.tls13 = profile.ssl.tls_min.as_deref() == Some("1.3");
@@ -299,5 +311,54 @@ impl ConnectScreen {
             window,
             cx,
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use domain::DriverKind;
+
+    #[test]
+    fn every_ssl_label_maps_to_the_mode_it_promises() {
+        let modes = |driver| {
+            drivers::ssl_modes(driver)
+                .iter()
+                .map(|label| ssl_mode_of(label))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            modes(DriverKind::MongoDb),
+            [SslMode::VerifyFull, SslMode::VerifyCa, SslMode::Require]
+        );
+        assert_eq!(
+            modes(DriverKind::SqlServer),
+            [SslMode::Prefer, SslMode::VerifyFull, SslMode::VerifyFull]
+        );
+        assert_eq!(
+            modes(DriverKind::Postgres),
+            [
+                SslMode::Disable,
+                SslMode::Prefer,
+                SslMode::Prefer,
+                SslMode::Require,
+                SslMode::VerifyCa,
+                SslMode::VerifyFull
+            ]
+        );
+        assert_eq!(
+            modes(DriverKind::Redis),
+            [SslMode::VerifyFull, SslMode::VerifyCa, SslMode::Require]
+        );
+        for driver in [DriverKind::MongoDb, DriverKind::Postgres, DriverKind::MySql] {
+            for (index, label) in drivers::ssl_modes(driver).iter().enumerate() {
+                let found = ssl_index(driver, ssl_mode_of(label)).expect("round trip");
+                assert_eq!(
+                    ssl_mode_of(drivers::ssl_modes(driver)[found]),
+                    ssl_mode_of(label),
+                    "{driver:?} {index}"
+                );
+            }
+        }
     }
 }

@@ -58,17 +58,17 @@ pub(crate) async fn options(params: &ConnectParams) -> Result<PgConnectOptions, 
         .options
         .iter()
         .filter(|(key, _)| is_setting_name(key.trim()))
+        .filter(|(key, _)| !key.trim().eq_ignore_ascii_case("standard_conforming_strings"))
         .map(|(key, value)| (key.trim(), value.as_str()))
         .collect();
+    settings.push(("standard_conforming_strings", "on"));
     if let Some(zone) = params.timezone_name() {
         settings.push(("TimeZone", zone));
     }
     if params.read_only {
         settings.push(("default_transaction_read_only", "on"));
     }
-    if !settings.is_empty() {
-        options = options.options(settings);
-    }
+    options = options.options(settings);
     Ok(options)
 }
 
@@ -132,6 +132,10 @@ mod tests {
             params
                 .options
                 .push((String::from("bad key"), String::from("x")));
+            params.options.push((
+                String::from("standard_conforming_strings"),
+                String::from("off"),
+            ));
             let options = options(&params).await.ok();
             let rendered = options
                 .as_ref()
@@ -144,6 +148,8 @@ mod tests {
             );
             assert!(rendered.contains("search_path=app"), "{rendered}");
             assert!(!rendered.contains("bad"), "{rendered}");
+            assert!(rendered.contains("standard_conforming_strings=on"), "{rendered}");
+            assert!(!rendered.contains("=off"), "{rendered}");
         });
     }
 }

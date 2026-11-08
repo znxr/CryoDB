@@ -18,16 +18,22 @@ pub(crate) struct ChannelExecutor {
     sender: mpsc::UnboundedSender<ToolRequest>,
     approve_writes: bool,
     protected: HashSet<String>,
+    unbound: bool,
 }
 
 pub(crate) fn target_key(target: &str) -> String {
-    target.trim().trim_start_matches('#').to_lowercase()
+    let key = target.trim().trim_start_matches('#').trim();
+    match key.parse::<u32>() {
+        Ok(id) => id.to_string(),
+        Err(_) => key.to_lowercase(),
+    }
 }
 
 impl ChannelExecutor {
     pub(crate) fn new(
         approve_writes: bool,
         protected: HashSet<String>,
+        unbound: bool,
     ) -> (Self, mpsc::UnboundedReceiver<ToolRequest>) {
         let (sender, receiver) = mpsc::unbounded();
         (
@@ -35,6 +41,7 @@ impl ChannelExecutor {
                 sender,
                 approve_writes,
                 protected,
+                unbound,
             },
             receiver,
         )
@@ -48,9 +55,10 @@ impl ChannelExecutor {
             return true;
         }
         match DatabaseToolCall::parse(name, arguments) {
-            Ok(call) => call
-                .connection()
-                .is_some_and(|target| self.protected.contains(&target_key(target))),
+            Ok(call) => match call.connection() {
+                Some(target) => self.protected.contains(&target_key(target)),
+                None => self.unbound && !self.protected.is_empty(),
+            },
             Err(_) => true,
         }
     }
@@ -83,7 +91,7 @@ mod tests {
     #[test]
     fn writes_to_a_production_connection_need_approval_from_any_thread() {
         let protected = HashSet::from([String::from("7"), String::from("prod db")]);
-        let (executor, _requests) = ChannelExecutor::new(false, protected);
+        let (executor, _requests) = ChannelExecutor::new(false, protected.clone(), false);
         assert!(executor.needs_approval(
             "write_query",
             &json!({"connection": "#7", "sql": "DROP TABLE t"})
@@ -99,5 +107,17 @@ mod tests {
         assert!(
             !executor.needs_approval("run_query", &json!({"connection": "7", "sql": "SELECT 1"}))
         );
+        for spelling in ["+7", "07", "#007", " 7 "] {
+            assert!(
+                executor.needs_approval(
+                    "write_query",
+                    &json!({"connection": spelling, "sql": "DELETE FROM t"})
+                ),
+                "{spelling}"
+            );
+        }
+        assert!(!executor.needs_approval("write_query", &json!({"sql": "DELETE FROM t"})));
+        let (unbound, _requests) = ChannelExecutor::new(false, protected, true);
+        assert!(unbound.needs_approval("write_query", &json!({"sql": "DELETE FROM t"})));
     }
 }

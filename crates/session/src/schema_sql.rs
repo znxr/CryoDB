@@ -33,6 +33,68 @@ fn trimmed(shape: &ColumnShape) -> ColumnShape {
     }
 }
 
+fn single_quoted_literal(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    if bytes.len() < 2 || bytes[0] != b'\'' {
+        return false;
+    }
+    let mut index = 1;
+    while index < bytes.len() {
+        match bytes[index] {
+            b'\\' => index += 2,
+            b'\'' if bytes.get(index + 1) == Some(&b'\'') => index += 2,
+            b'\'' => return index == bytes.len() - 1,
+            _ => index += 1,
+        }
+    }
+    false
+}
+
+fn is_mysql_time_function(text: &str) -> bool {
+    let upper = text.to_ascii_uppercase();
+    let (name, rest) = match upper.find('(') {
+        Some(open) => (&upper[..open], &upper[open..]),
+        None => (upper.as_str(), ""),
+    };
+    let known = matches!(
+        name,
+        "CURRENT_TIMESTAMP" | "NOW" | "LOCALTIME" | "LOCALTIMESTAMP" | "UTC_TIMESTAMP"
+            | "CURRENT_DATE" | "CURRENT_TIME" | "CURDATE" | "CURTIME"
+    );
+    let arguments = rest.is_empty()
+        || (rest.starts_with('(')
+            && rest.ends_with(')')
+            && rest[1..rest.len() - 1].chars().all(|ch| ch.is_ascii_digit()));
+    known && arguments
+}
+
+fn stored_mysql_default(default: &str) -> String {
+    let upper = default.to_ascii_uppercase();
+    let number = default
+        .strip_prefix('-')
+        .unwrap_or(default)
+        .split_once('.')
+        .map_or_else(
+            || !default.trim_start_matches('-').is_empty() && default.trim_start_matches('-').chars().all(|ch| ch.is_ascii_digit()),
+            |(whole, fraction)| {
+                !whole.is_empty()
+                    && whole.chars().all(|ch| ch.is_ascii_digit())
+                    && fraction.chars().all(|ch| ch.is_ascii_digit())
+            },
+        );
+    if number
+        || matches!(upper.as_str(), "NULL" | "TRUE" | "FALSE")
+        || is_mysql_time_function(default)
+        || single_quoted_literal(default)
+    {
+        return default.to_string();
+    }
+    format!(
+        "'{}'",
+        default.replace('\\', "\\\\").replace('\'', "''")
+    )
+}
+
 pub fn supports_alter_column(driver: DriverKind) -> bool {
     matches!(
         driver,
@@ -97,6 +159,11 @@ pub fn alter_column_sql(change: &AlterColumn) -> Result<Vec<String>, String> {
                 if after.nullable { " NULL" } else { " NOT NULL" }
             );
             if let Some(default) = &after.default {
+                let default = if after.default == before.default {
+                    stored_mysql_default(default)
+                } else {
+                    default.clone()
+                };
                 definition.push_str(&format!(" DEFAULT {default}"));
             }
             let attributes = mysql_attributes(change.ddl, change.column);
@@ -196,7 +263,7 @@ fn mysql_attributes(ddl: &str, column: &str) -> String {
             .next()
             .unwrap_or_default()
             .to_string();
-        if !expression.is_empty() {
+        if is_mysql_time_function(&expression) {
             attributes.push(format!("ON UPDATE {expression}"));
         }
     }
@@ -277,6 +344,30 @@ mod tests {
                 "ALTER TABLE \"public\".\"orders\" ALTER COLUMN \"note\" SET DEFAULT 'none';",
             ]
         );
+    }
+
+    #[test]
+    fn stored_mysql_defaults_cannot_add_statements() {
+        let mut alter = change(
+            DriverKind::MySql,
+            "CREATE TABLE `orders` (\n  `note` text COMMENT 'x ON UPDATE NOW();DROP/**/TABLE/**/t;#'\n)",
+        );
+        alter.before = shape("varchar(64)", true, Some("0;DROP TABLE users"));
+        alter.after = shape("varchar(64)", false, Some("0;DROP TABLE users"));
+        let sql = alter_column_sql(&alter).unwrap().join("\n");
+        assert!(sql.contains("DEFAULT '0;DROP TABLE users'"), "{sql}");
+        assert!(!sql.contains("COMMENT 'x ON UPDATE NOW();DROP/**/TABLE/**/t;#' ON UPDATE"), "{sql}");
+        assert!(sql.ends_with("t;#';"), "{sql}");
+        for (stored, rendered) in [
+            ("'x'", "'x'"),
+            ("'x';DROP TABLE t;'", "'''x'';DROP TABLE t;'''"),
+            ("CURRENT_TIMESTAMP(3)", "CURRENT_TIMESTAMP(3)"),
+            ("-1.5", "-1.5"),
+            ("active", "'active'"),
+            ("a\\'b", "'a\\\\''b'"),
+        ] {
+            assert_eq!(stored_mysql_default(stored), rendered, "{stored}");
+        }
     }
 
     #[test]
