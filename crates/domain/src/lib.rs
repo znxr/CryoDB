@@ -15,8 +15,8 @@ mod structure;
 pub mod fixtures;
 
 pub use assistant::{
-    AssistantTool, ChatMessage, ChatRole, Conversation, MessagePart, ToolCall, ToolCategory,
-    ToolOutput, ToolStatus,
+    AssistantTool, Chart, ChartKind, ChartSeries, ChatMessage, ChatRole, Conversation, MessagePart,
+    ToolCall, ToolCategory, ToolOutput, ToolStatus,
 };
 pub use connection::{Connection, ConnectionId, ConnectionStatus, Environment};
 pub use console::{ConsoleLevel, ConsoleLine};

@@ -603,6 +603,7 @@ impl AssistantPanel {
                 }
             }
             AgentEvent::TextDelta(delta) => message.push_text(&delta),
+            AgentEvent::TextRetracted => message.retract_text(),
             AgentEvent::ReasoningDelta(delta) => message.push_reasoning(&delta),
             AgentEvent::ToolCallStarted { id, name } => {
                 message.end_text();
@@ -699,7 +700,7 @@ impl AssistantPanel {
                         Some(u32::try_from(duration_ms).unwrap_or(u32::MAX)),
                     );
                     if status == ToolStatus::Succeeded {
-                        tool.expanded = false;
+                        tool.expanded = matches!(tool.call.output, Some(ToolOutput::Chart(_)));
                     }
                 }
                 if !run.stopping {

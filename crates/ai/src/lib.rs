@@ -21,6 +21,7 @@ mod schema;
 mod sql;
 mod sql_fix;
 mod text;
+mod text_calls;
 mod title;
 mod tokens;
 mod tool;
@@ -43,11 +44,11 @@ pub use config::{
     ReasoningEffort, WireFormat,
 };
 pub use db_tools::{
-    ConnectionArgs, CreateIndexArgs, DatabaseTool, DatabaseToolCall, ExplainQueryArgs,
-    ExportFormat, ExportResultsArgs, ListTablesArgs, QUERY_ROWS_DEFAULT, QUERY_ROWS_MAX,
-    RunQueryArgs, SAMPLE_ROWS_DEFAULT, SAMPLE_ROWS_MAX, SampleRowsArgs, SearchDocsArgs, TableArgs,
-    ToolSetOptions, UseDatabaseArgs, WriteQueryArgs, database_tool_requires_approval,
-    database_tools,
+    ChartKind, ConnectionArgs, CreateIndexArgs, DatabaseTool, DatabaseToolCall, ExplainQueryArgs,
+    ExportFormat, ExportResultsArgs, ImportFileArgs, ListTablesArgs, QUERY_ROWS_DEFAULT,
+    QUERY_ROWS_MAX, RunQueryArgs, SAMPLE_ROWS_DEFAULT, SAMPLE_ROWS_MAX, SampleRowsArgs,
+    SearchDocsArgs, ShowChartArgs, TableArgs, ToolSetOptions, UseDatabaseArgs, WriteQueryArgs,
+    database_tool_requires_approval, database_tools,
 };
 pub use embeddings::{
     EmbeddingConfig, EmbeddingRequest, default_embedding_model, embed, embedding_request,

@@ -758,3 +758,47 @@ async fn history_budget_trims_old_turns_before_sending() {
         "latest"
     );
 }
+
+#[tokio::test]
+async fn tool_calls_written_as_text_still_run_and_keep_their_approval() {
+    let harness = Harness::new(
+        vec![
+            anthropic_text("```json\n{\"name\": \"list_tables\", \"arguments\": {}}\n```"),
+            anthropic_text(
+                "<tool_call>{\"name\": \"write_query\", \"arguments\": {\"sql\": \"DELETE FROM users\"}}</tool_call>",
+            ),
+            anthropic_text("Done."),
+        ],
+        MockExecutor::default(),
+    );
+    let events = drain(harness.start(config()), |event, handle| {
+        if let AgentEvent::ApprovalRequired { id, .. } = event {
+            handle.deny(id.clone(), None);
+        }
+    })
+    .await;
+    assert_eq!(done(&events), StopReason::EndTurn);
+    assert!(
+        events
+            .iter()
+            .any(|event| matches!(event, AgentEvent::TextRetracted))
+    );
+    assert!(events.iter().any(
+        |event| matches!(event, AgentEvent::ApprovalRequired { name, .. } if name == "write_query")
+    ));
+    let names = harness
+        .executor
+        .calls()
+        .into_iter()
+        .map(|call| call.name)
+        .collect::<Vec<_>>();
+    assert_eq!(names, vec![String::from("list_tables")]);
+    let history = committed(&events);
+    assert!(history[0].has_tool_uses());
+    assert!(
+        !history[0]
+            .content
+            .iter()
+            .any(|block| matches!(block, ContentBlock::Text { .. }))
+    );
+}

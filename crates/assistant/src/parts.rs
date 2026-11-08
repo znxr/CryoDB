@@ -484,6 +484,7 @@ fn output_text(output: &ToolOutput) -> String {
     match output {
         ToolOutput::Text(text) | ToolOutput::Sql(text) => text.to_string(),
         ToolOutput::Table { columns, rows } => delimited(columns, rows, false),
+        ToolOutput::Chart(chart) => crate::chart::chart_text(chart),
     }
 }
 
@@ -741,6 +742,7 @@ fn render_output(output: &OutputView, ix: usize, pcx: &PartCx, cx: &App) -> AnyE
                 .into_any_element()
         }
         OutputView::Table(table) => mini_grid(table.clone(), ix, pcx, cx).into_any_element(),
+        OutputView::Chart(chart) => crate::chart::render_chart(chart.clone(), cx),
     }
 }
 

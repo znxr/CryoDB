@@ -174,6 +174,12 @@ impl Message {
         self.stream = None;
     }
 
+    pub fn retract_text(&mut self) {
+        if let Some((start, _)) = self.stream.take() {
+            self.parts.truncate(start);
+        }
+    }
+
     pub fn push_reasoning(&mut self, delta: &str) {
         self.end_text();
         if let Some(Part::Thinking(thinking)) = self.parts.last_mut()
@@ -453,7 +459,7 @@ impl ToolPart {
         let arguments = highlight_arguments(&call.arguments);
         let output = call.output.as_ref().map(OutputView::from_output);
         Self {
-            expanded: false,
+            expanded: matches!(call.output, Some(ToolOutput::Chart(_))),
             started: None,
             category,
             arguments,
@@ -498,6 +504,7 @@ pub(crate) enum OutputView {
     Text(SharedString),
     Sql(Lines),
     Table(Rc<TableView>),
+    Chart(Arc<domain::Chart>),
 }
 
 impl OutputView {
@@ -512,6 +519,7 @@ impl OutputView {
                     .map(|row| row.iter().cloned().map(SharedString::from).collect())
                     .collect(),
             })),
+            ToolOutput::Chart(chart) => Self::Chart(chart.clone()),
         }
     }
 }

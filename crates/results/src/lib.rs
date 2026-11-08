@@ -24,5 +24,5 @@ mod vectors;
 
 pub use clipboard::copy_to_clipboard;
 pub use editing::ResultsEvent;
-pub use export::save_text_as;
+pub use export::{export_display_path, pick_export_path, save_text_as, write_result_file};
 pub use results_view::{MessageLevel, ResultMessage, ResultsView};

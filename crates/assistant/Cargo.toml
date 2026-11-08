@@ -13,6 +13,7 @@ domain_ui.workspace = true
 futures.workspace = true
 gpui.workspace = true
 query_editor.workspace = true
+results.workspace = true
 runtime.workspace = true
 serde.workspace = true
 serde_json.workspace = true

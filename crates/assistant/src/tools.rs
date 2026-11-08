@@ -15,6 +15,9 @@ pub(crate) const DIAGRAM_ARRANGE: &str = "diagram_arrange";
 pub(crate) const DIAGRAM_AREA: &str = "diagram_area";
 pub(crate) const DIAGRAM_NOTE: &str = "diagram_note";
 pub(crate) const DIAGRAM_CHANGE: &str = "diagram_change";
+pub(crate) const SHOW_CHART: &str = "show_chart";
+pub(crate) const IMPORT_FILE: &str = "import_file";
+pub(crate) const EXPORT_RESULTS: &str = "export_results";
 const TITLE_SQL_CHARS: usize = 72;
 
 const fn tool(
@@ -34,7 +37,7 @@ const fn tool(
     }
 }
 
-static TOOLS: [AssistantTool; 19] = [
+static TOOLS: [AssistantTool; 22] = [
     tool(
         "list_connections",
         "List connections",
@@ -92,6 +95,13 @@ static TOOLS: [AssistantTool; 19] = [
         false,
     ),
     tool(
+        SHOW_CHART,
+        "Show chart",
+        "Bar, line or pie charts drawn in the chat",
+        ToolCategory::Read,
+        false,
+    ),
+    tool(
         "write_query",
         "Run write statement",
         "INSERT, UPDATE, DELETE and DDL after your approval",
@@ -104,6 +114,20 @@ static TOOLS: [AssistantTool; 19] = [
         "CREATE INDEX after your approval",
         ToolCategory::Write,
         true,
+    ),
+    tool(
+        IMPORT_FILE,
+        "Import file",
+        "Load a CSV, JSON or Excel file into a table after your approval",
+        ToolCategory::Write,
+        true,
+    ),
+    tool(
+        EXPORT_RESULTS,
+        "Save to file",
+        "Save query rows as Excel, CSV or JSON where you choose",
+        ToolCategory::Export,
+        false,
     ),
     tool(
         OPEN_IN_EDITOR,
@@ -198,6 +222,12 @@ pub(crate) fn tool_icon(name: &str, category: ToolCategory) -> IconName {
     }
     if name == DIAGRAM_CHANGE {
         return IconName::Pencil;
+    }
+    if name == SHOW_CHART {
+        return IconName::BarChart;
+    }
+    if name == IMPORT_FILE {
+        return IconName::Upload;
     }
     match category {
         ToolCategory::Diagram => IconName::Workflow,
@@ -493,6 +523,22 @@ pub(crate) fn tool_title(name: &str, arguments: &Value) -> String {
             _ => ui::tf("Open {}", &[&qualified(arguments)]),
         },
         DISCONNECT => String::from(t("Disconnect")),
+        SHOW_CHART => match text_arg(arguments, "title") {
+            Some(title) => ui::tf("Chart · {}", &[&one_line(title, TITLE_SQL_CHARS)]),
+            None => ui::tf("Chart · {}", &[&sql()]),
+        },
+        IMPORT_FILE => ui::tf("Import a file into {}", &[&qualified(arguments)]),
+        EXPORT_RESULTS => {
+            let format = match text_arg(arguments, "format") {
+                Some("xlsx") => "Excel",
+                Some("csv") => "CSV",
+                Some("tsv") => "TSV",
+                Some("json") => "JSON",
+                Some("markdown") => "Markdown",
+                _ => "file",
+            };
+            ui::tf("Save as {} · {}", &[&format, &sql()])
+        }
         DIAGRAM_OPEN => match text_arg(arguments, "schema") {
             Some(schema) => ui::tf("Open the diagram of {}", &[&schema]),
             None => String::from(t("Open the schema diagram")),

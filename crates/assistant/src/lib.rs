@@ -1,10 +1,12 @@
 mod agent;
+mod chart;
 mod composer;
 mod context;
 mod dbtools;
 mod empty;
 mod executor;
 mod feedback;
+mod filetools;
 mod followups;
 mod header;
 mod markdown;

@@ -16,6 +16,14 @@ pub(crate) struct RowView {
 }
 
 impl RowView {
+    pub fn all(len: usize) -> Self {
+        Self {
+            order: None,
+            start: 0,
+            len,
+        }
+    }
+
     pub fn data_row(&self, visible: usize) -> usize {
         let ix = self.start + visible;
         match self.order.as_ref() {

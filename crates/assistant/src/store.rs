@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use domain::{ChatRole, ToolCall, ToolOutput, ToolStatus};
+use domain::{Chart, ChartKind, ChartSeries, ChatRole, ToolCall, ToolOutput, ToolStatus};
 use serde::{Deserialize, Serialize};
 
 use crate::thread::{
@@ -33,6 +33,12 @@ enum StoredOutput {
     Table {
         columns: Vec<String>,
         rows: Vec<Vec<String>>,
+    },
+    Chart {
+        kind: String,
+        title: String,
+        labels: Vec<String>,
+        series: Vec<(String, Vec<f64>)>,
     },
 }
 
@@ -105,6 +111,20 @@ fn output_out(output: &ToolOutput) -> StoredOutput {
                 .map(|row| row.iter().map(|cell| cell.to_string()).collect())
                 .collect(),
         },
+        ToolOutput::Chart(chart) => StoredOutput::Chart {
+            kind: String::from(match chart.kind {
+                ChartKind::Bar => "bar",
+                ChartKind::Line => "line",
+                ChartKind::Pie => "pie",
+            }),
+            title: chart.title.to_string(),
+            labels: chart.labels.iter().map(|label| label.to_string()).collect(),
+            series: chart
+                .series
+                .iter()
+                .map(|series| (series.name.to_string(), series.values.clone()))
+                .collect(),
+        },
     }
 }
 
@@ -119,6 +139,30 @@ fn output_in(output: StoredOutput) -> ToolOutput {
                 .map(|row| row.into_iter().map(Arc::from).collect())
                 .collect(),
         },
+        StoredOutput::Chart {
+            kind,
+            title,
+            labels,
+            series,
+        } => ToolOutput::Chart(Arc::new(Chart {
+            kind: match kind.as_str() {
+                "line" => ChartKind::Line,
+                "pie" => ChartKind::Pie,
+                _ => ChartKind::Bar,
+            },
+            title: Arc::from(title),
+            labels: labels.into_iter().map(Arc::from).collect(),
+            series: series
+                .into_iter()
+                .map(|(name, values)| ChartSeries {
+                    name: Arc::from(name),
+                    values: values
+                        .into_iter()
+                        .map(|value| if value.is_finite() { value } else { 0. })
+                        .collect(),
+                })
+                .collect(),
+        })),
     }
 }
 

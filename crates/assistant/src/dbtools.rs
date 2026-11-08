@@ -20,6 +20,7 @@ use session::{
 
 use crate::{
     context::{catalog_tables, describe_text, kind_label},
+    filetools,
     tools::{DIAGRAM_OPEN, DISCONNECT, OPEN_IN_EDITOR, OPEN_TABLE, is_diagram_tool, one_line},
 };
 
@@ -42,7 +43,7 @@ pub(crate) struct ToolRun {
 }
 
 impl ToolRun {
-    fn error(message: impl Into<String>) -> Self {
+    pub(crate) fn error(message: impl Into<String>) -> Self {
         let message = message.into();
         Self {
             output: Some(ToolOutput::Text(Arc::from(message.as_str()))),
@@ -50,7 +51,7 @@ impl ToolRun {
         }
     }
 
-    fn text(text: impl Into<String>) -> Self {
+    pub(crate) fn text(text: impl Into<String>) -> Self {
         let text = text.into();
         Self {
             output: Some(ToolOutput::Text(Arc::from(text.as_str()))),
@@ -133,7 +134,7 @@ impl Grid {
     }
 }
 
-fn value_text(value: &Value) -> Option<String> {
+pub(crate) fn value_text(value: &Value) -> Option<String> {
     match value {
         Value::Null => None,
         Value::Bool(value) => Some(value.to_string()),
@@ -143,15 +144,15 @@ fn value_text(value: &Value) -> Option<String> {
     }
 }
 
-fn closed() -> String {
+pub(crate) fn closed() -> String {
     String::from(t("Cryo is closing."))
 }
 
-fn session(cx: &AsyncApp) -> Result<gpui::Entity<Session>, String> {
+pub(crate) fn session(cx: &AsyncApp) -> Result<gpui::Entity<Session>, String> {
     cx.update(|cx| Session::global(cx)).map_err(|_| closed())
 }
 
-fn split_table(schema: Option<&str>, table: &str) -> (Option<String>, String) {
+pub(crate) fn split_table(schema: Option<&str>, table: &str) -> (Option<String>, String) {
     let schema = schema.map(str::trim).filter(|schema| !schema.is_empty());
     match (schema, table.split_once('.')) {
         (None, Some((schema, table))) if !schema.is_empty() && !table.is_empty() => {
@@ -161,10 +162,10 @@ fn split_table(schema: Option<&str>, table: &str) -> (Option<String>, String) {
     }
 }
 
-struct Target {
-    id: ConnectionId,
-    driver: DriverKind,
-    read_only: bool,
+pub(crate) struct Target {
+    pub id: ConnectionId,
+    pub driver: DriverKind,
+    pub read_only: bool,
 }
 
 fn resolve(argument: Option<&str>, env: &ToolEnv, cx: &AsyncApp) -> Result<Target, String> {
@@ -210,7 +211,7 @@ fn resolve(argument: Option<&str>, env: &ToolEnv, cx: &AsyncApp) -> Result<Targe
     .map_err(|_| closed())?
 }
 
-async fn connected(
+pub(crate) async fn connected(
     argument: Option<&str>,
     env: &ToolEnv,
     cx: &mut AsyncApp,
@@ -240,7 +241,7 @@ async fn connected(
     resolve(argument, env, cx)
 }
 
-async fn execute(
+pub(crate) async fn execute(
     target: &Target,
     sql: String,
     read_only: bool,
@@ -294,7 +295,7 @@ fn redact_quoted(text: &str, quotes: &[char]) -> String {
     out
 }
 
-fn shared_error(error: &DbError, share_rows: bool) -> String {
+pub(crate) fn shared_error(error: &DbError, share_rows: bool) -> String {
     if share_rows {
         return error.to_string();
     }
@@ -389,7 +390,10 @@ pub(crate) async fn run_tool(call: ToolInvocation, env: ToolEnv, cx: &mut AsyncA
         DatabaseToolCall::ExplainQuery(args) => explain_query(args, &env, cx).await,
         DatabaseToolCall::WriteQuery(args) => write_query(args, &env, cx).await,
         DatabaseToolCall::CreateIndex(args) => create_index(args, &env, cx).await,
-        DatabaseToolCall::ExportResults(_) | DatabaseToolCall::SearchDocs(_) => Err(format!(
+        DatabaseToolCall::ExportResults(args) => filetools::export_results(args, &env, cx).await,
+        DatabaseToolCall::ImportFile(args) => filetools::import_file(args, &env, cx).await,
+        DatabaseToolCall::ShowChart(args) => filetools::show_chart(args, &env, cx).await,
+        DatabaseToolCall::SearchDocs(_) => Err(format!(
             "`{}` is not available in this version of Cryo.",
             call.name
         )),

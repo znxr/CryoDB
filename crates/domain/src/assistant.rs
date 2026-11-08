@@ -36,6 +36,52 @@ impl ToolStatus {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ChartKind {
+    Bar,
+    Line,
+    Pie,
+}
+
+#[derive(Clone, Debug)]
+pub struct ChartSeries {
+    pub name: Arc<str>,
+    pub values: Vec<f64>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Chart {
+    pub kind: ChartKind,
+    pub title: Arc<str>,
+    pub labels: Vec<Arc<str>>,
+    pub series: Vec<ChartSeries>,
+}
+
+impl PartialEq for ChartSeries {
+    fn eq(&self, other: &Self) -> bool {
+        self.name == other.name
+            && self.values.len() == other.values.len()
+            && self
+                .values
+                .iter()
+                .zip(&other.values)
+                .all(|(a, b)| a.to_bits() == b.to_bits())
+    }
+}
+
+impl Eq for ChartSeries {}
+
+impl PartialEq for Chart {
+    fn eq(&self, other: &Self) -> bool {
+        self.kind == other.kind
+            && self.title == other.title
+            && self.labels == other.labels
+            && self.series == other.series
+    }
+}
+
+impl Eq for Chart {}
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ToolOutput {
     Text(Arc<str>),
@@ -44,6 +90,7 @@ pub enum ToolOutput {
         columns: Vec<Arc<str>>,
         rows: Vec<Vec<Arc<str>>>,
     },
+    Chart(Arc<Chart>),
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]

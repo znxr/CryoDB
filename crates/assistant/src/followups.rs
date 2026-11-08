@@ -16,6 +16,7 @@ pub(crate) struct Step<'a> {
     pub table: Option<String>,
     pub ok: bool,
     pub rows: bool,
+    pub chartable: bool,
 }
 
 pub(crate) fn followups(steps: &[Step<'_>], sql_code: bool) -> Vec<String> {
@@ -27,22 +28,33 @@ pub(crate) fn followups(steps: &[Step<'_>], sql_code: bool) -> Vec<String> {
         }
     };
     let ran = |name: &str| steps.iter().any(|step| step.tool == name && step.ok);
-    if steps.iter().any(|step| !step.ok) {
+    if steps.iter().enumerate().any(|(index, step)| {
+        !step.ok
+            && !steps[index + 1..]
+                .iter()
+                .any(|later| later.ok && later.tool == step.tool)
+    }) {
         push(t("Try a different way around that error").to_string());
     }
-    if let Some(table) = steps
-        .iter()
-        .rev()
-        .filter(|step| step.ok)
-        .find_map(|step| match step.tool {
-            "describe_table" | "sample_rows" | "open_table" => step.table.clone(),
-            _ => None,
-        })
+    if let Some(table) =
+        steps
+            .iter()
+            .rev()
+            .filter(|step| step.ok)
+            .find_map(|step| match step.tool {
+                "describe_table" | "sample_rows" | "open_table" | "import_file" => {
+                    step.table.clone()
+                }
+                _ => None,
+            })
     {
         if !ran("sample_rows") {
             push(ui::tf("Show a few sample rows from {}", &[&table]));
         }
-        push(ui::tf("Which columns of {} should have an index?", &[&table]));
+        push(ui::tf(
+            "Which columns of {} should have an index?",
+            &[&table],
+        ));
         push(ui::tf("Find duplicate rows in {}", &[&table]));
     }
     if ran("write_query") {
@@ -56,15 +68,34 @@ pub(crate) fn followups(steps: &[Step<'_>], sql_code: bool) -> Vec<String> {
         .any(|step| step.ok && step.rows && step.tool == "run_query")
     {
         push(t("Explain what these results tell me").to_string());
+        if !ran("show_chart")
+            && steps
+                .iter()
+                .any(|step| step.ok && step.chartable && step.tool == "run_query")
+        {
+            push(t("Draw a chart of these results").to_string());
+        }
+        if !ran("export_results") {
+            push(t("Save these results to Excel").to_string());
+        }
         if !ran("open_in_editor") {
             push(t("Open this query in the editor").to_string());
+        }
+    }
+    if ran("show_chart") {
+        push(t("Explain what this chart shows").to_string());
+        if !ran("export_results") {
+            push(t("Save this data to Excel").to_string());
         }
     }
     if sql_code && !ran("run_query") && !ran("write_query") {
         push(t("Run this query and show the results").to_string());
         push(t("Explain this query step by step").to_string());
     }
-    if steps.iter().any(|step| step.ok && step.tool.starts_with("diagram_")) {
+    if steps
+        .iter()
+        .any(|step| step.ok && step.tool.starts_with("diagram_"))
+    {
         if !ran("diagram_area") {
             push(t("Group the related tables into areas").to_string());
         }
@@ -78,6 +109,18 @@ pub(crate) fn followups(steps: &[Step<'_>], sql_code: bool) -> Vec<String> {
     }
     out.truncate(LIMIT);
     out
+}
+
+fn chartable(columns: &[SharedString], rows: &[Vec<SharedString>]) -> bool {
+    columns.len() >= 2
+        && rows.len() >= 2
+        && (1..columns.len()).any(|column| {
+            rows.iter().all(|row| {
+                row.get(column).is_some_and(|cell| {
+                    cell.as_ref() == "NULL" || cell.trim().parse::<f64>().is_ok()
+                })
+            })
+        })
 }
 
 fn table_argument(arguments: &str) -> Option<String> {
@@ -109,6 +152,10 @@ impl AssistantPanel {
                     table: table_argument(&tool.call.arguments),
                     ok: tool.call.status == ToolStatus::Succeeded,
                     rows: matches!(tool.output, Some(OutputView::Table(_))),
+                    chartable: match &tool.output {
+                        Some(OutputView::Table(table)) => chartable(&table.columns, &table.rows),
+                        _ => false,
+                    },
                 }),
                 Part::Code(code) => {
                     sql_code |= code.language.eq_ignore_ascii_case("sql");
@@ -177,12 +224,49 @@ mod tests {
             table: table.map(str::to_string),
             ok,
             rows,
+            chartable: rows,
         }
     }
 
     #[test]
+    fn retried_failures_are_not_reported() {
+        let out = followups(
+            &[
+                step("show_chart", None, false, false),
+                step("show_chart", None, true, false),
+            ],
+            false,
+        );
+        assert_eq!(out[0], "Explain what this chart shows");
+    }
+
+    #[test]
+    fn numeric_results_offer_a_chart() {
+        let out = followups(&[step("run_query", None, true, true)], false);
+        assert_eq!(out[1], "Draw a chart of these results");
+        let cells = |row: &[&str]| {
+            row.iter()
+                .map(|cell| SharedString::from(cell.to_string()))
+                .collect::<Vec<_>>()
+        };
+        let columns = cells(&["country", "total"]);
+        assert!(chartable(
+            &columns,
+            &[cells(&["ar", "3"]), cells(&["uy", "NULL"])]
+        ));
+        assert!(!chartable(
+            &columns,
+            &[cells(&["ar", "x"]), cells(&["uy", "2"])]
+        ));
+        assert!(!chartable(&columns, &[cells(&["ar", "3"])]));
+    }
+
+    #[test]
     fn described_tables_suggest_table_follow_ups() {
-        let out = followups(&[step("describe_table", Some("orders"), true, false)], false);
+        let out = followups(
+            &[step("describe_table", Some("orders"), true, false)],
+            false,
+        );
         assert_eq!(out.len(), 3);
         assert!(out[0].contains("orders"));
     }
@@ -206,7 +290,10 @@ mod tests {
 
     #[test]
     fn table_arguments_are_bounded() {
-        assert_eq!(table_argument(r#"{"table":"orders"}"#), Some(String::from("orders")));
+        assert_eq!(
+            table_argument(r#"{"table":"orders"}"#),
+            Some(String::from("orders"))
+        );
         assert_eq!(table_argument(r#"{"table":"a\nb"}"#), None);
         assert_eq!(table_argument("nope"), None);
     }

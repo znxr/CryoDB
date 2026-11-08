@@ -191,6 +191,29 @@ impl ResultsView {
     }
 }
 
+pub async fn pick_export_path(name: &str, cx: &mut AsyncApp) -> Option<PathBuf> {
+    pick_path(name, cx).await
+}
+
+pub fn export_display_path(path: &Path) -> String {
+    display_path(path)
+}
+
+pub fn write_result_file(
+    result: &dyn ResultSet,
+    extension: &str,
+    driver: Option<DriverKind>,
+    path: &Path,
+) -> io::Result<()> {
+    let format = ExportFormat::ALL
+        .into_iter()
+        .find(|format| format.extension() == extension)
+        .ok_or_else(|| io::Error::other(format!("Unknown export format {extension}")))?;
+    let cols: Vec<usize> = (0..result.columns().len()).collect();
+    let rows = RowView::all(result.row_count());
+    write_export(result, &cols, &rows, format, driver, path)
+}
+
 fn write_export(
     result: &dyn ResultSet,
     cols: &[usize],

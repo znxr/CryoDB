@@ -49,6 +49,7 @@ pub enum AgentEvent {
         step: usize,
     },
     TextDelta(String),
+    TextRetracted,
     ReasoningDelta(String),
     ToolCallStarted {
         id: String,

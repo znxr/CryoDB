@@ -24,11 +24,13 @@ pub enum DatabaseTool {
     WriteQuery,
     CreateIndex,
     ExportResults,
+    ImportFile,
+    ShowChart,
     SearchDocs,
 }
 
 impl DatabaseTool {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 14] = [
         Self::ListConnections,
         Self::ListDatabases,
         Self::UseDatabase,
@@ -40,6 +42,8 @@ impl DatabaseTool {
         Self::WriteQuery,
         Self::CreateIndex,
         Self::ExportResults,
+        Self::ImportFile,
+        Self::ShowChart,
         Self::SearchDocs,
     ];
 
@@ -56,6 +60,8 @@ impl DatabaseTool {
             Self::WriteQuery => "write_query",
             Self::CreateIndex => "create_index",
             Self::ExportResults => "export_results",
+            Self::ImportFile => "import_file",
+            Self::ShowChart => "show_chart",
             Self::SearchDocs => "search_docs",
         }
     }
@@ -73,6 +79,8 @@ impl DatabaseTool {
             Self::WriteQuery => "Run write statement",
             Self::CreateIndex => "Create index",
             Self::ExportResults => "Export results",
+            Self::ImportFile => "Import file",
+            Self::ShowChart => "Show chart",
             Self::SearchDocs => "Search docs",
         }
     }
@@ -82,7 +90,10 @@ impl DatabaseTool {
     }
 
     pub const fn is_write(self) -> bool {
-        matches!(self, Self::WriteQuery | Self::CreateIndex)
+        matches!(
+            self,
+            Self::WriteQuery | Self::CreateIndex | Self::ImportFile
+        )
     }
 
     pub fn spec(self) -> ToolSpec {
@@ -187,14 +198,41 @@ impl DatabaseTool {
                 ),
             ),
             Self::ExportResults => (
-                "Export rows to a file the user picks. Without sql it exports the results currently on screen.",
+                "Save the rows of a read-only query to a file. Cryo asks the user where to save it, so call it when the user wants the data as a file (Excel, CSV, JSON...). At most 100000 rows.",
                 object(
                     json!({
-                        "format": {"type": "string", "enum": ["csv", "tsv", "json", "xlsx", "markdown"]},
-                        "sql": {"type": "string", "description": "Optional read-only query whose rows are exported."},
-                        "file_name": {"type": "string"}
+                        "connection": connection,
+                        "format": {"type": "string", "enum": ["csv", "tsv", "json", "xlsx", "markdown"], "description": "xlsx for Excel."},
+                        "sql": {"type": "string", "description": "A read-only query whose rows are saved."},
+                        "file_name": {"type": "string", "description": "Suggested file name without the folder."}
                     }),
-                    &["format"],
+                    &["format", "sql"],
+                ),
+            ),
+            Self::ImportFile => (
+                "Load a CSV, TSV, JSON or Excel file into a table. Cryo asks the user to pick the file after they approve, so you never see its path. The first row (or the JSON keys) names the columns. A missing table is created with column types guessed from the data; an existing table gets the rows appended, matching columns by name.",
+                object(
+                    json!({
+                        "connection": connection,
+                        "schema": schema,
+                        "table": {"type": "string", "description": "Table that receives the rows; created when it does not exist."},
+                        "create": {"type": "boolean", "default": true, "description": "Create the table when it does not exist."}
+                    }),
+                    &["table"],
+                ),
+            ),
+            Self::ShowChart => (
+                "Draw a chart in the chat from a read-only query: bar to compare categories, line for values over time, pie for the share of a whole. The query returns one label column (x) and one or more numeric columns (y), already aggregated and sorted; at most 200 rows are drawn.",
+                object(
+                    json!({
+                        "connection": connection,
+                        "sql": {"type": "string", "description": "A read-only query returning the label column and the value columns."},
+                        "kind": {"type": "string", "enum": ["bar", "line", "pie"]},
+                        "x": {"type": "string", "description": "Column with the labels (categories or dates)."},
+                        "y": {"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 4, "description": "Numeric columns to draw; pie uses the first one."},
+                        "title": {"type": "string", "description": "Short chart title."}
+                    }),
+                    &["sql", "kind", "x", "y"],
                 ),
             ),
             Self::SearchDocs => (
@@ -243,6 +281,7 @@ pub fn database_tools(options: &ToolSetOptions) -> Vec<ToolSpec> {
         .filter(|tool| match tool {
             DatabaseTool::WriteQuery | DatabaseTool::CreateIndex => options.allow_writes,
             DatabaseTool::ExportResults => options.export,
+            DatabaseTool::ImportFile => options.allow_writes,
             DatabaseTool::SearchDocs => options.docs,
             _ => true,
         })
@@ -395,11 +434,43 @@ impl ExportFormat {
 
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct ExportResultsArgs {
-    pub format: ExportFormat,
     #[serde(default)]
-    pub sql: Option<String>,
+    pub connection: Option<String>,
+    pub format: ExportFormat,
+    pub sql: String,
     #[serde(default)]
     pub file_name: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct ImportFileArgs {
+    #[serde(default)]
+    pub connection: Option<String>,
+    #[serde(default)]
+    pub schema: Option<String>,
+    pub table: String,
+    #[serde(default = "default_true")]
+    pub create: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ChartKind {
+    Bar,
+    Line,
+    Pie,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct ShowChartArgs {
+    #[serde(default)]
+    pub connection: Option<String>,
+    pub sql: String,
+    pub kind: ChartKind,
+    pub x: String,
+    pub y: Vec<String>,
+    #[serde(default)]
+    pub title: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -420,6 +491,8 @@ pub enum DatabaseToolCall {
     WriteQuery(WriteQueryArgs),
     CreateIndex(CreateIndexArgs),
     ExportResults(ExportResultsArgs),
+    ImportFile(ImportFileArgs),
+    ShowChart(ShowChartArgs),
     SearchDocs(SearchDocsArgs),
 }
 
@@ -451,6 +524,22 @@ impl DatabaseToolCall {
                 Self::CreateIndex(args)
             }
             DatabaseTool::ExportResults => Self::ExportResults(decode(arguments)?),
+            DatabaseTool::ImportFile => {
+                let args: ImportFileArgs = decode(arguments)?;
+                if args.table.trim().is_empty() {
+                    return Err(String::from("import_file needs a table name."));
+                }
+                Self::ImportFile(args)
+            }
+            DatabaseTool::ShowChart => {
+                let args: ShowChartArgs = decode(arguments)?;
+                if args.x.trim().is_empty() || args.y.iter().all(|y| y.trim().is_empty()) {
+                    return Err(String::from(
+                        "show_chart needs the x column and at least one y column.",
+                    ));
+                }
+                Self::ShowChart(args)
+            }
             DatabaseTool::SearchDocs => Self::SearchDocs(decode(arguments)?),
         };
         if call.sql().is_some_and(|sql| sql.trim().is_empty()) {
@@ -472,6 +561,8 @@ impl DatabaseToolCall {
             Self::WriteQuery(_) => DatabaseTool::WriteQuery,
             Self::CreateIndex(_) => DatabaseTool::CreateIndex,
             Self::ExportResults(_) => DatabaseTool::ExportResults,
+            Self::ImportFile(_) => DatabaseTool::ImportFile,
+            Self::ShowChart(_) => DatabaseTool::ShowChart,
             Self::SearchDocs(_) => DatabaseTool::SearchDocs,
         }
     }
@@ -481,7 +572,8 @@ impl DatabaseToolCall {
             Self::RunQuery(args) => Some(&args.sql),
             Self::ExplainQuery(args) => Some(&args.sql),
             Self::WriteQuery(args) => Some(&args.sql),
-            Self::ExportResults(args) => args.sql.as_deref(),
+            Self::ExportResults(args) => Some(&args.sql),
+            Self::ShowChart(args) => Some(&args.sql),
             _ => None,
         }
     }
@@ -497,20 +589,21 @@ impl DatabaseToolCall {
             Self::ExplainQuery(args) => args.connection.as_deref(),
             Self::WriteQuery(args) => args.connection.as_deref(),
             Self::CreateIndex(args) => args.connection.as_deref(),
-            Self::ListConnections | Self::ExportResults(_) | Self::SearchDocs(_) => None,
+            Self::ExportResults(args) => args.connection.as_deref(),
+            Self::ImportFile(args) => args.connection.as_deref(),
+            Self::ShowChart(args) => args.connection.as_deref(),
+            Self::ListConnections | Self::SearchDocs(_) => None,
         };
         connection.map(str::trim).filter(|value| !value.is_empty())
     }
 
     pub fn requires_approval(&self) -> bool {
         match self {
-            Self::WriteQuery(_) | Self::CreateIndex(_) => true,
+            Self::WriteQuery(_) | Self::CreateIndex(_) | Self::ImportFile(_) => true,
             Self::RunQuery(args) => !args.read_only || !is_read_only_sql(&args.sql),
             Self::ExplainQuery(args) => args.analyze && !is_read_only_sql(&args.sql),
-            Self::ExportResults(args) => args
-                .sql
-                .as_deref()
-                .is_some_and(|sql| !is_read_only_sql(sql)),
+            Self::ExportResults(ExportResultsArgs { sql, .. })
+            | Self::ShowChart(ShowChartArgs { sql, .. }) => !is_read_only_sql(sql),
             _ => false,
         }
     }

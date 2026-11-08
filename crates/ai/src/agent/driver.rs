@@ -11,7 +11,8 @@ use crate::engine::{EventSink, StepContext, StepFailure, run_step};
 use crate::error::AiError;
 use crate::event::{AgentEvent, StopReason};
 use crate::message::{ChatMessage, ContentBlock};
-use crate::providers::build_request;
+use crate::providers::{build_request, generated_call_id};
+use crate::text_calls::recover;
 use crate::tokens::fit_history;
 use crate::tool::{ToolExecutor, ToolInvocation, ToolResult, ToolSpec};
 use crate::transport::Transport;
@@ -89,7 +90,7 @@ impl Driver {
                 }
             };
             let stop_reason = turn.stop_reason();
-            let message = turn.into_message();
+            let message = self.recover_text_calls(turn.into_message());
             let calls = message
                 .tool_uses()
                 .map(|(id, name, arguments)| ToolInvocation {
@@ -114,6 +115,52 @@ impl Driver {
         self.sink
             .emit(AgentEvent::Error(AiError::MaxSteps(max_steps)));
         StopReason::MaxSteps
+    }
+
+    fn recover_text_calls(&self, message: ChatMessage) -> ChatMessage {
+        if message.has_tool_uses() {
+            return message;
+        }
+        let text = message
+            .content
+            .iter()
+            .filter_map(|block| match block {
+                ContentBlock::Text { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect::<String>();
+        let Some(recovered) = recover(&text, &self.tools) else {
+            return message;
+        };
+        self.sink.emit(AgentEvent::TextRetracted);
+        let mut content = message
+            .content
+            .into_iter()
+            .filter(|block| !matches!(block, ContentBlock::Text { .. }))
+            .collect::<Vec<_>>();
+        if !recovered.prose.is_empty() {
+            self.sink
+                .emit(AgentEvent::TextDelta(recovered.prose.clone()));
+            content.push(ContentBlock::text(recovered.prose));
+        }
+        for call in recovered.calls {
+            let id = generated_call_id();
+            self.sink.emit(AgentEvent::ToolCallStarted {
+                id: id.clone(),
+                name: call.name.clone(),
+            });
+            self.sink.emit(AgentEvent::ToolCallReady {
+                id: id.clone(),
+                name: call.name.clone(),
+                arguments: call.arguments.clone(),
+            });
+            content.push(ContentBlock::ToolUse {
+                id,
+                name: call.name,
+                arguments: call.arguments,
+            });
+        }
+        ChatMessage::new(message.role, content)
     }
 
     pub(crate) async fn run_tool(
