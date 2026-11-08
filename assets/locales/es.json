@@ -1581,5 +1581,22 @@
  "Rows {}–{} of {}": "Filas {}–{} de {}",
  " · filtered": " · filtrado",
  "+ (row limit)": "+ (límite de filas)",
- "{} · row {}": "{} · fila {}"
+ "{} · row {}": "{} · fila {}",
+ "{} tag": "Etiqueta {}",
+ "Uses the ticket in your Kerberos cache. Run kinit before connecting.": "Usa el ticket de tu caché de Kerberos. Ejecuta kinit antes de conectar.",
+ "Signs in as the current Windows account through SSPI.": "Inicia sesión con la cuenta actual de Windows mediante SSPI.",
+ "Only the first {} rows of each side were compared": "Solo se compararon las primeras {} filas de cada lado",
+ "Statements that make the target match the source. Only the first {} differences of each kind are included.": "Sentencias que hacen que el destino coincida con el origen. Solo se incluyen las primeras {} diferencias de cada tipo.",
+ "Semantic search": "Búsqueda semántica",
+ "Embedding the text…": "Generando el embedding del texto…",
+ "Save a statement from the editor with {}.": "Guarda una sentencia desde el editor con {}.",
+ "No color": "Sin color",
+ "Red": "Rojo",
+ "Can log in": "Puede iniciar sesión",
+ "Superuser": "Superusuario",
+ "Inherits privileges": "Hereda privilegios",
+ "Creates databases": "Crea bases de datos",
+ "Creates roles": "Crea roles",
+ "Replication": "Replicación",
+ "Bypasses row security": "Omite la seguridad de filas"
 }

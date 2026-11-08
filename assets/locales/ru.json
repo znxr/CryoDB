@@ -1581,5 +1581,22 @@
  "Rows {}–{} of {}": "Строки {}–{} из {}",
  " · filtered": " · отфильтровано",
  "+ (row limit)": "+ (лимит строк)",
- "{} · row {}": "{} · строка {}"
+ "{} · row {}": "{} · строка {}",
+ "{} tag": "Метка: {}",
+ "Uses the ticket in your Kerberos cache. Run kinit before connecting.": "Использует билет из кэша Kerberos. Выполните kinit перед подключением.",
+ "Signs in as the current Windows account through SSPI.": "Вход под текущей учётной записью Windows через SSPI.",
+ "Only the first {} rows of each side were compared": "Сравнены только первые {} строк с каждой стороны",
+ "Statements that make the target match the source. Only the first {} differences of each kind are included.": "Запросы, приводящие цель к источнику. Включены только первые {} различий каждого вида.",
+ "Semantic search": "Семантический поиск",
+ "Embedding the text…": "Векторизация текста…",
+ "Save a statement from the editor with {}.": "Сохраните запрос из редактора сочетанием {}.",
+ "No color": "Без цвета",
+ "Red": "Красный",
+ "Can log in": "Может входить",
+ "Superuser": "Суперпользователь",
+ "Inherits privileges": "Наследует привилегии",
+ "Creates databases": "Создаёт базы данных",
+ "Creates roles": "Создаёт роли",
+ "Replication": "Репликация",
+ "Bypasses row security": "Обходит защиту строк"
 }

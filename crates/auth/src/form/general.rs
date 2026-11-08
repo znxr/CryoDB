@@ -7,8 +7,8 @@ use crate::{connect_screen::ConnectScreen, drivers, form::control, model::ColorT
 impl ConnectScreen {
     pub(crate) fn general_summary(&self) -> SharedString {
         match self.form.color {
-            ColorTag::None => self.form.group.clone(),
-            color => format!("{} · {}", self.form.group, color.label()).into(),
+            ColorTag::None => ui::translate(&self.form.group).into(),
+            color => format!("{} · {}", ui::translate(&self.form.group), t(color.label())).into(),
         }
     }
 
@@ -107,7 +107,7 @@ impl ConnectScreen {
                             )
                             .into_any_element(),
                     })
-                    .tooltip(ui::Tooltip::text(tag.label()))
+                    .tooltip(ui::Tooltip::text(t(tag.label())))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.form.color = tag;
                         cx.notify();

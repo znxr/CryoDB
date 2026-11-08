@@ -758,7 +758,7 @@ impl Render for SemanticSearch {
             .child(
                 Popover::new()
                     .title(if picker.is_some() {
-                        String::from("Semantic search")
+                        String::from(t("Semantic search"))
                     } else {
                         ui::tf("Semantic search · {}", &[&current])
                     })
@@ -781,7 +781,7 @@ impl Render for SemanticSearch {
                                     .child(
                                         Label::new(match &self.error {
                                             Some(error) => error.clone(),
-                                            None if self.busy => "Embedding the text…".into(),
+                                            None if self.busy => t("Embedding the text…").into(),
                                             None => SharedString::from(format!(
                                                 "Enter to search · {model}"
                                             )),

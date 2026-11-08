@@ -139,7 +139,11 @@ impl ConnectScreen {
         }
         if let Some(color) = form.color.color() {
             out.push(
-                Summary::new(Section::General, format!("{} tag", form.color.label())).color(color),
+                Summary::new(
+                    Section::General,
+                    ui::tf("{} tag", &[&t(form.color.label())]),
+                )
+                .color(color),
             );
         }
     }

@@ -174,10 +174,10 @@ impl AuthMethod {
             Self::CloudToken => Some(t(
                 "Tokens travel only over SSL/TLS. With a token command Cryo asks your cloud CLI for a fresh token on every connect.",
             )),
-            Self::Kerberos => {
-                Some("Uses the ticket in your Kerberos cache. Run kinit before connecting.")
-            }
-            Self::Windows => Some("Signs in as the current Windows account through SSPI."),
+            Self::Kerberos => Some(t(
+                "Uses the ticket in your Kerberos cache. Run kinit before connecting.",
+            )),
+            Self::Windows => Some(t("Signs in as the current Windows account through SSPI.")),
             Self::Certificate => Some(t(
                 "Authenticates with the client certificate configured under SSL/TLS.",
             )),

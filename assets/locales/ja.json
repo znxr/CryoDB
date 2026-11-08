@@ -1581,5 +1581,22 @@
  "Rows {}–{} of {}": "{}–{} 行目 / 全 {}",
  " · filtered": " · 絞り込み中",
  "+ (row limit)": "+（行数上限）",
- "{} · row {}": "{} · {} 行目"
+ "{} · row {}": "{} · {} 行目",
+ "{} tag": "{} のタグ",
+ "Uses the ticket in your Kerberos cache. Run kinit before connecting.": "Kerberos キャッシュのチケットを使います。接続前に kinit を実行してください。",
+ "Signs in as the current Windows account through SSPI.": "SSPI を通じて現在の Windows アカウントでサインインします。",
+ "Only the first {} rows of each side were compared": "各側の最初の {} 行のみ比較しました",
+ "Statements that make the target match the source. Only the first {} differences of each kind are included.": "ターゲットをソースに合わせるステートメント。種類ごとに最初の {} 件の差分のみ含みます。",
+ "Semantic search": "セマンティック検索",
+ "Embedding the text…": "テキストを埋め込み中…",
+ "Save a statement from the editor with {}.": "エディタから {} でステートメントを保存します。",
+ "No color": "色なし",
+ "Red": "赤",
+ "Can log in": "ログイン可能",
+ "Superuser": "スーパーユーザー",
+ "Inherits privileges": "権限を継承",
+ "Creates databases": "データベースを作成可能",
+ "Creates roles": "ロールを作成可能",
+ "Replication": "レプリケーション",
+ "Bypasses row security": "行セキュリティを回避"
 }

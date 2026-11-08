@@ -279,9 +279,9 @@ impl TableCompareItem {
             tf("{} identical rows", &[&thousands(diff.identical)])
         };
         let warning = if report.source.truncated || report.target.truncated {
-            Some(format!(
+            Some(tf(
                 "Only the first {} rows of each side were compared",
-                thousands(crate::item::MAX_ROWS)
+                &[&thousands(crate::item::MAX_ROWS)],
             ))
         } else if !diff.keyed {
             Some(String::from(t(
@@ -345,9 +345,9 @@ impl TableCompareItem {
                             .style(ButtonStyle::Outlined)
                             .disabled(statements.is_empty())
                             .tooltip(if partial {
-                                format!(
+                                tf(
                                     "Statements that make the target match the source. Only the first {} differences of each kind are included.",
-                                    thousands(DETAIL_ROWS)
+                                    &[&thousands(DETAIL_ROWS)],
                                 )
                             } else {
                                 String::from(t("Statements that make the target match the source, opened in an editor tab for the target. Nothing runs until you run it."))

@@ -541,7 +541,7 @@ impl RolesItem {
             let mut role = self.flags.clone();
             let on = *flag_mut(&mut role, flag);
             Switch::new(SharedString::from(format!("role-flag-{label}")), on)
-                .label(label)
+                .label(t(label))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_flag(flag, cx)))
         });
         let title = if creating {
