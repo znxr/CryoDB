@@ -61,6 +61,8 @@ pub struct ConnectParams {
     pub ssh: Option<crate::tunnel::SshParams>,
     pub auth: crate::auth::AuthMode,
     pub token_command: Option<String>,
+    pub tunnel_socket: Option<PathBuf>,
+    pub tunnel_port: Option<u16>,
 }
 
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -90,6 +92,8 @@ impl ConnectParams {
             ssh: None,
             auth: crate::auth::AuthMode::default(),
             token_command: None,
+            tunnel_socket: None,
+            tunnel_port: None,
         }
     }
 

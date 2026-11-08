@@ -31,6 +31,9 @@ async fn options(params: &ConnectParams) -> Result<(MySqlConnectOptions, Vec<Str
         .ssl_mode(ssl_mode(tls::mysql_effective_mode(params)))
         .statement_cache_capacity(STATEMENT_CACHE_CAPACITY)
         .timezone(None);
+    if let Some(path) = params.tunnel_socket.as_deref() {
+        options = options.socket(path);
+    }
     if let Some(user) = params.user_name() {
         options = options.username(user);
     }

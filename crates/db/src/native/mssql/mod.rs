@@ -62,6 +62,7 @@ type IndexColumns = (Vec<String>, Vec<String>, Vec<Option<String>>);
 pub(crate) struct Driver {
     config: Config,
     named: bool,
+    via: Option<u16>,
     pool: Pool<Tds>,
     database: Option<String>,
 }
@@ -207,11 +208,16 @@ pub(crate) fn build_config(params: &ConnectParams) -> Result<(Config, bool), DbE
     Ok((config, instance.is_some()))
 }
 
-async fn open(config: &Config, named: bool) -> Result<Tds, DbError> {
+async fn open(config: &Config, named: bool, via: Option<u16>) -> Result<Tds, DbError> {
     let mut config = config.clone();
     let mut named = named;
+    let mut via = via;
     for _ in 0..2 {
-        let tcp = if named {
+        let tcp = if let Some(port) = via.take() {
+            TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
+                .await
+                .map_err(|error| classify_connect_message(KIND, &error.to_string()))?
+        } else if named {
             TcpStream::connect_named(&config)
                 .await
                 .map_err(connect_error)?
@@ -354,19 +360,23 @@ fn read_only_check(statement: &str) -> Option<DbError> {
 impl Driver {
     pub(crate) async fn connect(params: &ConnectParams) -> Result<Self, DbError> {
         let (config, named) = build_config(params)?;
-        let first = open(&config, named).await?;
+        let via = params.tunnel_port;
+        let first = open(&config, named, via).await?;
         let pool = Pool::new(POOL_SIZE);
         pool.seed(first);
         Ok(Self {
             config,
             named,
+            via,
             pool,
             database: params.database_name().map(str::to_owned),
         })
     }
 
     async fn lease(&self) -> Result<crate::native::pool::Lease<'_, Tds>, DbError> {
-        self.pool.acquire(|| open(&self.config, self.named)).await
+        self.pool
+            .acquire(|| open(&self.config, self.named, self.via))
+            .await
     }
 
     async fn rows(&self, sql: &str) -> Result<Vec<Vec<Option<String>>>, DbError> {
@@ -931,7 +941,7 @@ impl Driver {
             return Err(DbError::Closed);
         }
         Ok(Conn {
-            client: open(&self.config, self.named).await?,
+            client: open(&self.config, self.named, self.via).await?,
         })
     }
 

@@ -81,3 +81,62 @@ fn refuses_changed_host_keys() {
         assert!(error.contains("intercepting"), "{error}");
     });
 }
+
+#[test]
+#[ignore = "needs the SSH bastion and a TLS Postgres behind it"]
+fn verify_full_checks_the_real_host_through_a_tunnel() {
+    let Some(ca) = env("CRYO_SSH_TLS_CA") else {
+        return;
+    };
+    let Some(key) = ssh(SshAuth::Key, "keypass") else {
+        return;
+    };
+    let host = env("CRYO_SSH_TLS_HOST").unwrap_or_else(|| String::from("db.cryo.test"));
+    let mut base = params(key);
+    base.host = host;
+    base.ssl_mode = db::SslMode::VerifyFull;
+    base.ssl_ca = Some(PathBuf::from(ca));
+    runtime::block_on(async {
+        select_one(base.clone())
+            .await
+            .expect("certificate matches the database host");
+        let mut wrong = base.clone();
+        wrong.host = env("CRYO_SSH_TLS_OTHER_HOST").unwrap_or_else(|| String::from("cryo-tls-pg"));
+        let error = select_one(wrong).await.expect_err("host not in the certificate");
+        assert!(
+            error.to_lowercase().contains("certificate") || error.to_lowercase().contains("name"),
+            "{error}"
+        );
+        let mut ca_only = base;
+        ca_only.ssl_mode = db::SslMode::VerifyCa;
+        select_one(ca_only).await.expect("verify-ca through the tunnel");
+    });
+}
+
+#[test]
+#[ignore = "needs the SSH bastion and a TLS MariaDB behind it"]
+fn verify_identity_checks_the_real_host_through_a_tunnel_on_mariadb() {
+    let (Some(ca), Some(host)) = (env("CRYO_SSH_TLS_CA"), env("CRYO_SSH_TLS_MARIADB_HOST")) else {
+        return;
+    };
+    let Some(key) = ssh(SshAuth::Key, "keypass") else {
+        return;
+    };
+    let mut base = ConnectParams::new(DriverKind::MariaDb);
+    base.host = host;
+    base.port = Some(3306);
+    base.user = Some(String::from("root"));
+    base.password = Some(String::from("qa"));
+    base.connect_timeout = Duration::from_secs(10);
+    base.ssh = Some(key);
+    base.ssl_mode = db::SslMode::VerifyFull;
+    base.ssl_ca = Some(PathBuf::from(ca));
+    runtime::block_on(async {
+        select_one(base.clone())
+            .await
+            .expect("certificate matches the database host");
+        let mut wrong = base;
+        wrong.host = String::from("cryo-tls-maria");
+        select_one(wrong).await.expect_err("host not in the certificate");
+    });
+}

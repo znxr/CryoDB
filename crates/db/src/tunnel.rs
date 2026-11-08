@@ -73,10 +73,17 @@ impl fmt::Debug for SshParams {
     }
 }
 
+pub enum Listen<'a> {
+    Port(u16),
+    Socket(&'a Path),
+}
+
 pub struct Tunnel {
     child: Child,
     secret_file: Option<PathBuf>,
+    socket_dir: Option<PathBuf>,
     pub local_port: u16,
+    pub socket: Option<PathBuf>,
     pub warning: Option<String>,
 }
 
@@ -84,6 +91,7 @@ impl fmt::Debug for Tunnel {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("Tunnel")
             .field("local_port", &self.local_port)
+            .field("socket", &self.socket)
             .finish()
     }
 }
@@ -93,6 +101,9 @@ impl Drop for Tunnel {
         let _ = self.child.start_kill();
         if let Some(path) = self.secret_file.take() {
             let _ = std::fs::remove_file(path);
+        }
+        if let Some(dir) = self.socket_dir.take() {
+            let _ = std::fs::remove_dir_all(dir);
         }
     }
 }
@@ -183,7 +194,7 @@ fn forward_host(host: &str) -> String {
 
 pub fn ssh_arguments(
     params: &SshParams,
-    local_port: u16,
+    listen: Listen,
     target_host: &str,
     target_port: u16,
     connect_timeout: Duration,
@@ -194,6 +205,10 @@ pub fn ssh_arguments(
         args.push(format!("{key}={value}"));
     };
     option("ExitOnForwardFailure", "yes");
+    if matches!(listen, Listen::Socket(_)) {
+        option("StreamLocalBindMask", "0177");
+        option("StreamLocalBindUnlink", "yes");
+    }
     option("StrictHostKeyChecking", "accept-new");
     option("VerifyHostKeyDNS", "no");
     if let Some(path) = params.known_hosts_file.as_deref() {
@@ -256,8 +271,12 @@ pub fn ssh_arguments(
         args.push(params.user.trim().to_string());
     }
     args.push("-L".into());
+    let local = match listen {
+        Listen::Port(port) => format!("127.0.0.1:{port}"),
+        Listen::Socket(path) => path.display().to_string(),
+    };
     args.push(format!(
-        "127.0.0.1:{local_port}:{}:{target_port}",
+        "{local}:{}:{target_port}",
         forward_host(target_host)
     ));
     args.push("--".into());
@@ -290,23 +309,47 @@ fn secret_dir() -> PathBuf {
         .join("cryo-ssh")
 }
 
-fn create_secret_file() -> Result<PathBuf, DbError> {
-    let dir = secret_dir();
+fn private_dir(dir: &Path, recursive: bool) -> std::io::Result<()> {
     let mut builder = std::fs::DirBuilder::new();
-    builder.recursive(true);
+    builder.recursive(recursive);
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
         builder.mode(0o700);
     }
-    builder
-        .create(&dir)
-        .map_err(|error| tunnel_error(format!("cannot prepare the password file ({error}).")))?;
+    builder.create(dir)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700));
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700))?;
     }
+    Ok(())
+}
+
+const SOCKET_PATH_LIMIT: usize = 100;
+
+fn create_socket(name: &str) -> Option<(PathBuf, PathBuf)> {
+    let base = secret_dir();
+    private_dir(&base, true).ok()?;
+    let dir = base.join(format!(
+        "s{:x}{:x}",
+        std::process::id(),
+        NEXT_SECRET.fetch_add(1, Ordering::Relaxed)
+    ));
+    let path = dir.join(name);
+    let text = path.to_str()?;
+    if text.len() >= SOCKET_PATH_LIMIT || text.contains(':') || text.contains(char::is_whitespace)
+    {
+        return None;
+    }
+    private_dir(&dir, false).ok()?;
+    Some((dir, path))
+}
+
+fn create_secret_file() -> Result<PathBuf, DbError> {
+    let dir = secret_dir();
+    private_dir(&dir, true)
+        .map_err(|error| tunnel_error(format!("cannot prepare the password file ({error}).")))?;
     let nanos = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|elapsed| elapsed.as_nanos())
@@ -431,22 +474,42 @@ pub fn explain_failure(stderr: &str) -> String {
     line.to_string()
 }
 
+async fn listening(local_port: u16, socket: Option<&Path>) -> bool {
+    match socket {
+        #[cfg(unix)]
+        Some(path) => tokio::net::UnixStream::connect(path).await.is_ok(),
+        #[cfg(not(unix))]
+        Some(_) => false,
+        None => TcpStream::connect((Ipv4Addr::LOCALHOST, local_port))
+            .await
+            .is_ok(),
+    }
+}
+
 pub async fn open(
     params: &SshParams,
     target_host: &str,
     target_port: u16,
     connect_timeout: Duration,
+    socket_name: Option<&str>,
 ) -> Result<Tunnel, DbError> {
     validate(params, target_host)?;
     let warning = version_warning().await;
-    let local_port = free_port()?;
-    let args = ssh_arguments(
-        params,
-        local_port,
-        target_host,
-        target_port,
-        connect_timeout,
-    );
+    let socket = if cfg!(unix) {
+        socket_name.and_then(create_socket)
+    } else {
+        None
+    };
+    let local_port = match socket {
+        Some(_) => 0,
+        None => free_port()?,
+    };
+    let listen = match socket.as_ref() {
+        Some((_, path)) => Listen::Socket(path),
+        None => Listen::Port(local_port),
+    };
+    let args = ssh_arguments(params, listen, target_host, target_port, connect_timeout);
+    let (socket_dir, socket) = socket.unzip();
     let secret_file = match params.secret.as_deref().filter(|secret| !secret.is_empty()) {
         Some(_) if params.auth != SshAuth::Agent => Some(create_secret_file()?),
         _ => None,
@@ -483,6 +546,9 @@ pub async fn open(
             if let Some(path) = secret_file.as_ref() {
                 let _ = std::fs::remove_file(path);
             }
+            if let Some(dir) = socket_dir.as_ref() {
+                let _ = std::fs::remove_dir_all(dir);
+            }
             return Err(tunnel_error(format!(
                 "could not start ssh ({error}). Install the OpenSSH client."
             )));
@@ -501,7 +567,9 @@ pub async fn open(
     let mut tunnel = Tunnel {
         child,
         secret_file,
+        socket_dir,
         local_port,
+        socket,
         warning,
     };
     let deadline =
@@ -523,10 +591,7 @@ pub async fn open(
             }
             return Err(tunnel_error(explain_failure(&stderr)));
         }
-        if TcpStream::connect((Ipv4Addr::LOCALHOST, local_port))
-            .await
-            .is_ok()
-        {
+        if listening(tunnel.local_port, tunnel.socket.as_deref()).await {
             if let Some(path) = tunnel.secret_file.take() {
                 let _ = std::fs::remove_file(path);
             }
@@ -621,7 +686,13 @@ mod tests {
 
     #[test]
     fn builds_hardened_arguments() {
-        let args = ssh_arguments(&params(), 40000, "10.0.0.5", 5432, Duration::from_secs(10));
+        let args = ssh_arguments(
+            &params(),
+            Listen::Port(40000),
+            "10.0.0.5",
+            5432,
+            Duration::from_secs(10),
+        );
         let joined = args.join(" ");
         assert!(joined.contains("StrictHostKeyChecking=accept-new"));
         assert!(joined.contains("VerifyHostKeyDNS=no"));
@@ -631,7 +702,19 @@ mod tests {
         assert!(joined.contains("-L 127.0.0.1:40000:10.0.0.5:5432"));
         assert_eq!(args[args.len() - 2], "--");
         assert_eq!(args.last().map(String::as_str), Some("bastion.example.com"));
-        let ipv6 = ssh_arguments(&params(), 1, "::1", 5432, Duration::from_secs(10));
+        let ipv6 = ssh_arguments(&params(), Listen::Port(1), "::1", 5432, Duration::from_secs(10));
+        let socket = Path::new("/run/user/1000/cryo-ssh/s1/.s.PGSQL.5432");
+        let local = ssh_arguments(
+            &params(),
+            Listen::Socket(socket),
+            "db.internal",
+            5432,
+            Duration::from_secs(10),
+        );
+        let joined_local = local.join(" ");
+        assert!(joined_local.contains("-L /run/user/1000/cryo-ssh/s1/.s.PGSQL.5432:db.internal:5432"));
+        assert!(joined_local.contains("StreamLocalBindMask=0177"));
+        assert!(!joined.contains("StreamLocalBindMask"));
         assert!(ipv6.iter().any(|arg| arg == "127.0.0.1:1:[::1]:5432"));
     }
 

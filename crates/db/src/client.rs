@@ -55,6 +55,21 @@ impl fmt::Debug for Client {
     }
 }
 
+fn tunnel_socket_name(params: &ConnectParams, port: u16) -> Option<String> {
+    if params.ssl_mode != crate::params::SslMode::VerifyFull || native::supports(params.driver) {
+        return None;
+    }
+    match params.driver {
+        DriverKind::Postgres | DriverKind::CockroachDb => Some(format!(".s.PGSQL.{port}")),
+        DriverKind::MySql | DriverKind::MariaDb => Some(String::from("mysql.sock")),
+        _ => None,
+    }
+}
+
+fn dials_tunnel_itself(params: &ConnectParams) -> bool {
+    params.driver == DriverKind::SqlServer && params.ssl_mode.verifies_certificate()
+}
+
 impl Client {
     pub async fn connect(mut params: ConnectParams) -> Result<Self, DbError> {
         crate::auth::prepare(&mut params).await?;
@@ -67,11 +82,30 @@ impl Client {
                         "Set the database port to connect through an SSH tunnel.",
                     )));
                 };
-                let tunnel =
-                    crate::tunnel::open(&ssh, &target_host, target_port, params.connect_timeout)
-                        .await?;
-                params.host = String::from("127.0.0.1");
-                params.port = Some(tunnel.local_port);
+                let socket_name = tunnel_socket_name(&params, target_port);
+                let tunnel = crate::tunnel::open(
+                    &ssh,
+                    &target_host,
+                    target_port,
+                    params.connect_timeout,
+                    socket_name.as_deref(),
+                )
+                .await?;
+                match tunnel.socket.clone() {
+                    Some(path) => {
+                        params.host = target_host;
+                        params.port = Some(target_port);
+                        params.tunnel_socket = Some(path);
+                    }
+                    None if dials_tunnel_itself(&params) => {
+                        params.port = Some(target_port);
+                        params.tunnel_port = Some(tunnel.local_port);
+                    }
+                    None => {
+                        params.host = String::from("127.0.0.1");
+                        params.port = Some(tunnel.local_port);
+                    }
+                }
                 Some((tunnel, ssh.host))
             }
             None => None,
