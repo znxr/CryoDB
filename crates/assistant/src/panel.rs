@@ -114,6 +114,7 @@ pub struct AssistantPanel {
     pub(crate) drafts: HashMap<Option<ConnectionId>, String>,
     pub(crate) snapshot: WorkspaceSnapshot,
     pub(crate) context: ContextState,
+    pub(crate) mention: Option<crate::mention::Mention>,
     pub(crate) layout_epoch: usize,
     pub(crate) composer_height: Rc<Cell<Pixels>>,
     pub(crate) toolbar_height: Rc<Cell<Pixels>>,
@@ -146,7 +147,7 @@ impl AssistantPanel {
         let storage = Session::global(cx).read(cx).storage().clone();
         let composer = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder(t("Ask Cryo AI about your data…"))
+                .placeholder(t("Ask Cryo AI about your data… @ mentions a table"))
                 .multiline(6)
                 .borderless()
         });
@@ -169,7 +170,10 @@ impl AssistantPanel {
             cx.subscribe(
                 &composer,
                 |this, _, event: &TextInputEvent, cx| match event {
-                    TextInputEvent::Changed => cx.notify(),
+                    TextInputEvent::Changed => {
+                        this.update_mention(cx);
+                        cx.notify();
+                    }
                     TextInputEvent::Submitted => this.send(cx),
                 },
             ),
@@ -217,6 +221,7 @@ impl AssistantPanel {
             drafts: HashMap::new(),
             snapshot: WorkspaceSnapshot::default(),
             context: ContextState::default(),
+            mention: None,
             layout_epoch: 0,
             composer_height: Rc::new(Cell::new(COMPOSER_ESTIMATE)),
             toolbar_height: Rc::new(Cell::new(px(40.))),

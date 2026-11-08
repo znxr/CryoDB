@@ -1599,5 +1599,20 @@
  "Creates roles": "ロールを作成可能",
  "Replication": "レプリケーション",
  "Bypasses row security": "行セキュリティを回避",
- "{} more tabs": "他 {} 個のタブ"
+ "{} more tabs": "他 {} 個のタブ",
+ "Ask Cryo AI about your data… @ mentions a table": "データについて Cryo AI に質問… @ でテーブルを指定",
+ "Try a different way around that error": "別の方法でそのエラーを回避して",
+ "Show a few sample rows from {}": "{} のサンプル行をいくつか表示して",
+ "Which columns of {} should have an index?": "{} のどの列にインデックスが必要?",
+ "Find duplicate rows in {}": "{} の重複行を探して",
+ "Show me the rows that changed": "変更された行を表示して",
+ "Rewrite the query so it runs faster": "クエリを速く動くように書き直して",
+ "Explain what these results tell me": "この結果から何がわかるか説明して",
+ "Open this query in the editor": "このクエリをエディタで開いて",
+ "Run this query and show the results": "このクエリを実行して結果を表示して",
+ "Explain this query step by step": "このクエリを順を追って説明して",
+ "Group the related tables into areas": "関連するテーブルをエリアにまとめて",
+ "Add a note explaining the main tables": "主なテーブルを説明するノートを追加して",
+ "Which tables are the largest?": "一番大きいテーブルはどれ?",
+ "Summarize how these tables relate": "これらのテーブルの関係をまとめて"
 }

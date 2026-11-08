@@ -486,6 +486,7 @@ impl AssistantPanel {
                     cx.notify();
                 }),
             )
+            .capture_key_down(cx.listener(Self::mention_key))
             .child(self.composer.clone());
 
         let toolbar = (!compact_rest).then(|| {
@@ -598,9 +599,12 @@ impl AssistantPanel {
                     .block_mouse_except_scroll()
                     .child(
                         v_flex()
+                            .relative()
                             .w_full()
                             .when(zoomed, |this| this.max_w(COLUMN_WIDTH))
                             .gap_1()
+                            .children(self.render_mention(cx))
+                            .children(self.render_followups(cx))
                             .child(card)
                             .child(self.context_strip(motion, cx)),
                     ),

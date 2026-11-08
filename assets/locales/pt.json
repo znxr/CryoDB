@@ -1599,5 +1599,20 @@
  "Creates roles": "Cria papéis",
  "Replication": "Replicação",
  "Bypasses row security": "Ignora a segurança de linhas",
- "{} more tabs": "Mais {} abas"
+ "{} more tabs": "Mais {} abas",
+ "Ask Cryo AI about your data… @ mentions a table": "Pergunte ao Cryo AI sobre seus dados… @ menciona uma tabela",
+ "Try a different way around that error": "Tente outro caminho para contornar esse erro",
+ "Show a few sample rows from {}": "Mostre algumas linhas de exemplo de {}",
+ "Which columns of {} should have an index?": "Quais colunas de {} deveriam ter um índice?",
+ "Find duplicate rows in {}": "Encontre linhas duplicadas em {}",
+ "Show me the rows that changed": "Mostre as linhas que mudaram",
+ "Rewrite the query so it runs faster": "Reescreva a consulta para ficar mais rápida",
+ "Explain what these results tell me": "Explique o que esses resultados mostram",
+ "Open this query in the editor": "Abra esta consulta no editor",
+ "Run this query and show the results": "Execute esta consulta e mostre os resultados",
+ "Explain this query step by step": "Explique esta consulta passo a passo",
+ "Group the related tables into areas": "Agrupe as tabelas relacionadas em áreas",
+ "Add a note explaining the main tables": "Adicione uma nota explicando as tabelas principais",
+ "Which tables are the largest?": "Quais tabelas são as maiores?",
+ "Summarize how these tables relate": "Resuma como essas tabelas se relacionam"
 }

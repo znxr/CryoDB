@@ -186,6 +186,10 @@ impl TextInput {
         self.text.trim().is_empty()
     }
 
+    pub fn replace_range(&mut self, range: Range<usize>, text: &str, cx: &mut Context<Self>) {
+        self.replace(range, text, cx);
+    }
+
     pub fn set_text(&mut self, text: impl Into<String>, cx: &mut Context<Self>) {
         self.text = editing::normalize(&text.into(), true);
         self.selection.collapse(self.text.len());
@@ -267,7 +271,7 @@ impl TextInput {
         self.last_activity = Instant::now();
     }
 
-    fn cursor(&self) -> usize {
+    pub fn cursor(&self) -> usize {
         self.selection.cursor()
     }
 

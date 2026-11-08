@@ -1599,5 +1599,20 @@
  "Creates roles": "Создаёт роли",
  "Replication": "Репликация",
  "Bypasses row security": "Обходит защиту строк",
- "{} more tabs": "Ещё вкладок: {}"
+ "{} more tabs": "Ещё вкладок: {}",
+ "Ask Cryo AI about your data… @ mentions a table": "Спросите Cryo AI о данных… @ — упомянуть таблицу",
+ "Try a different way around that error": "Попробуй обойти эту ошибку иначе",
+ "Show a few sample rows from {}": "Покажи несколько строк из {}",
+ "Which columns of {} should have an index?": "Каким столбцам {} нужен индекс?",
+ "Find duplicate rows in {}": "Найди дубликаты строк в {}",
+ "Show me the rows that changed": "Покажи изменённые строки",
+ "Rewrite the query so it runs faster": "Перепиши запрос, чтобы он работал быстрее",
+ "Explain what these results tell me": "Объясни, что показывают эти результаты",
+ "Open this query in the editor": "Открой этот запрос в редакторе",
+ "Run this query and show the results": "Выполни этот запрос и покажи результаты",
+ "Explain this query step by step": "Объясни этот запрос по шагам",
+ "Group the related tables into areas": "Сгруппируй связанные таблицы в области",
+ "Add a note explaining the main tables": "Добавь заметку о главных таблицах",
+ "Which tables are the largest?": "Какие таблицы самые большие?",
+ "Summarize how these tables relate": "Кратко опиши связи этих таблиц"
 }
