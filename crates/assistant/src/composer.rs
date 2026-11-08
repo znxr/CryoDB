@@ -249,7 +249,7 @@ impl AssistantPanel {
             });
 
         let tools_weak = weak.clone();
-        let tools = Button::new("assistant-tools", format!("Tools {tool_count}"))
+        let tools = Button::new("assistant-tools", ui::tf("Tools {}", &[&tool_count]))
             .icon(IconName::Wrench)
             .style(ButtonStyle::Ghost)
             .size(ButtonSize::Compact)

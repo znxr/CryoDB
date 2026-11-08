@@ -655,7 +655,7 @@ impl ResultsView {
                 cx,
                 NotificationLevel::Info,
                 format!("{} cannot be edited", column.name),
-                format!("It is not a column of {}.", source.label),
+                ui::tf("It is not a column of {}.", &[&source.label]),
             );
             return;
         }
@@ -1655,8 +1655,8 @@ impl ResultsView {
 
 fn rows_label(count: usize) -> String {
     if count == 1 {
-        String::from("1 row")
+        String::from(ui::t("1 row"))
     } else {
-        format!("{} rows", thousands(count))
+        ui::tf("{} rows", &[&thousands(count)])
     }
 }

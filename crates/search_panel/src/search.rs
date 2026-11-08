@@ -473,7 +473,7 @@ impl SearchPanel {
                     let all = weak.clone();
                     menu.header(scope.label())
                         .entry(
-                            format!("Only {}", scope.label().to_lowercase()),
+                            ui::tf("Only {}", &[&scope.label().to_lowercase()]),
                             Some(scope.icon()),
                             move |_, cx| {
                                 only.update(cx, |this, cx| this.only_scope(scope, cx)).ok();

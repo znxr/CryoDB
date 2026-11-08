@@ -168,7 +168,7 @@ pub(crate) fn header_menu(
     let palette = palette.clone();
     match section.mode() {
         Some(mode) => menu.entry(
-            format!("Show only {}", mode.label().to_lowercase()),
+            ui::tf("Show only {}", &[&mode.label().to_lowercase()]),
             Some(mode.icon()),
             move |window, cx| {
                 palette

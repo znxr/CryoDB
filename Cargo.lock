@@ -1911,6 +1911,7 @@ dependencies = [
  "domain",
  "duckdb",
  "futures",
+ "i18n",
  "libc",
  "mongodb",
  "openssl",

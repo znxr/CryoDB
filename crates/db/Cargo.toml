@@ -16,6 +16,7 @@ oracle = ["dep:oracle"]
 
 [dependencies]
 domain.workspace = true
+i18n.workspace = true
 futures.workspace = true
 sqlx.workspace = true
 tokio.workspace = true

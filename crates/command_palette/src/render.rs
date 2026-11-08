@@ -255,9 +255,9 @@ impl CommandPalette {
 
     fn render_empty(&self, cx: &mut Context<Self>) -> AnyElement {
         let title = if self.query.is_empty() {
-            SharedString::from(format!("No {}", self.mode.label().to_lowercase()))
+            SharedString::from(ui::tf("No {}", &[&self.mode.label().to_lowercase()]))
         } else {
-            SharedString::from(format!("No results for \u{201c}{}\u{201d}", self.query))
+            SharedString::from(ui::tf("No results for “{}”", &[&self.query]))
         };
         let action = if self.mode != Mode::All {
             Button::new("palette-search-all", t("Search everything"))

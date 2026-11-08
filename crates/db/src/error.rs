@@ -326,63 +326,68 @@ pub(crate) fn classify_connect_message(driver: DriverKind, raw: &str) -> DbError
 
 impl fmt::Display for DbError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        use i18n::{t, tf};
         match self {
-            Self::UnsupportedDriver(DriverKind::Oracle) => f.write_str(
+            Self::UnsupportedDriver(DriverKind::Oracle) => f.write_str(t(
                 "Oracle needs the Oracle Instant Client; build with --features oracle.",
-            ),
-            Self::UnsupportedDriver(driver) => {
-                write!(f, "{} connections are not supported yet.", driver.name())
-            }
+            )),
+            Self::UnsupportedDriver(driver) => f.write_str(&tf(
+                "{} connections are not supported yet.",
+                &[&driver.name()],
+            )),
             Self::InvalidConfig(message) | Self::ReadOnlyRejected(message) | Self::Other(message) => {
                 f.write_str(message)
             }
-            Self::AuthFailed { driver } => write!(
-                f,
-                "{driver} authentication failed. Check the username and password."
-            ),
-            Self::HostNotFound { driver } => write!(
-                f,
-                "Could not resolve the {driver} host. Check the host name and network/DNS settings."
-            ),
-            Self::ConnectionRefused { driver } => write!(
-                f,
-                "{driver} refused the connection. Check that the server is running and accepting this host/port."
-            ),
-            Self::HostUnreachable { driver } => write!(
-                f,
-                "{driver} host is unreachable at the network level. Check routes, Docker bridge networks, VPN, and firewall."
-            ),
-            Self::HandshakeClosed { driver } => write!(
-                f,
-                "{driver} closed the connection before the handshake. Check that the port reaches the real server (Docker port forwarding, SSH tunnel, proxy) and that the server is not rejecting this host."
-            ),
-            Self::ConnectTimeout { driver, seconds: 0 } => write!(
-                f,
-                "{driver} connection timed out. Check the host, port, firewall, and VPN/network path."
-            ),
-            Self::ConnectTimeout { driver, seconds } => write!(
-                f,
-                "{driver} connection timed out after {seconds} seconds. Check the host, port, firewall, and VPN/network path."
-            ),
-            Self::Tls { driver, detail } => write!(
-                f,
-                "{driver} TLS negotiation failed. Check the TLS mode and certificate paths. ({detail})"
-            ),
-            Self::InsecureAuth => f.write_str(
+            Self::AuthFailed { driver } => f.write_str(&tf(
+                "{} authentication failed. Check the username and password.",
+                &[driver],
+            )),
+            Self::HostNotFound { driver } => f.write_str(&tf(
+                "Could not resolve the {} host. Check the host name and network/DNS settings.",
+                &[driver],
+            )),
+            Self::ConnectionRefused { driver } => f.write_str(&tf(
+                "{} refused the connection. Check that the server is running and accepting this host/port.",
+                &[driver],
+            )),
+            Self::HostUnreachable { driver } => f.write_str(&tf(
+                "{} host is unreachable at the network level. Check routes, Docker bridge networks, VPN, and firewall.",
+                &[driver],
+            )),
+            Self::HandshakeClosed { driver } => f.write_str(&tf(
+                "{} closed the connection before the handshake. Check that the port reaches the real server (Docker port forwarding, SSH tunnel, proxy) and that the server is not rejecting this host.",
+                &[driver],
+            )),
+            Self::ConnectTimeout { driver, seconds: 0 } => f.write_str(&tf(
+                "{} connection timed out. Check the host, port, firewall, and VPN/network path.",
+                &[driver],
+            )),
+            Self::ConnectTimeout { driver, seconds } => f.write_str(&tf(
+                "{} connection timed out after {} seconds. Check the host, port, firewall, and VPN/network path.",
+                &[driver, seconds],
+            )),
+            Self::Tls { driver, detail } => f.write_str(&tf(
+                "{} TLS negotiation failed. Check the TLS mode and certificate paths. ({})",
+                &[driver, detail],
+            )),
+            Self::InsecureAuth => f.write_str(t(
                 "This MySQL/MariaDB server requires RSA password authentication over a non-TLS connection, which Cryo does not support. Enable TLS for this connection and try again.",
-            ),
-            Self::PermissionDenied { driver } => write!(
-                f,
-                "{driver} connection failed because the target is not accessible with current permissions."
-            ),
-            Self::DatabaseLocked => f.write_str(
+            )),
+            Self::PermissionDenied { driver } => f.write_str(&tf(
+                "{} connection failed because the target is not accessible with current permissions.",
+                &[driver],
+            )),
+            Self::DatabaseLocked => f.write_str(t(
                 "SQLite database is locked. Close other writers or retry after the active transaction finishes.",
-            ),
-            Self::Timeout { operation, seconds: 0 } => write!(f, "{operation} timed out."),
-            Self::Timeout { operation, seconds } => {
-                write!(f, "{operation} timed out after {seconds} seconds.")
+            )),
+            Self::Timeout { operation, seconds: 0 } => {
+                f.write_str(&tf("{} timed out.", &[operation]))
             }
-            Self::Syntax { message, .. } => write!(f, "Syntax error: {message}"),
+            Self::Timeout { operation, seconds } => f.write_str(&tf(
+                "{} timed out after {} seconds.",
+                &[operation, seconds],
+            )),
+            Self::Syntax { message, .. } => f.write_str(&tf("Syntax error: {}", &[message])),
             Self::Server {
                 message,
                 detail,
@@ -391,30 +396,31 @@ impl fmt::Display for DbError {
             } => {
                 f.write_str(message)?;
                 if let Some(detail) = detail {
-                    write!(f, "\nDetail: {detail}")?;
+                    write!(f, "\n{}", tf("Detail: {}", &[detail]))?;
                 }
                 if let Some(hint) = hint {
-                    write!(f, "\nHint: {hint}")?;
+                    write!(f, "\n{}", tf("Hint: {}", &[hint]))?;
                 }
                 Ok(())
             }
-            Self::ReadOnlyBlocked { term } => {
-                write!(f, "Blocked in read-only mode: `{term}` is not allowed.")
-            }
-            Self::ReadOnlyStatement => f.write_str(
+            Self::ReadOnlyBlocked { term } => f.write_str(&tf(
+                "Blocked in read-only mode: `{}` is not allowed.",
+                &[term],
+            )),
+            Self::ReadOnlyStatement => f.write_str(t(
                 "Blocked: only statements that return rows can run in read-only mode.",
-            ),
+            )),
             Self::WrongDatabase {
                 connected,
                 requested,
-            } => write!(
-                f,
-                "Connected to database `{connected}`, not `{requested}`. Reconnect to switch databases."
-            ),
-            Self::EmptyQuery => f.write_str("Query is empty."),
-            Self::NotFound(what) => write!(f, "{what} was not found."),
-            Self::Cancelled => f.write_str("Query cancelled."),
-            Self::Closed => f.write_str("The connection was closed."),
+            } => f.write_str(&tf(
+                "Connected to database `{}`, not `{}`. Reconnect to switch databases.",
+                &[connected, requested],
+            )),
+            Self::EmptyQuery => f.write_str(t("Query is empty.")),
+            Self::NotFound(what) => f.write_str(&tf("{} was not found.", &[what])),
+            Self::Cancelled => f.write_str(t("Query cancelled.")),
+            Self::Closed => f.write_str(t("The connection was closed.")),
         }
     }
 }

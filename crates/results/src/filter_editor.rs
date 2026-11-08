@@ -84,7 +84,7 @@ impl Render for FilterEditor {
         let title = if sql {
             t("SQL condition").to_string()
         } else {
-            format!("Filter · {}", self.column)
+            ui::tf("Filter · {}", &[&self.column])
         };
         let ops: Vec<AnyElement> = FilterOp::COLUMN
             .into_iter()

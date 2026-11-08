@@ -455,7 +455,7 @@ fn add_context_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &A
         };
 
     let menu = menu.min_width(px(260.)).header(match &connection_name {
-        Some(name) => SharedString::from(format!("Tables in {name}")),
+        Some(name) => SharedString::from(ui::tf("Tables in {}", &[name])),
         None => SharedString::from(t("Tables")),
     });
     let menu = if tables.is_empty() {
@@ -478,7 +478,7 @@ fn add_context_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &A
         })
     };
     let rows_label = rows.map_or(SharedString::from(t("Current results")), |rows| {
-        SharedString::from(format!("Current results ({rows} rows)"))
+        SharedString::from(ui::tf("Current results ({} rows)", &[&rows]))
     });
     let schema_label = connection_name
         .as_ref()

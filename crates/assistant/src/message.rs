@@ -30,7 +30,7 @@ fn working_label(message: &Message) -> SharedString {
     match message.parts.last() {
         Some(Part::Thinking(thinking)) if thinking.is_active() => t("Thinking…").into(),
         Some(Part::Tool(tool)) if tool.call.status == domain::ToolStatus::Running => {
-            SharedString::from(format!("Running {}…", tool.call.tool))
+            SharedString::from(ui::tf("Running {}…", &[&tool.call.tool]))
         }
         Some(Part::Text(_)) | Some(Part::Code(_)) => t("Writing…").into(),
         _ => t("Working…").into(),

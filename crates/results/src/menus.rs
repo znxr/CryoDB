@@ -228,7 +228,7 @@ pub(crate) fn cell_menu(
                 }),
             )
             .entry(
-                format!("Filter {}…", info.column),
+                ui::tf("Filter {}…", &[&info.column]),
                 Some(IconName::ListFilter),
                 move |window, cx| {
                     filter_column

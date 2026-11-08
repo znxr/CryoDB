@@ -103,7 +103,7 @@ of the new design for real. No design feature is dropped.
   - [x] Areas, notes, editing (tables, columns, composite FKs), PNG export, AI diagram agent
 - [x] Onboarding on first run (theme, accent, density, add a connection or import from CryoDB) and "What's new" after updates from CHANGELOG.md (also in the command palette); language picker waits for translations
 - [x] Translations: Spanish, Portuguese, Russian, Japanese (Settings › Appearance › Language, System default; ~1,080 interface strings)
-  - [ ] Dynamic messages built with format! (row counts, relative times) are still English
+  - [x] Dynamic messages built with format! (row counts, relative times) are translated
 - [x] Per-section settings reset; folder rename for saved queries
 - [ ] Updater (signed releases)
 
@@ -138,7 +138,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Semantic search across the whole database (every vector column with matching dimensions, PostgreSQL/MySQL/MariaDB/DuckDB)
 - [x] Translate the main dynamic messages (query results, row counts, relative times, status bar, notifications) and the Results, Messages and Plan tabs
 - [x] Translate the dynamic messages in the explorer, transfer, compare, table structure, console, history, saved queries and roles
-- [ ] Translate the long tail of dynamic messages (errors built from driver messages, AI tool descriptions shown to users)
+- [x] Translate the long tail of dynamic messages (connection and query errors, AI tool names, descriptions and titles, command palette, diagram, results, transfer and history labels); raw server messages stay as the server sends them
 
 - [x] Hide the tab tooltip when its context menu opens (the tooltip covers the first menu entry); checked with the mouse
 

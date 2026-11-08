@@ -25,12 +25,12 @@ impl Summary {
     }
 }
 
-fn plural(count: usize, one: &str, many: &str) -> String {
-    format!(
-        "{} {}",
-        thousands(count),
-        if count == 1 { one } else { many }
-    )
+fn plural(count: usize, one: &str, many: &'static str) -> String {
+    if count == 1 {
+        one.to_string()
+    } else {
+        ui::tf(many, &[&thousands(count)])
+    }
 }
 
 pub(crate) fn summarize(
@@ -41,13 +41,15 @@ pub(crate) fn summarize(
 ) -> Summary {
     let visible = layout.visible.len();
     let cells = selection.cell_count(visible);
-    let counts = format!(
+    let counts = ui::tf(
         "{} · {} selected",
-        plural(cells, "cell", "cells"),
-        plural(selection.row_count(), "row", "rows")
+        &[
+            &plural(cells, ui::t("1 cell"), "{} cells"),
+            &plural(selection.row_count(), ui::t("1 row"), "{} rows"),
+        ],
     );
     if cells > SUMMARY_CAP {
-        return Summary::counts(format!("Selection too large · {counts}"));
+        return Summary::counts(ui::tf("Selection too large · {}", &[&counts]));
     }
 
     let columns = result.columns();

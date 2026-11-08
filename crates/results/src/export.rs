@@ -109,7 +109,7 @@ fn report(cx: &mut App, written: io::Result<PathBuf>, rows: Option<usize>) {
             let target = display_path(&path);
             let body = match rows {
                 Some(rows) => format!("{} rows written to {target}", thousands(rows)),
-                None => format!("Written to {target}"),
+                None => ui::tf("Written to {}", &[&target]),
             };
             session::notify(cx, NotificationLevel::Success, t("Export finished"), body);
         }
@@ -163,7 +163,7 @@ impl ResultsView {
             clipboard::file_stem(result.statement()),
             format.extension()
         );
-        let label = SharedString::from(format!("Exporting {}…", format.label()));
+        let label = SharedString::from(ui::tf("Exporting {}…", &[&format.label()]));
         self.export_task = Some(cx.spawn(async move |this, cx| {
             let Some(path) = pick_path(&name, cx).await else {
                 return;

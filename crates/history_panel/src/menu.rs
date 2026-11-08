@@ -75,7 +75,7 @@ pub(crate) fn header_menu(
         )
         .separator()
         .item(
-            ContextMenuItem::new(format!("Clear {}", day.label().to_lowercase()))
+            ContextMenuItem::new(ui::tf("Clear {}", &[&day.label().to_lowercase()]))
                 .icon(IconName::Trash)
                 .danger()
                 .on_click(move |_, cx| ops::clear_day(day, cx)),
@@ -83,13 +83,13 @@ pub(crate) fn header_menu(
 }
 
 pub(crate) fn clear_menu(menu: ContextMenu, count: usize) -> ContextMenu {
-    let statements = if count == 1 {
-        "statement"
+    let label = if count == 1 {
+        String::from(t("Delete 1 statement"))
     } else {
-        "statements"
+        ui::tf("Delete {} statements", &[&count])
     };
     menu.header(t("Clear all history?")).item(
-        ContextMenuItem::new(format!("Delete {count} {statements}"))
+        ContextMenuItem::new(label)
             .icon(IconName::Trash)
             .danger()
             .on_click(|_, cx| ops::clear_all(cx)),

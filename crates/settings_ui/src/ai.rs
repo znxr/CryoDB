@@ -364,7 +364,7 @@ fn key_row(
             colors.warning,
         ),
         KeyStatus::Unreadable(reason) => (
-            SharedString::from(format!("Could not read the keyring: {reason}")),
+            SharedString::from(ui::tf("Could not read the keyring: {}", &[&reason])),
             colors.danger,
         ),
         KeyStatus::Missing if required => (
@@ -525,7 +525,7 @@ fn connection_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
         (Err(message), _) => (message.clone(), colors.warning),
         (Ok(_), ModelList::Loading) => (SharedString::from(t("Checking…")), colors.text_muted),
         (Ok(_), ModelList::Loaded(list)) => (
-            SharedString::from(format!("Connected · {} models", list.len())),
+            SharedString::from(ui::tf("Connected · {} models", &[&list.len()])),
             colors.success,
         ),
         (Ok(_), ModelList::Failed(error)) => (error.clone(), colors.danger),

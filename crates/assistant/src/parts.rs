@@ -370,7 +370,7 @@ fn thinking_block(
     let active = thinking.is_active();
     let label = match thinking.duration_ms {
         _ if active => SharedString::from(t("Thinking…")),
-        Some(ms) => SharedString::from(format!("Thought for {}", format_duration(ms))),
+        Some(ms) => SharedString::from(ui::tf("Thought for {}", &[&format_duration(ms)])),
         None => SharedString::from(t("Reasoning")),
     };
     let expanded = thinking.expanded && !thinking.text.is_empty();

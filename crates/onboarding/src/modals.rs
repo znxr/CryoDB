@@ -406,7 +406,7 @@ impl Render for WhatsNew {
                     .child(
                         v_flex()
                             .child(
-                                Label::new(format!("What's new in Cryo {}", self.release.version))
+                                Label::new(ui::tf("What's new in Cryo {}", &[&self.release.version]))
                                     .size(LabelSize::Large)
                                     .medium(),
                             )

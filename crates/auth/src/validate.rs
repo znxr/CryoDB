@@ -178,7 +178,7 @@ impl ConnectScreen {
             self.text(Field::Host, cx)
         };
         if target.is_empty() {
-            format!("My {}", self.form.driver.name())
+            ui::tf("My {}", &[&self.form.driver.name()])
         } else {
             format!("{} · {target}", self.form.driver.name())
         }

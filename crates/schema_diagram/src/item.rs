@@ -2198,7 +2198,7 @@ impl Render for SchemaDiagram {
                     Label::new(if total == 0 {
                         String::from(t("Reading the catalog…"))
                     } else {
-                        format!("Reading table {} of {total}…", done + 1)
+                        tf("Reading table {} of {}…", &[&(done + 1), &total])
                     })
                     .color(Color::Muted),
                 )

@@ -90,7 +90,7 @@ impl ConnectScreen {
                         session::notify(
                             cx,
                             NotificationLevel::Error,
-                            format!("Couldn't connect to {name}"),
+                            ui::tf("Couldn't connect to {}", &[&name]),
                             error.to_string(),
                         );
                         this.result = Some(TestResult {
@@ -318,7 +318,7 @@ impl ConnectScreen {
         session::notify(
             cx,
             NotificationLevel::Info,
-            format!("Removed {}", removed.name),
+            ui::tf("Removed {}", &[&removed.name]),
             removed.endpoint.to_string(),
         );
         cx.notify();

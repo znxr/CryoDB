@@ -760,7 +760,7 @@ impl Render for SemanticSearch {
                     .title(if picker.is_some() {
                         String::from("Semantic search")
                     } else {
-                        format!("Semantic search · {current}")
+                        ui::tf("Semantic search · {}", &[&current])
                     })
                     .width(px(420.))
                     .child(

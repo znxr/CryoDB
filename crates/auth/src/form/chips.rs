@@ -105,7 +105,7 @@ impl ConnectScreen {
         if form.row_limit != defaults.row_limit {
             out.push(Summary::new(
                 Section::Options,
-                format!("Row limit {}", form.row_limit),
+                ui::tf("Row limit {}", &[&form.row_limit]),
             ));
         }
         if form.timezone != defaults.timezone {

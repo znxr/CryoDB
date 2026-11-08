@@ -293,7 +293,7 @@ pub(crate) async fn run_copy(
         }
         set_phase(
             &this,
-            Phase::Running(format!("Copying {}…", table.1.name).into()),
+            Phase::Running(ui::tf("Copying {}…", &[&table.1.name]).into()),
             cx,
         );
         match copy_table(&this, &plan, table, &cancel, cx).await {
@@ -351,7 +351,7 @@ pub(crate) async fn run_export(
             }
             set_phase(
                 &this,
-                Phase::Running(format!("Exporting {}…", row.name).into()),
+                Phase::Running(ui::tf("Exporting {}…", &[&row.name]).into()),
                 cx,
             );
             let structure = match structure(plan.source, row, cx).await {
@@ -468,7 +468,7 @@ pub(crate) async fn run_import(
             this.update(cx, |this, cx| {
                 this.import_progress = Some((done, total, failed));
                 this.phase =
-                    Phase::Running(format!("Running statement {} of {total}…", done + 1).into());
+                    Phase::Running(ui::tf("Running statement {} of {}…", &[&(done + 1), &total]).into());
                 cx.notify();
             })
             .map_err(|_| closed())?;
@@ -488,10 +488,10 @@ pub(crate) async fn run_import(
                     .unwrap_or_default();
                 let at = done + position + 1;
                 if !plan.continue_on_error {
-                    return Err(format!("Statement {at} failed: {error}"));
+                    return Err(ui::tf("Statement {} failed: {}", &[&at, &error]));
                 }
                 failed += 1;
-                first_error.get_or_insert(format!("Statement {at}: {error}"));
+                first_error.get_or_insert(ui::tf("Statement {}: {}", &[&at, &error]));
                 for statement in chunk.iter().skip(position + 1) {
                     let outcomes =
                         execute(plan.target, format!("{statement};"), Some(1), cx).await?;

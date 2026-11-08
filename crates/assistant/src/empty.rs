@@ -74,7 +74,7 @@ impl AssistantPanel {
                     connection.name
                 ));
                 if let Some(table) = largest {
-                    out.push(format!("Describe {table} and show a few sample rows"));
+                    out.push(ui::tf("Describe {} and show a few sample rows", &[&table]));
                 }
                 out.push(String::from(t(
                     "Which tables are the largest, and are any missing a primary key?",

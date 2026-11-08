@@ -558,7 +558,7 @@ impl SettingsItem {
                 .child(EmptyState::new(
                     IconName::Search,
                     t("No matching settings"),
-                    format!("Nothing matches \u{201c}{}\u{201d}.", self.query),
+                    ui::tf("Nothing matches “{}”.", &[&self.query]),
                 ))
                 .into_any_element();
         }

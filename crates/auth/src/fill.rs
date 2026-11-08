@@ -34,7 +34,7 @@ impl ConnectScreen {
             Some(ConnectionField::DatabaseIndex) => "0",
             _ => info.default_database,
         };
-        self.set_placeholder(Field::Name, format!("My {}", info.name), cx);
+        self.set_placeholder(Field::Name, ui::tf("My {}", &[&info.name]), cx);
         self.set_placeholder(Field::Port, port, cx);
         self.set_placeholder(Field::Database, database, cx);
         self.set_placeholder(Field::User, user, cx);

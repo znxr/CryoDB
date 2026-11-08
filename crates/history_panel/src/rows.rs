@@ -58,7 +58,7 @@ pub(crate) struct EntryRow {
 
 impl EntryRow {
     pub fn title(&self) -> SharedString {
-        SharedString::from(format!("History \u{b7} {}", self.entry.time))
+        SharedString::from(ui::tf("History · {}", &[&self.entry.time]))
     }
 
     pub fn sql(&self) -> SharedString {

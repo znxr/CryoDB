@@ -151,7 +151,7 @@ impl QueryItem {
             .child(code)
             .context_menu(move |menu, _, cx| {
                 let menu = menu
-                    .header(format!("Line {line}"))
+                    .header(ui::tf("Line {}", &[&line]))
                     .item(
                         ContextMenuItem::new(run_label)
                             .icon(IconName::Play)

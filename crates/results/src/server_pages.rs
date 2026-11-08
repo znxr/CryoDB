@@ -398,7 +398,7 @@ impl ResultsView {
             (None, false) => String::from("?"),
         };
         let label = if fetched == 0 {
-            format!("No rows · of {total_label}")
+            ui::tf("No rows · of {}", &[&total_label])
         } else {
             format!(
                 "Rows {}–{} of {total_label}{}",
