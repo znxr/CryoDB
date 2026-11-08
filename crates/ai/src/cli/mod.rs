@@ -18,30 +18,15 @@ pub enum CliAgent {
     #[default]
     Claude,
     Codex,
-    OpenCode,
-    Cursor,
-    Qwen,
-    Copilot,
 }
 
 impl CliAgent {
-    pub const ALL: [Self; 6] = [
-        Self::Claude,
-        Self::Codex,
-        Self::OpenCode,
-        Self::Cursor,
-        Self::Qwen,
-        Self::Copilot,
-    ];
+    pub const ALL: [Self; 2] = [Self::Claude, Self::Codex];
 
     pub const fn slug(self) -> &'static str {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
-            Self::OpenCode => "opencode",
-            Self::Cursor => "cursor",
-            Self::Qwen => "qwen",
-            Self::Copilot => "copilot",
         }
     }
 
@@ -62,10 +47,6 @@ impl CliAgent {
         match self {
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
-            Self::OpenCode => "OpenCode",
-            Self::Cursor => "Cursor Agent",
-            Self::Qwen => "Qwen Code",
-            Self::Copilot => "GitHub Copilot",
         }
     }
 
@@ -73,10 +54,6 @@ impl CliAgent {
         match self {
             Self::Claude => "claude",
             Self::Codex => "codex",
-            Self::OpenCode => "opencode",
-            Self::Cursor => "cursor-agent",
-            Self::Qwen => "qwen",
-            Self::Copilot => "copilot",
         }
     }
 
@@ -84,10 +61,6 @@ impl CliAgent {
         match self {
             Self::Claude => "claude auth login",
             Self::Codex => "codex login",
-            Self::OpenCode => "opencode auth login",
-            Self::Cursor => "cursor-agent login",
-            Self::Qwen => "qwen",
-            Self::Copilot => "copilot login",
         }
     }
 
@@ -102,8 +75,7 @@ impl CliAgent {
     pub const fn suggested_models(self) -> &'static [&'static str] {
         match self {
             Self::Claude => &["sonnet", "opus", "haiku"],
-            Self::Codex => &["gpt-6-luna", "gpt-5.5"],
-            Self::OpenCode | Self::Cursor | Self::Qwen | Self::Copilot => &[],
+            Self::Codex => &["gpt-6.1-sol", "gpt-6-luna"],
         }
     }
 
@@ -111,7 +83,6 @@ impl CliAgent {
         match self {
             Self::Claude => "haiku",
             Self::Codex => "gpt-6-luna",
-            Self::OpenCode | Self::Cursor | Self::Qwen | Self::Copilot => "",
         }
     }
 
@@ -126,7 +97,6 @@ impl CliAgent {
                 String::from("-c"),
                 format!("model_reasoning_effort=\"{level}\""),
             ],
-            Self::OpenCode | Self::Cursor | Self::Qwen | Self::Copilot => Vec::new(),
         }
     }
 }
@@ -165,10 +135,7 @@ mod tests {
             CliAgent::from_command("/usr/local/bin/codex exec"),
             Some(CliAgent::Codex)
         );
-        assert_eq!(
-            CliAgent::from_command("cursor-agent"),
-            Some(CliAgent::Cursor)
-        );
+        assert_eq!(CliAgent::from_command("cursor-agent"), None);
         assert_eq!(CliAgent::from_command("unknown"), None);
     }
 

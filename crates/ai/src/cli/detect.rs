@@ -5,6 +5,7 @@ use std::{
     time::Duration,
 };
 
+use serde_json::Value;
 use tokio::process::Command;
 
 use super::CliAgent;
@@ -17,6 +18,7 @@ pub struct CliProbe {
     pub path: PathBuf,
     pub version: Option<String>,
     pub signed_in: Option<bool>,
+    pub models: Vec<String>,
 }
 
 fn home() -> Option<PathBuf> {
@@ -34,7 +36,6 @@ pub(crate) fn search_path() -> Vec<PathBuf> {
             ".npm-global/bin",
             ".bun/bin",
             ".volta/bin",
-            ".opencode/bin",
             ".cargo/bin",
             ".local/share/mise/shims",
             ".asdf/shims",
@@ -123,18 +124,92 @@ pub async fn probe_cli(agent: CliAgent, command: &str) -> Option<CliProbe> {
         CliAgent::Codex => capture(&path, &["login", "status"])
             .await
             .map(|(ok, text)| ok && text.to_ascii_lowercase().contains("logged in")),
-        CliAgent::Cursor => capture(&path, &["status"]).await.map(|(ok, text)| {
-            let text = text.to_ascii_lowercase();
-            ok && !text.contains("not logged") && !text.contains("not authenticated")
-        }),
-        _ => None,
+        CliAgent::Claude => None,
+    };
+    let models = match agent {
+        CliAgent::Claude => claude_models(),
+        CliAgent::Codex => capture(&path, &["debug", "models"])
+            .await
+            .filter(|(ok, _)| *ok)
+            .map(|(_, text)| codex_models(&text))
+            .unwrap_or_default(),
     };
     Some(CliProbe {
         agent,
         path,
         version,
         signed_in,
+        models,
     })
+}
+
+const CLAUDE_ALIASES: [&str; 3] = ["sonnet", "opus", "haiku"];
+
+fn claude_config() -> Option<PathBuf> {
+    match env::var_os("CLAUDE_CONFIG_DIR") {
+        Some(dir) if !dir.is_empty() => Some(PathBuf::from(dir).join(".claude.json")),
+        _ => home().map(|home| home.join(".claude.json")),
+    }
+}
+
+fn claude_models() -> Vec<String> {
+    let extra = claude_config()
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .map(|text| claude_plan_models(&text))
+        .unwrap_or_default();
+    let mut models: Vec<String> = CLAUDE_ALIASES.map(String::from).to_vec();
+    for model in extra {
+        if !models.contains(&model) {
+            models.push(model);
+        }
+    }
+    models
+}
+
+pub(crate) fn claude_plan_models(config: &str) -> Vec<String> {
+    let Ok(value) = serde_json::from_str::<Value>(config) else {
+        return Vec::new();
+    };
+    value["additionalModelOptionsCache"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|option| option.get("value").and_then(Value::as_str))
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+pub(crate) fn codex_models(catalog: &str) -> Vec<String> {
+    let start = catalog.find('{').unwrap_or(0);
+    let Ok(value) = serde_json::from_str::<Value>(&catalog[start..]) else {
+        return Vec::new();
+    };
+    let mut listed: Vec<(i64, String)> = value["models"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|model| model.get("visibility").and_then(Value::as_str) != Some("hide"))
+        .filter_map(|model| {
+            let slug = model.get("slug").and_then(Value::as_str)?.trim();
+            (!slug.is_empty()).then(|| {
+                let priority = model
+                    .get("priority")
+                    .and_then(Value::as_i64)
+                    .unwrap_or(i64::MAX);
+                (priority, slug.to_string())
+            })
+        })
+        .collect();
+    listed.sort_by_key(|(priority, _)| *priority);
+    let mut models: Vec<String> = Vec::new();
+    for (_, slug) in listed {
+        if !models.contains(&slug) {
+            models.push(slug);
+        }
+    }
+    models
 }
 
 pub async fn detect_clis() -> Vec<CliProbe> {
@@ -149,6 +224,25 @@ pub async fn detect_clis() -> Vec<CliProbe> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn codex_catalog_lists_visible_models_by_priority() {
+        let catalog = r#"mise banner
+{"models":[
+ {"slug":"gpt-b","visibility":"list","priority":2},
+ {"slug":"gpt-hidden","visibility":"hide","priority":0},
+ {"slug":"gpt-a","visibility":"list","priority":1}
+]}"#;
+        assert_eq!(codex_models(catalog), vec!["gpt-a", "gpt-b"]);
+        assert!(codex_models("not json").is_empty());
+    }
+
+    #[test]
+    fn claude_plan_models_come_from_the_cached_options() {
+        let config = r#"{"additionalModelOptionsCache":[{"value":"claude-fable-5-1[1m]","label":"Fable"}],"oauthAccount":{}}"#;
+        assert_eq!(claude_plan_models(config), vec!["claude-fable-5-1[1m]"]);
+        assert!(claude_plan_models("{}").is_empty());
+    }
 
     #[test]
     fn mise_banners_are_dropped() {

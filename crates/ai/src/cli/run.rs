@@ -104,22 +104,6 @@ const CODEX_FEATURES_OFF: &[&str] = &[
     "view_image",
 ];
 
-const OPENCODE_LOCKDOWN: &str = r#"{"permission":{"edit":"deny","bash":"deny","webfetch":"deny"},"permissions":[{"action":"*","resource":"*","effect":"deny"}]}"#;
-const CURSOR_LOCKDOWN: &str =
-    r#"{"permissions":{"allow":[],"deny":["Shell(*)","Write(**)","Read(**)"]}}"#;
-
-fn lock_down(agent: CliAgent, dir: &std::path::Path) -> std::io::Result<()> {
-    match agent {
-        CliAgent::OpenCode => std::fs::write(dir.join("opencode.json"), OPENCODE_LOCKDOWN),
-        CliAgent::Cursor => {
-            let config = dir.join(".cursor");
-            std::fs::create_dir_all(&config)?;
-            std::fs::write(config.join("cli.json"), CURSOR_LOCKDOWN)
-        }
-        _ => Ok(()),
-    }
-}
-
 fn arguments(
     agent: CliAgent,
     driver: &Driver,
@@ -209,52 +193,6 @@ fn arguments(
                     "mcp_servers.{SERVER_NAME}.default_tools_approval_mode=\"approve\""
                 ));
             }
-            if !model.is_empty() {
-                push(&mut args, &["-m", model]);
-            }
-        }
-        CliAgent::OpenCode => {
-            push(&mut args, &["run", "--format", "json"]);
-            if !model.is_empty() {
-                push(&mut args, &["-m", model]);
-            }
-        }
-        CliAgent::Cursor => {
-            push(
-                &mut args,
-                &[
-                    "-p",
-                    "--output-format",
-                    "stream-json",
-                    "--stream-partial-output",
-                    "--sandbox",
-                    "enabled",
-                ],
-            );
-            if !model.is_empty() {
-                push(&mut args, &["--model", model]);
-            }
-        }
-        CliAgent::Copilot => {
-            push(
-                &mut args,
-                &["--output-format", "json", "-s", "--stream", "on"],
-            );
-            if !model.is_empty() {
-                push(&mut args, &["--model", model]);
-            }
-        }
-        CliAgent::Qwen => {
-            push(
-                &mut args,
-                &[
-                    "-o",
-                    "stream-json",
-                    "--include-partial-messages",
-                    "--approval-mode",
-                    "plan",
-                ],
-            );
             if !model.is_empty() {
                 push(&mut args, &["-m", model]);
             }
@@ -350,14 +288,8 @@ async fn run_in(
     } else {
         None
     };
-    if let Err(error) = lock_down(agent, dir) {
-        return driver.fail(AiError::Provider {
-            code: agent.slug().to_string(),
-            message: format!("Could not prepare the agent's workspace: {error}"),
-        });
-    }
     let input = prompt(agent, &driver.system, &driver.messages, bridge.is_some());
-    let mut args = match arguments(agent, driver, bridge.as_ref(), dir) {
+    let args = match arguments(agent, driver, bridge.as_ref(), dir) {
         Ok(args) => args,
         Err(error) => {
             return driver.fail(AiError::Provider {
@@ -366,12 +298,6 @@ async fn run_in(
             });
         }
     };
-    if agent != CliAgent::Codex && agent != CliAgent::Claude {
-        if agent == CliAgent::Copilot {
-            args.push(String::from("-p"));
-        }
-        args.push(input.clone());
-    }
     let mut process = Command::new(&binary);
     process
         .args(&args)
@@ -399,9 +325,7 @@ async fn run_in(
     };
     driver.sink.emit(AgentEvent::StepStarted { step: 1 });
     if let Some(mut stdin) = child.stdin.take() {
-        if matches!(agent, CliAgent::Claude | CliAgent::Codex) {
-            let _ = stdin.write_all(input.as_bytes()).await;
-        }
+        let _ = stdin.write_all(input.as_bytes()).await;
         drop(stdin);
     }
     let Some(stdout) = child.stdout.take() else {
@@ -534,24 +458,6 @@ async fn run_in(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn agents_with_their_own_tools_get_a_deny_all_workspace() {
-        let dir = std::env::temp_dir().join(format!("cryo-lockdown-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        lock_down(CliAgent::OpenCode, &dir).unwrap();
-        lock_down(CliAgent::Cursor, &dir).unwrap();
-        let opencode: serde_json::Value =
-            serde_json::from_str(&std::fs::read_to_string(dir.join("opencode.json")).unwrap())
-                .unwrap();
-        assert_eq!(opencode["permissions"][0]["effect"], "deny");
-        let cursor: serde_json::Value = serde_json::from_str(
-            &std::fs::read_to_string(dir.join(".cursor").join("cli.json")).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(cursor["permissions"]["deny"][0], "Shell(*)");
-        std::fs::remove_dir_all(&dir).unwrap();
-    }
 
     #[test]
     fn single_questions_are_sent_as_is() {

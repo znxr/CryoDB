@@ -281,12 +281,17 @@ impl AiStore {
 
     pub fn model_options(&self) -> Vec<SharedString> {
         let mut options: Vec<SharedString> = match self.models() {
-            _ if self.provider() == Provider::LocalCli => self
-                .cli_agent()
-                .suggested_models()
-                .iter()
-                .map(|model| SharedString::new_static(model))
-                .collect(),
+            _ if self.provider() == Provider::LocalCli => match self.cli_probe() {
+                Some(probe) if !probe.models.is_empty() => {
+                    probe.models.into_iter().map(SharedString::from).collect()
+                }
+                _ => self
+                    .cli_agent()
+                    .suggested_models()
+                    .iter()
+                    .map(|model| SharedString::new_static(model))
+                    .collect(),
+            },
             ModelList::Loaded(models) if !models.is_empty() => models.to_vec(),
             _ => self
                 .provider()
