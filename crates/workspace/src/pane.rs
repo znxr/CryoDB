@@ -64,6 +64,21 @@ impl Pane {
         true
     }
 
+    pub fn drop_index(&self, from: usize, target: usize, after: bool) -> Option<usize> {
+        let id = self.items.get(from)?.handle.item_id();
+        let mut to = target + usize::from(after);
+        if to > from {
+            to -= 1;
+        }
+        let boundary = self.pinned_count();
+        let allowed = if self.pinned.contains(&id) {
+            to < boundary
+        } else {
+            to >= boundary && to < self.items.len()
+        };
+        (allowed && to != from).then_some(to)
+    }
+
     pub fn set_pinned(&mut self, id: EntityId, pinned: bool) {
         let Some(from) = self.position(id) else {
             return;

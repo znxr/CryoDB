@@ -54,6 +54,7 @@ pub struct Workspace {
     pub(crate) gate: Option<Gate>,
     pub(crate) renaming: Option<crate::tab_rename::TabRename>,
     pub(crate) tab_menu: Option<EntityId>,
+    pub(crate) tab_drop: Option<crate::pane_view::TabDrop>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -90,6 +91,7 @@ impl Workspace {
             gate: None,
             renaming: None,
             tab_menu: None,
+            tab_drop: None,
             _subscriptions: subscriptions,
         };
         builtin_actions::register(&mut this);

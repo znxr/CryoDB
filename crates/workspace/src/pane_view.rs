@@ -2,7 +2,7 @@ use actions::{
     assistant::ToggleAssistant,
     workspace::{NewConnection, NewQuery, ToggleCommandPalette, ToggleLeftDock},
 };
-use gpui::{Action, ClipboardItem, EntityId, MouseButton};
+use gpui::{Action, ClipboardItem, DragMoveEvent, EntityId, MouseButton, point};
 use settings::Settings;
 use ui::{ContextMenu, Tab, Tooltip, prelude::*};
 
@@ -38,24 +38,41 @@ fn empty_shortcuts() -> [(&'static str, IconName, Box<dyn Action>); 5] {
 struct DraggedTab {
     ix: usize,
     label: SharedString,
+    icon: Option<(IconName, Color)>,
 }
 
-struct DraggedTabView(SharedString);
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct TabDrop {
+    from: usize,
+    target: usize,
+    after: bool,
+}
+
+const TAB_EDGE_SCROLL: f32 = 36.;
+
+struct DraggedTabView(DraggedTab);
 
 impl Render for DraggedTabView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
-        div()
+        h_flex()
+            .h(rems_from_px(28.))
             .px_3()
-            .py_1()
+            .gap_1p5()
             .rounded_md()
             .border_1()
-            .border_color(colors.border)
-            .bg(colors.surface)
+            .border_color(colors.border_focused)
+            .bg(colors.elevated)
             .text_size(rems_from_px(12.5))
             .text_color(colors.text)
-            .shadow_md()
-            .child(self.0.clone())
+            .shadow_lg()
+            .cursor_grabbing()
+            .children(
+                self.0
+                    .icon
+                    .map(|(icon, color)| Icon::new(icon).size(IconSize::Small).color(color)),
+            )
+            .child(self.0.label.clone())
     }
 }
 
@@ -182,7 +199,16 @@ impl Workspace {
         let dragged = DraggedTab {
             ix,
             label: content.label.clone(),
+            icon: content.icon,
         };
+        let dragging = cx.has_active_drag();
+        let marker = self
+            .tab_drop
+            .filter(|drop| dragging && drop.target == ix)
+            .filter(|drop| self.pane.drop_index(drop.from, drop.target, drop.after).is_some())
+            .map(|drop| drop.after);
+        let lifted = dragging && self.tab_drop.is_some_and(|drop| drop.from == ix);
+        let strip = self.pane.tab_scroll.clone();
 
         div()
             .id(("pane-tab-slot", ix))
@@ -205,13 +231,37 @@ impl Workspace {
                     cx.notify();
                 }
             }))
+            .relative()
+            .when(lifted, |this| this.opacity(0.45))
             .on_drag(dragged, |tab, _, _, cx| {
-                cx.new(|_| DraggedTabView(tab.label.clone()))
+                cx.new(|_| DraggedTabView(tab.clone()))
             })
-            .drag_over::<DraggedTab>(move |style, _, _, _| style.bg(colors.element_hover))
-            .on_drop(cx.listener(move |this, dragged: &DraggedTab, _, cx| {
-                this.move_item(dragged.ix, ix, cx);
-            }))
+            .on_drag_move(cx.listener(
+                move |this, event: &DragMoveEvent<DraggedTab>, _, cx| {
+                    let position = event.event.position;
+                    if !event.bounds.contains(&position) || !strip.bounds().contains(&position) {
+                        return;
+                    }
+                    let drop = TabDrop {
+                        from: event.drag(cx).ix,
+                        target: ix,
+                        after: event.event.position.x > event.bounds.center().x,
+                    };
+                    this.set_tab_drop(Some(drop), cx);
+                },
+            ))
+            .when_some(marker, |this, after| {
+                this.child(
+                    div()
+                        .absolute()
+                        .top(px(5.))
+                        .bottom(px(5.))
+                        .w(px(2.))
+                        .rounded_full()
+                        .bg(colors.accent)
+                        .map(|bar| if after { bar.right(px(-1.)) } else { bar.left(px(-1.)) }),
+                )
+            })
             .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
             .when(!pinned, |this| {
                 this.on_mouse_up(
@@ -241,9 +291,33 @@ impl Workspace {
             )
     }
 
+    fn set_tab_drop(&mut self, drop: Option<TabDrop>, cx: &mut Context<Self>) {
+        if self.tab_drop != drop {
+            self.tab_drop = drop;
+            cx.notify();
+        }
+    }
+
+    fn drop_tab(&mut self, dragged: &DraggedTab, cx: &mut Context<Self>) {
+        let drop = self.tab_drop.take();
+        match drop.and_then(|drop| self.pane.drop_index(dragged.ix, drop.target, drop.after)) {
+            Some(to) => self.move_item(dragged.ix, to, cx),
+            None => cx.notify(),
+        }
+    }
+
     fn render_tab_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
         let gated = self.is_gated();
+        let last_visible = self
+            .pane
+            .items
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|(_, item)| self.is_item_visible(item.handle.item_id()))
+            .map(|(ix, _)| ix);
+        let scroll = self.pane.tab_scroll.clone();
         let tabs: Vec<AnyElement> = self
             .pane
             .items
@@ -267,12 +341,19 @@ impl Workspace {
         }
 
         h_flex()
+            .id("pane-tab-bar")
             .flex_none()
             .h(ui::toolbar_height(cx))
             .w_full()
             .bg(colors.tab_bar)
             .border_b_1()
             .border_color(colors.border_variant)
+            .on_drag_move(cx.listener(|this, event: &DragMoveEvent<DraggedTab>, _, cx| {
+                if !event.bounds.contains(&event.event.position) {
+                    this.set_tab_drop(None, cx);
+                }
+            }))
+            .on_drop(cx.listener(|this, dragged: &DraggedTab, _, cx| this.drop_tab(dragged, cx)))
             .when(gated, |this| this.child(self.render_gate_back(cx)))
             .child(
                 h_flex()
@@ -282,20 +363,62 @@ impl Workspace {
                     .flex_shrink()
                     .overflow_x_scroll()
                     .track_scroll(&self.pane.tab_scroll)
+                    .on_drag_move(cx.listener(
+                        move |_, event: &DragMoveEvent<DraggedTab>, _, cx| {
+                            let bounds = event.bounds;
+                            let position = event.event.position;
+                            if !bounds.contains(&position) {
+                                return;
+                            }
+                            let edge = px(TAB_EDGE_SCROLL);
+                            let step = if position.x < bounds.left() + edge {
+                                px(12.)
+                            } else if position.x > bounds.right() - edge {
+                                px(-12.)
+                            } else {
+                                return;
+                            };
+                            let offset = scroll.offset();
+                            let x = (offset.x + step).clamp(-scroll.max_offset().width, px(0.));
+                            if x != offset.x {
+                                scroll.set_offset(point(x, offset.y));
+                                cx.notify();
+                            }
+                        },
+                    ))
                     .children(tabs),
             )
-            .when(!gated, |this| {
-                this.child(
-                    h_flex().flex_none().h_full().px_1().child(
+            .child(
+                h_flex()
+                    .id("pane-tab-tail")
+                    .flex_1()
+                    .h_full()
+                    .on_drag_move(cx.listener(
+                        move |this, event: &DragMoveEvent<DraggedTab>, _, cx| {
+                            if !event.bounds.contains(&event.event.position) {
+                                return;
+                            }
+                            let drop = last_visible.map(|target| TabDrop {
+                                from: event.drag(cx).ix,
+                                target,
+                                after: true,
+                            });
+                            this.set_tab_drop(drop, cx);
+                        },
+                    ))
+                    .when(!gated, |this| {
+                        this.child(
+                            h_flex().flex_none().h_full().px_1().child(
                         IconButton::new("pane-new-query", IconName::Plus)
                             .size(ButtonSize::Compact)
                             .tooltip_with_action(t("New query"), &NewQuery, cx)
                             .on_click(|_, window, cx| {
                                 window.dispatch_action(NewQuery.boxed_clone(), cx)
                             }),
-                    ),
-                )
-            })
+                            ),
+                        )
+                    }),
+            )
     }
 
     fn render_empty_pane(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
