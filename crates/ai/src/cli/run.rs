@@ -204,6 +204,10 @@ fn arguments(
                 args.push(format!(
                     "mcp_servers.{SERVER_NAME}.bearer_token_env_var=\"{TOKEN_ENV}\""
                 ));
+                args.push(String::from("-c"));
+                args.push(format!(
+                    "mcp_servers.{SERVER_NAME}.default_tools_approval_mode=\"approve\""
+                ));
             }
             if !model.is_empty() {
                 push(&mut args, &["-m", model]);

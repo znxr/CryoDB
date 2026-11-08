@@ -96,7 +96,8 @@ of the new design for real. No design feature is dropped.
   - [x] Cryo database tools over a private loopback MCP server (random token URL) with Cryo's approvals and policies (Claude, Codex)
   - [x] CryoDB `local-cli` configs import into the new provider
   - [x] JSON streaming for OpenCode (verified), Qwen (stream-json), Cursor (stream-json with partial output) and Copilot (JSONL events)
-  - [ ] Live check of Codex, Cursor and Copilot once they are signed in
+  - [x] Live check of Codex (tools through the bridge, writes wait for Cryo's approval, denial respected) and Copilot
+  - [ ] Live check of Cursor once it is signed in
 - [x] Schema diagram: ER canvas per schema or connection, crow's foot, pan/zoom, minimap,
   auto layout (related tables grouped in layers), drag tables with saved positions,
   find a table, double-click/menu to open data or structure, export SVG
