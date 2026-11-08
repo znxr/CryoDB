@@ -78,9 +78,10 @@ pub(crate) fn connection_uri(params: &ConnectParams) -> Result<String, DbError> 
     }
     let srv = flag(params, &["srv"]).unwrap_or(false);
     let mut uri = String::from(if srv { "mongodb+srv://" } else { "mongodb://" });
+    let x509 = params.auth == crate::auth::AuthMode::Certificate;
     if let Some(user) = params.user_name() {
         uri.push_str(&encode(user));
-        if let Some(password) = params.secret() {
+        if let Some(password) = params.secret().filter(|_| !x509) {
             uri.push(':');
             uri.push_str(&encode(password));
         }
@@ -134,6 +135,16 @@ pub(crate) fn connection_uri(params: &ConnectParams) -> Result<String, DbError> 
                 )));
             }
             _ => {}
+        }
+    }
+    if x509 {
+        query.push(String::from("authMechanism=MONGODB-X509"));
+        if !params
+            .options
+            .iter()
+            .any(|(key, _)| key.eq_ignore_ascii_case("authSource"))
+        {
+            query.push(String::from("authSource=%24external"));
         }
     }
     if let Some(name) = params
@@ -1244,6 +1255,21 @@ mod tests {
         assert_eq!(
             connection_uri(&params).expect("uri"),
             "mongodb://a,b/?replicaSet=rs"
+        );
+    }
+
+    #[test]
+    fn x509_uris_use_the_external_source_and_no_password() {
+        let mut params = ConnectParams::new(DriverKind::MongoDb);
+        params.host = String::from("mongo.internal");
+        params.password = Some(String::from("ignored"));
+        params.auth = crate::auth::AuthMode::Certificate;
+        params.ssl_mode = SslMode::VerifyFull;
+        params.ssl_cert = Some(std::path::PathBuf::from("/certs/client.pem"));
+        params.application_name = None;
+        assert_eq!(
+            connection_uri(&params).expect("uri"),
+            "mongodb://mongo.internal:27017/?tls=true&tlsCertificateKeyFile=%2Fcerts%2Fclient.pem&authMechanism=MONGODB-X509&authSource=%24external"
         );
     }
 

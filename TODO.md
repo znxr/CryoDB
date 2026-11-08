@@ -121,7 +121,8 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] SSH tunnels: verify-full through a tunnel for Redis (tunnel address given to the client's resolver) and ClickHouse (DNS override for host names); verified live behind an SSH bastion. Redis verify-ca with a CA file no longer checks the host name
 - [ ] SSH tunnels: verify-full through a tunnel for MongoDB and Oracle (their drivers dial the host themselves) and on Windows (no Unix socket); Cassandra's driver checks certificates against node IPs by design; live check for SQL Server
 - [x] Cloud/IAM tokens (static or from a command run without a shell on every connect; Entra ID tokens for SQL Server), LDAP and client-certificate sign-in, all forced over SSL/TLS
-- [ ] Kerberos/GSSAPI, Windows integrated (SQL Server), MongoDB X.509 and AWS IAM, Oracle Wallet (hidden from the form until supported)
+- [x] MongoDB X.509 sign-in (MONGODB-X509 with the client certificate PEM, $external source); verified live
+- [ ] Kerberos/GSSAPI, Windows integrated (SQL Server), MongoDB AWS IAM, Oracle Wallet (hidden from the form until supported; need a KDC, Windows, AWS or Oracle client libraries to verify)
 
 ### Daily use (CryoDB parity)
 

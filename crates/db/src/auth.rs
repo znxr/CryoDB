@@ -173,6 +173,24 @@ pub(crate) async fn prepare(params: &mut ConnectParams) -> Result<(), DbError> {
             params.password = None;
             Ok(())
         }
+        AuthMode::Certificate if params.driver == DriverKind::MongoDb => {
+            params.password = None;
+            if params.ssl_cert.is_none() {
+                return Err(DbError::InvalidConfig(String::from(
+                    "Choose the client certificate under SSL/TLS (one PEM file with the certificate and its key).",
+                )));
+            }
+            match params.ssl_mode {
+                SslMode::Disable => Err(DbError::InvalidConfig(String::from(
+                    "X.509 authentication needs TLS. Turn on SSL for this connection.",
+                ))),
+                SslMode::Prefer => {
+                    params.ssl_mode = SslMode::VerifyFull;
+                    Ok(())
+                }
+                _ => Ok(()),
+            }
+        }
         AuthMode::Certificate => {
             params.password = None;
             if uses_tls(params.driver) && (params.ssl_cert.is_none() || params.ssl_key.is_none()) {

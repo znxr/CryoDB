@@ -1329,5 +1329,6 @@
  "Close all tabs": "Закрыть все вкладки",
  "What's new in Cryo": "Что нового в Cryo",
  "Welcome tour": "Приветственный тур",
- "Quit Cryo": "Выйти из Cryo"
+ "Quit Cryo": "Выйти из Cryo",
+ "Signs in with MONGODB-X509: choose one PEM file with the client certificate and its key under SSL/TLS. The user comes from the certificate subject.": "Вход через MONGODB-X509: выберите в SSL/TLS один PEM-файл с клиентским сертификатом и его ключом. Пользователь берётся из субъекта сертификата."
 }

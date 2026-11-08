@@ -1,3 +1,4 @@
+use domain::DriverKind;
 use ui::{Checkbox, prelude::*};
 
 use crate::{
@@ -66,7 +67,16 @@ impl ConnectScreen {
                         cx,
                     ))
             })
-            .children(auth.note().map(|text| note(IconName::Info, text, cx)))
+            .children(
+                if auth == AuthMethod::Certificate && self.form.driver == DriverKind::MongoDb {
+                    Some(t(
+                        "Signs in with MONGODB-X509: choose one PEM file with the client certificate and its key under SSL/TLS. The user comes from the certificate subject.",
+                    ))
+                } else {
+                    auth.note()
+                }
+                .map(|text| note(IconName::Info, text, cx)),
+            )
             .into_any_element()
     }
 }

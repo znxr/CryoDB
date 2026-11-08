@@ -57,7 +57,7 @@ pub(crate) fn auth_methods(driver: DriverKind) -> &'static [AuthMethod] {
         DriverKind::SqlServer => &[Password, CloudToken],
         DriverKind::Oracle => &[Password],
         DriverKind::ClickHouse => &[Password, NoAuth, Ldap],
-        DriverKind::MongoDb => &[Password, NoAuth],
+        DriverKind::MongoDb => &[Password, NoAuth, Certificate],
         DriverKind::Redis => &[Password, NoAuth, CloudToken],
         DriverKind::Cassandra => &[Password, NoAuth],
         DriverKind::Sqlite | DriverKind::DuckDb => &[NoAuth],
