@@ -20,7 +20,7 @@ use session::{
 
 use crate::{
     context::{catalog_tables, describe_text, kind_label},
-    tools::{DISCONNECT, OPEN_IN_EDITOR, OPEN_TABLE, one_line},
+    tools::{DIAGRAM_OPEN, DISCONNECT, OPEN_IN_EDITOR, OPEN_TABLE, is_diagram_tool, one_line},
 };
 
 const UI_ROWS: usize = 200;
@@ -32,6 +32,7 @@ pub(crate) struct ToolEnv {
     pub cancel: CancelToken,
     pub share_rows: bool,
     pub window: AnyWindowHandle,
+    pub workspace: gpui::WeakEntity<workspace::Workspace>,
     pub zoomed: bool,
 }
 
@@ -368,6 +369,11 @@ pub(crate) async fn run_tool(call: ToolInvocation, env: ToolEnv, cx: &mut AsyncA
             .await
             .unwrap_or_else(ToolRun::error);
     }
+    if is_diagram_tool(&call.name) {
+        return diagram_tool(call, &env, cx)
+            .await
+            .map_or_else(ToolRun::error, ToolRun::text);
+    }
     let parsed = match DatabaseToolCall::parse(&call.name, &call.arguments) {
         Ok(parsed) => parsed,
         Err(message) => return ToolRun::error(message),
@@ -441,6 +447,64 @@ async fn open_table(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> Resul
     } else {
         format!("Opened `{name}` in a new tab; its first rows are loading there.")
     }))
+}
+
+async fn diagram_tool(
+    call: ToolInvocation,
+    env: &ToolEnv,
+    cx: &mut AsyncApp,
+) -> Result<String, String> {
+    let handler = cx
+        .update(|cx| workspace::diagram_tools(cx))
+        .map_err(|_| closed())?
+        .ok_or_else(|| String::from("The schema diagram isn't available."))?;
+    let (connection, schema) = if call.name == DIAGRAM_OPEN {
+        let target = resolve(text_argument(&call.arguments, "connection"), env, cx)?;
+        (
+            Some(target.id),
+            text_argument(&call.arguments, "schema").map(str::to_string),
+        )
+    } else {
+        let active = cx
+            .update(|cx| Session::global(cx).read(cx).active_id())
+            .map_err(|_| closed())?;
+        (env.connection.or(active), None)
+    };
+    if let Some(id) = connection {
+        let language = cx
+            .update(|cx| {
+                Session::global(cx)
+                    .read(cx)
+                    .connection(id)
+                    .map(|connection| connection.driver.info().language)
+            })
+            .map_err(|_| closed())?;
+        if language.is_some_and(|language| language != domain::QueryLanguage::Sql) {
+            return Err(String::from(
+                "Schema diagrams are only available for SQL databases.",
+            ));
+        }
+    }
+    let workspace = env.workspace.clone();
+    let zoomed = env.zoomed;
+    let request = workspace::DiagramToolCall {
+        name: call.name,
+        arguments: call.arguments,
+        connection,
+        schema,
+    };
+    let task = cx
+        .update_window(env.window, |_, window, cx| {
+            if zoomed {
+                window.dispatch_action(ToggleAssistantFullscreen.boxed_clone(), cx);
+            }
+            workspace
+                .update(cx, |workspace, cx| handler(workspace, request, window, cx))
+                .ok()
+        })
+        .map_err(|_| String::from(t("The Cryo window is not available.")))?
+        .ok_or_else(|| String::from(t("The Cryo window is not available.")))?;
+    task.await
 }
 
 async fn disconnect(arguments: &Json, env: &ToolEnv, cx: &mut AsyncApp) -> Result<ToolRun, String> {

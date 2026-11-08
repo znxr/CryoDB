@@ -497,6 +497,7 @@ impl AssistantPanel {
             cancel: run.cancel.clone(),
             share_rows: assistant.share_rows,
             window: self.window,
+            workspace: self.workspace.clone(),
             zoomed: self.snapshot.zoomed,
         };
         let events = cx.spawn(async move |this, cx| {

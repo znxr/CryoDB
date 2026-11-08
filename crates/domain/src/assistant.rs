@@ -88,15 +88,17 @@ pub enum ToolCategory {
     Read,
     Write,
     Export,
+    Diagram,
     Docs,
 }
 
 impl ToolCategory {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Schema,
         Self::Read,
         Self::Write,
         Self::Export,
+        Self::Diagram,
         Self::Docs,
     ];
 
@@ -106,6 +108,7 @@ impl ToolCategory {
             Self::Read => "Read",
             Self::Write => "Write",
             Self::Export => "Export",
+            Self::Diagram => "Diagram",
             Self::Docs => "Docs",
         }
     }

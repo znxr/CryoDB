@@ -58,16 +58,16 @@ fn tools_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) ->
             let panel = panel.clone();
             let name = tool.name;
             menu.item(
-                ContextMenuItem::new(tool.title)
+                ContextMenuItem::new(t(tool.title))
                     .icon(if tool.requires_approval {
                         IconName::Shield
                     } else {
                         tool_icon(tool.name, tool.category)
                     })
                     .detail(if tool.requires_approval {
-                        SharedString::from(format!("{} · approval", tool.description))
+                        SharedString::from(ui::tf("{} · approval", &[&t(tool.description)]))
                     } else {
-                        SharedString::from(tool.description)
+                        SharedString::from(t(tool.description))
                     })
                     .checked(enabled.contains(name))
                     .on_click(move |_, cx| {

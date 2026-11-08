@@ -1,6 +1,7 @@
 mod activity_bar;
 mod builtin_actions;
 mod caption_buttons;
+mod diagram_tools;
 mod dock;
 mod dock_view;
 mod item;
@@ -16,6 +17,7 @@ mod title_bar;
 mod window_frame;
 mod workspace;
 
+pub use diagram_tools::{DiagramToolCall, DiagramToolHandler, diagram_tools, set_diagram_tools};
 pub use item::{Item, ItemEvent, ItemHandle, ItemState, ItemStatus, StateIndicator, TabContent};
 pub use layout::PANEL_FOOTER_HEIGHT;
 pub use modal_layer::ModalPlacement;

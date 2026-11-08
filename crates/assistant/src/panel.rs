@@ -360,6 +360,12 @@ impl AssistantPanel {
         next: Option<ConnectionId>,
         cx: &mut Context<Self>,
     ) {
+        if self
+            .active_thread()
+            .is_some_and(|thread| self.run_of_thread(thread.id).is_some())
+        {
+            return;
+        }
         let draft = self.composer.read(cx).text().to_string();
         if draft.trim().is_empty() {
             self.drafts.remove(&previous);

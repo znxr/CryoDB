@@ -57,21 +57,21 @@ pub struct SchemaDiagram {
     pub(crate) schema: Option<String>,
     pub(crate) tables: Vec<DiagramTable>,
     pub(crate) edit: crate::edit::EditState,
-    edges: Vec<DiagramEdge>,
-    positions: Vec<(f32, f32)>,
-    loading: Option<(usize, usize)>,
-    error: Option<SharedString>,
-    truncated: usize,
+    pub(crate) edges: Vec<DiagramEdge>,
+    pub(crate) positions: Vec<(f32, f32)>,
+    pub(crate) loading: Option<(usize, usize)>,
+    pub(crate) error: Option<SharedString>,
+    pub(crate) truncated: usize,
     pan: Point<Pixels>,
-    zoom: f32,
-    fitted: bool,
-    viewport: Rc<Cell<Bounds<Pixels>>>,
+    pub(crate) zoom: f32,
+    pub(crate) fitted: bool,
+    pub(crate) viewport: Rc<Cell<Bounds<Pixels>>>,
     drag: Option<Drag>,
-    hovered: Option<usize>,
+    pub(crate) hovered: Option<usize>,
     hit: usize,
-    current: Option<(usize, Option<usize>)>,
-    annotations: Vec<Annotation>,
-    hidden: Vec<String>,
+    pub(crate) current: Option<(usize, Option<usize>)>,
+    pub(crate) annotations: Vec<Annotation>,
+    pub(crate) hidden: Vec<String>,
     view: Option<String>,
     views: Vec<String>,
     pub(crate) structures: Vec<TableStructure>,
@@ -82,6 +82,7 @@ pub struct SchemaDiagram {
     search: Entity<TextInput>,
     task: Option<Task<()>>,
     focus_handle: FocusHandle,
+    pub(crate) focus_request: Option<Vec<usize>>,
 }
 
 impl EventEmitter<ItemEvent> for SchemaDiagram {}
@@ -303,6 +304,7 @@ impl SchemaDiagram {
             search,
             task: None,
             focus_handle: cx.focus_handle(),
+            focus_request: None,
         };
         this.load(cx);
         this
@@ -584,7 +586,7 @@ impl SchemaDiagram {
         self.hovered = None;
     }
 
-    fn save_annotations(&self, cx: &mut App) {
+    pub(crate) fn save_annotations(&self, cx: &mut App) {
         let storage = Session::global(cx).read(cx).storage().clone();
         let mut notes: NotesStore = storage.load_diagram_notes::<NotesStore>().value;
         if self.annotations.is_empty() && self.hidden.is_empty() && self.view.is_none() {
@@ -755,7 +757,7 @@ impl SchemaDiagram {
         }
     }
 
-    fn save_layout(&self, cx: &mut App) {
+    pub(crate) fn save_layout(&self, cx: &mut App) {
         let storage = Session::global(cx).read(cx).storage().clone();
         let mut saved: Saved = storage.load_diagrams::<Saved>().value;
         let entry: BTreeMap<String, (f32, f32)> = self
@@ -782,7 +784,7 @@ impl SchemaDiagram {
         cx.notify();
     }
 
-    fn world_bounds(&self, only: Option<&[usize]>) -> (f32, f32, f32, f32) {
+    pub(crate) fn world_bounds(&self, only: Option<&[usize]>) -> (f32, f32, f32, f32) {
         if self.tables.is_empty() {
             return (0., 0., 1., 1.);
         }
@@ -809,7 +811,7 @@ impl SchemaDiagram {
         self.fit_to(None);
     }
 
-    fn fit_to(&mut self, only: Option<&[usize]>) {
+    pub(crate) fn fit_to(&mut self, only: Option<&[usize]>) {
         let viewport = self.viewport.get();
         if viewport.size.width <= px(0.) || self.tables.is_empty() {
             return;
@@ -1184,6 +1186,13 @@ impl SchemaDiagram {
 
     fn render_canvas(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let colors = cx.theme().colors;
+        if let Some(only) = self.focus_request.take() {
+            if self.viewport.get().size.width > px(0.) {
+                self.fit_to(Some(&only));
+            } else {
+                self.focus_request = Some(only);
+            }
+        }
         if !self.fitted {
             self.fit();
         }
@@ -2168,9 +2177,12 @@ impl SchemaDiagram {
 impl Render for SchemaDiagram {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = cx.theme().colors;
-        if !self.fitted && !self.tables.is_empty() && self.loading.is_none() {
+        if (!self.fitted || self.focus_request.is_some())
+            && !self.tables.is_empty()
+            && self.loading.is_none()
+        {
             cx.on_next_frame(window, |this, _, cx| {
-                if !this.fitted {
+                if !this.fitted || this.focus_request.is_some() {
                     cx.notify();
                 }
             });

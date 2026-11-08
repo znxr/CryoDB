@@ -100,7 +100,7 @@ of the new design for real. No design feature is dropped.
 - [x] Schema diagram: ER canvas per schema or connection, crow's foot, pan/zoom, minimap,
   auto layout (related tables grouped in layers), drag tables with saved positions,
   find a table, double-click/menu to open data or structure, export SVG
-  - [ ] Areas, notes, editing (tables, columns, composite FKs), PNG export, AI diagram agent
+  - [x] Areas, notes, editing (tables, columns, composite FKs), PNG export, AI diagram agent
 - [x] Onboarding on first run (theme, accent, density, add a connection or import from CryoDB) and "What's new" after updates from CHANGELOG.md (also in the command palette); language picker waits for translations
 - [x] Translations: Spanish, Portuguese, Russian, Japanese (Settings › Appearance › Language, System default; ~1,080 interface strings)
   - [ ] Dynamic messages built with format! (row counts, relative times) are still English
@@ -150,7 +150,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] List saved diagram layouts and views in Settings › Privacy (forget one or all)
 - [x] PNG export, fit to selection, search tables and columns with next/previous
 - [x] One-to-one vs many-to-one relations, constraint names on lines, unique/index markers on columns
-- [ ] AI diagram agent (focus, arrange, areas, notes, schema changes queued for review)
+- [x] AI diagram agent: diagram_open/focus/arrange/area/note/change tools (areas move their tables together when others are in the way; schema changes are validated, drawn as pending changes and only run when the user applies them). Verified live with a local model
 
 ### Settings that are stored but have no effect
 

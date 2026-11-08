@@ -395,7 +395,7 @@ impl SchemaDiagram {
         })
     }
 
-    fn table_ddl(&self, key: &str) -> String {
+    pub(crate) fn table_ddl(&self, key: &str) -> String {
         self.simulated_table(key)
             .map(|table| table.ddl.to_string())
             .unwrap_or_default()
@@ -599,7 +599,7 @@ impl SchemaDiagram {
         cx.notify();
     }
 
-    fn schema_for_new(&self) -> String {
+    pub(crate) fn schema_for_new(&self) -> String {
         self.schema
             .clone()
             .or_else(|| self.tables.first().map(|table| table.schema.clone()))
@@ -931,7 +931,11 @@ impl SchemaDiagram {
                 .shadow_md()
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .child(
-                    Label::new(tf("{} pending schema changes", &[&self.edit.pending.len()]))
+                    Label::new(if self.edit.pending.len() == 1 {
+                        String::from(t("1 pending schema change"))
+                    } else {
+                        tf("{} pending schema changes", &[&self.edit.pending.len()])
+                    })
                         .size(LabelSize::Small)
                         .semibold(),
                 )

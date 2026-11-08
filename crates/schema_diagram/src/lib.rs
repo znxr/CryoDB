@@ -1,3 +1,4 @@
+mod agent;
 mod annotations;
 mod edit;
 mod item;
@@ -10,6 +11,7 @@ use gpui::App;
 use workspace::Workspace;
 
 pub fn init(cx: &mut App) {
+    agent::register(cx);
     cx.observe_new(|workspace: &mut Workspace, window, _cx| {
         if window.is_none() {
             return;
