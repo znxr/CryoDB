@@ -95,9 +95,8 @@ of the new design for real. No design feature is dropped.
   - [x] Locked down: empty temp working dir, built-in tools off, user hooks/settings and session history skipped
   - [x] Cryo database tools over a private loopback MCP server (random token URL) with Cryo's approvals and policies (Claude, Codex)
   - [x] CryoDB `local-cli` configs import into the new provider
-  - [x] JSON streaming for OpenCode (verified), Qwen (stream-json), Cursor (stream-json with partial output) and Copilot (JSONL events)
-  - [x] Live check of Codex (tools through the bridge, writes wait for Cryo's approval, denial respected) and Copilot
-  - [ ] Live check of Cursor once it is signed in
+  - [x] Live check of Codex (tools through the bridge, writes wait for Cryo's approval, denial respected)
+  - [x] Local CLI agents are Claude Code and Codex only (OpenCode, Cursor, Qwen and Copilot removed); the model list comes from each CLI (Claude's aliases plus the extra models of the signed-in plan, Codex's model catalog)
 - [x] Schema diagram: ER canvas per schema or connection, crow's foot, pan/zoom, minimap,
   auto layout (related tables grouped in layers), drag tables with saved positions,
   find a table, double-click/menu to open data or structure, export SVG
@@ -173,12 +172,9 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] DB errors sent to the model hide quoted values when row sharing is off
 - [x] Test Connection reuses saved secrets only for the same host, user and tunnel
 - [x] Minimum TLS 1.3 enforced (Postgres, MySQL, MariaDB; hidden for drivers that cannot verify it)
-- [x] OpenCode/Cursor/Qwen agents run with their own shell/write/read tools denied (OpenCode verified live; Cursor and Qwen not run live)
 - [x] Passwords in URL query parameters go to the keyring field
 - [x] Second review (2026-11-08): MongoDB tls=true / SQL Server Encrypt=mandatory verify certificates; production approval compares canonical connection ids and asks for unbound runs; Redis key names and ClickHouse identifiers quoted on open; PostgreSQL forces standard_conforming_strings; MySQL ALTER COLUMN quotes stored defaults; MCP token and system prompt kept out of argv; Codex runs without user config, rules, shell, apps, plugins, browser and web search
-- [ ] OpenCode, Cursor, Qwen and Copilot still receive the conversation as a command-line argument (visible to other local users on shared machines)
 - [x] macOS Apple silicon CI (manual dispatch): debug build, 537 tests and release build pass on macos-15-arm64
-- [ ] Run the app on a real Apple silicon Mac (window, Metal rendering, keyring, file dialogs)
 
 ### Release
 
