@@ -657,7 +657,7 @@ impl ResultsView {
                         .min_h(row_height)
                         .px_1p5()
                         .justify_center()
-                        .bg(colors.editor)
+                        .bg(colors.elevated.opacity(1.))
                         .border_2()
                         .border_color(colors.accent)
                         .rounded_sm()
