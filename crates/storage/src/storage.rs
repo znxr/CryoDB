@@ -11,6 +11,8 @@ use crate::ai_config::{AI_FILE, AI_VERSION, AiConfig};
 const AI_FEEDBACK_FILE: &str = "ai_feedback.json";
 const DIAGRAMS_FILE: &str = "diagrams.json";
 const KEYMAP_FILE: &str = "keymap.json";
+const NOTEBOOKS_FILE: &str = "notebooks.json";
+const NOTEBOOKS_VERSION: u32 = 1;
 const DIAGRAM_NOTES_FILE: &str = "diagram-notes.json";
 const DIAGRAM_NOTES_VERSION: u32 = 1;
 const KEYMAP_VERSION: u32 = 1;
@@ -337,6 +339,14 @@ impl Storage {
 
     pub fn save_diagram_notes<T: Serialize>(&self, notes: &T) -> Result<(), StorageError> {
         self.save_doc(DIAGRAM_NOTES_FILE, DIAGRAM_NOTES_VERSION, notes)
+    }
+
+    pub fn load_notebooks<T: DeserializeOwned + Serialize + Default>(&self) -> Loaded<T> {
+        self.load_doc(NOTEBOOKS_FILE, NOTEBOOKS_VERSION, decode_serde)
+    }
+
+    pub fn save_notebooks<T: Serialize>(&self, notebooks: &T) -> Result<(), StorageError> {
+        self.save_doc(NOTEBOOKS_FILE, NOTEBOOKS_VERSION, notebooks)
     }
 
     pub fn load_keymap<T: DeserializeOwned + Serialize + Default>(&self) -> Loaded<T> {

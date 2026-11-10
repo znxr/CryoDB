@@ -33,5 +33,6 @@ the commit log.
 - Import your connections from DBeaver, DataGrip or TablePlus (without passwords).
 - Generate realistic test rows for a table from its columns and foreign keys.
 - Vim mode for the SQL editor (Settings › Editor).
+- SQL notebooks: notes and queries in one tab, each query with its result, saved automatically and exported as Markdown.
 - Import a CSV, TSV, JSON or Excel file into a new or existing table, with a preview, from the explorer or the command palette.
 - Glass appearance on Omarchy.

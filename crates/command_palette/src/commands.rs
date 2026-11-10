@@ -122,6 +122,18 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::ImportSettings),
     },
     CommandSpec {
+        title: "New notebook",
+        icon: IconName::FileText,
+        keywords: "sql notebook cells notes report analysis markdown",
+        build: || Box::new(ws::NewNotebook),
+    },
+    CommandSpec {
+        title: "Open the latest notebook",
+        icon: IconName::FileText,
+        keywords: "sql notebook cells notes report recent",
+        build: || Box::new(ws::OpenNotebook { id: None }),
+    },
+    CommandSpec {
         title: "Compare schemas",
         icon: IconName::GitCompare,
         keywords: "diff migration script alter tables columns indexes sync structure",

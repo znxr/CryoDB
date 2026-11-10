@@ -30,6 +30,7 @@ actions!(
         ImportConnections,
         ImportConnectionsFile,
         ExportSettings,
+        NewNotebook,
         ImportSettings,
     ]
 );
@@ -68,6 +69,12 @@ pub struct TransferData {
 pub struct ImportData {
     pub connection: Option<ConnectionId>,
     pub table: Option<SharedString>,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct OpenNotebook {
+    pub id: Option<u32>,
 }
 
 #[derive(Clone, PartialEq, Debug, Action)]

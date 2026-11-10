@@ -41,6 +41,7 @@ fn main() {
         roles::init(cx);
         activity::init(cx);
         backup::init(cx);
+        notebook::init(cx);
         schema_diagram::init(cx);
         onboarding::init(cx);
         notifications::init(cx);

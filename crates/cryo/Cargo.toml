@@ -28,6 +28,7 @@ transfer.workspace = true
 roles.workspace = true
 activity.workspace = true
 backup.workspace = true
+notebook.workspace = true
 schema_diagram.workspace = true
 onboarding.workspace = true
 theme.workspace = true
