@@ -68,6 +68,12 @@ pub struct ImportData {
 
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = workspace, no_json)]
+pub struct ServerActivity {
+    pub connection: Option<ConnectionId>,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
 pub struct ManageRoles {
     pub connection: ConnectionId,
 }

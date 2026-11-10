@@ -1,6 +1,7 @@
 use actions::workspace::{
     CompareTable, EditConnection, ImportData, ManageRoles, OpenDiagram, OpenSql, OpenStructure,
-    OpenStructureAt, OpenTable, SemanticSearchDatabase, StructureFocus, TransferData,
+    OpenStructureAt, OpenTable, SemanticSearchDatabase, ServerActivity, StructureFocus,
+    TransferData,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
@@ -141,6 +142,18 @@ fn connection_menu(
             t("Semantic search…"),
             Some(IconName::Sparkles),
             SemanticSearchDatabase { connection: id }.boxed_clone(),
+        )
+    } else {
+        menu
+    };
+    let menu = if session::activity::supports_activity(target.driver) {
+        menu.action(
+            t("Server activity…"),
+            Some(IconName::Activity),
+            ServerActivity {
+                connection: Some(id),
+            }
+            .boxed_clone(),
         )
     } else {
         menu

@@ -194,7 +194,7 @@ What daily-use clients have that Cryo still lacked.
 - [x] Import a CSV, TSV, JSON or Excel file from the app (Transfer tab mode with a preview and inferred types, explorer menu on connections and tables, command palette); the file picker itself was not driven live
 - [x] SQL editor: undo and redo (typing grouped by word), find and replace (match case, whole word, replace one or all), several cursors (Alt+click, add above or below, select next or all occurrences)
 - [x] Cell viewer (Shift+Enter or the cell menu): wrapped long text, indented JSON, hex dump and image preview for binary values (the whole value is loaded by primary key, up to 16 MB), copy and save to a file
-- [ ] Server monitor: sessions, running queries, locks, cancel or kill
+- [x] Server activity tab (explorer menu, command palette): sessions with state, running time, who blocks whom and the statement; filter, active only, refresh every 3 s; cancel a query or kill a session with a second click, never on read-only connections. PostgreSQL, MySQL and MariaDB checked live (lock waits included); SQL Server and ClickHouse written from their catalogs, not run live
 - [ ] Backup and restore with the engine's own tools (pg_dump, mysqldump, sqlite)
 
 ### Professional

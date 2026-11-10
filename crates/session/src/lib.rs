@@ -1,3 +1,4 @@
+pub mod activity;
 pub mod compare;
 mod connection;
 mod demo;

@@ -86,6 +86,12 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         },
     },
     CommandSpec {
+        title: "Server activity",
+        icon: IconName::Activity,
+        keywords: "sessions processes processlist pg_stat_activity locks blocked kill cancel monitor running queries",
+        build: || Box::new(ws::ServerActivity { connection: None }),
+    },
+    CommandSpec {
         title: "Import data from a file",
         icon: IconName::Upload,
         keywords: "csv tsv json excel xlsx spreadsheet load upload rows table",

@@ -39,6 +39,7 @@ fn main() {
         compare::init(cx);
         transfer::init(cx);
         roles::init(cx);
+        activity::init(cx);
         schema_diagram::init(cx);
         onboarding::init(cx);
         notifications::init(cx);
