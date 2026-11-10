@@ -12,6 +12,7 @@ pub enum DriverKind {
     MongoDb,
     Redis,
     Cassandra,
+    Elasticsearch,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -215,8 +216,20 @@ const CASSANDRA: DriverInfo = driver!(
     WIDE_COLUMN
 );
 
+const ELASTICSEARCH: DriverInfo = driver!(
+    "Elasticsearch",
+    "ES",
+    Document,
+    Sql,
+    Some(9200),
+    "",
+    0xf2c94c,
+    "elasticsearch",
+    NETWORK
+);
+
 impl DriverKind {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Postgres,
         Self::MySql,
         Self::MariaDb,
@@ -229,6 +242,7 @@ impl DriverKind {
         Self::MongoDb,
         Self::Redis,
         Self::Cassandra,
+        Self::Elasticsearch,
     ];
 
     pub const fn info(self) -> &'static DriverInfo {
@@ -245,11 +259,16 @@ impl DriverKind {
             Self::MongoDb => &MONGODB,
             Self::Redis => &REDIS,
             Self::Cassandra => &CASSANDRA,
+            Self::Elasticsearch => &ELASTICSEARCH,
         }
     }
 
     pub const fn name(self) -> &'static str {
         self.info().name
+    }
+
+    pub const fn full_sql(self) -> bool {
+        matches!(self.info().language, QueryLanguage::Sql) && !matches!(self, Self::Elasticsearch)
     }
 
     pub const fn slug(self) -> &'static str {
@@ -266,6 +285,7 @@ impl DriverKind {
             Self::MongoDb => "mongodb",
             Self::Redis => "redis",
             Self::Cassandra => "cassandra",
+            Self::Elasticsearch => "elasticsearch",
         }
     }
 

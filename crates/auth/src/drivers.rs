@@ -59,7 +59,7 @@ pub(crate) fn auth_methods(driver: DriverKind) -> &'static [AuthMethod] {
         DriverKind::ClickHouse => &[Password, NoAuth, Ldap],
         DriverKind::MongoDb => &[Password, NoAuth, Certificate],
         DriverKind::Redis => &[Password, NoAuth, CloudToken],
-        DriverKind::Cassandra => &[Password, NoAuth],
+        DriverKind::Cassandra | DriverKind::Elasticsearch => &[Password, NoAuth],
         DriverKind::Sqlite | DriverKind::DuckDb => &[NoAuth],
     }
 }
@@ -120,6 +120,7 @@ pub(crate) fn default_user(driver: DriverKind) -> &'static str {
         DriverKind::Oracle => "system",
         DriverKind::ClickHouse => "default",
         DriverKind::Cassandra => "cassandra",
+        DriverKind::Elasticsearch => "elastic",
         DriverKind::MongoDb | DriverKind::Redis | DriverKind::Sqlite | DriverKind::DuckDb => "",
     }
 }
@@ -164,6 +165,7 @@ pub(crate) fn startup_placeholder(driver: DriverKind) -> &'static str {
         DriverKind::MongoDb => "db.runCommand({ ping: 1 })",
         DriverKind::Redis => t("CLIENT SETNAME cryo"),
         DriverKind::Cassandra => "CONSISTENCY LOCAL_QUORUM;",
+        DriverKind::Elasticsearch => "SHOW TABLES;",
     }
 }
 

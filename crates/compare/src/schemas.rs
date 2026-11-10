@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use actions::workspace::OpenSql;
-use domain::{ConnectionId, ConnectionStatus, DriverKind, QueryLanguage, TableStructure};
+use domain::{ConnectionId, ConnectionStatus, DriverKind, TableStructure};
 use gpui::{AsyncApp, ClipboardItem, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Task};
 use session::{
     Session,
@@ -134,7 +134,7 @@ impl SchemaCompareItem {
             .read(cx)
             .connections()
             .iter()
-            .filter(|connection| connection.driver.info().language == QueryLanguage::Sql)
+            .filter(|connection| connection.driver.full_sql())
             .map(|connection| {
                 (
                     connection.id,

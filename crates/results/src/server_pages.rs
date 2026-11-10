@@ -1,4 +1,4 @@
-use domain::{NotificationLevel, QueryLanguage, Value};
+use domain::{NotificationLevel, Value};
 use gpui::Task;
 use session::{
     Session,
@@ -73,7 +73,7 @@ impl ResultsView {
     fn paging_driver(&self, cx: &App) -> Option<domain::DriverKind> {
         let id = self.edit.connection?;
         let connection = Session::global(cx).read(cx).connection(id)?;
-        (connection.driver.info().language == QueryLanguage::Sql).then_some(connection.driver)
+        connection.driver.full_sql().then_some(connection.driver)
     }
 
     pub(crate) fn absolute_row(&self, data_row: usize) -> usize {

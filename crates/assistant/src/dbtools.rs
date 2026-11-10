@@ -598,10 +598,10 @@ async fn diagram_tool(
                 Session::global(cx)
                     .read(cx)
                     .connection(id)
-                    .map(|connection| connection.driver.info().language)
+                    .map(|connection| connection.driver.full_sql())
             })
             .map_err(|_| closed())?;
-        if language.is_some_and(|language| language != domain::QueryLanguage::Sql) {
+        if language == Some(false) {
             return Err(String::from(
                 "Schema diagrams are only available for SQL databases.",
             ));

@@ -34,7 +34,7 @@ pub fn redis_quote(text: &str) -> String {
 }
 
 pub fn qualified_ident(driver: DriverKind, schema: &str, table: &str) -> String {
-    if schema.is_empty() {
+    if schema.is_empty() || driver == DriverKind::Elasticsearch {
         quote_ident(driver, table)
     } else {
         format!(

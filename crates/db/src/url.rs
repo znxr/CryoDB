@@ -47,6 +47,7 @@ fn driver_for(scheme: &str) -> Option<DriverKind> {
         "redis" | "rediss" | "valkey" | "valkeys" => Some(DriverKind::Redis),
         "mongodb" | "mongodb+srv" | "mongo" => Some(DriverKind::MongoDb),
         "cassandra" | "scylla" | "scylladb" | "cql" => Some(DriverKind::Cassandra),
+        "elasticsearch" | "elastic" | "opensearch" | "es" => Some(DriverKind::Elasticsearch),
         "oracle" | "oracledb" => Some(DriverKind::Oracle),
         _ => None,
     }

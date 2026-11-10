@@ -1,9 +1,7 @@
 use std::{path::Path, sync::Arc};
 
 use ai::{ChartKind as ArgKind, ExportResultsArgs, ImportFileArgs, ShowChartArgs, ToolResult};
-use domain::{
-    Chart, ChartKind, ChartSeries, NotificationLevel, QueryLanguage, ResultSet, ToolOutput, Value,
-};
+use domain::{Chart, ChartKind, ChartSeries, NotificationLevel, ResultSet, ToolOutput, Value};
 use gpui::{AsyncApp, PathPromptOptions, SharedString};
 use session::{
     db::StatementOutcome,
@@ -142,7 +140,7 @@ pub(crate) async fn import_file(
             "This connection is read-only, so nothing was imported.",
         )));
     }
-    if target.driver.info().language != QueryLanguage::Sql {
+    if !target.driver.full_sql() {
         return Err(String::from(t("Importing files works with SQL databases.")));
     }
     let (schema, table) = split_table(args.schema.as_deref(), &args.table);

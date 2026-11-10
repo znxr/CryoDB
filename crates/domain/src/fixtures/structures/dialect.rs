@@ -26,7 +26,8 @@ impl Dialect {
             | DriverKind::CockroachDb
             | DriverKind::SqlServer
             | DriverKind::Oracle
-            | DriverKind::Cassandra => Self::Postgres,
+            | DriverKind::Cassandra
+            | DriverKind::Elasticsearch => Self::Postgres,
         }
     }
 

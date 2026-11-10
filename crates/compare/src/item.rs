@@ -3,7 +3,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use domain::{ConnectionId, ConnectionStatus, DriverKind, QueryLanguage, ResultSet};
+use domain::{ConnectionId, ConnectionStatus, DriverKind, ResultSet};
 use gpui::{
     AsyncApp, EventEmitter, FocusHandle, Focusable, Task, UniformListScrollHandle, WeakEntity,
 };
@@ -196,7 +196,7 @@ impl TableCompareItem {
             .read(cx)
             .connections()
             .iter()
-            .filter(|connection| connection.driver.info().language == QueryLanguage::Sql)
+            .filter(|connection| connection.driver.full_sql())
             .map(|connection| {
                 (
                     connection.id,

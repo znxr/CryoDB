@@ -57,6 +57,7 @@ icons! {
     Database => "database",
     Download => "download",
     DriverCassandra => "drivers/cassandra",
+    DriverElasticsearch => "drivers/elasticsearch",
     DriverClickHouse => "drivers/clickhouse",
     DriverCockroach => "drivers/cockroach",
     DriverDuckDb => "drivers/duckdb",

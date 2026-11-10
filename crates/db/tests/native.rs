@@ -1164,3 +1164,161 @@ fn redis_sentinel_leads_to_the_master() {
         );
     });
 }
+
+#[test]
+#[ignore = "needs CRYO_TEST_ES_URL with the cryo-orders test index"]
+fn elasticsearch_sql_rest_catalog_and_structure() {
+    let Some(params) = params("CRYO_TEST_ES_URL") else {
+        return;
+    };
+    runtime::block_on(async {
+        let client = Client::connect(params).await.expect("connect");
+        assert!(client.ping().await.is_ok());
+        let version = client.server_version().await.expect("version");
+        assert!(
+            version.to_string().starts_with("Elasticsearch "),
+            "{version}"
+        );
+
+        let outcomes = run_ok(
+            &client,
+            "SELECT customer, total, items, paid, created_at, address.city FROM \"cryo-orders\" ORDER BY items LIMIT 3",
+        )
+        .await;
+        let first = rows(&outcomes[0]);
+        assert_eq!(first.row_count(), 3);
+        let names: Vec<&str> = first.columns().iter().map(|column| &*column.name).collect();
+        assert_eq!(
+            names,
+            [
+                "customer",
+                "total",
+                "items",
+                "paid",
+                "created_at",
+                "address.city"
+            ]
+        );
+        assert_eq!(first.value(0, 0), text("customer-1"));
+        assert_eq!(first.value(0, 1), Value::Float(3.5));
+        assert_eq!(first.value(0, 2), Value::Int(1));
+        assert_eq!(first.value(0, 3), Value::Bool(false));
+        assert_eq!(first.columns()[1].ty, ColumnType::Decimal);
+        assert_eq!(first.columns()[4].ty, ColumnType::Timestamp);
+
+        let counted = run_ok(&client, "SELECT COUNT(*) AS n FROM \"cryo-orders\"").await;
+        assert_eq!(rows(&counted[0]).value(0, 0), Value::Int(25));
+
+        let limited = client
+            .execute(
+                "SELECT items FROM \"cryo-orders\"",
+                ExecuteOptions::default().with_row_limit(Some(10)),
+                CancelToken::new(),
+            )
+            .await
+            .expect("limited");
+        let limited = rows(&limited[0]);
+        assert_eq!(limited.row_count(), 10);
+        assert!(limited.is_truncated());
+
+        let searched = run_ok(
+            &client,
+            "POST /cryo-orders/_search {\"size\": 2, \"query\": {\"term\": {\"paid\": true}}, \"sort\": [{\"items\": \"asc\"}]}",
+        )
+        .await;
+        let hits = rows(&searched[0]);
+        assert_eq!(hits.row_count(), 2);
+        assert_eq!(&*hits.columns()[0].name, "_id");
+        assert!(
+            hits.columns()
+                .iter()
+                .any(|column| &*column.name == "customer")
+        );
+
+        let cat = run_ok(&client, "GET _cat/indices/cryo-orders").await;
+        assert_eq!(rows(&cat[0]).row_count(), 1);
+
+        let blocked = client
+            .execute(
+                "SELECT 1; DELETE /cryo-orders; POST /cryo-orders/_doc {\"a\": 1}; POST /cryo-orders/_count",
+                ExecuteOptions {
+                    continue_on_error: true,
+                    ..ExecuteOptions::read_only()
+                },
+                CancelToken::new(),
+            )
+            .await
+            .expect("read only run");
+        assert!(blocked[0].is_ok());
+        assert_eq!(blocked[1].error(), Some(&DbError::ReadOnlyStatement));
+        assert_eq!(blocked[2].error(), Some(&DbError::ReadOnlyStatement));
+        assert!(blocked[3].is_ok(), "{:?}", blocked[3].error());
+
+        let wrong = run(&client, "SELECT nope FROM \"cryo-orders\"").await;
+        assert!(
+            matches!(wrong[0].error(), Some(DbError::Server { .. })),
+            "{wrong:?}"
+        );
+        let missing = run(&client, "GET /no-such-index-cryo/_search").await;
+        assert!(matches!(missing[0].error(), Some(DbError::Server { .. })));
+
+        let catalog = client.catalog(None).await.expect("catalog");
+        let database = catalog.first().expect("database");
+        let index = find(&database.children, "cryo-orders")
+            .or_else(|| {
+                database
+                    .children
+                    .iter()
+                    .find_map(|group| find(&group.children, "cryo-orders"))
+            })
+            .expect("index in the catalog");
+        assert!(
+            index
+                .children
+                .iter()
+                .any(|column| &*column.name == "address.city")
+        );
+
+        let structure = client
+            .structure("", "cryo-orders")
+            .await
+            .expect("structure");
+        let fields: Vec<&str> = structure
+            .columns
+            .iter()
+            .map(|column| &*column.name)
+            .collect();
+        assert!(fields.contains(&"address.zip") && fields.contains(&"total"));
+        assert_eq!(structure.stats.rows_estimate, 25);
+        assert!(structure.ddl.contains("\"properties\""));
+        assert!(client.structure("", "../_cluster").await.is_err());
+
+        let plan = client
+            .explain("SELECT customer FROM \"cryo-orders\" WHERE paid = true")
+            .await
+            .expect("explain");
+        assert!(plan.text.contains("query"), "{}", plan.text);
+        client.close().await;
+    });
+}
+
+#[test]
+#[ignore = "needs CRYO_TEST_ES_BAD_URL pointing at a secured server with wrong credentials"]
+fn elasticsearch_rejects_wrong_credentials() {
+    let Some(params) = params("CRYO_TEST_ES_BAD_URL") else {
+        return;
+    };
+    runtime::block_on(async {
+        let mut anonymous = params.clone();
+        anonymous.user = None;
+        anonymous.password = None;
+        for attempt in [params, anonymous] {
+            let failed = Client::connect(attempt).await;
+            assert!(
+                matches!(failed, Err(DbError::AuthFailed { .. })),
+                "{:?}",
+                failed.err()
+            );
+        }
+    });
+}

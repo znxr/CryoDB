@@ -7,6 +7,8 @@ mod cassandra;
 mod clickhouse;
 #[cfg(feature = "duckdb")]
 mod duck;
+#[cfg(feature = "elasticsearch")]
+mod elastic;
 #[cfg(feature = "redis")]
 mod kv;
 #[cfg(feature = "mongodb")]
@@ -40,6 +42,8 @@ pub(crate) enum Driver {
     Cassandra(cassandra::Driver),
     #[cfg(feature = "oracle")]
     Oracle(ora::Driver),
+    #[cfg(feature = "elasticsearch")]
+    Elastic(elastic::Driver),
     #[cfg(not(any(
         feature = "sqlserver",
         feature = "clickhouse",
@@ -47,7 +51,8 @@ pub(crate) enum Driver {
         feature = "redis",
         feature = "mongodb",
         feature = "cassandra",
-        feature = "oracle"
+        feature = "oracle",
+        feature = "elasticsearch"
     )))]
     Never(std::convert::Infallible),
 }
@@ -67,6 +72,8 @@ pub(crate) enum Conn {
     Cassandra(cassandra::Conn),
     #[cfg(feature = "oracle")]
     Oracle(ora::Conn),
+    #[cfg(feature = "elasticsearch")]
+    Elastic(elastic::Conn),
     #[cfg(not(any(
         feature = "sqlserver",
         feature = "clickhouse",
@@ -74,7 +81,8 @@ pub(crate) enum Conn {
         feature = "redis",
         feature = "mongodb",
         feature = "cassandra",
-        feature = "oracle"
+        feature = "oracle",
+        feature = "elasticsearch"
     )))]
     Never(std::convert::Infallible),
 }
@@ -96,6 +104,8 @@ macro_rules! each {
             Driver::Cassandra($driver) => $body,
             #[cfg(feature = "oracle")]
             Driver::Oracle($driver) => $body,
+            #[cfg(feature = "elasticsearch")]
+            Driver::Elastic($driver) => $body,
             #[cfg(not(any(
                 feature = "sqlserver",
                 feature = "clickhouse",
@@ -103,7 +113,8 @@ macro_rules! each {
                 feature = "redis",
                 feature = "mongodb",
                 feature = "cassandra",
-                feature = "oracle"
+                feature = "oracle",
+                feature = "elasticsearch"
             )))]
             Driver::Never(never) => match *never {},
         }
@@ -126,6 +137,8 @@ pub(crate) fn supports(driver: DriverKind) -> bool {
         DriverKind::Cassandra,
         #[cfg(feature = "oracle")]
         DriverKind::Oracle,
+        #[cfg(feature = "elasticsearch")]
+        DriverKind::Elasticsearch,
     ];
     compiled.contains(&driver)
 }
@@ -151,6 +164,8 @@ impl Driver {
                 .map(Self::Cassandra),
             #[cfg(feature = "oracle")]
             DriverKind::Oracle => ora::Driver::connect(params).await.map(Self::Oracle),
+            #[cfg(feature = "elasticsearch")]
+            DriverKind::Elasticsearch => elastic::Driver::connect(params).await.map(Self::Elastic),
             other => Err(DbError::UnsupportedDriver(other)),
         }
     }
@@ -225,6 +240,8 @@ impl Driver {
             Self::Cassandra(driver) => driver.session().await.map(Conn::Cassandra),
             #[cfg(feature = "oracle")]
             Self::Oracle(driver) => driver.session().await.map(Conn::Oracle),
+            #[cfg(feature = "elasticsearch")]
+            Self::Elastic(driver) => driver.session().await.map(Conn::Elastic),
             #[cfg(not(any(
                 feature = "sqlserver",
                 feature = "clickhouse",
@@ -232,7 +249,8 @@ impl Driver {
                 feature = "redis",
                 feature = "mongodb",
                 feature = "cassandra",
-                feature = "oracle"
+                feature = "oracle",
+                feature = "elasticsearch"
             )))]
             Self::Never(never) => match *never {},
         }
@@ -302,6 +320,14 @@ impl Driver {
                 };
                 driver.execute(conn, script, options, cancel).await
             }
+            #[cfg(feature = "elasticsearch")]
+            Self::Elastic(driver) => {
+                let conn = match conn {
+                    Some(Conn::Elastic(conn)) => Some(conn),
+                    _ => None,
+                };
+                driver.execute(conn, script, options, cancel).await
+            }
             #[cfg(not(any(
                 feature = "sqlserver",
                 feature = "clickhouse",
@@ -309,7 +335,8 @@ impl Driver {
                 feature = "redis",
                 feature = "mongodb",
                 feature = "cassandra",
-                feature = "oracle"
+                feature = "oracle",
+                feature = "elasticsearch"
             )))]
             Self::Never(never) => {
                 let _ = (conn, script, options, cancel);

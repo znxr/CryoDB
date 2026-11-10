@@ -13,10 +13,22 @@ pub mod drivers {
     pub const MONGODB: &str = "mongodb";
     pub const REDIS: &str = "redis";
     pub const CASSANDRA: &str = "cassandra";
+    pub const ELASTICSEARCH: &str = "elasticsearch";
 
-    pub const ALL: [&str; 12] = [
-        POSTGRES, MYSQL, MARIADB, SQLITE, SQL_SERVER, ORACLE, COCKROACH, CLICKHOUSE, DUCKDB,
-        MONGODB, REDIS, CASSANDRA,
+    pub const ALL: [&str; 13] = [
+        POSTGRES,
+        MYSQL,
+        MARIADB,
+        SQLITE,
+        SQL_SERVER,
+        ORACLE,
+        COCKROACH,
+        CLICKHOUSE,
+        DUCKDB,
+        MONGODB,
+        REDIS,
+        CASSANDRA,
+        ELASTICSEARCH,
     ];
 
     pub fn default_port(driver: &str) -> Option<u16> {
@@ -30,6 +42,7 @@ pub mod drivers {
             MONGODB => Some(27017),
             REDIS => Some(6379),
             CASSANDRA => Some(9042),
+            ELASTICSEARCH => Some(9200),
             _ => None,
         }
     }

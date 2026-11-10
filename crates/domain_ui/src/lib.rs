@@ -23,6 +23,7 @@ pub fn driver_icon(driver: DriverKind) -> IconName {
         DriverKind::MongoDb => IconName::DriverMongoDb,
         DriverKind::Redis => IconName::DriverRedis,
         DriverKind::Cassandra => IconName::DriverCassandra,
+        DriverKind::Elasticsearch => IconName::DriverElasticsearch,
     }
 }
 

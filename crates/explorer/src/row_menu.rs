@@ -100,7 +100,7 @@ fn connection_menu(
             ),
     };
     let current = target.environment;
-    let sql = target.language() == QueryLanguage::Sql;
+    let sql = target.driver.full_sql();
     let menu = menu.entry(t("Refresh"), Some(IconName::Refresh), refresh(explorer));
     let menu = if sql {
         menu.action(
@@ -273,7 +273,7 @@ fn container_menu(
         Some(create) => menu.item(create),
         None => menu,
     };
-    let diagram = target.language() == QueryLanguage::Sql
+    let diagram = target.driver.full_sql()
         && matches!(target.kind, Some(ObjectKind::Schema | ObjectKind::Database));
     let menu = if diagram {
         menu.action(
@@ -308,6 +308,18 @@ fn sql_name(target: &RowTarget, name: &str, cx: &App) -> String {
 
 fn destructive_sql(target: &RowTarget, kind: ObjectKind, truncate: bool, cx: &App) -> String {
     let name = &target.name;
+    if target.driver == DriverKind::Elasticsearch {
+        let plain = name
+            .chars()
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '-' | '_' | '.'));
+        return match (plain, truncate) {
+            (false, _) => String::new(),
+            (true, true) => {
+                format!("POST /{name}/_delete_by_query {{\"query\": {{\"match_all\": {{}}}}}}")
+            }
+            (true, false) => format!("DELETE /{name}"),
+        };
+    }
     match target.language() {
         QueryLanguage::MongoQuery if truncate => {
             format!("db.getCollection({:?}).deleteMany({{}})", name.as_ref())
@@ -413,7 +425,7 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             }
             .boxed_clone(),
         );
-    let menu = if kind == ObjectKind::Table && target.language() == QueryLanguage::Sql {
+    let menu = if kind == ObjectKind::Table && target.driver.full_sql() {
         [10usize, 100, 1_000]
             .into_iter()
             .fold(menu, |menu, rows| {

@@ -5,9 +5,10 @@ edition.workspace = true
 publish.workspace = true
 
 [features]
-default = ["sqlserver", "clickhouse", "duckdb", "redis", "mongodb", "cassandra"]
+default = ["sqlserver", "clickhouse", "duckdb", "redis", "mongodb", "cassandra", "elasticsearch"]
 sqlserver = ["dep:tiberius", "dep:tokio-util", "tokio/net"]
 clickhouse = ["dep:reqwest"]
+elasticsearch = ["dep:reqwest"]
 duckdb = ["dep:duckdb"]
 redis = ["dep:redis"]
 mongodb = ["dep:mongodb"]

@@ -17,7 +17,8 @@ pub fn begin_statement(driver: DriverKind) -> Option<&'static str> {
         | DriverKind::ClickHouse
         | DriverKind::MongoDb
         | DriverKind::Redis
-        | DriverKind::Cassandra => None,
+        | DriverKind::Cassandra
+        | DriverKind::Elasticsearch => None,
     }
 }
 

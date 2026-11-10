@@ -10,7 +10,7 @@ the commit log.
 
 ### Added
 
-- PostgreSQL, MySQL, MariaDB, SQLite, CockroachDB, SQL Server, ClickHouse, DuckDB, MongoDB, Redis and Cassandra connections, with read-only sessions and a "Connect read-only" option on every connection.
+- PostgreSQL, MySQL, MariaDB, SQLite, CockroachDB, SQL Server, ClickHouse, DuckDB, MongoDB, Redis, Cassandra and Elasticsearch connections, with read-only sessions and a "Connect read-only" option on every connection.
 - Edit cells, insert, duplicate and delete rows, then save everything in one transaction. Undo and redo your pending changes.
 - Large results load page by page from the server. Sorting and filters run on the server too, with any/all matching and raw SQL conditions.
 - Compare a table with the same table on another connection and open the SQL that makes them match.

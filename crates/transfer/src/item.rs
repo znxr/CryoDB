@@ -6,7 +6,7 @@ use std::{
     },
 };
 
-use domain::{ConnectionId, DriverKind, Environment, QueryLanguage};
+use domain::{ConnectionId, DriverKind, Environment};
 use gpui::{EventEmitter, FocusHandle, Focusable, Task};
 use session::{Session, import::ImportTable};
 use ui::prelude::*;
@@ -177,7 +177,7 @@ impl TransferItem {
             .read(cx)
             .connections()
             .iter()
-            .filter(|connection| connection.driver.info().language == QueryLanguage::Sql)
+            .filter(|connection| connection.driver.full_sql())
             .map(|connection| {
                 (
                     connection.id,
