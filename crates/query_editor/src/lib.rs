@@ -16,6 +16,7 @@ mod sql;
 mod target;
 mod toolbar;
 mod transaction;
+mod vim;
 mod workspace_actions;
 
 pub use query_item::QueryItem;

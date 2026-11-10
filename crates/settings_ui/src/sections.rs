@@ -148,6 +148,15 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
             }),
         )
         .reset(|s| s.editor.uppercase_keywords = EditorSettings::default().uppercase_keywords),
+        SettingRow::new(
+            "editor.vim_mode",
+            t("Vim mode"),
+            t("Edit with Vim's normal, insert and visual modes: motions, counts, d c y with p, u and Ctrl+R, and / to search."),
+            switch("vim-mode", editor.vim_mode, |s| {
+                s.editor.vim_mode = !s.editor.vim_mode
+            }),
+        )
+        .reset(|s| s.editor.vim_mode = EditorSettings::default().vim_mode),
     ]
 }
 

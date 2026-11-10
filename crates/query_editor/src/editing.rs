@@ -248,6 +248,45 @@ impl QueryItem {
             self.cancel_confirm(cx);
             return;
         }
+        if crate::editor_settings(cx).vim_mode
+            && !modifiers.alt
+            && !modifiers.platform
+            && !modifiers.function
+            && self.completion.is_none()
+            && self.ghost_text().is_none()
+        {
+            let named = matches!(
+                keystroke.key.as_str(),
+                "escape" | "left" | "right" | "up" | "down" | "home" | "end" | "backspace"
+            );
+            let key = match keystroke.key_char.as_deref() {
+                Some(typed) if !named && !modifiers.control => typed.to_string(),
+                _ => keystroke.key.clone(),
+            };
+            let insert_arrows = self.vim.mode == crate::vim::VimMode::Insert && key != "escape";
+            if !insert_arrows {
+                self.document.clear_extra();
+                let outcome = self.vim.key(&mut self.document, &key, modifiers.control);
+                if outcome.handled {
+                    match outcome.action {
+                        Some(crate::vim::VimAction::Undo) => self.undo(cx),
+                        Some(crate::vim::VimAction::Redo) => self.redo(cx),
+                        Some(crate::vim::VimAction::Find) => self.pending_find = true,
+                        Some(crate::vim::VimAction::FindNext) => self.find_step(true, cx),
+                        Some(crate::vim::VimAction::FindPrevious) => self.find_step(false, cx),
+                        None if outcome.edited => self.edited(cx),
+                        None => self.cursor_moved(cx),
+                    }
+                    cx.stop_propagation();
+                    cx.notify();
+                    return;
+                }
+                if self.vim.mode != crate::vim::VimMode::Insert && !modifiers.control {
+                    cx.stop_propagation();
+                    return;
+                }
+            }
+        }
         if (modifiers.control || modifiers.platform) && !modifiers.alt && !modifiers.function {
             match keystroke.key.as_str() {
                 "home" => self.move_and_refresh(extend, |doc| doc.move_document_start(), cx),

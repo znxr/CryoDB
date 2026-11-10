@@ -1835,5 +1835,7 @@
  "Import connections from DBeaver, DataGrip or TablePlus": "Importar conexões do DBeaver, DataGrip ou TablePlus",
  "Import connections from a file": "Importar conexões de um arquivo",
  "Generate {} test rows…": "Gerar {} linhas de teste…",
- "Couldn't generate test rows": "Não foi possível gerar linhas de teste"
+ "Couldn't generate test rows": "Não foi possível gerar linhas de teste",
+ "Vim mode": "Modo Vim",
+ "Edit with Vim's normal, insert and visual modes: motions, counts, d c y with p, u and Ctrl+R, and / to search.": "Edite com os modos normal, inserção e visual do Vim: movimentos, contadores, d c y com p, u e Ctrl+R, e / para pesquisar."
 }

@@ -70,6 +70,7 @@ impl From<&Settings> for StoredSettings {
                 ai_completions: editor.ai_completions,
                 cli_completions: editor.cli_completions,
                 uppercase_keywords: editor.uppercase_keywords,
+                vim_mode: editor.vim_mode,
             },
             results: ResultsSection {
                 page_size: results.page_size,
@@ -144,6 +145,7 @@ impl From<StoredSettings> for Settings {
                 ai_completions: editor.ai_completions,
                 cli_completions: editor.cli_completions,
                 uppercase_keywords: editor.uppercase_keywords,
+                vim_mode: editor.vim_mode,
             },
             results: ResultsSettings {
                 page_size: if results.page_size == 0 {

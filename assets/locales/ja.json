@@ -1835,5 +1835,7 @@
  "Import connections from DBeaver, DataGrip or TablePlus": "DBeaver・DataGrip・TablePlus から接続をインポート",
  "Import connections from a file": "ファイルから接続をインポート",
  "Generate {} test rows…": "テスト行を {} 件生成…",
- "Couldn't generate test rows": "テスト行を生成できませんでした"
+ "Couldn't generate test rows": "テスト行を生成できませんでした",
+ "Vim mode": "Vim モード",
+ "Edit with Vim's normal, insert and visual modes: motions, counts, d c y with p, u and Ctrl+R, and / to search.": "Vim のノーマル・挿入・ビジュアルモードで編集します。モーション、カウント、d c y と p、u と Ctrl+R、/ で検索。"
 }

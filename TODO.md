@@ -215,7 +215,9 @@ What daily-use clients have that Cryo still lacked.
 - [x] Import connections from DBeaver (data-sources.json), DataGrip (dataSources.xml) and TablePlus (Connections.plist): found in their usual folders or picked as a file, with host, port, database, user, environment, folder and SSH tunnel; passwords are never imported. DBeaver checked live; DataGrip and TablePlus covered by fixtures written from their documented formats, not by files from a real install
 - [x] Test data generator (table menu: 10, 100 or 1,000 rows): values follow each column's type and name (emails, names, prices, dates, UUIDs), unique columns stay unique, serial columns are left to the server, numeric keys continue after the current maximum and foreign keys take existing values from the table they point to. The INSERT script opens in an editor for review; the generator has tests, the menu flow was not driven live
 - [ ] SQL notebooks
-- [ ] Vim mode; settings sync
+- [x] Vim mode (Settings › Editor): normal, insert, visual and visual-line modes; h j k l w b e 0 ^ $ gg G with counts; d c y with motions and doubled for lines, x D C J r p P; i a I A o O; u and Ctrl+R on the editor's undo history; / n N on the find bar; block cursor and a mode label. Checked live
+- [ ] Vim: text objects (iw, i", ip), f t ; , . repeat, marks and registers
+- [ ] Settings sync
 
 ## Later
 

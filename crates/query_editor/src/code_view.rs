@@ -56,6 +56,7 @@ pub(crate) struct CodeView {
     ghost: Option<SharedString>,
     line_numbers: bool,
     active_line: bool,
+    block_cursor: bool,
     wrap: Option<WrapState>,
 }
 
@@ -281,6 +282,7 @@ impl CodeView {
             ghost: None,
             line_numbers: true,
             active_line: true,
+            block_cursor: false,
             wrap: None,
         }
     }
@@ -297,6 +299,11 @@ impl CodeView {
 
     pub fn active_line(mut self, highlight: bool) -> Self {
         self.active_line = highlight;
+        self
+    }
+
+    pub fn block_cursor(mut self, block: bool) -> Self {
+        self.block_cursor = block;
         self
     }
 
@@ -441,6 +448,7 @@ impl RenderOnce for CodeView {
         };
         let line_numbers = self.line_numbers;
         let highlight_active = self.active_line;
+        let block_cursor = self.block_cursor;
 
         let cols = self.wrap.as_ref().and_then(|wrap| {
             let width = wrap.width.get();
@@ -591,9 +599,13 @@ impl RenderOnce for CodeView {
                                             .absolute()
                                             .top(px(2.))
                                             .left(column_offset)
-                                            .w(px(2.))
+                                            .w(if block_cursor { char_width } else { px(2.) })
                                             .h(line_height * 0.8)
-                                            .bg(cursor_color),
+                                            .bg(if block_cursor {
+                                                cursor_color.opacity(0.45)
+                                            } else {
+                                                cursor_color
+                                            }),
                                     )
                                 })
                                 .when_some(ghost.clone().filter(|_| cursor_here), |this, ghost| {
@@ -660,8 +672,14 @@ impl RenderOnce for CodeView {
             .id("code-view")
             .key_context("QueryEditor")
             .track_focus(&self.focus)
-            .on_key_down(move |event, _, cx| {
-                item.update(cx, |item, cx| item.handle_key(event, cx)).ok();
+            .on_key_down(move |event, window, cx| {
+                item.update(cx, |item, cx| {
+                    item.handle_key(event, cx);
+                    if std::mem::take(&mut item.pending_find) {
+                        item.open_find(false, window, cx);
+                    }
+                })
+                .ok();
             })
             .on_action(move |_: &Copy, _, cx| {
                 copy.update(cx, |item, cx| item.copy(cx)).ok();

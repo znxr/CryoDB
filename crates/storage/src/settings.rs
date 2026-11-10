@@ -72,6 +72,7 @@ pub struct EditorSection {
     pub ai_completions: bool,
     pub cli_completions: bool,
     pub uppercase_keywords: bool,
+    pub vim_mode: bool,
 }
 
 impl Default for EditorSection {
@@ -87,6 +88,7 @@ impl Default for EditorSection {
             ai_completions: false,
             cli_completions: false,
             uppercase_keywords: true,
+            vim_mode: false,
         }
     }
 }

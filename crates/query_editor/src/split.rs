@@ -182,6 +182,7 @@ impl QueryItem {
         .flash(self.flash.clone())
         .completion(self.completion.as_ref().map(CompletionView::new))
         .wrap(editor.word_wrap.then(|| self.wrap.clone()))
+        .block_cursor(editor.vim_mode && self.vim.block_cursor())
         .line_numbers(editor.line_numbers)
         .active_line(editor.highlight_active_line);
         v_flex()
@@ -190,7 +191,24 @@ impl QueryItem {
             .min_h_0()
             .w_full()
             .children(find_bar)
-            .child(div().flex_1().min_h_0().w_full().child(code))
+            .child(
+                div()
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .child(code)
+                    .when(editor.vim_mode, |this| {
+                        this.child(
+                            div().absolute().bottom_1().right_3().child(
+                                Label::new(self.vim.mode.label())
+                                    .size(LabelSize::XSmall)
+                                    .mono()
+                                    .color(Color::Muted),
+                            ),
+                        )
+                    }),
+            )
             .context_menu(move |menu, _, cx| {
                 let menu = menu
                     .header(ui::tf("Line {}", &[&line]))

@@ -1835,5 +1835,7 @@
  "Import connections from DBeaver, DataGrip or TablePlus": "Импортировать подключения из DBeaver, DataGrip или TablePlus",
  "Import connections from a file": "Импортировать подключения из файла",
  "Generate {} test rows…": "Сгенерировать {} тестовых строк…",
- "Couldn't generate test rows": "Не удалось сгенерировать тестовые строки"
+ "Couldn't generate test rows": "Не удалось сгенерировать тестовые строки",
+ "Vim mode": "Режим Vim",
+ "Edit with Vim's normal, insert and visual modes: motions, counts, d c y with p, u and Ctrl+R, and / to search.": "Редактирование в режимах Vim (обычный, вставка, визуальный): перемещения, счётчики, d c y с p, u и Ctrl+R, / для поиска."
 }

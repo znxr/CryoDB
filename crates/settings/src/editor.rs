@@ -12,6 +12,7 @@ pub struct EditorSettings {
     pub ai_completions: bool,
     pub cli_completions: bool,
     pub uppercase_keywords: bool,
+    pub vim_mode: bool,
 }
 
 impl Default for EditorSettings {
@@ -27,6 +28,7 @@ impl Default for EditorSettings {
             ai_completions: false,
             cli_completions: false,
             uppercase_keywords: true,
+            vim_mode: false,
         }
     }
 }
