@@ -1825,5 +1825,13 @@
  "Transfer, import, compare schemas, backup, activity, roles or a connection form": "転送、インポート、スキーマ比較、バックアップ、アクティビティ、ロール、接続フォーム",
  "Keep a query in Saved queries": "クエリを「保存済みクエリ」に保存",
  "Search history": "履歴を検索",
- "Find statements you ran before": "以前に実行したステートメントを検索"
+ "Find statements you ran before": "以前に実行したステートメントを検索",
+ "{} added, {} were already here": "{} 件を追加、{} 件は登録済み",
+ "{} could not be read": "{} 件は読み取れませんでした",
+ "Passwords are not imported; Cryo asks for them on first connect.": "パスワードはインポートされません。初回接続時に Cryo が尋ねます。",
+ "Connections imported from {}": "{} から接続をインポートしました",
+ "Couldn't import the connections": "接続をインポートできませんでした",
+ "No DBeaver, DataGrip or TablePlus connections were found on this computer. Pick their connections file instead.": "このコンピューターに DBeaver・DataGrip・TablePlus の接続は見つかりませんでした。接続ファイルを選択してください。",
+ "Import connections from DBeaver, DataGrip or TablePlus": "DBeaver・DataGrip・TablePlus から接続をインポート",
+ "Import connections from a file": "ファイルから接続をインポート"
 }

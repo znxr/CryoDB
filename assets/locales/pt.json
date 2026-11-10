@@ -1825,5 +1825,13 @@
  "Transfer, import, compare schemas, backup, activity, roles or a connection form": "Transferir, importar, comparar esquemas, backup, atividade, funções ou um formulário de conexão",
  "Keep a query in Saved queries": "Mantém uma consulta em Consultas salvas",
  "Search history": "Pesquisar no histórico",
- "Find statements you ran before": "Encontra instruções que você executou antes"
+ "Find statements you ran before": "Encontra instruções que você executou antes",
+ "{} added, {} were already here": "{} adicionadas, {} já existiam",
+ "{} could not be read": "{} não puderam ser lidas",
+ "Passwords are not imported; Cryo asks for them on first connect.": "As senhas não são importadas; o Cryo as pede na primeira conexão.",
+ "Connections imported from {}": "Conexões importadas de {}",
+ "Couldn't import the connections": "Não foi possível importar as conexões",
+ "No DBeaver, DataGrip or TablePlus connections were found on this computer. Pick their connections file instead.": "Nenhuma conexão do DBeaver, DataGrip ou TablePlus foi encontrada neste computador. Escolha o arquivo de conexões.",
+ "Import connections from DBeaver, DataGrip or TablePlus": "Importar conexões do DBeaver, DataGrip ou TablePlus",
+ "Import connections from a file": "Importar conexões de um arquivo"
 }

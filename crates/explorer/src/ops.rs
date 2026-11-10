@@ -1,7 +1,7 @@
 use domain::{ConnectionId, Environment, NotificationLevel};
 use gpui::{App, ClipboardItem};
 use session::Session;
-use ui::tf;
+use ui::{t, tf};
 
 pub(crate) fn copy_text(text: impl Into<String>, cx: &mut App) {
     cx.write_to_clipboard(ClipboardItem::new_string(text.into()));
@@ -79,4 +79,43 @@ pub(crate) fn copy_url(id: ConnectionId, cx: &mut App) {
     if let Some(url) = url {
         copy_text(url, cx);
     }
+}
+
+pub(crate) fn import_connections(path: Option<std::path::PathBuf>, cx: &mut App) {
+    let task = Session::global(cx).update(cx, |session, cx| {
+        session.import_external_connections(path, cx)
+    });
+    cx.spawn(async move |cx| {
+        let result = task.await;
+        cx.update(|cx| match result {
+            Ok((apps, report)) => {
+                let mut body = ui::tf(
+                    "{} added, {} were already here",
+                    &[&report.added, &report.existing],
+                );
+                if !report.skipped.is_empty() {
+                    body.push_str(" · ");
+                    body.push_str(&ui::tf("{} could not be read", &[&report.skipped.len()]));
+                }
+                body.push_str(". ");
+                body.push_str(t(
+                    "Passwords are not imported; Cryo asks for them on first connect.",
+                ));
+                session::notify(
+                    cx,
+                    domain::NotificationLevel::Success,
+                    ui::tf("Connections imported from {}", &[&apps]),
+                    body,
+                );
+            }
+            Err(error) => session::notify(
+                cx,
+                domain::NotificationLevel::Error,
+                t("Couldn't import the connections"),
+                error.to_string(),
+            ),
+        })
+        .ok();
+    })
+    .detach();
 }

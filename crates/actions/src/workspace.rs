@@ -27,6 +27,8 @@ actions!(
         ShowWhatsNew,
         ShowWelcome,
         OpenActiveDiagram,
+        ImportConnections,
+        ImportConnectionsFile,
     ]
 );
 

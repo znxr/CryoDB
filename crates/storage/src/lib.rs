@@ -7,6 +7,7 @@ mod cryodb;
 mod deferred;
 mod document;
 mod error;
+mod external;
 mod history;
 mod import;
 mod paths;
@@ -35,6 +36,10 @@ pub use cryodb::{
 };
 pub use deferred::DEFAULT_DEBOUNCE;
 pub use error::{LoadIssue, LoadIssueKind, Loaded, StorageError};
+pub use external::{
+    ExternalApp, ExternalConnections, ExternalImportReport, external_locations, parse_external,
+    read_external,
+};
 pub use history::{
     DEFAULT_HISTORY_CAP, HistoryEntry, HistoryFilter, HistoryStats, HistoryStatus, MAX_ERROR_CHARS,
     MAX_STATEMENT_CHARS, NewHistoryEntry,

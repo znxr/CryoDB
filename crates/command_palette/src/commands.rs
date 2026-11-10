@@ -98,6 +98,18 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::BackupDatabase { connection: None }),
     },
     CommandSpec {
+        title: "Import connections from DBeaver, DataGrip or TablePlus",
+        icon: IconName::Upload,
+        keywords: "migrate other client data sources jetbrains dbeaver tableplus datagrip",
+        build: || Box::new(ws::ImportConnections),
+    },
+    CommandSpec {
+        title: "Import connections from a file",
+        icon: IconName::FolderOpen,
+        keywords: "data-sources.json dataSources.xml Connections.plist dbeaver datagrip tableplus",
+        build: || Box::new(ws::ImportConnectionsFile),
+    },
+    CommandSpec {
         title: "Compare schemas",
         icon: IconName::GitCompare,
         keywords: "diff migration script alter tables columns indexes sync structure",

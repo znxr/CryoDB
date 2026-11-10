@@ -1087,6 +1087,60 @@ impl Session {
         }
     }
 
+    pub fn import_external_connections(
+        &mut self,
+        path: Option<PathBuf>,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<(String, storage::ExternalImportReport), SessionError>> {
+        let storage = self.storage.clone();
+        let import = cx.background_spawn(async move {
+            let paths = match path {
+                Some(path) => vec![path],
+                None => std::env::var_os("HOME")
+                    .map(|home| storage::external_locations(std::path::Path::new(&home)))
+                    .unwrap_or_default(),
+            };
+            if paths.is_empty() {
+                return Err(SessionError::Unsupported(String::from(t(
+                    "No DBeaver, DataGrip or TablePlus connections were found on this computer. Pick their connections file instead.",
+                ))));
+            }
+            let mut apps: Vec<&'static str> = Vec::new();
+            let mut total = storage::ExternalImportReport::default();
+            for path in paths {
+                let found = storage::read_external(&path).map_err(SessionError::Unsupported)?;
+                let report = storage.import_external(&found)?;
+                if !apps.contains(&found.app.name()) {
+                    apps.push(found.app.name());
+                }
+                total.added += report.added;
+                total.existing += report.existing;
+                total.skipped.extend(report.skipped);
+            }
+            Ok((apps.join(", "), total))
+        });
+        cx.spawn(async move |this, cx| {
+            let (apps, report) = import.await?;
+            this.update(cx, |this, cx| {
+                this.reload_connections(cx);
+                this.log(
+                    None,
+                    ConsoleLevel::Info,
+                    format!(
+                        "Imported from {apps}: {} connections added, {} already there, {} skipped",
+                        report.added,
+                        report.existing,
+                        report.skipped.len()
+                    ),
+                    None,
+                    cx,
+                );
+            })
+            .map_err(|_| SessionError::Closed)?;
+            Ok((apps, report))
+        })
+    }
+
     pub fn cryodb_source() -> Option<CryoDbSource> {
         CryoDbSource::locate()
     }

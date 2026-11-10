@@ -1825,5 +1825,13 @@
  "Transfer, import, compare schemas, backup, activity, roles or a connection form": "Перенос, импорт, сравнение схем, копия, активность, роли или форма подключения",
  "Keep a query in Saved queries": "Сохраняет запрос в «Сохранённых запросах»",
  "Search history": "Поиск в истории",
- "Find statements you ran before": "Находит ранее выполненные запросы"
+ "Find statements you ran before": "Находит ранее выполненные запросы",
+ "{} added, {} were already here": "Добавлено: {}, уже было: {}",
+ "{} could not be read": "не удалось прочитать: {}",
+ "Passwords are not imported; Cryo asks for them on first connect.": "Пароли не импортируются; Cryo запросит их при первом подключении.",
+ "Connections imported from {}": "Подключения импортированы из {}",
+ "Couldn't import the connections": "Не удалось импортировать подключения",
+ "No DBeaver, DataGrip or TablePlus connections were found on this computer. Pick their connections file instead.": "Подключения DBeaver, DataGrip или TablePlus на этом компьютере не найдены. Выберите их файл подключений.",
+ "Import connections from DBeaver, DataGrip or TablePlus": "Импортировать подключения из DBeaver, DataGrip или TablePlus",
+ "Import connections from a file": "Импортировать подключения из файла"
 }
