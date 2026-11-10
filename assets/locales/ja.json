@@ -1809,5 +1809,21 @@
  "Compare two schemas": "2 つのスキーマを比較",
  "Cryo reads every table on both sides and writes the script that makes the target match the source. Nothing runs until you open the script and run it.": "Cryo は両側のすべてのテーブルを読み取り、接続先を接続元に合わせるスクリプトを作成します。スクリプトを開いて実行するまで何も実行されません。",
  "Compare schemas": "スキーマを比較",
- "Compare schema with…": "スキーマを比較…"
+ "Compare schema with…": "スキーマを比較…",
+ "Open Transfer": "転送を開く",
+ "Open the file import": "ファイルのインポートを開く",
+ "Open Compare schemas": "スキーマの比較を開く",
+ "Open Backup": "バックアップを開く",
+ "Open Server activity": "サーバーのアクティビティを開く",
+ "Open Roles": "ロールを開く",
+ "Open the new connection form": "新しい接続フォームを開く",
+ "Open the connection settings": "接続設定を開く",
+ "Open a Cryo tool": "Cryo のツールを開く",
+ "Save query · {}": "クエリを保存 · {}",
+ "Search history · {}": "履歴を検索 · {}",
+ "Read recent history": "最近の履歴を読む",
+ "Transfer, import, compare schemas, backup, activity, roles or a connection form": "転送、インポート、スキーマ比較、バックアップ、アクティビティ、ロール、接続フォーム",
+ "Keep a query in Saved queries": "クエリを「保存済みクエリ」に保存",
+ "Search history": "履歴を検索",
+ "Find statements you ran before": "以前に実行したステートメントを検索"
 }

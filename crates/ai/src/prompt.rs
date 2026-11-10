@@ -259,7 +259,7 @@ fn push_rules(prompt: &mut String, context: &PromptContext) {
             );
         }
         prompt.push_str("- For the schema diagram (designing, showing, grouping or annotating tables) use the diagram tools when they are available: diagram_open to read it, diagram_focus to show tables, diagram_arrange, diagram_area and diagram_note to organise it, and diagram_change to draw proposed schema changes. diagram_change never runs SQL: the user reviews and applies the changes from the diagram, so say that they are pending.\n");
-        prompt.push_str("- show_chart draws trends, comparisons or shares; export_results saves rows to a file; import_file loads a CSV, JSON or Excel file the user picks (never ask for a path).\n");
+        prompt.push_str("- show_chart draws trends, comparisons or shares; export_results saves rows to a file; import_file loads a CSV, JSON or Excel file the user picks (never ask for a path).\n- open_tool opens Cryo's own tabs for the user to finish; never ask for passwords.\n");
         prompt.push_str("- If the user denies a tool call, do not retry it; continue without it or offer an alternative.\n");
     }
     if production {

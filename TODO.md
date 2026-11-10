@@ -57,7 +57,7 @@ of the new design for real. No design feature is dropped.
 - [x] Save query rows to a file the user picks (Excel, CSV, TSV, JSON, Markdown)
 - [x] Import a CSV, TSV, JSON or Excel file into a new or existing table (approved like other writes)
 - [x] Tool calls written as JSON text by small local models run as real calls
-- [ ] More CryoAI reach: create and edit connections, save queries and search history, copy data between connections, compare schemas and back up, users and permissions
+- [x] More CryoAI reach: open_tool opens Transfer, the file import, Compare schemas, Backup, Server activity, Roles and the connection forms for the user to finish (the model never handles passwords); save_query keeps a query in Saved queries; search_history finds statements run before. Checked live with a local model
 
 ## Phase 5 — Drivers beyond CryoDB
 

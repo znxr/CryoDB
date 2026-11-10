@@ -18,6 +18,9 @@ pub(crate) const DIAGRAM_CHANGE: &str = "diagram_change";
 pub(crate) const SHOW_CHART: &str = "show_chart";
 pub(crate) const IMPORT_FILE: &str = "import_file";
 pub(crate) const EXPORT_RESULTS: &str = "export_results";
+pub(crate) const OPEN_TOOL: &str = "open_tool";
+pub(crate) const SAVE_QUERY: &str = "save_query";
+pub(crate) const SEARCH_HISTORY: &str = "search_history";
 const TITLE_SQL_CHARS: usize = 72;
 
 const fn tool(
@@ -37,7 +40,7 @@ const fn tool(
     }
 }
 
-static TOOLS: [AssistantTool; 22] = [
+static TOOLS: [AssistantTool; 25] = [
     tool(
         "list_connections",
         "List connections",
@@ -144,6 +147,27 @@ static TOOLS: [AssistantTool; 22] = [
         false,
     ),
     tool(
+        OPEN_TOOL,
+        "Open a Cryo tool",
+        "Transfer, import, compare schemas, backup, activity, roles or a connection form",
+        ToolCategory::Export,
+        false,
+    ),
+    tool(
+        SAVE_QUERY,
+        "Save query",
+        "Keep a query in Saved queries",
+        ToolCategory::Export,
+        false,
+    ),
+    tool(
+        SEARCH_HISTORY,
+        "Search history",
+        "Find statements you ran before",
+        ToolCategory::Read,
+        false,
+    ),
+    tool(
         DISCONNECT,
         "Disconnect",
         "Close a connection",
@@ -228,6 +252,15 @@ pub(crate) fn tool_icon(name: &str, category: ToolCategory) -> IconName {
     }
     if name == IMPORT_FILE {
         return IconName::Upload;
+    }
+    if name == OPEN_TOOL {
+        return IconName::ExternalLink;
+    }
+    if name == SAVE_QUERY {
+        return IconName::Bookmark;
+    }
+    if name == SEARCH_HISTORY {
+        return IconName::History;
     }
     match category {
         ToolCategory::Diagram => IconName::Workflow,
@@ -419,6 +452,15 @@ pub(crate) fn specs(enabled: &HashSet<&'static str>, policy: &ToolPolicy) -> Vec
             if tool.name == DISCONNECT {
                 return Some(disconnect_spec());
             }
+            if tool.name == OPEN_TOOL {
+                return Some(crate::apptools::open_tool_spec());
+            }
+            if tool.name == SAVE_QUERY {
+                return Some(crate::apptools::save_query_spec());
+            }
+            if tool.name == SEARCH_HISTORY {
+                return Some(crate::apptools::search_history_spec());
+            }
             if is_diagram_tool(tool.name) {
                 if tool.name == DIAGRAM_CHANGE && !policy.writes {
                     return None;
@@ -523,6 +565,28 @@ pub(crate) fn tool_title(name: &str, arguments: &Value) -> String {
             _ => ui::tf("Open {}", &[&qualified(arguments)]),
         },
         DISCONNECT => String::from(t("Disconnect")),
+        OPEN_TOOL => match text_arg(arguments, "tool") {
+            Some("transfer") => String::from(t("Open Transfer")),
+            Some("import_data") => String::from(t("Open the file import")),
+            Some("compare_schemas") => String::from(t("Open Compare schemas")),
+            Some("backup") => String::from(t("Open Backup")),
+            Some("server_activity") => String::from(t("Open Server activity")),
+            Some("roles") => String::from(t("Open Roles")),
+            Some("new_connection") => String::from(t("Open the new connection form")),
+            Some("edit_connection") => String::from(t("Open the connection settings")),
+            _ => String::from(t("Open a Cryo tool")),
+        },
+        SAVE_QUERY => ui::tf(
+            "Save query · {}",
+            &[&one_line(
+                text_arg(arguments, "name").unwrap_or_default(),
+                TITLE_SQL_CHARS,
+            )],
+        ),
+        SEARCH_HISTORY => match text_arg(arguments, "text") {
+            Some(text) => ui::tf("Search history · {}", &[&one_line(text, TITLE_SQL_CHARS)]),
+            None => String::from(t("Read recent history")),
+        },
         SHOW_CHART => match text_arg(arguments, "title") {
             Some(title) => ui::tf("Chart · {}", &[&one_line(title, TITLE_SQL_CHARS)]),
             None => ui::tf("Chart · {}", &[&sql()]),

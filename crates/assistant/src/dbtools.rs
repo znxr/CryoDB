@@ -168,7 +168,11 @@ pub(crate) struct Target {
     pub read_only: bool,
 }
 
-fn resolve(argument: Option<&str>, env: &ToolEnv, cx: &AsyncApp) -> Result<Target, String> {
+pub(crate) fn resolve(
+    argument: Option<&str>,
+    env: &ToolEnv,
+    cx: &AsyncApp,
+) -> Result<Target, String> {
     let session = session(cx)?;
     cx.read_entity(&session, |session, _| {
         let id = match argument {
@@ -363,6 +367,18 @@ pub(crate) async fn run_tool(call: ToolInvocation, env: ToolEnv, cx: &mut AsyncA
     if call.name == OPEN_TABLE {
         return open_table(&call.arguments, &env, cx)
             .await
+            .unwrap_or_else(ToolRun::error);
+    }
+    if call.name == crate::tools::OPEN_TOOL {
+        return crate::apptools::open_tool(&call.arguments, &env, cx)
+            .unwrap_or_else(ToolRun::error);
+    }
+    if call.name == crate::tools::SAVE_QUERY {
+        return crate::apptools::save_query(&call.arguments, &env, cx)
+            .unwrap_or_else(ToolRun::error);
+    }
+    if call.name == crate::tools::SEARCH_HISTORY {
+        return crate::apptools::search_history(&call.arguments, &env, cx)
             .unwrap_or_else(ToolRun::error);
     }
     if call.name == DISCONNECT {

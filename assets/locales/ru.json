@@ -1809,5 +1809,21 @@
  "Compare two schemas": "Сравнить две схемы",
  "Cryo reads every table on both sides and writes the script that makes the target match the source. Nothing runs until you open the script and run it.": "Cryo читает все таблицы с обеих сторон и пишет скрипт, который приводит целевую базу к источнику. Ничего не выполняется, пока вы не откроете и не запустите скрипт.",
  "Compare schemas": "Сравнить схемы",
- "Compare schema with…": "Сравнить схему с…"
+ "Compare schema with…": "Сравнить схему с…",
+ "Open Transfer": "Открыть «Перенос»",
+ "Open the file import": "Открыть импорт файла",
+ "Open Compare schemas": "Открыть сравнение схем",
+ "Open Backup": "Открыть резервное копирование",
+ "Open Server activity": "Открыть активность сервера",
+ "Open Roles": "Открыть роли",
+ "Open the new connection form": "Открыть форму нового подключения",
+ "Open the connection settings": "Открыть настройки подключения",
+ "Open a Cryo tool": "Открыть инструмент Cryo",
+ "Save query · {}": "Сохранить запрос · {}",
+ "Search history · {}": "Поиск в истории · {}",
+ "Read recent history": "Прочитать недавнюю историю",
+ "Transfer, import, compare schemas, backup, activity, roles or a connection form": "Перенос, импорт, сравнение схем, копия, активность, роли или форма подключения",
+ "Keep a query in Saved queries": "Сохраняет запрос в «Сохранённых запросах»",
+ "Search history": "Поиск в истории",
+ "Find statements you ran before": "Находит ранее выполненные запросы"
 }

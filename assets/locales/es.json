@@ -1809,5 +1809,21 @@
  "Compare two schemas": "Comparar dos esquemas",
  "Cryo reads every table on both sides and writes the script that makes the target match the source. Nothing runs until you open the script and run it.": "Cryo lee todas las tablas de ambos lados y escribe el script que deja el destino igual al origen. Nada se ejecuta hasta que abras el script y lo corras.",
  "Compare schemas": "Comparar esquemas",
- "Compare schema with…": "Comparar esquema con…"
+ "Compare schema with…": "Comparar esquema con…",
+ "Open Transfer": "Abrir Transferir",
+ "Open the file import": "Abrir la importación de archivos",
+ "Open Compare schemas": "Abrir Comparar esquemas",
+ "Open Backup": "Abrir Backup",
+ "Open Server activity": "Abrir Actividad del servidor",
+ "Open Roles": "Abrir Roles",
+ "Open the new connection form": "Abrir el formulario de nueva conexión",
+ "Open the connection settings": "Abrir los ajustes de la conexión",
+ "Open a Cryo tool": "Abrir una herramienta de Cryo",
+ "Save query · {}": "Guardar consulta · {}",
+ "Search history · {}": "Buscar en el historial · {}",
+ "Read recent history": "Leer el historial reciente",
+ "Transfer, import, compare schemas, backup, activity, roles or a connection form": "Transferir, importar, comparar esquemas, backup, actividad, roles o un formulario de conexión",
+ "Keep a query in Saved queries": "Guarda una consulta en Consultas guardadas",
+ "Search history": "Buscar en el historial",
+ "Find statements you ran before": "Encuentra sentencias que ejecutaste antes"
 }

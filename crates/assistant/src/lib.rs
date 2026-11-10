@@ -1,4 +1,5 @@
 mod agent;
+mod apptools;
 mod composer;
 mod context;
 mod dbtools;
