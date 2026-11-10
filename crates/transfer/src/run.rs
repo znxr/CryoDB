@@ -12,7 +12,12 @@ use gpui::{AsyncApp, WeakEntity};
 use session::{
     Session,
     db::{CancelToken, ExecuteOptions, StatementOutcome, sql::split_statements},
+    import::{
+        ImportTable, create_import_sql, import_batch_rows, import_statements, infer_columns,
+        match_columns, read_import,
+    },
     paging::{count_statement, page_statement},
+    sql_text::select_rows,
     sql_text::{qualified_ident, quote_ident},
     transfer::{TransferColumn, create_table_sql, empty_table_sql, insert_statements},
 };
@@ -535,7 +540,267 @@ pub(crate) async fn run_import(
     );
 }
 
+pub(crate) struct LoadPlan {
+    pub target: ConnectionId,
+    pub schema: String,
+    pub table: String,
+    pub data: Arc<ImportTable>,
+    pub create: bool,
+    pub empty_first: bool,
+}
+
+pub(crate) fn table_name_for(path: &std::path::Path) -> String {
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let mut name = String::new();
+    for ch in stem.chars() {
+        if ch.is_alphanumeric() {
+            name.extend(ch.to_lowercase());
+        } else if !name.ends_with('_') && !name.is_empty() {
+            name.push('_');
+        }
+    }
+    let name = name.trim_end_matches('_');
+    match name.chars().next() {
+        None => String::from("imported"),
+        Some(first) if first.is_numeric() => format!("t_{name}"),
+        Some(_) => name.to_string(),
+    }
+}
+
+pub(crate) fn split_target(raw: &str) -> Option<(String, String)> {
+    let raw = raw.trim();
+    let (schema, table) = match raw.split_once('.') {
+        Some((schema, table)) => (schema.trim(), table.trim()),
+        None => ("", raw),
+    };
+    let plain = |text: &str| !text.chars().any(char::is_control);
+    (!table.is_empty() && plain(table) && plain(schema))
+        .then(|| (schema.to_string(), table.to_string()))
+}
+
+async fn load_rows(
+    this: &WeakEntity<TransferItem>,
+    plan: &LoadPlan,
+    cancel: &AtomicBool,
+    cx: &mut AsyncApp,
+) -> Result<(usize, Vec<String>)> {
+    ensure_connected(plan.target, cx).await?;
+    let driver = driver_of(plan.target, cx)?;
+    let read_only = cx
+        .update(|cx| {
+            Session::global(cx)
+                .read(cx)
+                .connection(plan.target)
+                .is_some_and(|connection| connection.read_only)
+        })
+        .map_err(|_| closed())?;
+    if read_only {
+        return Err(String::from(t(
+            "This connection is read-only, so nothing was imported.",
+        )));
+    }
+    let label = if plan.schema.is_empty() {
+        plan.table.clone()
+    } else {
+        format!("{}.{}", plan.schema, plan.table)
+    };
+    let probe = select_rows(driver, &plan.schema, &plan.table, 0);
+    let existing = execute(plan.target, probe, Some(1), cx)
+        .await
+        .ok()
+        .and_then(|outcomes| {
+            outcomes.iter().find_map(|outcome| {
+                outcome.rows().map(|rows| {
+                    rows.columns()
+                        .iter()
+                        .map(|column| column.name.clone())
+                        .collect::<Vec<_>>()
+                })
+            })
+        });
+    let (targets, ignored) = match existing {
+        Some(columns) => {
+            let (matched, ignored) = match_columns(&plan.data.columns, &columns);
+            if matched.is_empty() {
+                return Err(ui::tf("None of the file's columns exist in {}", &[&label]));
+            }
+            if plan.empty_first {
+                let sql = empty_table_sql(driver, &plan.schema, &plan.table);
+                check(&execute(plan.target, sql, None, cx).await?)?;
+            }
+            (matched, ignored)
+        }
+        None if !plan.create => {
+            return Err(ui::tf("{} doesn't exist on the target", &[&label]));
+        }
+        None => {
+            let inferred = infer_columns(&plan.data, driver);
+            let sql = create_import_sql(driver, &plan.schema, &plan.table, &inferred);
+            check(&execute(plan.target, sql, None, cx).await?)?;
+            let targets = inferred
+                .into_iter()
+                .enumerate()
+                .map(|(index, column)| (index, column.name, Some(column.ty)))
+                .collect();
+            (targets, Vec::new())
+        }
+    };
+    let total = plan.data.rows.len();
+    let per_statement = import_batch_rows(driver);
+    let statements = import_statements(driver, &plan.schema, &plan.table, &plan.data, &targets);
+    let mut done = 0;
+    for statement in statements {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(String::from(t("Cancelled")));
+        }
+        this.update(cx, |this, cx| {
+            this.load_progress = Some((done, total));
+            this.phase = Phase::Running(ui::tf("Importing into {}…", &[&label]).into());
+            cx.notify();
+        })
+        .map_err(|_| closed())?;
+        let outcomes = execute(plan.target, statement, Some(1), cx).await?;
+        if let Some(error) = outcomes.iter().find_map(|outcome| outcome.error()) {
+            return Err(ui::tf(
+                "Stopped after {} of {} rows: {}",
+                &[&done, &total, &error],
+            ));
+        }
+        done = (done + per_statement).min(total);
+    }
+    this.update(cx, |this, cx| {
+        this.load_progress = Some((total, total));
+        cx.notify();
+    })
+    .ok();
+    Ok((total, ignored))
+}
+
+pub(crate) async fn run_load(
+    this: WeakEntity<TransferItem>,
+    plan: LoadPlan,
+    cancel: Arc<AtomicBool>,
+    cx: &mut AsyncApp,
+) {
+    let result = load_rows(&this, &plan, &cancel, cx).await;
+    if cancel.load(Ordering::Relaxed) {
+        return;
+    }
+    cx.update(|cx| {
+        Session::global(cx).update(cx, |session, cx| session.refresh_catalog(plan.target, cx))
+    })
+    .ok();
+    set_phase(
+        &this,
+        match result {
+            Ok((rows, ignored)) if ignored.is_empty() => {
+                Phase::Done(ui::tf("{} rows imported into {}", &[&rows, &plan.table]).into())
+            }
+            Ok((rows, ignored)) => Phase::Done(
+                format!(
+                    "{} · {}",
+                    ui::tf("{} rows imported into {}", &[&rows, &plan.table]),
+                    ui::tf(
+                        "skipped columns the table doesn't have: {}",
+                        &[&ignored.join(", ")]
+                    )
+                )
+                .into(),
+            ),
+            Err(error) => Phase::Failed(error.into()),
+        },
+        cx,
+    );
+}
+
 impl TransferItem {
+    pub(crate) fn pick_load_file(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let paths = cx.prompt_for_paths(gpui::PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: false,
+            prompt: Some(SharedString::from(t("Import"))),
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            this.update(cx, |this, cx| {
+                this.load_file = Some(path.clone());
+                this.load_data = None;
+                this.load_progress = None;
+                this.load_reading = true;
+                this.phase = Phase::Idle;
+                cx.notify();
+            })
+            .ok();
+            let source = path.clone();
+            let read = cx
+                .background_executor()
+                .spawn(async move { read_import(&source) })
+                .await;
+            this.update(cx, |this, cx| {
+                if this.load_file.as_ref() != Some(&path) {
+                    return;
+                }
+                this.load_reading = false;
+                match read {
+                    Ok(data) => {
+                        if this.load_table.read(cx).text().trim().is_empty() {
+                            let name = table_name_for(&path);
+                            this.load_table
+                                .update(cx, |input, cx| input.set_text(name, cx));
+                        }
+                        this.load_data = Some(Arc::new(data));
+                    }
+                    Err(error) => this.phase = Phase::Failed(error.into()),
+                }
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn start_load(&mut self, cx: &mut Context<Self>) {
+        let fail = |this: &mut Self, message: &'static str, cx: &mut Context<Self>| {
+            this.phase = Phase::Failed(message.into());
+            cx.notify();
+        };
+        let Some(target) = self.target else {
+            return fail(self, t("Choose the target connection"), cx);
+        };
+        let Some(data) = self.load_data.clone() else {
+            return fail(self, t("Choose a CSV, JSON or Excel file"), cx);
+        };
+        if data.rows.is_empty() {
+            return fail(self, t("The file has column names but no rows"), cx);
+        }
+        let Some((schema, table)) = split_target(self.load_table.read(cx).text()) else {
+            return fail(self, t("Write the name of the table to fill"), cx);
+        };
+        let plan = LoadPlan {
+            target,
+            schema,
+            table,
+            data,
+            create: self.create_tables,
+            empty_first: self.empty_first,
+        };
+        let cancel = self.fresh_cancel();
+        self.load_progress = None;
+        self.phase = Phase::Running(t("Connecting…").into());
+        cx.emit(workspace::ItemEvent::UpdateTab);
+        cx.notify();
+        self.task = Some(cx.spawn(async move |this, cx| run_load(this, plan, cancel, cx).await));
+    }
+
     pub(crate) fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_running() {
             return;
@@ -544,6 +809,7 @@ impl TransferItem {
             Mode::Copy => self.start_copy(cx),
             Mode::Export => self.start_export(window, cx),
             Mode::Import => self.start_import(cx),
+            Mode::Load => self.start_load(cx),
         }
     }
 
@@ -676,5 +942,34 @@ impl TransferItem {
         cx.emit(workspace::ItemEvent::UpdateTab);
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| run_import(this, plan, cancel, cx).await));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_names_come_from_the_file_name() {
+        let name = |file: &str| table_name_for(std::path::Path::new(file));
+        assert_eq!(name("/tmp/Sales Report (2026).xlsx"), "sales_report_2026");
+        assert_eq!(name("2026-orders.csv"), "t_2026_orders");
+        assert_eq!(name("---.csv"), "imported");
+        assert_eq!(name("clientes.json"), "clientes");
+    }
+
+    #[test]
+    fn targets_split_into_schema_and_table() {
+        assert_eq!(
+            split_target(" public.orders "),
+            Some((String::from("public"), String::from("orders")))
+        );
+        assert_eq!(
+            split_target("orders"),
+            Some((String::new(), String::from("orders")))
+        );
+        assert_eq!(split_target("  "), None);
+        assert_eq!(split_target("public."), None);
+        assert_eq!(split_target("a\nb"), None);
     }
 }

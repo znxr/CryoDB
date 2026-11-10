@@ -1,5 +1,5 @@
 use actions::workspace::{
-    CompareTable, EditConnection, ManageRoles, OpenDiagram, OpenSql, OpenStructure,
+    CompareTable, EditConnection, ImportData, ManageRoles, OpenDiagram, OpenSql, OpenStructure,
     OpenStructureAt, OpenTable, SemanticSearchDatabase, StructureFocus, TransferData,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
@@ -106,6 +106,15 @@ fn connection_menu(
             t("Transfer data…"),
             Some(IconName::ArrowLeftRight),
             TransferData {
+                connection: Some(id),
+                table: None,
+            }
+            .boxed_clone(),
+        )
+        .action(
+            t("Import data from a file…"),
+            Some(IconName::Upload),
+            ImportData {
                 connection: Some(id),
                 table: None,
             }
@@ -344,7 +353,21 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
                 table: Some(name.clone()),
             }
             .boxed_clone(),
+        );
+    let menu = if kind == ObjectKind::Table && target.language() == QueryLanguage::Sql {
+        menu.action(
+            t("Import data from a file…"),
+            Some(IconName::Upload),
+            ImportData {
+                connection: Some(connection),
+                table: Some(name.clone()),
+            }
+            .boxed_clone(),
         )
+    } else {
+        menu
+    };
+    let menu = menu
         .separator()
         .entry(t("Copy name"), Some(IconName::Copy), copy(name))
         .entry(

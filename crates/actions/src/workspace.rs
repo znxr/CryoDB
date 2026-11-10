@@ -61,6 +61,13 @@ pub struct TransferData {
 
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = workspace, no_json)]
+pub struct ImportData {
+    pub connection: Option<ConnectionId>,
+    pub table: Option<SharedString>,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
 pub struct ManageRoles {
     pub connection: ConnectionId,
 }

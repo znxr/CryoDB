@@ -8,7 +8,7 @@ use std::{
 
 use domain::{ConnectionId, DriverKind, Environment, QueryLanguage};
 use gpui::{EventEmitter, FocusHandle, Focusable, Task};
-use session::Session;
+use session::{Session, import::ImportTable};
 use ui::prelude::*;
 use workspace::{Item, ItemEvent, ItemState, ItemStatus, TabContent};
 
@@ -17,16 +17,18 @@ pub(crate) enum Mode {
     Copy,
     Export,
     Import,
+    Load,
 }
 
 impl Mode {
-    pub const ALL: [Mode; 3] = [Self::Copy, Self::Export, Self::Import];
+    pub const ALL: [Mode; 4] = [Self::Copy, Self::Export, Self::Import, Self::Load];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Copy => t("Copy to connection"),
             Self::Export => t("Export to SQL file"),
             Self::Import => t("Import SQL file"),
+            Self::Load => t("Import CSV, JSON or Excel"),
         }
     }
 }
@@ -80,6 +82,11 @@ pub struct TransferItem {
     pub(crate) continue_on_error: bool,
     pub(crate) import_file: Option<PathBuf>,
     pub(crate) import_progress: Option<(usize, usize, usize)>,
+    pub(crate) load_table: Entity<TextInput>,
+    pub(crate) load_file: Option<PathBuf>,
+    pub(crate) load_data: Option<Arc<ImportTable>>,
+    pub(crate) load_reading: bool,
+    pub(crate) load_progress: Option<(usize, usize)>,
     pub(crate) phase: Phase,
     pub(crate) cancel: Arc<AtomicBool>,
     pub(crate) task: Option<Task<()>>,
@@ -106,6 +113,12 @@ impl TransferItem {
                 .compact()
                 .placeholder(t("Same as source"))
         });
+        let load_table = cx.new(|cx| {
+            TextInput::new(cx)
+                .mono()
+                .compact()
+                .placeholder(t("Table name, or schema.table"))
+        });
         let mut this = Self {
             mode: Mode::Copy,
             source: connection,
@@ -120,6 +133,11 @@ impl TransferItem {
             continue_on_error: false,
             import_file: None,
             import_progress: None,
+            load_table,
+            load_file: None,
+            load_data: None,
+            load_reading: false,
+            load_progress: None,
             phase: Phase::Idle,
             cancel: Arc::new(AtomicBool::new(false)),
             task: None,
@@ -131,6 +149,26 @@ impl TransferItem {
             this.ensure_catalog(source, cx);
         }
         this.sync_tables(cx);
+        this
+    }
+
+    pub fn for_import(
+        connection: Option<ConnectionId>,
+        table: Option<SharedString>,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let mut this = Self::new(None, None, cx);
+        this.mode = Mode::Load;
+        this.target = connection.filter(|id| {
+            Self::sql_connections(cx)
+                .iter()
+                .any(|(known, _, _)| known == id)
+        });
+        if let Some(table) = table {
+            this.create_tables = false;
+            this.load_table
+                .update(cx, |input, cx| input.set_text(table.to_string(), cx));
+        }
         this
     }
 
@@ -306,6 +344,7 @@ impl Item for TransferItem {
             Mode::Copy => t("Transfer data"),
             Mode::Export => t("Export SQL"),
             Mode::Import => t("Import SQL"),
+            Mode::Load => t("Import data"),
         })
         .icon(IconName::ArrowLeftRight, Color::Accent)
     }

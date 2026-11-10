@@ -15,6 +15,19 @@ fn thousands(value: u64) -> String {
     out
 }
 
+const PREVIEW_ROWS: usize = 50;
+const PREVIEW_COLUMNS: usize = 40;
+const PREVIEW_CHARS: usize = 60;
+
+fn preview_text(text: &str) -> String {
+    let line = text.lines().next().unwrap_or_default();
+    match line.char_indices().nth(PREVIEW_CHARS) {
+        Some((index, _)) => format!("{}…", &line[..index]),
+        None if line.len() < text.len() => format!("{line}…"),
+        None => line.to_string(),
+    }
+}
+
 fn field_label(label: &'static str) -> impl IntoElement {
     div()
         .w(rems_from_px(120.))
@@ -89,7 +102,7 @@ impl TransferItem {
                 .child(content)
                 .into_any_element()
         };
-        if self.mode != Mode::Import {
+        if !matches!(self.mode, Mode::Import | Mode::Load) {
             rows.push(row(
                 t("Source"),
                 self.connection_select("transfer-source", self.source, true, cx)
@@ -204,6 +217,64 @@ impl TransferItem {
                         cx,
                     )
                     .into_any_element(),
+                ));
+            }
+            Mode::Load => {
+                let file = self
+                    .load_file
+                    .as_ref()
+                    .map(|path| path.display().to_string());
+                rows.push(row(
+                    t("File"),
+                    h_flex()
+                        .gap_2()
+                        .min_w_0()
+                        .child(
+                            Button::new("transfer-load-file", t("Choose file…"))
+                                .icon(IconName::FolderOpen)
+                                .size(ButtonSize::Compact)
+                                .style(ButtonStyle::Outlined)
+                                .disabled(self.is_running())
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.pick_load_file(window, cx)
+                                })),
+                        )
+                        .child(
+                            Label::new(file.unwrap_or_else(|| String::from(t("No file chosen"))))
+                                .size(LabelSize::Small)
+                                .mono()
+                                .color(Color::Muted)
+                                .truncate(),
+                        )
+                        .into_any_element(),
+                ));
+                rows.push(row(
+                    t("Table"),
+                    div()
+                        .w(rems_from_px(260.))
+                        .child(self.load_table.clone())
+                        .into_any_element(),
+                ));
+                rows.push(row(
+                    t("Options"),
+                    h_flex()
+                        .gap_4()
+                        .flex_wrap()
+                        .child(self.option_switch(
+                            "transfer-load-create",
+                            t("Create the table if it's missing"),
+                            self.create_tables,
+                            |this| this.create_tables = !this.create_tables,
+                            cx,
+                        ))
+                        .child(self.option_switch(
+                            "transfer-load-empty",
+                            t("Empty the table first"),
+                            self.empty_first,
+                            |this| this.empty_first = !this.empty_first,
+                            cx,
+                        ))
+                        .into_any_element(),
                 ));
             }
         }
@@ -417,6 +488,148 @@ impl TransferItem {
             .into_any_element()
     }
 
+    fn render_load(&self, cx: &mut Context<Self>) -> AnyElement {
+        let colors = cx.theme().colors;
+        let Some(data) = self.load_data.clone() else {
+            let (title, body) = if self.load_reading {
+                (t("Reading the file…"), t("Large files take a moment."))
+            } else {
+                (
+                    t("Import a CSV, JSON or Excel file"),
+                    t(
+                        "Choose a file to preview it. Cryo matches its columns to the table by name, or creates the table with types read from the data.",
+                    ),
+                )
+            };
+            return div()
+                .flex_1()
+                .p_6()
+                .child(EmptyState::new(IconName::Upload, title, body))
+                .into_any_element();
+        };
+        let driver = self
+            .target
+            .and_then(|id| {
+                Self::sql_connections(cx)
+                    .into_iter()
+                    .find(|(known, _, _)| *known == id)
+            })
+            .map_or(domain::DriverKind::Postgres, |(_, _, driver)| driver);
+        let shown = data.columns.len().min(PREVIEW_COLUMNS);
+        let types: Vec<String> = session::import::infer_columns(&data, driver)
+            .into_iter()
+            .take(shown)
+            .map(|column| format!("{:?}", column.ty).to_lowercase())
+            .collect();
+        let mut summary = tf(
+            "{} rows · {} columns",
+            &[&thousands(data.rows.len() as u64), &data.columns.len()],
+        );
+        if data.truncated {
+            summary.push_str(" · ");
+            summary.push_str(t(
+                "the file is larger than the import limit, only part of it was read",
+            ));
+        }
+        let cell = |text: String, color: Color| {
+            div().w(rems_from_px(150.)).flex_none().px_2().child(
+                Label::new(text)
+                    .size(LabelSize::XSmall)
+                    .mono()
+                    .color(color)
+                    .truncate(),
+            )
+        };
+        let header = h_flex()
+            .h(rems_from_px(40.))
+            .flex_none()
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .children(
+                data.columns
+                    .iter()
+                    .take(shown)
+                    .zip(&types)
+                    .map(|(name, ty)| {
+                        v_flex()
+                            .w(rems_from_px(150.))
+                            .flex_none()
+                            .px_2()
+                            .child(
+                                Label::new(name.clone())
+                                    .size(LabelSize::Small)
+                                    .medium()
+                                    .truncate(),
+                            )
+                            .child(
+                                Label::new(ty.clone())
+                                    .size(LabelSize::XSmall)
+                                    .color(Color::Muted),
+                            )
+                    }),
+            );
+        let rows = data.rows.iter().take(PREVIEW_ROWS).map(|row| {
+            h_flex()
+                .h(rems_from_px(24.))
+                .flex_none()
+                .border_b_1()
+                .border_color(colors.border_variant.opacity(0.4))
+                .children(row.iter().take(shown).map(|value| match value {
+                    Some(text) => cell(preview_text(text), Color::Default),
+                    None => cell(String::from("NULL"), Color::Muted),
+                }))
+        });
+        let progress = self.load_progress.map(|(done, total)| {
+            let fraction = if total == 0 {
+                1.
+            } else {
+                done as f32 / total as f32
+            };
+            div()
+                .w(rems_from_px(160.))
+                .h(px(4.))
+                .rounded_full()
+                .bg(colors.element)
+                .child(
+                    div()
+                        .h_full()
+                        .rounded_full()
+                        .w(relative(fraction.clamp(0., 1.)))
+                        .bg(colors.accent),
+                )
+        });
+        v_flex()
+            .flex_1()
+            .min_h_0()
+            .child(
+                h_flex()
+                    .w_full()
+                    .flex_none()
+                    .px_4()
+                    .h(rems_from_px(34.))
+                    .gap_3()
+                    .border_b_1()
+                    .border_color(colors.border_variant)
+                    .child(
+                        Label::new(summary)
+                            .size(LabelSize::Small)
+                            .medium()
+                            .truncate(),
+                    )
+                    .child(div().flex_1())
+                    .children(progress),
+            )
+            .child(
+                div()
+                    .id("transfer-load-preview")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_scroll()
+                    .child(v_flex().px_2().child(header).children(rows)),
+            )
+            .into_any_element()
+    }
+
     fn render_footer(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
         let running = self.is_running();
@@ -430,6 +643,7 @@ impl TransferItem {
             Mode::Copy => t("Copy tables"),
             Mode::Export => t("Export…"),
             Mode::Import => t("Run file"),
+            Mode::Load => t("Import rows"),
         };
         h_flex()
             .w_full()
@@ -461,6 +675,7 @@ impl TransferItem {
                         Mode::Copy => IconName::ArrowLeftRight,
                         Mode::Export => IconName::Download,
                         Mode::Import => IconName::Play,
+                        Mode::Load => IconName::Upload,
                     })
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Filled)
@@ -494,6 +709,7 @@ impl Render for TransferItem {
         let options = self.render_options(cx);
         let body = match self.mode {
             Mode::Import => self.render_import(cx),
+            Mode::Load => self.render_load(cx),
             _ => self.render_tables(cx),
         };
         let footer = self.render_footer(cx);

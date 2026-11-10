@@ -86,6 +86,17 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         },
     },
     CommandSpec {
+        title: "Import data from a file",
+        icon: IconName::Upload,
+        keywords: "csv tsv json excel xlsx spreadsheet load upload rows table",
+        build: || {
+            Box::new(ws::ImportData {
+                connection: None,
+                table: None,
+            })
+        },
+    },
+    CommandSpec {
         title: "Toggle Cryo AI",
         icon: IconName::Sparkles,
         keywords: "assistant ai chat help right dock panel",
