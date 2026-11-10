@@ -19,6 +19,7 @@ mod transaction;
 mod vim;
 mod workspace_actions;
 
+pub use guard::confirmation_reason;
 pub use query_item::QueryItem;
 pub use workspace_actions::{init, open_default_documents};
 

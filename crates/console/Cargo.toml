@@ -11,6 +11,7 @@ domain_ui.workspace = true
 gpui.workspace = true
 results.workspace = true
 session.workspace = true
+query_editor.workspace = true
 syntax.workspace = true
 ui.workspace = true
 workspace.workspace = true

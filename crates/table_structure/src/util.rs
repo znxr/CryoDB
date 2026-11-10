@@ -144,3 +144,12 @@ pub(crate) fn card_title(title: impl Into<SharedString>, icon: IconName) -> Div 
         .child(Icon::new(icon).size(IconSize::Small).color(Color::Muted))
         .child(Label::new(title).size(LabelSize::Small).semibold())
 }
+
+pub(crate) fn sql_ident(driver: domain::DriverKind, name: &str) -> String {
+    session::sql_text::quote_ident(driver, name)
+}
+
+pub(crate) fn sql_table(driver: domain::DriverKind, qualified: &str) -> String {
+    let (schema, table) = split_qualified(qualified);
+    session::sql_text::qualified_ident(driver, schema, table)
+}

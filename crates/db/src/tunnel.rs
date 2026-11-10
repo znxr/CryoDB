@@ -479,6 +479,32 @@ pub fn explain_failure(stderr: &str) -> String {
     line.to_string()
 }
 
+pub(crate) fn listener_owner(table: &str, port: u16) -> Option<u32> {
+    let wanted = format!("0100007F:{port:04X}");
+    table.lines().skip(1).find_map(|line| {
+        let fields: Vec<&str> = line.split_whitespace().collect();
+        (fields.get(1) == Some(&wanted.as_str()) && fields.get(3) == Some(&"0A"))
+            .then(|| fields.get(7)?.parse().ok())
+            .flatten()
+    })
+}
+
+fn listener_is_foreign(port: u16) -> bool {
+    #[cfg(target_os = "linux")]
+    {
+        let Ok(table) = std::fs::read_to_string("/proc/net/tcp") else {
+            return false;
+        };
+        let ours = unsafe { libc::geteuid() };
+        listener_owner(&table, port).is_some_and(|owner| owner != ours)
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = port;
+        false
+    }
+}
+
 async fn listening(local_port: u16, socket: Option<&Path>) -> bool {
     match socket {
         #[cfg(unix)]
@@ -597,6 +623,11 @@ pub async fn open(
             return Err(tunnel_error(explain_failure(&stderr)));
         }
         if listening(tunnel.local_port, tunnel.socket.as_deref()).await {
+            if tunnel.socket.is_none() && listener_is_foreign(tunnel.local_port) {
+                return Err(tunnel_error(i18n::t(
+                    "another user's program took the tunnel's local port. Nothing was sent to it; try again.",
+                )));
+            }
             if let Some(path) = tunnel.secret_file.take() {
                 let _ = std::fs::remove_file(path);
             }
@@ -777,5 +808,13 @@ mod tests {
             "@@@@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @@@@\nHost key verification failed.",
         );
         assert!(message.contains("intercepting"));
+    }
+
+    #[test]
+    fn the_tunnel_port_owner_is_read_from_the_socket_table() {
+        let table = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:9C41 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 5 1 0 100 0 0 10 0\n   1: 00000000:0016 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 6 1 0 100 0 0 10 0\n   2: 0100007F:9C42 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1000        0 7 1 0 100 0 0 10 0";
+        assert_eq!(listener_owner(table, 40001), Some(1001));
+        assert_eq!(listener_owner(table, 40002), None);
+        assert_eq!(listener_owner(table, 22), None);
     }
 }

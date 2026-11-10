@@ -3,7 +3,7 @@ use ui::{ContextMenuItem, EmptyState, ProgressBar, Tag, prelude::*};
 
 use crate::{
     item::TableStructureItem,
-    util::{cell, copier, draft, header_cell, header_row, join, row_base, thousands},
+    util::{cell, copier, draft, header_cell, header_row, row_base, thousands},
 };
 
 const NAME: Pixels = px(220.);
@@ -12,13 +12,18 @@ const FLAGS: Pixels = px(120.);
 const METHOD: Pixels = px(70.);
 const SIZE: Pixels = px(80.);
 
-fn create_statement(index: &IndexDefinition, table: &str) -> String {
+fn create_statement(driver: domain::DriverKind, index: &IndexDefinition, table: &str) -> String {
     let unique = if index.unique { "UNIQUE " } else { "" };
     format!(
-        "CREATE {unique}INDEX {} ON {table} USING {} ({});",
-        index.name,
-        index.method,
-        join(&index.columns, ", ")
+        "CREATE {unique}INDEX {} ON {} ({});",
+        crate::util::sql_ident(driver, &index.name),
+        crate::util::sql_table(driver, table),
+        index
+            .columns
+            .iter()
+            .map(|column| crate::util::sql_ident(driver, column))
+            .collect::<Vec<_>>()
+            .join(", ")
     )
 }
 
@@ -34,6 +39,7 @@ impl TableStructureItem {
             .into_any_element();
         }
         let qualified = SharedString::from(self.qualified_name());
+        let driver = self.driver(cx).unwrap_or(domain::DriverKind::Postgres);
         let connection = self.connection;
         let sql = self.is_sql(cx);
         let tracked = self.tracks_index_usage(cx);
@@ -56,7 +62,7 @@ impl TableStructureItem {
 
         let rows = structure.indexes.iter().enumerate().map(|(ix, index)| {
             let name = SharedString::from(index.name.to_string());
-            let statement = SharedString::from(create_statement(index, &qualified));
+            let statement = SharedString::from(create_statement(driver, index, &qualified));
             let usage = index.scans as f32 / max_scans as f32;
 
             let chips = index.columns.iter().enumerate().map(|(cix, column)| {
@@ -97,7 +103,7 @@ impl TableStructureItem {
                         draft(
                             connection,
                             format!("reindex-{name}.sql"),
-                            format!("REINDEX INDEX {name};"),
+                            format!("REINDEX INDEX {};", crate::util::sql_ident(driver, &name)),
                         ),
                     )
                     .separator()
@@ -109,7 +115,7 @@ impl TableStructureItem {
                             .action(draft(
                                 connection,
                                 format!("drop-{name}.sql"),
-                                format!("DROP INDEX {name};"),
+                                format!("DROP INDEX {};", crate::util::sql_ident(driver, &name)),
                             )),
                     )
                 }

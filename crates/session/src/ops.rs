@@ -132,7 +132,8 @@ const fn reconnects_per_database(driver: DriverKind) -> bool {
 }
 
 fn one_line(statement: &str) -> String {
-    let flat = statement.split_whitespace().collect::<Vec<_>>().join(" ");
+    let redacted = crate::sql_text::redact_secrets(statement);
+    let flat = redacted.split_whitespace().collect::<Vec<_>>().join(" ");
     match flat.char_indices().nth(LOG_STATEMENT_CHARS) {
         Some((index, _)) => format!("{}…", &flat[..index]),
         None => flat,

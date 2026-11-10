@@ -41,6 +41,7 @@ impl TableStructureItem {
         let colors = cx.theme().colors;
         let structure = self.structure.clone();
         let qualified = SharedString::from(self.qualified_name());
+        let driver = self.driver(cx).unwrap_or(domain::DriverKind::Postgres);
         let connection = self.connection;
         let table = self.table.clone();
         let sql = self.is_sql(cx);
@@ -170,7 +171,12 @@ impl TableStructureItem {
                         draft(
                             connection,
                             format!("{table}_{name}_idx.sql"),
-                            format!("CREATE INDEX {table}_{name}_idx ON {qualified} ({name});"),
+                            format!(
+                                "CREATE INDEX {} ON {} ({});",
+                                crate::util::sql_ident(driver, &format!("{table}_{name}_idx")),
+                                crate::util::sql_table(driver, &qualified),
+                                crate::util::sql_ident(driver, &name)
+                            ),
                         ),
                     )
                     .action(
@@ -179,7 +185,12 @@ impl TableStructureItem {
                         draft(
                             connection,
                             format!("rename-{name}.sql"),
-                            format!("ALTER TABLE {qualified} RENAME COLUMN {name} TO {name};"),
+                            format!(
+                                "ALTER TABLE {} RENAME COLUMN {} TO {};",
+                                crate::util::sql_table(driver, &qualified),
+                                crate::util::sql_ident(driver, &name),
+                                crate::util::sql_ident(driver, &name)
+                            ),
                         ),
                     )
                     .item(
@@ -189,7 +200,11 @@ impl TableStructureItem {
                             .action(draft(
                                 connection,
                                 format!("drop-{name}.sql"),
-                                format!("ALTER TABLE {qualified} DROP COLUMN {name};"),
+                                format!(
+                                    "ALTER TABLE {} DROP COLUMN {};",
+                                    crate::util::sql_table(driver, &qualified),
+                                    crate::util::sql_ident(driver, &name)
+                                ),
                             )),
                     )
                 }
@@ -305,7 +320,8 @@ impl TableStructureItem {
                                             connection,
                                             format!("add-column-{table}.sql"),
                                             format!(
-                                                "ALTER TABLE {qualified} ADD COLUMN new_column text;"
+                                                "ALTER TABLE {} ADD COLUMN new_column text;",
+                                                crate::util::sql_table(driver, &qualified)
                                             ),
                                         ),
                                         cx,

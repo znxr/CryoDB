@@ -96,8 +96,15 @@ pub fn classify_sql(sql: &str) -> SqlClassification {
     }
 }
 
+const OPAQUE_SQL: [&str; 5] = ["/*!", "/*m!", "u&\"", "u&'", "\\'"];
+
+pub fn hides_statements(sql: &str) -> bool {
+    let lower = sql.to_ascii_lowercase();
+    OPAQUE_SQL.iter().any(|mark| lower.contains(mark))
+}
+
 pub fn is_read_only_sql(sql: &str) -> bool {
-    classify_sql(sql).is_read_only()
+    !hides_statements(sql) && classify_sql(sql).is_read_only()
 }
 
 fn classify_statement(tokens: &[Token]) -> StatementKind {
@@ -318,5 +325,21 @@ mod tests {
         assert!(!is_read_only_sql(""));
         assert!(!is_read_only_sql("-- nothing"));
         assert_eq!(kind("frobnicate"), StatementKind::Other);
+    }
+
+    #[test]
+    fn constructs_that_can_hide_a_write_are_not_read_only() {
+        for sql in [
+            "SELECT 'x' /*!INTO*/ /*!OUTFILE '/tmp/x'*/",
+            "SELECT 1 /*M!100100 INTO OUTFILE '/tmp/x' */",
+            "SELECT U&\"dbl\\0069nk_exec\"('dbname=x', 'DELETE FROM t')",
+            "SELECT u&'\\0041'",
+            "SELECT '\\'; ATTACH DATABASE '/tmp/other.db' AS o; --'",
+        ] {
+            assert!(!is_read_only_sql(sql), "{sql}");
+        }
+        assert!(is_read_only_sql(
+            "SELECT 1 /* note */ FROM t WHERE a = 'it''s'"
+        ));
     }
 }

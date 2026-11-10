@@ -29,6 +29,7 @@ impl TableStructureItem {
         let colors = cx.theme().colors;
         let structure = self.structure.clone();
         let qualified = SharedString::from(self.qualified_name());
+        let driver = self.driver(cx).unwrap_or(domain::DriverKind::Postgres);
         let connection = self.connection;
         let kind = self.object_kind();
         let table = self.table.clone();
@@ -94,7 +95,10 @@ impl TableStructureItem {
                                 .action(draft(
                                     connection,
                                     format!("truncate-{table}.sql"),
-                                    format!("TRUNCATE TABLE {qualified};"),
+                                    format!(
+                                        "TRUNCATE TABLE {};",
+                                        crate::util::sql_table(driver, &qualified)
+                                    ),
                                 )),
                         )
                     } else {
@@ -108,7 +112,10 @@ impl TableStructureItem {
                             .action(draft(
                                 connection,
                                 format!("drop-{table}.sql"),
-                                format!("DROP {keyword} {qualified};"),
+                                format!(
+                                    "DROP {keyword} {};",
+                                    crate::util::sql_table(driver, &qualified)
+                                ),
                             )),
                     )
                 })

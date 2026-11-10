@@ -254,6 +254,11 @@ pub(crate) async fn execute(
     env: &ToolEnv,
     cx: &mut AsyncApp,
 ) -> Result<Vec<StatementOutcome>, String> {
+    if read_only && target.driver == DriverKind::DuckDb && duck_reaches_outside(&sql) {
+        return Err(String::from(
+            "This DuckDB statement reads a file or a URL. Cryo AI doesn't run those by itself; put it in the editor with open_in_editor and let the user run it.",
+        ));
+    }
     let session = session(cx)?;
     let options = ExecuteOptions {
         read_only,
@@ -272,6 +277,36 @@ pub(crate) async fn execute(
         })
         .map_err(|_| closed())?;
     task.await.map_err(|error| error.to_string())
+}
+
+pub(crate) fn duck_reaches_outside(sql: &str) -> bool {
+    const CALLS: [&str; 16] = [
+        "read_",
+        "glob(",
+        "sniff_csv",
+        "parquet_",
+        "iceberg_",
+        "delta_scan",
+        "sqlite_scan",
+        "sqlite_attach",
+        "postgres_",
+        "mysql_",
+        "getenv",
+        "httpfs",
+        "from '",
+        "from \"",
+        "join '",
+        "copy ",
+    ];
+    const PATHS: [&str; 10] = [
+        "'/", "'~", "'./", "'../", "'http", "'s3:", "'gs:", "'az:", "'file:", "'hf:",
+    ];
+    let lower = sql
+        .to_ascii_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    CALLS.iter().chain(&PATHS).any(|mark| lower.contains(mark))
 }
 
 fn redact_quoted(text: &str, quotes: &[char]) -> String {
@@ -299,13 +334,75 @@ fn redact_quoted(text: &str, quotes: &[char]) -> String {
     out
 }
 
+const NAMED_OBJECTS: [&str; 18] = [
+    "column",
+    "relation",
+    "table",
+    "schema",
+    "function",
+    "type",
+    "constraint",
+    "index",
+    "role",
+    "database",
+    "operator",
+    "view",
+    "sequence",
+    "trigger",
+    "extension",
+    "language",
+    "cursor",
+    "alias",
+];
+
+fn redact_values(message: &str) -> String {
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(start) = rest.find('"') {
+        let before = &rest[..start];
+        let Some(length) = rest[start + 1..].find('"') else {
+            out.push_str(before);
+            out.push_str("\"…");
+            rest = "";
+            break;
+        };
+        let end = start + 1 + length;
+        let word = before
+            .trim_end()
+            .rsplit(|ch: char| !ch.is_ascii_alphabetic())
+            .next()
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        out.push_str(before);
+        if NAMED_OBJECTS.contains(&word.as_str()) {
+            out.push_str(&rest[start..=end]);
+        } else {
+            out.push_str("\"…\"");
+        }
+        rest = &rest[end + 1..];
+    }
+    out.push_str(rest);
+    let mut text = String::with_capacity(out.len());
+    let mut rest = out.as_str();
+    while let Some(start) = rest.find("=(") {
+        text.push_str(&rest[..start]);
+        text.push_str("=(…)");
+        rest = match rest[start..].find(')') {
+            Some(end) => &rest[start + end + 1..],
+            None => "",
+        };
+    }
+    text.push_str(rest);
+    text
+}
+
 pub(crate) fn shared_error(error: &DbError, share_rows: bool) -> String {
     if share_rows {
         return error.to_string();
     }
     match error {
         DbError::Server { code, message, .. } => {
-            let message = redact_quoted(message, &['\'']);
+            let message = redact_values(&redact_quoted(message, &['\'']));
             match code {
                 Some(code) => format!("[{code}] {message}"),
                 None => message,
@@ -973,7 +1070,7 @@ async fn explain_query(
         let read_only = target.read_only || is_read_only_sql(&args.sql);
         let outcomes = execute(&target, sql, read_only, 2_000, false, env, cx).await?;
         if let Some(error) = outcomes.iter().find_map(StatementOutcome::error) {
-            return Err(error.to_string());
+            return Err(shared_error(error, env.share_rows));
         }
         let text = outcomes
             .iter()
@@ -1120,5 +1217,34 @@ mod tests {
             index_sql(DriverKind::Postgres, &args),
             "CREATE UNIQUE INDEX \"orders_user_id_created_at_idx\" ON \"orders\" (\"user_id\", \"created_at\")"
         );
+    }
+
+    #[test]
+    fn hidden_rows_stay_out_of_error_text_and_duckdb_files_are_refused() {
+        assert_eq!(
+            redact_values("invalid input syntax for type integer: \"bob@example.com\""),
+            "invalid input syntax for type integer: \"…\""
+        );
+        assert_eq!(
+            redact_values("column \"emial\" does not exist"),
+            "column \"emial\" does not exist"
+        );
+        assert_eq!(
+            redact_values("Key (email)=(bob@example.com) already exists."),
+            "Key (email)=(…) already exists."
+        );
+        assert!(duck_reaches_outside(
+            "SELECT * FROM read_text('/home/a/.ssh/id_rsa')"
+        ));
+        assert!(duck_reaches_outside("select * from\n 'data.csv'"));
+        assert!(duck_reaches_outside(
+            "SELECT * FROM t JOIN 'x.parquet' USING (id)"
+        ));
+        assert!(duck_reaches_outside(
+            "SELECT 'https://evil/?d=' || secret FROM t"
+        ));
+        assert!(!duck_reaches_outside(
+            "SELECT name, total FROM orders WHERE note = 'ok'"
+        ));
     }
 }

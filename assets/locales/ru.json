@@ -1844,5 +1844,8 @@
  "Appearance, editor, results, connection and Cryo AI preferences were replaced.": "Настройки оформления, редактора, результатов, подключений и Cryo AI заменены.",
  "Couldn't import the settings": "Не удалось импортировать настройки",
  "Export settings to a file": "Экспортировать настройки в файл",
- "Import settings from a file": "Импортировать настройки из файла"
+ "Import settings from a file": "Импортировать настройки из файла",
+ "Choose a connection for the console first.": "Сначала выберите подключение для консоли.",
+ "{} — press Enter again to run it.": "{} — нажмите Enter ещё раз, чтобы выполнить.",
+ "another user's program took the tunnel's local port. Nothing was sent to it; try again.": "программа другого пользователя заняла локальный порт туннеля. Ей ничего не отправлено; повторите попытку."
 }

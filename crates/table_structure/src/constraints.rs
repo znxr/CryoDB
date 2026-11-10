@@ -21,16 +21,19 @@ fn kind_color(kind: ConstraintKind) -> Color {
 pub(crate) fn constraint_actions(
     menu: ContextMenu,
     connection: domain::ConnectionId,
+    driver: domain::DriverKind,
     table: &str,
     name: &str,
 ) -> ContextMenu {
+    let table = crate::util::sql_table(driver, table);
+    let quoted = crate::util::sql_ident(driver, name);
     menu.action(
         t("Validate…"),
         Some(IconName::CheckCircle),
         draft(
             connection,
             format!("validate-{name}.sql"),
-            format!("ALTER TABLE {table} VALIDATE CONSTRAINT {name};"),
+            format!("ALTER TABLE {table} VALIDATE CONSTRAINT {quoted};"),
         ),
     )
     .separator()
@@ -41,7 +44,7 @@ pub(crate) fn constraint_actions(
             .action(draft(
                 connection,
                 format!("drop-{name}.sql"),
-                format!("ALTER TABLE {table} DROP CONSTRAINT {name};"),
+                format!("ALTER TABLE {table} DROP CONSTRAINT {quoted};"),
             )),
     )
 }
@@ -59,6 +62,7 @@ impl TableStructureItem {
         }
         let syntax = cx.theme().syntax;
         let qualified = SharedString::from(self.qualified_name());
+        let driver = self.driver(cx).unwrap_or(domain::DriverKind::Postgres);
         let connection = self.connection;
         let sql = self.is_sql(cx);
 
@@ -91,7 +95,7 @@ impl TableStructureItem {
                         if !sql {
                             return menu;
                         }
-                        constraint_actions(menu, connection, &qualified, &name)
+                        constraint_actions(menu, connection, driver, &qualified, &name)
                     }
                 };
                 row_base(("constraint-row", ix), false, cx)

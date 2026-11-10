@@ -1844,5 +1844,8 @@
  "Appearance, editor, results, connection and Cryo AI preferences were replaced.": "外観・エディター・結果・接続・Cryo AI の設定を置き換えました。",
  "Couldn't import the settings": "設定をインポートできませんでした",
  "Export settings to a file": "設定をファイルにエクスポート",
- "Import settings from a file": "ファイルから設定をインポート"
+ "Import settings from a file": "ファイルから設定をインポート",
+ "Choose a connection for the console first.": "先にコンソールの接続を選択してください。",
+ "{} — press Enter again to run it.": "{} — 実行するにはもう一度 Enter を押してください。",
+ "another user's program took the tunnel's local port. Nothing was sent to it; try again.": "別のユーザーのプログラムがトンネルのローカルポートを取得しました。何も送信していません。もう一度お試しください。"
 }

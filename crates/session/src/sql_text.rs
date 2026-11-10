@@ -316,3 +316,212 @@ mod tests {
         assert_eq!(relation_container(&objects, "missing", None), None);
     }
 }
+
+const TYPE_KEYWORDS: [&str; 34] = [
+    "drop",
+    "create",
+    "alter",
+    "insert",
+    "update",
+    "delete",
+    "exec",
+    "execute",
+    "grant",
+    "revoke",
+    "truncate",
+    "select",
+    "default",
+    "references",
+    "check",
+    "generated",
+    "as",
+    "merge",
+    "use",
+    "go",
+    "begin",
+    "declare",
+    "call",
+    "shutdown",
+    "primary",
+    "unique",
+    "constraint",
+    "collate",
+    "on",
+    "returning",
+    "into",
+    "from",
+    "where",
+    "comment",
+];
+
+pub fn safe_type_name(data_type: &str) -> bool {
+    let text = data_type.trim();
+    if text.is_empty() || text.len() > 255 {
+        return false;
+    }
+    let mut depth = 0usize;
+    let mut chars = text.chars().peekable();
+    while let Some(ch) = chars.next() {
+        match ch {
+            '(' if depth == 0 => depth = 1,
+            ')' if depth == 1 => depth = 0,
+            '(' | ')' => return false,
+            '\'' if depth == 1 => loop {
+                match chars.next() {
+                    None | Some('\\') => return false,
+                    Some(inner) if inner.is_control() => return false,
+                    Some('\'') if chars.peek() == Some(&'\'') => {
+                        chars.next();
+                    }
+                    Some('\'') => break,
+                    Some(_) => {}
+                }
+            },
+            ch if depth == 1 => {
+                if !(ch.is_ascii_alphanumeric() || ch == ',' || ch == ' ') {
+                    return false;
+                }
+            }
+            ch => {
+                if !(ch.is_ascii_alphanumeric() || " _.[]".contains(ch)) {
+                    return false;
+                }
+            }
+        }
+    }
+    if depth != 0 {
+        return false;
+    }
+    let outside: String = {
+        let mut out = String::new();
+        let mut inside = false;
+        for ch in text.chars() {
+            match ch {
+                '(' => inside = true,
+                ')' => inside = false,
+                ch if !inside => out.push(ch.to_ascii_lowercase()),
+                _ => {}
+            }
+        }
+        out
+    };
+    !outside
+        .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+        .any(|word| TYPE_KEYWORDS.contains(&word))
+}
+
+pub fn redact_secrets(statement: &str) -> String {
+    let lower = statement.to_ascii_lowercase();
+    let bytes = statement.as_bytes();
+    let mut out = String::with_capacity(statement.len());
+    let mut copied = 0;
+    let mut search = 0;
+    while let Some(found) = ["password", "identified by"]
+        .iter()
+        .filter_map(|keyword| {
+            lower[search..]
+                .find(keyword)
+                .map(|at| search + at + keyword.len())
+        })
+        .min()
+    {
+        let mut at = found;
+        while at < bytes.len() && (bytes[at].is_ascii_whitespace() || bytes[at] == b'=') {
+            at += 1;
+        }
+        if at < bytes.len() && (bytes[at] == b'N' || bytes[at] == b'n' || bytes[at] == b'E') {
+            at += 1;
+        }
+        search = found;
+        if at >= bytes.len() || bytes[at] != b'\'' {
+            continue;
+        }
+        let mut end = at + 1;
+        while end < bytes.len() {
+            match bytes[end] {
+                b'\\' => end += 2,
+                b'\'' if bytes.get(end + 1) == Some(&b'\'') => end += 2,
+                b'\'' => break,
+                _ => end += 1,
+            }
+        }
+        let end = (end + 1).min(bytes.len());
+        if !statement.is_char_boundary(end) {
+            continue;
+        }
+        out.push_str(&statement[copied..at]);
+        out.push_str("'••••••'");
+        copied = end;
+        search = end;
+    }
+    out.push_str(&statement[copied..]);
+    out
+}
+
+#[cfg(test)]
+mod safety_tests {
+    use super::*;
+
+    #[test]
+    fn only_plain_type_names_are_safe() {
+        for good in [
+            "integer",
+            "character varying(30)",
+            "numeric(10,2)",
+            "timestamp(3) with time zone",
+            "double precision",
+            "int unsigned",
+            "text[]",
+            "enum('a','it''s')",
+            "nvarchar(max)",
+            "order_status",
+        ] {
+            assert!(safe_type_name(good), "{good}");
+        }
+        for bad in [
+            "",
+            "int); DROP TABLE users; --",
+            "int) DROP TABLE dbo.users CREATE TABLE zz (a int",
+            "int DROP TABLE users",
+            "int DEFAULT volatile_fn()",
+            "int default 5",
+            "te\nxt",
+            "int -- x",
+            "int /* x */",
+            "text $$x$$",
+            "\"quoted\"",
+            "enum('a\\')",
+            "enum('a')) x (",
+            "int((1))",
+            "int REFERENCES other",
+        ] {
+            assert!(!safe_type_name(bad), "{bad}");
+        }
+    }
+
+    #[test]
+    fn passwords_are_hidden_in_logged_statements() {
+        assert_eq!(
+            redact_secrets("CREATE ROLE \"a\" WITH LOGIN PASSWORD 's3''cret' VALID UNTIL 'x';"),
+            "CREATE ROLE \"a\" WITH LOGIN PASSWORD '••••••' VALID UNTIL 'x';"
+        );
+        assert_eq!(
+            redact_secrets(
+                "alter user bob identified by 'p\\'w' ; create user c IDENTIFIED BY 'z'"
+            ),
+            "alter user bob identified by '••••••' ; create user c IDENTIFIED BY '••••••'"
+        );
+        assert_eq!(
+            redact_secrets("ALTER LOGIN x WITH PASSWORD = N'ñandú'"),
+            "ALTER LOGIN x WITH PASSWORD = N'••••••'"
+        );
+        assert_eq!(
+            redact_secrets("SELECT password FROM users WHERE password IS NULL"),
+            "SELECT password FROM users WHERE password IS NULL"
+        );
+        assert_eq!(
+            redact_secrets("SET PASSWORD 'open"),
+            "SET PASSWORD '••••••'"
+        );
+    }
+}

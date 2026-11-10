@@ -38,6 +38,7 @@ impl TableStructureItem {
             .into_any_element();
         }
         let qualified = SharedString::from(self.qualified_name());
+        let driver = self.driver(cx).unwrap_or(domain::DriverKind::Postgres);
         let connection = self.connection;
         let sql = self.is_sql(cx);
         let weak = cx.entity().downgrade();
@@ -101,7 +102,11 @@ impl TableStructureItem {
                             .action(draft(
                                 connection,
                                 format!("drop-{name}.sql"),
-                                format!("DROP TRIGGER {name} ON {qualified};"),
+                                format!(
+                                    "DROP TRIGGER {} ON {};",
+                                    crate::util::sql_ident(driver, &name),
+                                    crate::util::sql_table(driver, &qualified)
+                                ),
                             )),
                     )
                 }

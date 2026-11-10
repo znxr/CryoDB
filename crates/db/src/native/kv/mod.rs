@@ -447,7 +447,7 @@ impl Driver {
         let mut host = params.host_name().to_owned();
         let mut port = params.effective_port().unwrap_or(6379);
         if let Some(master) = sentinel_master(params) {
-            if params.tunnel_port.is_some() {
+            if params.tunneled {
                 return Err(invalid(
                     "Redis Sentinel can't be used through an SSH tunnel: the master it names is not reachable from the tunnel.",
                 ));
@@ -479,7 +479,7 @@ impl Driver {
             shared: Mutex::new(HashMap::from([(default_db, conn)])),
             nodes: Mutex::new(HashMap::new()),
             cluster,
-            tunneled: params.tunnel_port.is_some(),
+            tunneled: params.tunneled,
             default_db,
             schema: db_name(default_db),
             closed: AtomicBool::new(false),

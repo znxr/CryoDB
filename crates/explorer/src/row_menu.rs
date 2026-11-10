@@ -61,7 +61,7 @@ pub(crate) fn row_menu(
         }
         Some(kind) if kind.is_queryable() => table_menu(menu, target, kind, cx),
         Some(ObjectKind::Column | ObjectKind::PrimaryKey | ObjectKind::Index) => {
-            column_menu(menu, target)
+            column_menu(menu, target, cx)
         }
         Some(kind) => routine_menu(menu, target, kind),
     }
@@ -235,7 +235,10 @@ fn create_sql(target: &RowTarget, kind: ObjectKind) -> Option<(&'static str, Str
         )),
         (QueryLanguage::Sql | QueryLanguage::Cql, ObjectKind::Schema) => Some((
             t("Create table…"),
-            format!("CREATE TABLE {name}.new_table (\n    id bigint PRIMARY KEY\n);"),
+            format!(
+                "CREATE TABLE {}.new_table (\n    id bigint PRIMARY KEY\n);",
+                session::sql_text::quote_ident(target.driver, name)
+            ),
         )),
         (QueryLanguage::Sql | QueryLanguage::Cql, _) => Some((
             t("Create table…"),
@@ -289,20 +292,40 @@ fn container_menu(
         .entry(t("Copy name"), Some(IconName::Copy), copy(name))
 }
 
-fn destructive_sql(target: &RowTarget, kind: ObjectKind, truncate: bool) -> String {
+fn sql_name(target: &RowTarget, name: &str, cx: &App) -> String {
+    let (schema, table) = match name.split_once('.') {
+        Some((schema, table)) => (schema.to_string(), table.to_string()),
+        None => (
+            Session::global(cx)
+                .read(cx)
+                .relation_schema(target.connection, name)
+                .unwrap_or_default(),
+            name.to_string(),
+        ),
+    };
+    session::sql_text::qualified_ident(target.driver, &schema, &table)
+}
+
+fn destructive_sql(target: &RowTarget, kind: ObjectKind, truncate: bool, cx: &App) -> String {
     let name = &target.name;
     match target.language() {
-        QueryLanguage::MongoQuery if truncate => format!("db.{name}.deleteMany({{}})"),
-        QueryLanguage::MongoQuery => format!("db.{name}.drop()"),
-        QueryLanguage::RedisCommands => format!("UNLINK {name}"),
-        QueryLanguage::Sql | QueryLanguage::Cql if truncate => format!("TRUNCATE TABLE {name};"),
+        QueryLanguage::MongoQuery if truncate => {
+            format!("db.getCollection({:?}).deleteMany({{}})", name.as_ref())
+        }
+        QueryLanguage::MongoQuery => format!("db.getCollection({:?}).drop()", name.as_ref()),
+        QueryLanguage::RedisCommands => {
+            format!("UNLINK {}", session::sql_text::redis_quote(name))
+        }
+        QueryLanguage::Sql | QueryLanguage::Cql if truncate => {
+            format!("TRUNCATE TABLE {};", sql_name(target, name, cx))
+        }
         QueryLanguage::Sql | QueryLanguage::Cql => {
             let object = match kind {
                 ObjectKind::View => "VIEW",
                 ObjectKind::MaterializedView => "MATERIALIZED VIEW",
                 _ => "TABLE",
             };
-            format!("DROP {object} {name};")
+            format!("DROP {object} {};", sql_name(target, name, cx))
         }
     }
 }
@@ -312,6 +335,7 @@ fn destructive(
     target: &RowTarget,
     kind: ObjectKind,
     truncate: bool,
+    cx: &App,
 ) -> ContextMenuItem {
     let item = ContextMenuItem::new(label).icon(IconName::Trash).danger();
     if target.environment == Environment::Production {
@@ -320,7 +344,7 @@ fn destructive(
     item.action(open_sql(
         target.connection,
         format!("{}.sql", target.name),
-        destructive_sql(target, kind, truncate),
+        destructive_sql(target, kind, truncate, cx),
     ))
 }
 
@@ -426,27 +450,35 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
         )
         .separator();
     let menu = if truncatable {
-        menu.item(destructive(t("Truncate…"), target, kind, true))
+        menu.item(destructive(t("Truncate…"), target, kind, true, cx))
     } else {
         menu
     };
-    menu.item(destructive(drop_label, target, kind, false))
+    menu.item(destructive(drop_label, target, kind, false, cx))
 }
 
-fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
+fn column_menu(menu: ContextMenu, target: &RowTarget, cx: &App) -> ContextMenu {
     let name = target.name.clone();
     let menu = menu.entry(t("Copy name"), Some(IconName::Copy), copy(name.clone()));
     let Some(table) = target.parent.clone() else {
         return menu;
     };
     let sql = match target.language() {
-        QueryLanguage::MongoQuery => format!("db.{table}.find({{ {name}: \"\" }}).limit(500)"),
+        QueryLanguage::MongoQuery => format!(
+            "db.getCollection({:?}).find({{ {:?}: \"\" }}).limit(500)",
+            table.as_ref(),
+            name.as_ref()
+        ),
         QueryLanguage::RedisCommands => format!(
             "SCAN 0 MATCH {} COUNT 500",
             session::sql_text::redis_quote(&format!("{table}:*"))
         ),
         QueryLanguage::Sql | QueryLanguage::Cql => {
-            format!("SELECT *\nFROM {table}\nWHERE {name} = ''\nLIMIT 500;")
+            format!(
+                "SELECT *\nFROM {}\nWHERE {} = ''\nLIMIT 500;",
+                sql_name(target, &table, cx),
+                session::sql_text::quote_ident(target.driver, &name)
+            )
         }
     };
     let menu = menu
@@ -481,25 +513,31 @@ fn column_menu(menu: ContextMenu, target: &RowTarget) -> ContextMenu {
 }
 
 fn definition_sql(driver: DriverKind, kind: ObjectKind, name: &str) -> Option<String> {
+    use session::{sql_text::quote_ident, string_literal};
     let object = if kind == ObjectKind::Sequence {
         "SEQUENCE"
     } else {
         "FUNCTION"
     };
+    let literal = string_literal(driver, name);
+    let quoted = quote_ident(driver, name);
     Some(match driver {
         DriverKind::Postgres if kind == ObjectKind::Sequence => {
-            format!("SELECT * FROM pg_sequences WHERE sequencename = '{name}';")
+            format!("SELECT * FROM pg_sequences WHERE sequencename = {literal};")
         }
-        DriverKind::Postgres => format!("SELECT pg_get_functiondef('{name}'::regproc);"),
+        DriverKind::Postgres => format!(
+            "SELECT pg_get_functiondef({}::regproc);",
+            string_literal(driver, &quoted)
+        ),
         DriverKind::CockroachDb | DriverKind::MySql | DriverKind::MariaDb => {
-            format!("SHOW CREATE {object} {name};")
+            format!("SHOW CREATE {object} {quoted};")
         }
         DriverKind::SqlServer if kind == ObjectKind::Sequence => {
-            format!("SELECT * FROM sys.sequences WHERE name = '{name}';")
+            format!("SELECT * FROM sys.sequences WHERE name = {literal};")
         }
-        DriverKind::SqlServer => format!("EXEC sp_helptext '{name}';"),
+        DriverKind::SqlServer => format!("EXEC sp_helptext {literal};"),
         DriverKind::Oracle => {
-            format!("SELECT DBMS_METADATA.GET_DDL('{object}', '{name}') FROM dual;")
+            format!("SELECT DBMS_METADATA.GET_DDL('{object}', {literal}) FROM dual;")
         }
         _ => return None,
     })

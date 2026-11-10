@@ -59,8 +59,24 @@ async fn options(params: &ConnectParams) -> Result<(MySqlConnectOptions, Vec<Str
     let mut session = Vec::new();
     for (key, value) in &params.options {
         match key.trim().to_ascii_lowercase().as_str() {
-            "charset" => options = options.charset(value.trim()),
-            "collation" => options = options.collation(value.trim()),
+            name @ ("charset" | "collation") => {
+                let value = value.trim();
+                let plain = !value.is_empty()
+                    && value.len() <= 64
+                    && value
+                        .chars()
+                        .all(|ch| ch.is_ascii_alphanumeric() || ch == '_');
+                if !plain {
+                    return Err(DbError::InvalidConfig(format!(
+                        "The {name} option can only have letters, digits and underscores."
+                    )));
+                }
+                options = if name == "charset" {
+                    options.charset(value)
+                } else {
+                    options.collation(value)
+                };
+            }
             _ => session.extend(mysql_session_statement(key, value)),
         }
     }

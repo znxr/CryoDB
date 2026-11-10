@@ -24,6 +24,10 @@ const BLOCKED_TERMS: &[&str] = &[
     "set_config",
     "load_file",
     "query_only",
+    "/*!",
+    "/*m!",
+    "u&\"",
+    "u&'",
 ];
 
 fn normalized_words(query: &str) -> String {

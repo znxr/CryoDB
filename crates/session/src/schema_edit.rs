@@ -153,13 +153,7 @@ pub fn valid_identifier(name: &str) -> bool {
 }
 
 pub fn valid_type(data_type: &str) -> bool {
-    let data_type = data_type.trim();
-    !data_type.is_empty()
-        && data_type.len() <= 64
-        && data_type
-            .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || " _(),[]".contains(ch))
-        && !data_type.to_ascii_lowercase().contains("--")
+    data_type.trim().len() <= 64 && crate::sql_text::safe_type_name(data_type)
 }
 
 fn column_sql(driver: DriverKind, column: &NewColumn) -> Result<String, String> {

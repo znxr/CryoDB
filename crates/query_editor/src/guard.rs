@@ -291,6 +291,21 @@ pub(crate) fn needs_confirmation(
     (!found.is_empty()).then_some((found, production))
 }
 
+pub fn confirmation_reason(connection: &Connection, sql: &str) -> Option<String> {
+    let (found, production) =
+        needs_confirmation(connection, connection.driver.info().language, sql)?;
+    let first = found.first()?;
+    let mut reason = format!("{}: {}", first.kind, preview(&first.statement));
+    if found.len() > 1 {
+        reason.push_str(&format!(" (+{})", found.len() - 1));
+    }
+    if production {
+        reason.push_str(" · ");
+        reason.push_str(t("Production"));
+    }
+    Some(reason)
+}
+
 fn preview(statement: &str) -> String {
     if statement.chars().count() <= PREVIEW_CHARS {
         return statement.to_string();

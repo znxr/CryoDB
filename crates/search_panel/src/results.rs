@@ -181,25 +181,31 @@ pub(crate) fn open_action(hit: &SearchHit, driver: DriverKind) -> Option<Box<dyn
 }
 
 fn definition_sql(driver: DriverKind, kind: ObjectKind, name: &str) -> Option<String> {
+    use session::{sql_text::quote_ident, string_literal};
     let object = if kind == ObjectKind::Sequence {
         "SEQUENCE"
     } else {
         "FUNCTION"
     };
+    let literal = string_literal(driver, name);
+    let quoted = quote_ident(driver, name);
     Some(match driver {
         DriverKind::Postgres if kind == ObjectKind::Sequence => {
-            format!("SELECT * FROM pg_sequences WHERE sequencename = '{name}';")
+            format!("SELECT * FROM pg_sequences WHERE sequencename = {literal};")
         }
-        DriverKind::Postgres => format!("SELECT pg_get_functiondef('{name}'::regproc);"),
+        DriverKind::Postgres => format!(
+            "SELECT pg_get_functiondef({}::regproc);",
+            string_literal(driver, &quoted)
+        ),
         DriverKind::CockroachDb | DriverKind::MySql | DriverKind::MariaDb => {
-            format!("SHOW CREATE {object} {name};")
+            format!("SHOW CREATE {object} {quoted};")
         }
         DriverKind::SqlServer if kind == ObjectKind::Sequence => {
-            format!("SELECT * FROM sys.sequences WHERE name = '{name}';")
+            format!("SELECT * FROM sys.sequences WHERE name = {literal};")
         }
-        DriverKind::SqlServer => format!("EXEC sp_helptext '{name}';"),
+        DriverKind::SqlServer => format!("EXEC sp_helptext {literal};"),
         DriverKind::Oracle => {
-            format!("SELECT DBMS_METADATA.GET_DDL('{object}', '{name}') FROM dual;")
+            format!("SELECT DBMS_METADATA.GET_DDL('{object}', {literal}) FROM dual;")
         }
         _ => return None,
     })

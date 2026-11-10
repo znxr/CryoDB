@@ -35,6 +35,7 @@ impl TableStructureItem {
         }
         let colors = cx.theme().colors;
         let qualified = SharedString::from(self.qualified_name());
+        let driver = self.driver(cx).unwrap_or(domain::DriverKind::Postgres);
         let connection = self.connection;
         let sql = self.is_sql(cx);
 
@@ -79,7 +80,7 @@ impl TableStructureItem {
                     if !sql {
                         return menu;
                     }
-                    constraint_actions(menu, connection, &qualified, &name)
+                    constraint_actions(menu, connection, driver, &qualified, &name)
                 }
             };
             h_flex()

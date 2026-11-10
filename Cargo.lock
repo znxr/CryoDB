@@ -1486,6 +1486,7 @@ dependencies = [
  "domain",
  "domain_ui",
  "gpui",
+ "query_editor",
  "results",
  "session",
  "syntax",

@@ -29,6 +29,7 @@ pub struct ConsoleItem {
     pub(crate) scroll: UniformListScrollHandle,
     pub(crate) running: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
+    pub(crate) repl_confirm: Option<String>,
 }
 
 impl EventEmitter<ItemEvent> for ConsoleItem {}
@@ -97,6 +98,7 @@ impl ConsoleItem {
             repl_connection,
             scroll: UniformListScrollHandle::new(),
             running: None,
+            repl_confirm: None,
             _subscriptions: subscriptions,
         };
         this.refilter(cx);

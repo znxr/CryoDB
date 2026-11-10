@@ -64,15 +64,42 @@ impl ConsoleItem {
             return;
         }
         let session = Session::global(cx);
+        let active = session.read(cx).active_id();
         let Some(connection) = self
             .repl_connection
+            .or(active)
             .and_then(|id| session.read(cx).connection(id))
-            .or_else(|| session.read(cx).connections().first())
         else {
+            self.store.update(cx, |store, cx| {
+                store.push(
+                    ConsoleLevel::Warning,
+                    Arc::from("Cryo"),
+                    t("Choose a connection for the console first.").to_string(),
+                    None,
+                    cx,
+                )
+            });
             return;
         };
         let id = connection.id;
         let source: Arc<str> = connection.name.clone();
+        if let Some(reason) = query_editor::confirmation_reason(connection, &text)
+            && self.repl_confirm.as_deref() != Some(text.as_str())
+        {
+            self.repl_confirm = Some(text);
+            self.store.update(cx, |store, cx| {
+                store.push(
+                    ConsoleLevel::Warning,
+                    source,
+                    ui::tf("{} — press Enter again to run it.", &[&reason]),
+                    None,
+                    cx,
+                )
+            });
+            cx.notify();
+            return;
+        }
+        self.repl_confirm = None;
         self.prompt.update(cx, |input, cx| input.clear(cx));
         self.set_paused(false, cx);
         let execute = session.update(cx, |session, cx| {

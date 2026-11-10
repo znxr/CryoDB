@@ -95,6 +95,7 @@ impl Client {
                         "Set the database port to connect through an SSH tunnel.",
                     )));
                 };
+                params.tunneled = true;
                 let socket_name = tunnel_socket_name(&params, target_port);
                 let tunnel = crate::tunnel::open(
                     &ssh,

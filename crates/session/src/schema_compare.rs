@@ -304,13 +304,7 @@ fn note(text: String) -> String {
 }
 
 fn safe_type(data_type: &str) -> bool {
-    let quotes = data_type.matches('"').count() + data_type.matches('`').count();
-    !data_type.trim().is_empty()
-        && !data_type.chars().any(char::is_control)
-        && !data_type.contains([';', '\'', '\\'])
-        && !data_type.contains("--")
-        && !data_type.contains("/*")
-        && quotes.is_multiple_of(2)
+    crate::sql_text::safe_type_name(data_type)
 }
 
 fn quoted_literal(text: &str) -> bool {
@@ -758,7 +752,7 @@ mod tests {
             }
             let text = script.join("\n");
             assert!(text.contains("DEFAULT 'it''s new' NOT NULL"), "{text}");
-            assert!(text.contains("can't be written safely"), "{text}");
+            assert!(!text.contains("int; DROP"), "{text}");
         }
         assert_eq!(
             default_clause(DriverKind::Postgres, "nextval('s'); DROP"),

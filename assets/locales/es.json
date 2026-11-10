@@ -1844,5 +1844,8 @@
  "Appearance, editor, results, connection and Cryo AI preferences were replaced.": "Se reemplazaron las preferencias de apariencia, editor, resultados, conexiones y Cryo AI.",
  "Couldn't import the settings": "No se pudieron importar los ajustes",
  "Export settings to a file": "Exportar ajustes a un archivo",
- "Import settings from a file": "Importar ajustes desde un archivo"
+ "Import settings from a file": "Importar ajustes desde un archivo",
+ "Choose a connection for the console first.": "Elige primero una conexión para la consola.",
+ "{} — press Enter again to run it.": "{} — pulsa Enter otra vez para ejecutarlo.",
+ "another user's program took the tunnel's local port. Nothing was sent to it; try again.": "el programa de otro usuario tomó el puerto local del túnel. No se le envió nada; inténtalo de nuevo."
 }

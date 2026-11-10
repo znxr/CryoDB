@@ -65,8 +65,8 @@ fn is_date_only(source_type: &str) -> bool {
 
 pub fn target_type(source: DriverKind, target: DriverKind, column: &TransferColumn) -> String {
     let (from, to) = (family(source), family(target));
-    if from == to && from != Family::Other && !column.source_type.trim().is_empty() {
-        return column.source_type.clone();
+    if from == to && from != Family::Other && crate::sql_text::safe_type_name(&column.source_type) {
+        return column.source_type.trim().to_string();
     }
     let size = length(&column.source_type);
     let key = column.primary_key;

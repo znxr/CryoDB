@@ -63,6 +63,7 @@ pub struct ConnectParams {
     pub token_command: Option<String>,
     pub tunnel_socket: Option<PathBuf>,
     pub tunnel_port: Option<u16>,
+    pub tunneled: bool,
 }
 
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -94,6 +95,7 @@ impl ConnectParams {
             token_command: None,
             tunnel_socket: None,
             tunnel_port: None,
+            tunneled: false,
         }
     }
 
