@@ -1,7 +1,7 @@
 use actions::workspace::{
-    BackupDatabase, CompareSchemas, CompareTable, EditConnection, ImportData, ManageRoles,
-    OpenDiagram, OpenSql, OpenStructure, OpenStructureAt, OpenTable, SemanticSearchDatabase,
-    ServerActivity, StructureFocus, TransferData,
+    BackupDatabase, CompareSchemas, CompareTable, EditConnection, GenerateData, ImportData,
+    ManageRoles, OpenDiagram, OpenSql, OpenStructure, OpenStructureAt, OpenTable,
+    SemanticSearchDatabase, ServerActivity, StructureFocus, TransferData,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
@@ -390,15 +390,29 @@ fn table_menu(menu: ContextMenu, target: &RowTarget, kind: ObjectKind, cx: &App)
             .boxed_clone(),
         );
     let menu = if kind == ObjectKind::Table && target.language() == QueryLanguage::Sql {
-        menu.action(
-            t("Import data from a file…"),
-            Some(IconName::Upload),
-            ImportData {
-                connection: Some(connection),
-                table: Some(name.clone()),
-            }
-            .boxed_clone(),
-        )
+        [10usize, 100, 1_000]
+            .into_iter()
+            .fold(menu, |menu, rows| {
+                menu.action(
+                    tf("Generate {} test rows…", &[&rows]),
+                    Some(IconName::Sparkles),
+                    GenerateData {
+                        connection,
+                        table: name.clone(),
+                        rows,
+                    }
+                    .boxed_clone(),
+                )
+            })
+            .action(
+                t("Import data from a file…"),
+                Some(IconName::Upload),
+                ImportData {
+                    connection: Some(connection),
+                    table: Some(name.clone()),
+                }
+                .boxed_clone(),
+            )
     } else {
         menu
     };

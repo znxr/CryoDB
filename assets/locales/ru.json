@@ -1833,5 +1833,7 @@
  "Couldn't import the connections": "Не удалось импортировать подключения",
  "No DBeaver, DataGrip or TablePlus connections were found on this computer. Pick their connections file instead.": "Подключения DBeaver, DataGrip или TablePlus на этом компьютере не найдены. Выберите их файл подключений.",
  "Import connections from DBeaver, DataGrip or TablePlus": "Импортировать подключения из DBeaver, DataGrip или TablePlus",
- "Import connections from a file": "Импортировать подключения из файла"
+ "Import connections from a file": "Импортировать подключения из файла",
+ "Generate {} test rows…": "Сгенерировать {} тестовых строк…",
+ "Couldn't generate test rows": "Не удалось сгенерировать тестовые строки"
 }

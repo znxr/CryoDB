@@ -31,5 +31,6 @@ the commit log.
 - Redis Cluster and Redis Sentinel connections.
 - Cryo AI can open Cryo's own tools for you, save queries and search your history.
 - Import your connections from DBeaver, DataGrip or TablePlus (without passwords).
+- Generate realistic test rows for a table from its columns and foreign keys.
 - Import a CSV, TSV, JSON or Excel file into a new or existing table, with a preview, from the explorer or the command palette.
 - Glass appearance on Omarchy.

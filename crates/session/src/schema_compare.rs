@@ -190,7 +190,7 @@ pub fn compare_schemas(source: &[TableStructure], target: &[TableStructure]) -> 
     deltas
 }
 
-fn column_type(data_type: &str) -> ColumnType {
+pub(crate) fn column_type(data_type: &str) -> ColumnType {
     let lower = data_type.trim().to_ascii_lowercase();
     let base = lower.split('(').next().unwrap_or_default().trim();
     match base {

@@ -213,7 +213,8 @@ What daily-use clients have that Cryo still lacked.
 
 - [ ] More engines: Snowflake, BigQuery, Elasticsearch/OpenSearch
 - [x] Import connections from DBeaver (data-sources.json), DataGrip (dataSources.xml) and TablePlus (Connections.plist): found in their usual folders or picked as a file, with host, port, database, user, environment, folder and SSH tunnel; passwords are never imported. DBeaver checked live; DataGrip and TablePlus covered by fixtures written from their documented formats, not by files from a real install
-- [ ] Test data generator; SQL notebooks
+- [x] Test data generator (table menu: 10, 100 or 1,000 rows): values follow each column's type and name (emails, names, prices, dates, UUIDs), unique columns stay unique, serial columns are left to the server, numeric keys continue after the current maximum and foreign keys take existing values from the table they point to. The INSERT script opens in an editor for review; the generator has tests, the menu flow was not driven live
+- [ ] SQL notebooks
 - [ ] Vim mode; settings sync
 
 ## Later

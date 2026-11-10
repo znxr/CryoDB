@@ -119,3 +119,155 @@ pub(crate) fn import_connections(path: Option<std::path::PathBuf>, cx: &mut App)
     })
     .detach();
 }
+
+const REFERENCE_SAMPLE: usize = 200;
+
+async fn scalar_rows(
+    connection: ConnectionId,
+    sql: String,
+    cx: &mut gpui::AsyncApp,
+) -> Result<Vec<domain::Value>, String> {
+    let run = cx
+        .update(|cx| {
+            Session::global(cx).update(cx, |session, cx| {
+                session.execute_untracked(
+                    connection,
+                    sql,
+                    session::db::ExecuteOptions::read_only().with_row_limit(Some(REFERENCE_SAMPLE)),
+                    session::db::CancelToken::new(),
+                    cx,
+                )
+            })
+        })
+        .map_err(|error| error.to_string())?;
+    let outcomes = run.await.map_err(|error| error.to_string())?;
+    if let Some(error) = outcomes.iter().find_map(|outcome| outcome.error()) {
+        return Err(error.to_string());
+    }
+    Ok(outcomes
+        .iter()
+        .find_map(|outcome| outcome.rows())
+        .map(|rows| {
+            (0..domain::ResultSet::row_count(rows.as_ref()))
+                .map(|row| domain::ResultSet::value(rows.as_ref(), row, 0))
+                .collect()
+        })
+        .unwrap_or_default())
+}
+
+async fn generated_sql(
+    action: &actions::workspace::GenerateData,
+    cx: &mut gpui::AsyncApp,
+) -> Result<String, String> {
+    use session::sql_text::{qualified_ident, quote_ident};
+    let connection = action.connection;
+    let (driver, schema, table, structure) = cx
+        .update(|cx| {
+            let session = Session::global(cx);
+            let (schema, table) = match action.table.split_once('.') {
+                Some((schema, table)) => (schema.to_string(), table.to_string()),
+                None => (
+                    session
+                        .read(cx)
+                        .relation_schema(connection, &action.table)
+                        .unwrap_or_default(),
+                    action.table.to_string(),
+                ),
+            };
+            let driver = session
+                .read(cx)
+                .connection(connection)
+                .map(|found| found.driver);
+            let structure = session.update(cx, |session, cx| {
+                session.structure(connection, schema.clone(), table.clone(), cx)
+            });
+            (driver, schema, table, structure)
+        })
+        .map_err(|error| error.to_string())?;
+    let driver = driver.ok_or_else(|| String::from(t("The connection was removed")))?;
+    let structure = structure.await.map_err(|error| error.to_string())?;
+    let source = qualified_ident(driver, &schema, &table);
+    let key = structure
+        .columns
+        .iter()
+        .find(|column| column.primary_key && !session::datagen::is_generated(column));
+    let first_key = match key {
+        Some(key) => {
+            let sql = format!(
+                "SELECT MAX({}) FROM {source}",
+                quote_ident(driver, &key.name)
+            );
+            match scalar_rows(connection, sql, cx).await?.first() {
+                Some(domain::Value::Int(max)) => max.saturating_add(1),
+                Some(domain::Value::Float(max)) => (*max as i64).saturating_add(1),
+                _ => 1,
+            }
+        }
+        None => 1,
+    };
+    let mut references = std::collections::HashMap::new();
+    for column in &structure.columns {
+        let Some(target) = column.foreign_key.as_ref() else {
+            continue;
+        };
+        let (target_schema, target_table) = match target.table.split_once('.') {
+            Some((schema, table)) => (schema.to_string(), table.to_string()),
+            None => (schema.clone(), target.table.to_string()),
+        };
+        let sql = format!(
+            "SELECT DISTINCT {} FROM {}",
+            quote_ident(driver, &target.column),
+            qualified_ident(driver, &target_schema, &target_table)
+        );
+        let values: Vec<domain::Value> = scalar_rows(connection, sql, cx)
+            .await?
+            .into_iter()
+            .filter(|value| !matches!(value, domain::Value::Null))
+            .collect();
+        references.insert(column.name.to_string(), values);
+    }
+    let seed = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(1, |elapsed| elapsed.as_nanos() as u64);
+    session::datagen::generate_sql(
+        driver,
+        &schema,
+        &table,
+        &session::datagen::GenerateSpec {
+            columns: &structure.columns,
+            count: action.rows,
+            first_key,
+            references: &references,
+            seed,
+        },
+    )
+}
+
+pub(crate) fn generate_data(
+    action: actions::workspace::GenerateData,
+    window: &mut gpui::Window,
+    cx: &mut App,
+) {
+    window
+        .spawn(cx, async move |cx| {
+            let result = generated_sql(&action, cx).await;
+            cx.update(|window, cx| match result {
+                Ok(sql) => window.dispatch_action(
+                    Box::new(actions::workspace::OpenSql {
+                        connection: Some(action.connection),
+                        title: gpui::SharedString::from(format!("{}-test-rows.sql", action.table)),
+                        sql: gpui::SharedString::from(sql),
+                    }),
+                    cx,
+                ),
+                Err(error) => session::notify(
+                    cx,
+                    NotificationLevel::Error,
+                    t("Couldn't generate test rows"),
+                    error,
+                ),
+            })
+            .ok();
+        })
+        .detach();
+}

@@ -70,6 +70,14 @@ pub struct ImportData {
 
 #[derive(Clone, PartialEq, Debug, Action)]
 #[action(namespace = workspace, no_json)]
+pub struct GenerateData {
+    pub connection: ConnectionId,
+    pub table: SharedString,
+    pub rows: usize,
+}
+
+#[derive(Clone, PartialEq, Debug, Action)]
+#[action(namespace = workspace, no_json)]
 pub struct CompareSchemas {
     pub connection: Option<ConnectionId>,
 }

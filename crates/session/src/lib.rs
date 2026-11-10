@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod compare;
 mod connection;
+pub mod datagen;
 mod demo;
 mod edits;
 mod error;

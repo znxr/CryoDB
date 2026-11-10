@@ -21,6 +21,9 @@ pub fn init(cx: &mut App) {
         };
         let explorer = cx.new(Explorer::new);
         workspace.add_panel(explorer, window, cx);
+        workspace.register_action(|_, action: &actions::workspace::GenerateData, window, cx| {
+            ops::generate_data(action.clone(), window, cx);
+        });
         workspace.register_action(|_, _: &actions::workspace::ImportConnections, _, cx| {
             ops::import_connections(None, cx);
         });

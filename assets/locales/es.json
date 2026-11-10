@@ -1833,5 +1833,7 @@
  "Couldn't import the connections": "No se pudieron importar las conexiones",
  "No DBeaver, DataGrip or TablePlus connections were found on this computer. Pick their connections file instead.": "No se encontraron conexiones de DBeaver, DataGrip ni TablePlus en este equipo. Elige su archivo de conexiones.",
  "Import connections from DBeaver, DataGrip or TablePlus": "Importar conexiones de DBeaver, DataGrip o TablePlus",
- "Import connections from a file": "Importar conexiones desde un archivo"
+ "Import connections from a file": "Importar conexiones desde un archivo",
+ "Generate {} test rows…": "Generar {} filas de prueba…",
+ "Couldn't generate test rows": "No se pudieron generar filas de prueba"
 }
