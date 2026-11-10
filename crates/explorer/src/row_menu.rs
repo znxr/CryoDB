@@ -1,7 +1,7 @@
 use actions::workspace::{
-    BackupDatabase, CompareTable, EditConnection, ImportData, ManageRoles, OpenDiagram, OpenSql,
-    OpenStructure, OpenStructureAt, OpenTable, SemanticSearchDatabase, ServerActivity,
-    StructureFocus, TransferData,
+    BackupDatabase, CompareSchemas, CompareTable, EditConnection, ImportData, ManageRoles,
+    OpenDiagram, OpenSql, OpenStructure, OpenStructureAt, OpenTable, SemanticSearchDatabase,
+    ServerActivity, StructureFocus, TransferData,
 };
 use domain::{ConnectionId, ConnectionStatus, DriverKind, Environment, ObjectKind, QueryLanguage};
 use gpui::{Action, WeakEntity};
@@ -118,6 +118,14 @@ fn connection_menu(
             ImportData {
                 connection: Some(id),
                 table: None,
+            }
+            .boxed_clone(),
+        )
+        .action(
+            t("Compare schema with…"),
+            Some(IconName::GitCompare),
+            CompareSchemas {
+                connection: Some(id),
             }
             .boxed_clone(),
         )

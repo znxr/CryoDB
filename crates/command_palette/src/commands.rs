@@ -98,6 +98,12 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::BackupDatabase { connection: None }),
     },
     CommandSpec {
+        title: "Compare schemas",
+        icon: IconName::GitCompare,
+        keywords: "diff migration script alter tables columns indexes sync structure",
+        build: || Box::new(ws::CompareSchemas { connection: None }),
+    },
+    CommandSpec {
         title: "Server activity",
         icon: IconName::Activity,
         keywords: "sessions processes processlist pg_stat_activity locks blocked kill cancel monitor running queries",

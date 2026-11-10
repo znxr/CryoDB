@@ -1,9 +1,11 @@
 mod item;
 mod render;
+mod schemas;
 
 pub use item::TableCompareItem;
+pub use schemas::SchemaCompareItem;
 
-use actions::workspace::CompareTable;
+use actions::workspace::{CompareSchemas, CompareTable};
 use gpui::{App, AppContext};
 use workspace::Workspace;
 
@@ -16,6 +18,13 @@ pub fn init(cx: &mut App) {
             let item = cx.new(|cx| {
                 TableCompareItem::new(action.connection, action.name.clone(), window, cx)
             });
+            workspace.add_item(item, window, cx);
+        });
+        workspace.register_action(|workspace, action: &CompareSchemas, window, cx| {
+            let source = action
+                .connection
+                .or_else(|| session::Session::global(cx).read(cx).active_id());
+            let item = cx.new(|cx| SchemaCompareItem::new(source, cx));
             workspace.add_item(item, window, cx);
         });
     })
