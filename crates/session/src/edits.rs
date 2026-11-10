@@ -9,18 +9,22 @@ use crate::{
     error::SessionError,
     ops::browses_by_database,
     session::Session,
-    sql_text::{qualified_ident, quote_ident},
+    sql_text::{qualified_ident, quote_ident, redis_quote},
 };
+
+const REMOVED_ITEM: &str = "\0cryo:removed\0";
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SourceTable {
     pub schema: Option<String>,
     pub table: String,
+    pub shape: Option<db::KeyShape>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum NotEditable {
     NotSelect,
+    NotKeyRead,
     MultipleStatements,
     Distinct,
     Expressions,
@@ -33,6 +37,9 @@ impl NotEditable {
     pub fn message(self) -> &'static str {
         match self {
             Self::NotSelect => t("Only SELECT results from a single table can be edited."),
+            Self::NotKeyRead => t(
+                "Read one whole key to edit it: GET, HGETALL, SMEMBERS, LRANGE key 0 n or ZRANGE key 0 n WITHSCORES.",
+            ),
             Self::MultipleStatements => t("Run a single SELECT to edit its rows."),
             Self::Distinct => "DISTINCT results cannot be edited.",
             Self::Expressions => {
@@ -232,6 +239,15 @@ fn skip_top(tokens: &[Token], mut ix: usize) -> usize {
 }
 
 pub fn edit_source(driver: DriverKind, statement: &str) -> Result<SourceTable, NotEditable> {
+    if driver == DriverKind::Redis {
+        return db::key_read(statement)
+            .map(|read| SourceTable {
+                schema: None,
+                table: read.key,
+                shape: Some(read.shape),
+            })
+            .ok_or(NotEditable::NotKeyRead);
+    }
     let mut tokens = tokenize(driver, statement);
     while matches!(tokens.last(), Some(Token::Symbol(';'))) {
         tokens.pop();
@@ -337,7 +353,11 @@ pub fn edit_source(driver: DriverKind, statement: &str) -> Result<SourceTable, N
     }
     let table = parts.pop().unwrap_or_default();
     let schema = parts.pop();
-    Ok(SourceTable { schema, table })
+    Ok(SourceTable {
+        schema,
+        table,
+        shape: None,
+    })
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -444,6 +464,15 @@ fn bool_literal(driver: DriverKind, flag: bool) -> &'static str {
 }
 
 pub fn value_literal(driver: DriverKind, value: &Value) -> String {
+    if driver == DriverKind::Redis {
+        return match value {
+            Value::Null => redis_quote(""),
+            Value::Bool(flag) => redis_quote(&flag.to_string()),
+            Value::Int(int) => redis_quote(&int.to_string()),
+            Value::Float(float) => redis_quote(&float.to_string()),
+            Value::Text(text) => redis_quote(text),
+        };
+    }
     match value {
         Value::Null => String::from("NULL"),
         Value::Bool(flag) => bool_literal(driver, *flag).to_string(),
@@ -455,6 +484,13 @@ pub fn value_literal(driver: DriverKind, value: &Value) -> String {
 }
 
 pub fn input_literal(driver: DriverKind, column: &Column, input: &CellInput) -> String {
+    if driver == DriverKind::Redis {
+        return match input {
+            CellInput::Null | CellInput::Default => redis_quote(""),
+            CellInput::Expression(expression) => redis_quote(&format!("={expression}")),
+            CellInput::Text(text) => redis_quote(text),
+        };
+    }
     match input {
         CellInput::Null => String::from("NULL"),
         CellInput::Default => String::from("DEFAULT"),
@@ -497,12 +533,131 @@ fn where_clause(driver: DriverKind, key: &[(&str, &Value)]) -> String {
         .join(" AND ")
 }
 
+fn key_literal(key: &[(&str, &Value)], column: &str) -> Option<String> {
+    key.iter()
+        .find(|(name, _)| *name == column)
+        .map(|(_, value)| value_literal(DriverKind::Redis, value))
+}
+
+fn set_literal(set: &[(&str, String)], column: &str) -> Option<String> {
+    set.iter()
+        .find(|(name, _)| *name == column)
+        .map(|(_, literal)| literal.clone())
+}
+
+fn list_index(key: &[(&str, &Value)]) -> String {
+    match key.iter().find(|(name, _)| *name == "#") {
+        Some((_, Value::Int(position))) => (position - 1).to_string(),
+        _ => String::new(),
+    }
+}
+
+fn command(parts: &[&str]) -> String {
+    parts
+        .iter()
+        .filter(|part| !part.is_empty())
+        .copied()
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn key_update(
+    shape: db::KeyShape,
+    name: &str,
+    set: &[(&str, String)],
+    key: &[(&str, &Value)],
+) -> String {
+    let old = |column: &str| key_literal(key, column).unwrap_or_default();
+    let new = |column: &str| set_literal(set, column);
+    match shape {
+        db::KeyShape::Text => command(&["SET", name, &new("value").unwrap_or_default(), "KEEPTTL"]),
+        db::KeyShape::Hash => {
+            let value = new("value").unwrap_or_else(|| old("value"));
+            match new("field").filter(|field| *field != old("field")) {
+                Some(field) => format!(
+                    "{}\n{}",
+                    command(&["HDEL", name, &old("field")]),
+                    command(&["HSETNX", name, &field, &value])
+                ),
+                None => command(&["HSET", name, &old("field"), &value]),
+            }
+        }
+        db::KeyShape::List => command(&[
+            "LSET",
+            name,
+            &list_index(key),
+            &new("value").unwrap_or_default(),
+        ]),
+        db::KeyShape::Set => format!(
+            "{}\n{}",
+            command(&["SREM", name, &old("member")]),
+            command(&["SADD", name, &new("member").unwrap_or_default()])
+        ),
+        db::KeyShape::SortedSet => {
+            let score = new("score").unwrap_or_else(|| old("score"));
+            match new("member").filter(|member| *member != old("member")) {
+                Some(member) => format!(
+                    "{}\n{}",
+                    command(&["ZREM", name, &old("member")]),
+                    command(&["ZADD", name, "NX", &score, &member])
+                ),
+                None => command(&["ZADD", name, "XX", &score, &old("member")]),
+            }
+        }
+    }
+}
+
+fn key_delete(shape: db::KeyShape, name: &str, key: &[(&str, &Value)]) -> String {
+    let old = |column: &str| key_literal(key, column).unwrap_or_default();
+    match shape {
+        db::KeyShape::Text => command(&["DEL", name]),
+        db::KeyShape::Hash => command(&["HDEL", name, &old("field")]),
+        db::KeyShape::List => {
+            command(&["LSET", name, &list_index(key), &redis_quote(REMOVED_ITEM)])
+        }
+        db::KeyShape::Set => command(&["SREM", name, &old("member")]),
+        db::KeyShape::SortedSet => command(&["ZREM", name, &old("member")]),
+    }
+}
+
+fn key_insert(shape: db::KeyShape, name: &str, values: &[(&str, String)]) -> String {
+    let new = |column: &str| set_literal(values, column).unwrap_or_default();
+    match shape {
+        db::KeyShape::Text => command(&["SET", name, &new("value"), "KEEPTTL"]),
+        db::KeyShape::Hash => command(&["HSETNX", name, &new("field"), &new("value")]),
+        db::KeyShape::List => command(&["RPUSH", name, &new("value")]),
+        db::KeyShape::Set => command(&["SADD", name, &new("member")]),
+        db::KeyShape::SortedSet => command(&["ZADD", name, "NX", &new("score"), &new("member")]),
+    }
+}
+
+pub fn finish_statements(driver: DriverKind, source: &SourceTable, statements: &mut Vec<String>) {
+    if driver != DriverKind::Redis || source.shape != Some(db::KeyShape::List) {
+        return;
+    }
+    let removed = redis_quote(REMOVED_ITEM);
+    if statements
+        .iter()
+        .any(|statement| statement.ends_with(&removed))
+    {
+        statements.push(command(&[
+            "LREM",
+            &redis_quote(&source.table),
+            "0",
+            &removed,
+        ]));
+    }
+}
+
 pub fn update_statement(
     driver: DriverKind,
     source: &SourceTable,
     set: &[(&str, String)],
     key: &[(&str, &Value)],
 ) -> String {
+    if let Some(shape) = source.shape {
+        return key_update(shape, &redis_quote(&source.table), set, key);
+    }
     let assignments = set
         .iter()
         .map(|(column, literal)| format!("{} = {literal}", quote_ident(driver, column)))
@@ -520,6 +675,9 @@ pub fn delete_statement(
     source: &SourceTable,
     key: &[(&str, &Value)],
 ) -> String {
+    if let Some(shape) = source.shape {
+        return key_delete(shape, &redis_quote(&source.table), key);
+    }
     format!(
         "DELETE FROM {} WHERE {}",
         target(driver, source),
@@ -532,6 +690,9 @@ pub fn insert_statement(
     source: &SourceTable,
     values: &[(&str, String)],
 ) -> String {
+    if let Some(shape) = source.shape {
+        return key_insert(shape, &redis_quote(&source.table), values);
+    }
     let table = target(driver, source);
     if values.is_empty() {
         return match driver {
@@ -553,7 +714,7 @@ pub fn insert_statement(
 }
 
 pub fn supports_editing(driver: DriverKind) -> bool {
-    db::supports_transactions(driver)
+    driver == DriverKind::Redis || db::supports_transactions(driver)
 }
 
 pub fn supports_default_values(driver: DriverKind) -> bool {
@@ -638,9 +799,14 @@ impl Session {
             connection.database.as_deref().map(str::to_string),
         );
         let logged = statements.clone();
+        let keyed = connection.driver == DriverKind::Redis;
         let receiver = runtime::spawn_result(async move {
             let started = Instant::now();
             let result = match existing {
+                _ if keyed => client
+                    .apply_key_edits(&statements, options.database.as_deref())
+                    .await
+                    .map(|()| vec![1; statements.len()]),
                 Some(db_session) => run_statements(&db_session, &statements, &options, false).await,
                 None => {
                     async {
@@ -710,6 +876,7 @@ mod tests {
         SourceTable {
             schema: schema.map(str::to_string),
             table: table.to_string(),
+            shape: None,
         }
     }
 
@@ -884,5 +1051,92 @@ mod tests {
             CellInput::Text("4x".into()).value(&count),
             Value::Text("4x".into())
         );
+    }
+
+    fn key(statement: &str) -> SourceTable {
+        edit_source(DriverKind::Redis, statement).expect("editable")
+    }
+
+    #[test]
+    fn redis_keys_are_edited_with_commands() {
+        let redis = DriverKind::Redis;
+        assert_eq!(
+            edit_source(redis, "SCAN 0 MATCH a*"),
+            Err(NotEditable::NotKeyRead)
+        );
+        let hash = key("HGETALL \"user 1\"");
+        let field = Value::Text("na me".into());
+        let value = Value::Text("ada".into());
+        let row = [("field", &field), ("value", &value)];
+        assert_eq!(
+            update_statement(
+                redis,
+                &hash,
+                &[("value", "\"it's \\\"x\\\"\"".into())],
+                &row
+            ),
+            "HSET \"user 1\" \"na me\" \"it's \\\"x\\\"\""
+        );
+        assert_eq!(
+            update_statement(redis, &hash, &[("field", "\"nick\"".into())], &row),
+            "HDEL \"user 1\" \"na me\"\nHSETNX \"user 1\" \"nick\" \"ada\""
+        );
+        assert_eq!(
+            delete_statement(redis, &hash, &row),
+            "HDEL \"user 1\" \"na me\""
+        );
+        assert_eq!(
+            insert_statement(redis, &hash, &[("field", "\"a\"".into())]),
+            "HSETNX \"user 1\" \"a\""
+        );
+
+        let text = key("GET k");
+        assert_eq!(
+            update_statement(redis, &text, &[("value", "\"v\"".into())], &[]),
+            "SET \"k\" \"v\" KEEPTTL"
+        );
+
+        let scores = key("ZRANGE z 0 99 WITHSCORES");
+        let member = Value::Text("m".into());
+        let score = Value::Float(1.5);
+        let row = [("member", &member), ("score", &score)];
+        assert_eq!(
+            update_statement(redis, &scores, &[("score", "\"2\"".into())], &row),
+            "ZADD \"z\" XX \"2\" \"m\""
+        );
+        assert_eq!(
+            update_statement(redis, &scores, &[("member", "\"n\"".into())], &row),
+            "ZREM \"z\" \"m\"\nZADD \"z\" NX \"1.5\" \"n\""
+        );
+    }
+
+    #[test]
+    fn redis_list_rows_are_removed_after_the_other_changes() {
+        let redis = DriverKind::Redis;
+        let list = key("LRANGE q 0 499");
+        let third = Value::Int(3);
+        let mut statements = vec![
+            delete_statement(redis, &list, &[("#", &third)]),
+            update_statement(
+                redis,
+                &list,
+                &[("value", "\"x\"".into())],
+                &[("#", &Value::Int(5))],
+            ),
+            insert_statement(redis, &list, &[("value", "\"new\"".into())]),
+        ];
+        finish_statements(redis, &list, &mut statements);
+        assert_eq!(
+            statements,
+            [
+                "LSET \"q\" 2 \"\\x00cryo:removed\\x00\"",
+                "LSET \"q\" 4 \"x\"",
+                "RPUSH \"q\" \"new\"",
+                "LREM \"q\" 0 \"\\x00cryo:removed\\x00\"",
+            ]
+        );
+        let mut plain = vec![String::from("LSET \"q\" 4 \"x\"")];
+        finish_statements(redis, &list, &mut plain);
+        assert_eq!(plain.len(), 1);
     }
 }

@@ -1322,3 +1322,204 @@ fn elasticsearch_rejects_wrong_credentials() {
         }
     });
 }
+
+fn column_names(outcome: &StatementOutcome) -> Vec<String> {
+    rows(outcome)
+        .columns()
+        .iter()
+        .map(|column| column.name.to_string())
+        .collect()
+}
+
+fn column_values(outcome: &StatementOutcome, column: usize) -> Vec<Value> {
+    let result = rows(outcome);
+    (0..result.row_count())
+        .map(|row| result.value(row, column))
+        .collect()
+}
+
+#[test]
+#[ignore = "needs CRYO_TEST_REDIS_URL"]
+fn redis_grid_edits_are_saved_and_guarded() {
+    let Some(params) = params("CRYO_TEST_REDIS_URL") else {
+        return;
+    };
+    runtime::block_on(async {
+        let client = Client::connect(params).await.expect("connect");
+        let tag = suffix();
+        let key = |name: &str| format!("{{cryo:{tag}}}:{name}");
+        let (h, l, s, z, t) = (key("h"), key("l"), key("s"), key("z"), key("t"));
+        run_ok(
+            &client,
+            &format!(
+                "HSET {h} a 1 b 2\nRPUSH {l} x y z w\nSADD {s} m1 m2\nZADD {z} 1 one 2 two\nSET {t} hello EX 1000"
+            ),
+        )
+        .await;
+        let read = format!(
+            "HGETALL {h}\nLRANGE {l} 0 99\nSMEMBERS {s}\nZRANGE {z} 0 99 WITHSCORES\nGET {t}"
+        );
+        let before = run_ok(&client, &read).await;
+        assert_eq!(column_names(&before[0]), ["field", "value"]);
+        assert_eq!(column_names(&before[1]), ["#", "value"]);
+        assert_eq!(column_names(&before[2]), ["#", "member"]);
+        assert_eq!(column_names(&before[3]), ["member", "score"]);
+        assert_eq!(column_names(&before[4]), ["value"]);
+        assert_eq!(rows(&before[1]).value(1, 0), Value::Int(2));
+        for statement in [&read[..], "GET a", "HGETALL a"] {
+            for line in statement.lines() {
+                assert!(db::key_read(line).is_some(), "{line}");
+            }
+        }
+
+        let apply = async |statements: &[String]| client.apply_key_edits(statements, None).await;
+        apply(&[
+            format!("HSET {h} a 10"),
+            format!("HDEL {h} b\nHSETNX {h} c 3"),
+        ])
+        .await
+        .expect("hash edits");
+        let removed = "\"\\x00cryo:removed\\x00\"";
+        apply(&[
+            format!("LSET {l} 1 {removed}"),
+            format!("LSET {l} 3 W"),
+            format!("RPUSH {l} new"),
+            format!("LREM {l} 0 {removed}"),
+        ])
+        .await
+        .expect("list edits");
+        apply(&[format!("SREM {s} m1\nSADD {s} m9")])
+            .await
+            .expect("set edits");
+        apply(&[
+            format!("ZADD {z} XX 5 one"),
+            format!("ZREM {z} two\nZADD {z} NX 2 deux"),
+        ])
+        .await
+        .expect("sorted set edits");
+        apply(&[format!("SET {t} \"bye now\" KEEPTTL")])
+            .await
+            .expect("string edit");
+
+        let after = run_ok(
+            &client,
+            &format!("{read}\nTTL {t}\nHGET {h} a\nHGET {h} c\nHEXISTS {h} b"),
+        )
+        .await;
+        assert_eq!(rows(&after[0]).row_count(), 2);
+        assert_eq!(rows(&after[6]).value(0, 0), text("10"));
+        assert_eq!(rows(&after[7]).value(0, 0), text("3"));
+        assert_eq!(rows(&after[8]).value(0, 0), Value::Int(0));
+        assert_eq!(
+            column_values(&after[1], 1),
+            [text("x"), text("z"), text("W"), text("new")]
+        );
+        let mut members = column_values(&after[2], 1);
+        members.sort_by_key(|value| format!("{value:?}"));
+        assert_eq!(members, [text("m2"), text("m9")]);
+        assert_eq!(column_values(&after[3], 0), [text("deux"), text("one")]);
+        assert_eq!(
+            column_values(&after[3], 1),
+            [Value::Float(2.0), Value::Float(5.0)]
+        );
+        assert_eq!(rows(&after[4]).value(0, 0), text("bye now"));
+        assert!(matches!(rows(&after[5]).value(0, 0), Value::Int(ttl) if ttl > 900));
+
+        let refused = async |statements: &[String], needle: &str| {
+            let error = client
+                .apply_key_edits(statements, None)
+                .await
+                .expect_err("refused")
+                .to_string();
+            assert!(error.contains(needle), "{error}");
+        };
+        refused(&[format!("HSET {h} gone 1")], "no longer in").await;
+        refused(&[format!("HSETNX {h} a 1")], "already exists").await;
+        refused(&[format!("HSET {l} a 1")], "is now a list").await;
+        refused(&[format!("HSET {} a 1", key("nokey"))], "no longer exists").await;
+        refused(&[format!("LSET {l} 99 v")], "fewer items").await;
+        refused(&[format!("ZADD {z} XX 1 nobody")], "no longer in").await;
+        refused(
+            &[format!("HSET {h} a 1"), format!("HSET {l} a 1")],
+            "one key",
+        )
+        .await;
+        refused(&[String::from("FLUSHALL")], "").await;
+        refused(&[format!("HSET {h} a 1 b 2")], "Fill in").await;
+        refused(
+            &[format!("HSET {h} a 99"), format!("HSET {h} gone 1")],
+            "no longer in",
+        )
+        .await;
+        let unchanged = run_ok(&client, &format!("HGET {h} a\nLLEN {l}")).await;
+        assert_eq!(rows(&unchanged[0]).value(0, 0), text("10"));
+        assert_eq!(rows(&unchanged[1]).value(0, 0), Value::Int(4));
+
+        run_ok(
+            &client,
+            &format!("DEL {h}\nDEL {l}\nDEL {s}\nDEL {z}\nDEL {t}"),
+        )
+        .await;
+        client.close().await;
+    });
+}
+
+#[test]
+#[ignore = "needs CRYO_TEST_REDIS_CLUSTER_URL"]
+fn redis_cluster_sessions_run_transactions_on_the_owning_node() {
+    let Some(params) = params("CRYO_TEST_REDIS_CLUSTER_URL") else {
+        return;
+    };
+    runtime::block_on(async {
+        let client = Client::connect(params).await.expect("connect");
+        let session = client.session().await.expect("session");
+        let tag = suffix();
+        let execute = async |script: &str| {
+            session
+                .execute(script, ExecuteOptions::default(), CancelToken::new())
+                .await
+                .expect("execute")
+        };
+        for index in 0..12 {
+            let slot = format!("{{cryo:{tag}:{index}}}");
+            let outcomes = execute(&format!(
+                "MULTI\nSET {slot}:a v{index}\nINCRBY {slot}:n {index}\nINCR {slot}:n\nEXEC\nGET {slot}:a"
+            ))
+            .await;
+            assert!(
+                outcomes.iter().all(StatementOutcome::is_ok),
+                "{outcomes:#?}"
+            );
+            assert_eq!(rows(&outcomes[1]).value(0, 0), text("QUEUED"));
+            assert_eq!(rows(&outcomes[4]).row_count(), 3);
+            assert_eq!(rows(&outcomes[5]).value(0, 0), text(&format!("v{index}")));
+            let stored = run_ok(&client, &format!("GET {slot}:n")).await;
+            assert_eq!(rows(&stored[0]).value(0, 0), text(&(index + 1).to_string()));
+        }
+        let discarded = execute(&format!(
+            "MULTI\nSET {{cryo:{tag}:0}}:a other\nDISCARD\nGET {{cryo:{tag}:0}}:a"
+        ))
+        .await;
+        assert_eq!(rows(&discarded[3]).value(0, 0), text("v0"));
+        let nested = execute("MULTI\nMULTI").await;
+        assert!(nested[1].error().is_some());
+        assert!(execute("DISCARD").await[0].is_ok());
+        assert!(execute("EXEC").await[0].error().is_some());
+        assert!(execute("DISCARD").await[0].error().is_some());
+        let crossed = execute(&format!(
+            "MULTI\nSET {{cryo:{tag}:0}}:a x\nSET {{cryo:{tag}:1}}:a y\nSET {{cryo:{tag}:2}}:a z\nSET {{cryo:{tag}:3}}:a w\nEXEC"
+        ))
+        .await;
+        assert!(crossed[5].error().is_some(), "{crossed:#?}");
+        let kept = run_ok(&client, &format!("GET {{cryo:{tag}:0}}:a")).await;
+        assert_eq!(rows(&kept[0]).value(0, 0), text("v0"));
+        let mut cleanup = String::new();
+        for index in 0..12 {
+            cleanup.push_str(&format!(
+                "DEL {{cryo:{tag}:{index}}}:a\nDEL {{cryo:{tag}:{index}}}:n\n"
+            ));
+        }
+        run_ok(&client, &cleanup).await;
+        client.close().await;
+    });
+}

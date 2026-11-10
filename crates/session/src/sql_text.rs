@@ -45,6 +45,30 @@ pub fn qualified_ident(driver: DriverKind, schema: &str, table: &str) -> String 
     }
 }
 
+pub fn read_key(key: &str, kind: &str, limit: usize) -> String {
+    let name = redis_quote(key);
+    let last = limit.saturating_sub(1);
+    match kind {
+        "string" => format!("GET {name}"),
+        "hash" => format!("HGETALL {name}"),
+        "set" => format!("SMEMBERS {name}"),
+        "list" => format!("LRANGE {name} 0 {last}"),
+        "zset" => format!("ZRANGE {name} 0 {last} WITHSCORES"),
+        "stream" => format!("XRANGE {name} - + COUNT {limit}"),
+        _ => format!("SCAN 0 MATCH {name} COUNT {limit}"),
+    }
+}
+
+fn key_kind<'a>(objects: &'a [SchemaObject], name: &str) -> Option<&'a str> {
+    objects.iter().find_map(|object| {
+        if object.kind == ObjectKind::Key && object.children.is_empty() && *object.name == *name {
+            object.detail.as_deref()
+        } else {
+            key_kind(&object.children, name)
+        }
+    })
+}
+
 pub fn select_rows(driver: DriverKind, schema: &str, table: &str, limit: usize) -> String {
     let quoted = qualified_ident(driver, schema, table);
     match (driver.info().language, driver) {
@@ -130,6 +154,11 @@ impl Session {
             return select_rows(DriverKind::Postgres, "", name, PREVIEW_ROWS);
         };
         let driver = connection.driver;
+        if driver == DriverKind::Redis
+            && let Some(kind) = key_kind(&connection.objects, name)
+        {
+            return read_key(name, kind, PREVIEW_ROWS);
+        }
         if driver.info().language != QueryLanguage::Sql {
             return select_rows(driver, "", name, PREVIEW_ROWS);
         }
@@ -221,6 +250,21 @@ mod tests {
     use domain::ObjectId;
 
     use super::*;
+
+    #[test]
+    fn redis_keys_open_with_the_command_of_their_type() {
+        assert_eq!(read_key("user 1", "hash", 500), "HGETALL \"user 1\"");
+        assert_eq!(read_key("q", "list", 500), "LRANGE \"q\" 0 499");
+        assert_eq!(read_key("z", "zset", 500), "ZRANGE \"z\" 0 499 WITHSCORES");
+        assert_eq!(read_key("s", "stream", 500), "XRANGE \"s\" - + COUNT 500");
+        assert_eq!(read_key("k", "hash · 12", 5), "SCAN 0 MATCH \"k\" COUNT 5");
+        for kind in ["string", "hash", "set", "list", "zset"] {
+            assert!(
+                crate::db::key_read(&read_key("a\"b c", kind, 500)).is_some(),
+                "{kind}"
+            );
+        }
+    }
 
     #[test]
     fn opening_keys_and_tables_cannot_inject_commands() {

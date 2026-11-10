@@ -10,7 +10,7 @@ mod duck;
 #[cfg(feature = "elasticsearch")]
 mod elastic;
 #[cfg(feature = "redis")]
-mod kv;
+pub(crate) mod kv;
 #[cfg(feature = "mongodb")]
 mod mongo;
 #[cfg(feature = "mongodb")]
@@ -215,6 +215,21 @@ impl Driver {
         table: &str,
     ) -> Result<Vec<String>, DbError> {
         each!(self, driver => driver.completion_columns(schema, table).await)
+    }
+
+    #[allow(unreachable_patterns, unused_variables)]
+    pub(crate) async fn apply_key_edits(
+        &self,
+        statements: &[String],
+        database: Option<&str>,
+    ) -> Result<(), DbError> {
+        match self {
+            #[cfg(feature = "redis")]
+            Self::Redis(driver) => driver.apply_edits(statements, database).await,
+            _ => Err(DbError::Other(String::from(
+                "Grid changes are saved this way only on Redis.",
+            ))),
+        }
     }
 
     pub(crate) async fn explain(&self, sql: &str) -> Result<Plan, DbError> {

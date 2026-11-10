@@ -315,6 +315,47 @@ fn find_column(columns: &[Column], name: &str) -> Option<usize> {
         })
 }
 
+fn key_source(
+    connection: ConnectionId,
+    table: SourceTable,
+    shape: session::db::KeyShape,
+    result: &dyn ResultSet,
+) -> Editing {
+    use session::db::KeyShape;
+    let columns = result.columns();
+    let (names, key, locked): (&[&str], &[&str], &[&str]) = match shape {
+        KeyShape::Text => (&["value"], &[], &[]),
+        KeyShape::Hash => (&["field", "value"], &["field", "value"], &[]),
+        KeyShape::List => (&["#", "value"], &["#"], &["#"]),
+        KeyShape::Set => (&["#", "member"], &["member"], &["#"]),
+        KeyShape::SortedSet => (&["member", "score"], &["member", "score"], &[]),
+    };
+    let matches = columns.len() == names.len()
+        && columns
+            .iter()
+            .zip(names)
+            .all(|(column, name)| *column.name == **name);
+    if !matches {
+        return Editing::ReadOnly(SharedString::from(t(
+            "This result does not have the columns of the key, so it cannot be edited.",
+        )));
+    }
+    let position = |name: &&str| columns.iter().position(|column| *column.name == **name);
+    Editing::Ready(Arc::new(EditSource {
+        connection,
+        driver: DriverKind::Redis,
+        label: SharedString::from(table.table.clone()),
+        table,
+        key: key.iter().filter_map(position).collect(),
+        editable: columns
+            .iter()
+            .map(|column| !locked.contains(&&*column.name))
+            .collect(),
+        nullable: vec![false; columns.len()],
+        vectors: vec![false; columns.len()],
+    }))
+}
+
 fn build_source(
     connection: ConnectionId,
     driver: DriverKind,
@@ -487,6 +528,13 @@ impl ResultsView {
                 return Resolved::Done(Editing::ReadOnly(SharedString::from(reason.message())));
             }
         };
+        if let Some(shape) = table.shape {
+            return Resolved::Done(if read_only {
+                Editing::ReadOnly(SharedString::from(t("This connection is read-only.")))
+            } else {
+                key_source(id, table, shape, result.as_ref())
+            });
+        }
         let schema = table
             .schema
             .clone()
@@ -1197,13 +1245,24 @@ impl ResultsView {
         statements
     }
 
+    pub(crate) fn final_statements(&self, source: &EditSource) -> Vec<String> {
+        let mut statements = self.change_statements(source);
+        session::finish_statements(source.driver, &source.table, &mut statements);
+        statements
+    }
+
     pub(crate) fn pending_sql(&self) -> Option<String> {
         let source = self.ready_source()?;
-        let statements = self.change_statements(&source);
+        let statements = self.final_statements(&source);
+        let end = if source.table.shape.is_some() {
+            ""
+        } else {
+            ";"
+        };
         (!statements.is_empty()).then(|| {
             statements
                 .into_iter()
-                .map(|statement| format!("{statement};"))
+                .map(|statement| format!("{statement}{end}"))
                 .collect::<Vec<_>>()
                 .join("\n")
         })
@@ -1293,7 +1352,7 @@ impl ResultsView {
             self.explain_read_only(cx);
             return;
         };
-        let statements = self.change_statements(&source);
+        let statements = self.final_statements(&source);
         if statements.is_empty() {
             return;
         }
@@ -1343,7 +1402,7 @@ impl ResultsView {
         let deleted = self.changes.deleted.len();
         let inserted = self.changes.added;
         let updated = statements.len() - deleted - inserted;
-        let reload = self.changes.has_computed() || inserted > 0;
+        let reload = self.changes.has_computed() || inserted > 0 || source.table.shape.is_some();
         self.patch_result(cx);
 
         let mut parts = Vec::new();

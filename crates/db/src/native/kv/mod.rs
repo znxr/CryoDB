@@ -1,3 +1,4 @@
+pub(crate) mod edit;
 mod parse;
 mod reply;
 
@@ -54,6 +55,7 @@ pub(crate) struct Driver {
 pub(crate) struct Conn {
     conn: MultiplexedConnection,
     db: i64,
+    queued: Option<Vec<redis::Cmd>>,
 }
 
 pub(crate) fn parse_db(raw: Option<&str>) -> Option<i64> {
@@ -265,6 +267,7 @@ impl redis::io::AsyncDNSResolver for Tunnel {
 }
 
 const REDIRECTS: usize = 4;
+const MAX_QUEUED: usize = 10_000;
 const MAX_MASTERS: usize = 32;
 
 fn sentinel_master(params: &ConnectParams) -> Option<String> {
@@ -486,7 +489,7 @@ impl Driver {
         })
     }
 
-    async fn node(&self, address: &str) -> Result<MultiplexedConnection, DbError> {
+    async fn node_dedicated(&self, address: &str) -> Result<MultiplexedConnection, DbError> {
         if self.closed.load(Ordering::SeqCst) {
             return Err(DbError::Closed);
         }
@@ -494,9 +497,6 @@ impl Driver {
             return Err(invalid(
                 "This is a Redis Cluster and the key lives on another node, which an SSH tunnel to one node can't reach.",
             ));
-        }
-        if let Some(conn) = self.nodes.lock().await.get(address) {
-            return Ok(conn.clone());
         }
         let (host, port) = node_address(address, self.client.get_connection_info().addr())
             .ok_or_else(|| {
@@ -519,10 +519,17 @@ impl Driver {
             _ => ConnectionAddr::Tcp(host, port),
         };
         let client = redis::Client::open(info.set_addr(addr)).map_err(connect_error)?;
-        let conn = client
+        client
             .get_multiplexed_async_connection_with_config(&self.config)
             .await
-            .map_err(connect_error)?;
+            .map_err(connect_error)
+    }
+
+    async fn node(&self, address: &str) -> Result<MultiplexedConnection, DbError> {
+        if let Some(conn) = self.nodes.lock().await.get(address) {
+            return Ok(conn.clone());
+        }
+        let conn = self.node_dedicated(address).await?;
         let mut nodes = self.nodes.lock().await;
         if nodes.len() >= 64 {
             nodes.clear();
@@ -531,9 +538,11 @@ impl Driver {
         Ok(conn)
     }
 
-    async fn call(&self, db: i64, command: &redis::Cmd) -> Result<Reply, DbError> {
-        let mut conn = self.shared(db).await?;
-        let mut result = command.query_async::<Reply>(&mut conn).await;
+    async fn follow(
+        &self,
+        mut result: redis::RedisResult<Reply>,
+        command: &redis::Cmd,
+    ) -> Result<redis::RedisResult<Reply>, DbError> {
         for _ in 0..REDIRECTS {
             let Err(error) = &result else {
                 break;
@@ -563,6 +572,252 @@ impl Driver {
                 self.nodes.lock().await.remove(&address);
             }
         }
+        Ok(result)
+    }
+
+    async fn transaction_node(
+        &self,
+        conn: &mut MultiplexedConnection,
+        commands: &[redis::Cmd],
+    ) -> Result<Option<MultiplexedConnection>, DbError> {
+        for command in commands {
+            let mut lookup = redis::cmd("COMMAND");
+            lookup.arg("GETKEYS");
+            for arg in command.args_iter() {
+                if let redis::Arg::Simple(bytes) = arg {
+                    lookup.arg(bytes);
+                }
+            }
+            let Ok(found) = lookup.query_async::<Reply>(conn).await else {
+                continue;
+            };
+            let Some(key) = as_items(found).first().map(as_bytes) else {
+                continue;
+            };
+            return match cmd("TYPE", &[&key]).query_async::<Reply>(conn).await {
+                Ok(_) => Ok(None),
+                Err(error) => match error.redirect_node() {
+                    Some((address, _)) => {
+                        let address = address.to_string();
+                        self.node(&address).await.map(Some)
+                    }
+                    None => Err(map_error(error)),
+                },
+            };
+        }
+        Ok(None)
+    }
+
+    async fn session_step(
+        &self,
+        conn: &mut Conn,
+        name: &str,
+        command: &redis::Cmd,
+    ) -> Result<Reply, DbError> {
+        if !self.cluster {
+            return query(&mut conn.conn, command).await;
+        }
+        let refuse = |message: &str| {
+            Err(DbError::Server {
+                code: Some(String::from("ERR")),
+                message: message.to_owned(),
+                detail: None,
+                hint: None,
+                position: None,
+            })
+        };
+        match name {
+            "MULTI" => {
+                if conn.queued.is_some() {
+                    return refuse("MULTI calls can not be nested");
+                }
+                conn.queued = Some(Vec::new());
+                Ok(Reply::Okay)
+            }
+            "DISCARD" => match conn.queued.take() {
+                Some(_) => Ok(Reply::Okay),
+                None => refuse("DISCARD without MULTI"),
+            },
+            "EXEC" => {
+                let Some(commands) = conn.queued.take() else {
+                    return refuse("EXEC without MULTI");
+                };
+                if commands.is_empty() {
+                    return Ok(Reply::Array(Vec::new()));
+                }
+                let mut target = match self.transaction_node(&mut conn.conn, &commands).await? {
+                    Some(node) => node,
+                    None => conn.conn.clone(),
+                };
+                let mut pipe = redis::pipe();
+                pipe.atomic();
+                for command in commands {
+                    pipe.add_command(command);
+                }
+                pipe.query_async::<Reply>(&mut target)
+                    .await
+                    .map_err(map_error)
+            }
+            _ if conn.queued.is_some() => {
+                if let Some(queued) = conn.queued.as_mut() {
+                    if queued.len() >= MAX_QUEUED {
+                        return refuse("Too many commands queued in this transaction");
+                    }
+                    queued.push(command.clone());
+                }
+                Ok(Reply::SimpleString(String::from("QUEUED")))
+            }
+            _ => {
+                let result = command.query_async::<Reply>(&mut conn.conn).await;
+                self.follow(result, command).await?.map_err(map_error)
+            }
+        }
+    }
+
+    pub(crate) async fn apply_edits(
+        &self,
+        statements: &[String],
+        database: Option<&str>,
+    ) -> Result<(), DbError> {
+        let mut commands = Vec::new();
+        for statement in statements {
+            let parsed = parse_script(statement).map_err(|message| DbError::Syntax {
+                message,
+                position: None,
+            })?;
+            commands.extend(parsed);
+        }
+        let Some(key) = commands
+            .first()
+            .and_then(|command| command.args.get(1).cloned())
+        else {
+            return Err(DbError::EmptyQuery);
+        };
+        let mut rules = Vec::with_capacity(commands.len());
+        for command in &commands {
+            if command.args.get(1) != Some(&key) {
+                return Err(invalid("Grid changes must all belong to one key."));
+            }
+            rules.push(edit::write_rule(&command.name(), &command.args).map_err(invalid)?);
+        }
+        let db = match database.map(str::trim).filter(|db| !db.is_empty()) {
+            Some(raw) => parse_db(Some(raw)).unwrap_or(self.default_db),
+            None => self.default_db,
+        };
+        let label = bytes_text(&key);
+        let mut conn = self.dedicated(db).await?;
+        let kind = match cmd("TYPE", &[&key]).query_async::<Reply>(&mut conn).await {
+            Ok(reply) => reply,
+            Err(error) => match error.redirect_node() {
+                Some((address, _)) => {
+                    let address = address.to_string();
+                    conn = self.node_dedicated(&address).await?;
+                    query(&mut conn, &cmd("TYPE", &[&key])).await?
+                }
+                None => return Err(map_error(error)),
+            },
+        };
+        query(&mut conn, &cmd("WATCH", &[&key])).await?;
+        let kind = match reply_text(&query(&mut conn, &cmd("TYPE", &[&key])).await?) {
+            Some(found) => found,
+            None => reply_text(&kind).unwrap_or_default(),
+        };
+        let gone = || {
+            invalid(format!(
+                "Key `{label}` no longer exists in {}. Nothing was saved; reload and try again.",
+                db_name(db)
+            ))
+        };
+        if kind == "none" {
+            return Err(gone());
+        }
+        let mut length = None;
+        for rule in &rules {
+            if let Some(expected) = rule.kind
+                && expected != kind
+            {
+                return Err(invalid(format!(
+                    "Key `{label}` is now a {kind}, not a {expected}. Nothing was saved; reload and try again."
+                )));
+            }
+            if let Some(check) = &rule.check {
+                let reply = query(&mut conn, &cmd(check.command, &[&key, &check.arg])).await?;
+                let present = match &reply {
+                    Reply::Nil => false,
+                    Reply::Int(value) => *value != 0,
+                    Reply::Boolean(value) => *value,
+                    _ => true,
+                };
+                if present != check.present {
+                    let item = bytes_text(&check.arg);
+                    return Err(invalid(if check.present {
+                        format!(
+                            "`{item}` is no longer in `{label}`. Nothing was saved; reload and try again."
+                        )
+                    } else {
+                        format!("`{item}` already exists in `{label}`. Nothing was saved.")
+                    }));
+                }
+            }
+            if let Some(index) = rule.index {
+                let size = match length {
+                    Some(size) => size,
+                    None => {
+                        let size =
+                            as_int(&query(&mut conn, &cmd("LLEN", &[&key])).await?).unwrap_or(0);
+                        length = Some(size);
+                        size
+                    }
+                };
+                if index >= size {
+                    return Err(invalid(format!(
+                        "`{label}` has fewer items than when it was read. Nothing was saved; reload and try again."
+                    )));
+                }
+            }
+        }
+        let mut pipe = redis::pipe();
+        pipe.atomic();
+        for command in &commands {
+            let mut redis_command = redis::Cmd::new();
+            for arg in &command.args {
+                redis_command.arg(arg.as_slice());
+            }
+            pipe.add_command(redis_command);
+        }
+        let reply = pipe
+            .query_async::<Reply>(&mut conn)
+            .await
+            .map_err(map_error)?;
+        match reply {
+            Reply::Nil => Err(invalid(format!(
+                "Key `{label}` changed while saving. Nothing was saved; reload and try again."
+            ))),
+            Reply::Array(items) => {
+                match items.iter().find_map(|item| match item {
+                    Reply::ServerError(error) => {
+                        Some(error.details().unwrap_or_else(|| error.code()).to_owned())
+                    }
+                    _ => None,
+                }) {
+                    Some(message) => Err(DbError::Server {
+                        code: None,
+                        message,
+                        detail: None,
+                        hint: None,
+                        position: None,
+                    }),
+                    None => Ok(()),
+                }
+            }
+            _ => Ok(()),
+        }
+    }
+
+    async fn call(&self, db: i64, command: &redis::Cmd) -> Result<Reply, DbError> {
+        let mut conn = self.shared(db).await?;
+        let result = command.query_async::<Reply>(&mut conn).await;
+        let result = self.follow(result, command).await?;
         if result
             .as_ref()
             .is_err_and(|error| error.is_connection_dropped() || error.is_io_error())
@@ -1103,6 +1358,7 @@ impl Driver {
         Ok(Conn {
             conn: self.dedicated(self.default_db).await?,
             db: self.default_db,
+            queued: None,
         })
     }
 
@@ -1192,7 +1448,7 @@ impl Driver {
                 }
                 let reply = match session.as_deref_mut() {
                     Some(conn) => {
-                        let reply = query(&mut conn.conn, &redis_command).await?;
+                        let reply = self.session_step(conn, &name, &redis_command).await?;
                         if let Some(db) = switch {
                             conn.db = db;
                         }

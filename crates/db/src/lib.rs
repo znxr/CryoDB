@@ -32,6 +32,8 @@ pub use connect::create_sqlite_file;
 pub use error::DbError;
 pub use explain::Plan;
 pub use format::{compact_count, pretty_size};
+#[cfg(feature = "redis")]
+pub use native::kv::edit::{KeyRead, KeyShape, key_read};
 pub use outcome::{
     DEFAULT_ROW_LIMIT, ExecuteOptions, Notice, NoticeLevel, Output, StatementOutcome,
 };

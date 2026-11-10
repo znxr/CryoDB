@@ -477,6 +477,17 @@ impl Client {
         }
     }
 
+    pub async fn apply_key_edits(
+        &self,
+        statements: &[String],
+        database: Option<&str>,
+    ) -> Result<(), DbError> {
+        match &self.0.engine {
+            Engine::Native(driver) => driver.apply_key_edits(statements, database).await,
+            Engine::Sql(_) => Err(DbError::UnsupportedDriver(self.0.driver)),
+        }
+    }
+
     pub async fn explain(&self, sql: &str) -> Result<Plan, DbError> {
         let pool = match &self.0.engine {
             Engine::Sql(pool) => pool,
