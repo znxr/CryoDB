@@ -580,6 +580,7 @@ fn edit_options(driver: DriverKind, database: Option<String>) -> ExecuteOptions 
         database: database.filter(|_| browses_by_database(driver)),
         continue_on_error: false,
         collect_warnings: false,
+        single_statement: false,
     }
 }
 

@@ -11,6 +11,7 @@ pub struct ExecuteOptions {
     pub database: Option<String>,
     pub continue_on_error: bool,
     pub collect_warnings: bool,
+    pub single_statement: bool,
 }
 
 impl Default for ExecuteOptions {
@@ -21,6 +22,7 @@ impl Default for ExecuteOptions {
             database: None,
             continue_on_error: false,
             collect_warnings: true,
+            single_statement: false,
         }
     }
 }
@@ -31,6 +33,11 @@ impl ExecuteOptions {
             read_only: true,
             ..Self::default()
         }
+    }
+
+    pub fn single_statement(mut self) -> Self {
+        self.single_statement = true;
+        self
     }
 
     pub fn with_row_limit(mut self, limit: Option<usize>) -> Self {

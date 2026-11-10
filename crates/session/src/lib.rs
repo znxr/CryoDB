@@ -3,6 +3,7 @@ pub mod compare;
 mod connection;
 pub mod datagen;
 mod demo;
+pub mod dump;
 mod edits;
 mod error;
 pub mod import;

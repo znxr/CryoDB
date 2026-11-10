@@ -1877,5 +1877,8 @@
  "New notebook": "新しいノートブック",
  "Open the latest notebook": "最新のノートブックを開く",
  "Production · press Apply again to run these statements.": "本番 · これらのステートメントを実行するには、もう一度「適用」を押してください。",
- "Production · do the same again to run: {}": "本番 · 実行するには同じ操作をもう一度: {}"
+ "Production · do the same again to run: {}": "本番 · 実行するには同じ操作をもう一度: {}",
+ "{} statements ran": "{} 件のステートメントを実行しました",
+ "client commands left out: {}": "省略したクライアントコマンド: {}",
+ "The file is not UTF-8 text. Dump MySQL or MariaDB binary columns with --hex-blob.": "ファイルが UTF-8 テキストではありません。MySQL または MariaDB のバイナリ列は --hex-blob でダンプしてください。"
 }

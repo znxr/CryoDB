@@ -6865,6 +6865,7 @@ dependencies = [
  "serde_json",
  "settings",
  "storage",
+ "tokio",
 ]
 
 [[package]]

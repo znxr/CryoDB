@@ -1877,5 +1877,8 @@
  "New notebook": "Новый блокнот",
  "Open the latest notebook": "Открыть последний блокнот",
  "Production · press Apply again to run these statements.": "Продакшен · нажмите «Применить» ещё раз, чтобы выполнить эти инструкции.",
- "Production · do the same again to run: {}": "Продакшен · повторите действие, чтобы выполнить: {}"
+ "Production · do the same again to run: {}": "Продакшен · повторите действие, чтобы выполнить: {}",
+ "{} statements ran": "Выполнено инструкций: {}",
+ "client commands left out: {}": "пропущены клиентские команды: {}",
+ "The file is not UTF-8 text. Dump MySQL or MariaDB binary columns with --hex-blob.": "Файл не является текстом UTF-8. Выгружайте двоичные столбцы MySQL или MariaDB с --hex-blob."
 }

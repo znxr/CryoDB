@@ -1877,5 +1877,8 @@
  "New notebook": "Nuevo notebook",
  "Open the latest notebook": "Abrir el último notebook",
  "Production · press Apply again to run these statements.": "Producción · pulsa Aplicar de nuevo para ejecutar estas sentencias.",
- "Production · do the same again to run: {}": "Producción · repite la acción para ejecutar: {}"
+ "Production · do the same again to run: {}": "Producción · repite la acción para ejecutar: {}",
+ "{} statements ran": "{} sentencias ejecutadas",
+ "client commands left out: {}": "comandos de cliente omitidos: {}",
+ "The file is not UTF-8 text. Dump MySQL or MariaDB binary columns with --hex-blob.": "El archivo no es texto UTF-8. Vuelca las columnas binarias de MySQL o MariaDB con --hex-blob."
 }

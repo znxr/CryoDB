@@ -904,6 +904,18 @@ impl Session {
         self.execute_with(id, Some(db_session), sql.into(), options, cancel, true, cx)
     }
 
+    pub fn execute_in_untracked(
+        &mut self,
+        id: ConnectionId,
+        db_session: db::Session,
+        sql: impl Into<String>,
+        options: ExecuteOptions,
+        cancel: CancelToken,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<Vec<StatementOutcome>, SessionError>> {
+        self.execute_with(id, Some(db_session), sql.into(), options, cancel, false, cx)
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn execute_with(
         &mut self,

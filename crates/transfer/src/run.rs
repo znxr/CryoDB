@@ -11,7 +11,7 @@ use domain::{ConnectionId, ConnectionStatus, DriverKind, ResultSet, TableStructu
 use gpui::{AsyncApp, WeakEntity};
 use session::{
     Session,
-    db::{CancelToken, ExecuteOptions, StatementOutcome, sql::split_statements},
+    db::{CancelToken, ExecuteOptions, StatementOutcome},
     import::{
         ImportTable, create_import_sql, import_batch_rows, import_statements, infer_columns,
         match_columns, read_import,
@@ -448,42 +448,90 @@ pub(crate) async fn run_import(
     cancel: Arc<AtomicBool>,
     cx: &mut AsyncApp,
 ) {
-    let result = async {
+    let result: Result<(usize, usize, Option<String>, Vec<String>)> = async {
         ensure_connected(plan.target, cx).await?;
         let path = plan.path.clone();
         let text = cx
             .background_executor()
-            .spawn(async move { std::fs::read_to_string(path) })
+            .spawn(async move { std::fs::read(path) })
             .await
             .map_err(|error| error.to_string())?;
-        let statements: Vec<String> = split_statements(&text)
-            .iter()
-            .map(|statement| statement.executable().trim().to_string())
-            .filter(|statement| !statement.is_empty())
-            .collect();
-        drop(text);
+        let text = String::from_utf8(text).map_err(|_| {
+            String::from(t(
+                "The file is not UTF-8 text. Dump MySQL or MariaDB binary columns with --hex-blob.",
+            ))
+        })?;
+        let driver = driver_of(plan.target, cx)?;
+        let script = cx
+            .background_executor()
+            .spawn(async move { session::dump::dump_statements(driver, &text) })
+            .await;
+        let skipped = script.skipped;
+        let statements = script.statements;
         let total = statements.len();
         let mut failed = 0;
         let mut first_error = None;
-        for (group, chunk) in statements.chunks(IMPORT_GROUP).enumerate() {
+        let db_session = cx
+            .update(|cx| {
+                Session::global(cx)
+                    .update(cx, |session, cx| session.open_db_session(plan.target, cx))
+            })
+            .map_err(|_| closed())?
+            .await
+            .map_err(|error| error.to_string())?;
+        let run = async |sql: String, single: bool, cx: &mut AsyncApp| {
+            let options = ExecuteOptions::default().with_row_limit(Some(1));
+            let options = if single {
+                options.single_statement()
+            } else {
+                options
+            };
+            cx.update(|cx| {
+                Session::global(cx).update(cx, |session, cx| {
+                    session.execute_in_untracked(
+                        plan.target,
+                        db_session.clone(),
+                        sql,
+                        options,
+                        CancelToken::new(),
+                        cx,
+                    )
+                })
+            })
+            .map_err(|_| closed())?
+            .await
+            .map_err(|error| error.to_string())
+        };
+        let mut done = 0;
+        let mut outcome: Result<()> = Ok(());
+        while done < total {
             if cancel.load(Ordering::Relaxed) {
-                return Err(String::from(t("Cancelled")));
+                outcome = Err(String::from(t("Cancelled")));
+                break;
             }
-            let done = group * IMPORT_GROUP;
-            this.update(cx, |this, cx| {
+            let Some(batch) = session::dump::next_batch(&statements[done..], IMPORT_GROUP) else {
+                break;
+            };
+            let size = batch.count;
+            let chunk = &statements[done..done + size];
+            let progress = this.update(cx, |this, cx| {
                 this.import_progress = Some((done, total, failed));
                 this.phase = Phase::Running(
                     ui::tf("Running statement {} of {}…", &[&(done + 1), &total]).into(),
                 );
                 cx.notify();
-            })
-            .map_err(|_| closed())?;
-            let sql = chunk
-                .iter()
-                .map(|statement| format!("{statement};"))
-                .collect::<Vec<_>>()
-                .join("\n");
-            let outcomes = execute(plan.target, sql, Some(1), cx).await?;
+            });
+            if progress.is_err() {
+                outcome = Err(closed());
+                break;
+            }
+            let outcomes = match run(batch.sql, batch.single, cx).await {
+                Ok(outcomes) => outcomes,
+                Err(error) => {
+                    outcome = Err(error);
+                    break;
+                }
+            };
             if let Some(position) = outcomes
                 .iter()
                 .position(|outcome| outcome.error().is_some())
@@ -494,25 +542,33 @@ pub(crate) async fn run_import(
                     .unwrap_or_default();
                 let at = done + position + 1;
                 if !plan.continue_on_error {
-                    return Err(ui::tf("Statement {} failed: {}", &[&at, &error]));
+                    outcome = Err(ui::tf("Statement {} failed: {}", &[&at, &error]));
+                    break;
                 }
                 failed += 1;
                 first_error.get_or_insert(ui::tf("Statement {}: {}", &[&at, &error]));
                 for statement in chunk.iter().skip(position + 1) {
-                    let outcomes =
-                        execute(plan.target, format!("{statement};"), Some(1), cx).await?;
-                    if outcomes.iter().any(|outcome| outcome.error().is_some()) {
-                        failed += 1;
+                    match run(format!("{statement};"), false, cx).await {
+                        Ok(outcomes) if outcomes.iter().all(|outcome| outcome.is_ok()) => {}
+                        _ => failed += 1,
                     }
                 }
             }
+            done += size;
         }
+        cx.update(|cx| {
+            Session::global(cx)
+                .read(cx)
+                .release_db_session(db_session.clone());
+        })
+        .ok();
+        outcome?;
         this.update(cx, |this, cx| {
             this.import_progress = Some((total, total, failed));
             cx.notify();
         })
         .ok();
-        Ok((total, failed, first_error))
+        Ok((total, failed, first_error, skipped))
     }
     .await;
     if cancel.load(Ordering::Relaxed) {
@@ -525,8 +581,18 @@ pub(crate) async fn run_import(
     set_phase(
         &this,
         match result {
-            Ok((total, 0, _)) => Phase::Done(format!("{total} statements ran").into()),
-            Ok((total, failed, first)) => Phase::Failed(
+            Ok((total, 0, _, skipped)) if skipped.is_empty() => {
+                Phase::Done(ui::tf("{} statements ran", &[&total]).into())
+            }
+            Ok((total, 0, _, skipped)) => Phase::Done(
+                format!(
+                    "{} · {}",
+                    ui::tf("{} statements ran", &[&total]),
+                    ui::tf("client commands left out: {}", &[&skipped.join(" ")])
+                )
+                .into(),
+            ),
+            Ok((total, failed, first, _)) => Phase::Failed(
                 format!(
                     "{} of {total} statements ran · {failed} failed · {}",
                     total - failed,

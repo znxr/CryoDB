@@ -120,7 +120,19 @@ pub(crate) async fn run_script(
     options: &ExecuteOptions,
     cancel: &CancelToken,
 ) -> Result<ScriptRun, DbError> {
-    let statements = sql::split_statements(script);
+    let statements = if options.single_statement {
+        let text = script.trim();
+        if text.is_empty() {
+            Vec::new()
+        } else {
+            vec![sql::Statement {
+                text: script,
+                span: 0..script.len(),
+            }]
+        }
+    } else {
+        sql::split_statements(script)
+    };
     if statements.is_empty() {
         return Err(DbError::EmptyQuery);
     }
