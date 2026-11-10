@@ -1084,3 +1084,83 @@ fn sql_server_batches_catalog_and_structure() {
         client.close().await;
     });
 }
+
+#[test]
+#[ignore = "needs CRYO_TEST_REDIS_CLUSTER_URL"]
+fn redis_cluster_follows_keys_to_their_nodes() {
+    let Some(params) = params("CRYO_TEST_REDIS_CLUSTER_URL") else {
+        return;
+    };
+    runtime::block_on(async {
+        let client = Client::connect(params).await.expect("connect");
+        let tag = suffix();
+        let mut script = String::new();
+        for index in 0..24 {
+            script.push_str(&format!("SET cryo:{tag}:k{index} v{index}\n"));
+        }
+        script.push_str(&format!("HSET cryo:{tag}:hash name Ada\n"));
+        for index in 0..24 {
+            script.push_str(&format!("GET cryo:{tag}:k{index}\n"));
+        }
+        let outcomes = run_ok(&client, &script).await;
+        assert_eq!(outcomes.len(), 49);
+        for index in 0..24 {
+            assert_eq!(
+                rows(&outcomes[25 + index]).value(0, 0),
+                text(&format!("v{index}"))
+            );
+        }
+        let catalog = client.catalog(None).await.expect("catalog");
+        let db0 = find(&catalog, "db0").expect("db0");
+        let pattern = find(&db0.children, "cryo:*").expect("cryo pattern");
+        let seen = (0..24)
+            .filter(|index| find(&pattern.children, &format!("cryo:{tag}:k{index}")).is_some())
+            .count();
+        assert_eq!(seen, 24, "keys from every master are listed");
+        let structure = client
+            .structure("db0", &format!("cryo:{tag}:hash"))
+            .await
+            .expect("structure on the owning node");
+        assert!(
+            structure
+                .columns
+                .iter()
+                .any(|column| &*column.name == "name")
+        );
+        let mut cleanup = String::new();
+        for index in 0..24 {
+            cleanup.push_str(&format!("DEL cryo:{tag}:k{index}\n"));
+        }
+        cleanup.push_str(&format!("DEL cryo:{tag}:hash"));
+        run_ok(&client, &cleanup).await;
+        client.close().await;
+    });
+}
+
+#[test]
+#[ignore = "needs CRYO_TEST_REDIS_SENTINEL_URL and CRYO_TEST_REDIS_SENTINEL_MASTER"]
+fn redis_sentinel_leads_to_the_master() {
+    let Some(mut params) = params("CRYO_TEST_REDIS_SENTINEL_URL") else {
+        return;
+    };
+    let master = std::env::var("CRYO_TEST_REDIS_SENTINEL_MASTER").expect("master name");
+    params.options = vec![(String::from("sentinel_master"), master)];
+    runtime::block_on(async {
+        let client = Client::connect(params.clone()).await.expect("connect");
+        let tag = suffix();
+        let outcomes = run_ok(
+            &client,
+            &format!("SET cryo:{tag}:s 1\nGET cryo:{tag}:s\nDEL cryo:{tag}:s\nROLE"),
+        )
+        .await;
+        assert_eq!(rows(&outcomes[1]).value(0, 0), text("1"));
+        assert_eq!(rows(&outcomes[3]).value(0, 1), text("master"));
+        client.close().await;
+        params.options = vec![(String::from("sentinel_master"), String::from("nope"))];
+        let missing = Client::connect(params).await;
+        assert!(
+            matches!(&missing, Err(DbError::InvalidConfig(message)) if message.contains("nope")),
+            "{missing:?}"
+        );
+    });
+}

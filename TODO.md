@@ -203,8 +203,10 @@ What daily-use clients have that Cryo still lacked.
 - [x] Query plan as a tree (PostgreSQL, MySQL tree format, SQLite): rows, cost, actual time, each node's own share of the cost, full scans and the costliest node marked; text view one click away
 - [x] Chart tab on the results (Ctrl+Shift+G): bars, line, pie and a pivot table from the loaded rows; pick the label and value columns, split by a third column, summarize with sum, average, count, minimum or maximum; copy the data
 - [x] Compare schemas (explorer menu, command palette): every table of two connections, tables missing or extra, column, index and foreign key differences, and the script that makes the target match the source (drops only when asked, opened in an editor, never run by itself). Checked live between two SQLite files; script syntax for PostgreSQL, MySQL and SQLite covered by tests
-- [ ] Redis: Cluster, Sentinel, edit key values from the grid; live check on Redis 7/8 and Valkey
-- [ ] Oracle: live check with a container and decide whether it ships in the default build
+- [x] Redis Cluster: commands follow MOVED and ASK to the node that owns the key, the explorer samples keys from every master and a key's structure is read on its node; not available through an SSH tunnel. Checked live on a three-node Redis 6 cluster
+- [x] Redis Sentinel: add the driver parameter `sentinel_master` and point the connection at a sentinel; Cryo asks it for the master and connects there. Checked live
+- [ ] Redis: edit key values from the grid; MULTI across cluster nodes; live check on Redis 7/8 and Valkey
+- [ ] Oracle: live check with a container and decide whether it ships in the default build (blocked on this machine: no Oracle Instant Client and no room for the image)
 
 ### Reach
 

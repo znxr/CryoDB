@@ -28,5 +28,7 @@ the commit log.
 - Query plans show as a tree with rows, cost and the costliest step marked.
 - Chart any result as bars, a line, a pie or a pivot table, grouped and summarized without writing SQL.
 - Compare two schemas table by table and get the script that makes one match the other.
+- Redis Cluster and Redis Sentinel connections.
+- Cryo AI can open Cryo's own tools for you, save queries and search your history.
 - Import a CSV, TSV, JSON or Excel file into a new or existing table, with a preview, from the explorer or the command palette.
 - Glass appearance on Omarchy.

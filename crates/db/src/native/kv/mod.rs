@@ -43,6 +43,9 @@ pub(crate) struct Driver {
     client: redis::Client,
     config: AsyncConnectionConfig,
     shared: Mutex<HashMap<i64, MultiplexedConnection>>,
+    nodes: Mutex<HashMap<String, MultiplexedConnection>>,
+    cluster: bool,
+    tunneled: bool,
     default_db: i64,
     schema: String,
     closed: AtomicBool,
@@ -261,81 +264,179 @@ impl redis::io::AsyncDNSResolver for Tunnel {
     }
 }
 
-impl Driver {
-    pub(crate) async fn connect(params: &ConnectParams) -> Result<Self, DbError> {
-        let host = params.host_name().to_owned();
-        let port = params.effective_port().unwrap_or(6379);
-        let default_db = match params.database_name() {
-            None => 0,
-            Some(raw) => parse_db(Some(raw))
-                .ok_or_else(|| invalid(format!("Redis database must be a number, not `{raw}`.")))?,
-        };
-        let addr = match params.ssl_mode {
-            SslMode::Disable | SslMode::Prefer => ConnectionAddr::Tcp(host, port),
-            mode => ConnectionAddr::TcpTls {
-                host,
-                port,
-                insecure: !mode.verifies_certificate(),
-                tls_params: None,
-            },
-        };
-        let mut addr = addr;
-        if params.ssl_mode == SslMode::VerifyCa {
-            addr.set_danger_accept_invalid_hostnames(true);
-        }
-        let mut settings = RedisConnectionInfo::default();
+const REDIRECTS: usize = 4;
+const MAX_MASTERS: usize = 32;
+
+fn sentinel_master(params: &ConnectParams) -> Option<String> {
+    params
+        .options
+        .iter()
+        .find(|(name, _)| name.trim().eq_ignore_ascii_case("sentinel_master"))
+        .map(|(_, value)| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+fn build_client(
+    params: &ConnectParams,
+    host: String,
+    port: u16,
+    db: i64,
+    authenticate: bool,
+) -> Result<redis::Client, DbError> {
+    let addr = match params.ssl_mode {
+        SslMode::Disable | SslMode::Prefer => ConnectionAddr::Tcp(host, port),
+        mode => ConnectionAddr::TcpTls {
+            host,
+            port,
+            insecure: !mode.verifies_certificate(),
+            tls_params: None,
+        },
+    };
+    let mut addr = addr;
+    if params.ssl_mode == SslMode::VerifyCa {
+        addr.set_danger_accept_invalid_hostnames(true);
+    }
+    let mut settings = RedisConnectionInfo::default();
+    if authenticate {
         if let Some(user) = params.user_name() {
             settings = settings.set_username(user);
         }
         if let Some(password) = params.secret() {
             settings = settings.set_password(password);
         }
-        settings = settings.set_db(default_db);
-        let info = addr
-            .into_connection_info()
-            .map_err(connect_error)?
-            .set_redis_settings(settings);
-        let wants_certs = params.ssl_mode != SslMode::Disable
-            && params.ssl_mode != SslMode::Prefer
-            && (params.ssl_ca.is_some() || params.ssl_cert.is_some());
-        let client = if wants_certs {
-            let root_cert = params
-                .ssl_ca
-                .as_deref()
-                .map(|path| read_file(path, "CA certificate"))
-                .transpose()?;
-            let client_tls = match (&params.ssl_cert, &params.ssl_key) {
-                (Some(cert), Some(key)) => Some(ClientTlsConfig {
-                    client_cert: read_file(cert, "client certificate")?,
-                    client_key: read_file(key, "client key")?,
-                }),
-                (Some(_), None) | (None, Some(_)) => {
-                    return Err(invalid(
-                        "A client certificate needs both the certificate and the key file.",
-                    ));
-                }
-                (None, None) => None,
-            };
-            redis::Client::build_with_tls(
-                info,
-                TlsCertificates {
-                    client_tls,
-                    root_cert,
-                },
-            )
-            .and_then(|client| {
-                if params.ssl_mode != SslMode::VerifyCa {
-                    return Ok(client);
-                }
-                let info = client.get_connection_info().clone();
-                let mut addr = info.addr().clone();
-                addr.set_danger_accept_invalid_hostnames(true);
-                redis::Client::open(info.set_addr(addr))
-            })
-        } else {
-            redis::Client::open(info)
+    }
+    settings = settings.set_db(db);
+    let info = addr
+        .into_connection_info()
+        .map_err(connect_error)?
+        .set_redis_settings(settings);
+    let wants_certs = params.ssl_mode != SslMode::Disable
+        && params.ssl_mode != SslMode::Prefer
+        && (params.ssl_ca.is_some() || params.ssl_cert.is_some());
+    if !wants_certs {
+        return redis::Client::open(info).map_err(connect_error);
+    }
+    let root_cert = params
+        .ssl_ca
+        .as_deref()
+        .map(|path| read_file(path, "CA certificate"))
+        .transpose()?;
+    let client_tls = match (&params.ssl_cert, &params.ssl_key) {
+        (Some(cert), Some(key)) => Some(ClientTlsConfig {
+            client_cert: read_file(cert, "client certificate")?,
+            client_key: read_file(key, "client key")?,
+        }),
+        (Some(_), None) | (None, Some(_)) => {
+            return Err(invalid(
+                "A client certificate needs both the certificate and the key file.",
+            ));
         }
-        .map_err(connect_error)?;
+        (None, None) => None,
+    };
+    redis::Client::build_with_tls(
+        info,
+        TlsCertificates {
+            client_tls,
+            root_cert,
+        },
+    )
+    .and_then(|client| {
+        if params.ssl_mode != SslMode::VerifyCa {
+            return Ok(client);
+        }
+        let info = client.get_connection_info().clone();
+        let mut addr = info.addr().clone();
+        addr.set_danger_accept_invalid_hostnames(true);
+        redis::Client::open(info.set_addr(addr))
+    })
+    .map_err(connect_error)
+}
+
+async fn resolve_master(
+    params: &ConnectParams,
+    host: &str,
+    port: u16,
+    master: &str,
+    config: &AsyncConnectionConfig,
+) -> Result<(String, u16), DbError> {
+    let mut last = None;
+    for authenticate in [true, false] {
+        let client = build_client(params, host.to_owned(), port, 0, authenticate)?;
+        let mut sentinel = match client
+            .get_multiplexed_async_connection_with_config(config)
+            .await
+        {
+            Ok(sentinel) => sentinel,
+            Err(error) => {
+                last = Some(connect_error(error));
+                continue;
+            }
+        };
+        let reply = query(
+            &mut sentinel,
+            redis::cmd("SENTINEL")
+                .arg("get-master-addr-by-name")
+                .arg(master),
+        )
+        .await?;
+        let parts = as_items(reply);
+        let found = parts.first().and_then(reply_text).zip(
+            parts
+                .get(1)
+                .and_then(reply_text)
+                .and_then(|port| port.parse::<u16>().ok()),
+        );
+        return found.ok_or_else(|| {
+            invalid(format!(
+                "The sentinel at {host}:{port} doesn't know a master called `{master}`."
+            ))
+        });
+    }
+    Err(last.unwrap_or(DbError::Closed))
+}
+
+fn node_address(address: &str, current: &ConnectionAddr) -> Option<(String, u16)> {
+    let address = address.split('@').next().unwrap_or(address);
+    let (host, port) = address.rsplit_once(':')?;
+    let port = port.parse::<u16>().ok()?;
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let host = if host.is_empty() {
+        match current {
+            ConnectionAddr::Tcp(host, _) | ConnectionAddr::TcpTls { host, .. } => host.clone(),
+            _ => return None,
+        }
+    } else {
+        host.to_string()
+    };
+    Some((host, port))
+}
+
+pub(crate) fn master_addresses(nodes: &str) -> Vec<(String, bool)> {
+    nodes
+        .lines()
+        .filter_map(|line| {
+            let mut fields = line.split_whitespace();
+            let _id = fields.next()?;
+            let address = fields.next()?;
+            let flags = fields.next()?;
+            let flag = |name: &str| flags.split(',').any(|flag| flag == name);
+            (flag("master") && !flag("fail") && !flag("noaddr")).then(|| {
+                (
+                    address.split('@').next().unwrap_or(address).to_string(),
+                    flag("myself"),
+                )
+            })
+        })
+        .collect()
+}
+
+impl Driver {
+    pub(crate) async fn connect(params: &ConnectParams) -> Result<Self, DbError> {
+        let default_db = match params.database_name() {
+            None => 0,
+            Some(raw) => parse_db(Some(raw))
+                .ok_or_else(|| invalid(format!("Redis database must be a number, not `{raw}`.")))?,
+        };
         let mut config = AsyncConnectionConfig::new()
             .set_connection_timeout(Some(params.connect_timeout.max(Duration::from_secs(1))))
             .set_response_timeout(None);
@@ -343,6 +444,17 @@ impl Driver {
             config = config
                 .set_dns_resolver(Tunnel(std::net::SocketAddr::from(([127, 0, 0, 1], local))));
         }
+        let mut host = params.host_name().to_owned();
+        let mut port = params.effective_port().unwrap_or(6379);
+        if let Some(master) = sentinel_master(params) {
+            if params.tunnel_port.is_some() {
+                return Err(invalid(
+                    "Redis Sentinel can't be used through an SSH tunnel: the master it names is not reachable from the tunnel.",
+                ));
+            }
+            (host, port) = resolve_master(params, &host, port, &master, &config).await?;
+        }
+        let client = build_client(params, host, port, default_db, true)?;
         let mut conn = client
             .get_multiplexed_async_connection_with_config(&config)
             .await
@@ -355,14 +467,155 @@ impl Driver {
                 },
                 other => other,
             })?;
+        let cluster = query(&mut conn, redis::cmd("INFO").arg("cluster"))
+            .await
+            .ok()
+            .as_ref()
+            .and_then(reply_text)
+            .is_some_and(|info| info_field(&info, "cluster_enabled") == Some("1"));
         Ok(Self {
             client,
             config,
             shared: Mutex::new(HashMap::from([(default_db, conn)])),
+            nodes: Mutex::new(HashMap::new()),
+            cluster,
+            tunneled: params.tunnel_port.is_some(),
             default_db,
             schema: db_name(default_db),
             closed: AtomicBool::new(false),
         })
+    }
+
+    async fn node(&self, address: &str) -> Result<MultiplexedConnection, DbError> {
+        if self.closed.load(Ordering::SeqCst) {
+            return Err(DbError::Closed);
+        }
+        if self.tunneled {
+            return Err(invalid(
+                "This is a Redis Cluster and the key lives on another node, which an SSH tunnel to one node can't reach.",
+            ));
+        }
+        if let Some(conn) = self.nodes.lock().await.get(address) {
+            return Ok(conn.clone());
+        }
+        let (host, port) = node_address(address, self.client.get_connection_info().addr())
+            .ok_or_else(|| {
+                invalid(format!(
+                    "Redis Cluster sent an address Cryo can't read: {address}"
+                ))
+            })?;
+        let info = self.client.get_connection_info().clone();
+        let addr = match info.addr().clone() {
+            ConnectionAddr::TcpTls {
+                insecure,
+                tls_params,
+                ..
+            } => ConnectionAddr::TcpTls {
+                host,
+                port,
+                insecure,
+                tls_params,
+            },
+            _ => ConnectionAddr::Tcp(host, port),
+        };
+        let client = redis::Client::open(info.set_addr(addr)).map_err(connect_error)?;
+        let conn = client
+            .get_multiplexed_async_connection_with_config(&self.config)
+            .await
+            .map_err(connect_error)?;
+        let mut nodes = self.nodes.lock().await;
+        if nodes.len() >= 64 {
+            nodes.clear();
+        }
+        nodes.insert(address.to_string(), conn.clone());
+        Ok(conn)
+    }
+
+    async fn call(&self, db: i64, command: &redis::Cmd) -> Result<Reply, DbError> {
+        let mut conn = self.shared(db).await?;
+        let mut result = command.query_async::<Reply>(&mut conn).await;
+        for _ in 0..REDIRECTS {
+            let Err(error) = &result else {
+                break;
+            };
+            let Some((address, _)) = error.redirect_node() else {
+                break;
+            };
+            let asking = matches!(
+                error.kind(),
+                redis::ErrorKind::Server(redis::ServerErrorKind::Ask)
+            );
+            let address = address.to_string();
+            let mut node = self.node(&address).await?;
+            result = if asking {
+                let mut pipe = redis::pipe();
+                pipe.cmd("ASKING").ignore().add_command(command.clone());
+                pipe.query_async::<(Reply,)>(&mut node)
+                    .await
+                    .map(|(reply,)| reply)
+            } else {
+                command.query_async::<Reply>(&mut node).await
+            };
+            if result
+                .as_ref()
+                .is_err_and(|error| error.is_connection_dropped() || error.is_io_error())
+            {
+                self.nodes.lock().await.remove(&address);
+            }
+        }
+        if result
+            .as_ref()
+            .is_err_and(|error| error.is_connection_dropped() || error.is_io_error())
+        {
+            self.forget(db).await;
+        }
+        result.map_err(map_error)
+    }
+
+    async fn conn_for_key(&self, db: i64, key: &[u8]) -> Result<MultiplexedConnection, DbError> {
+        let mut conn = self.shared(db).await?;
+        if !self.cluster {
+            return Ok(conn);
+        }
+        match cmd("TYPE", &[key]).query_async::<Reply>(&mut conn).await {
+            Ok(_) => Ok(conn),
+            Err(error) => match error.redirect_node() {
+                Some((address, _)) => {
+                    let address = address.to_string();
+                    self.node(&address).await
+                }
+                None => Err(map_error(error)),
+            },
+        }
+    }
+
+    async fn masters(&self) -> Result<Vec<MultiplexedConnection>, DbError> {
+        let first = self.shared(self.default_db).await?;
+        if !self.cluster {
+            return Ok(vec![first]);
+        }
+        let mut conn = first.clone();
+        let nodes = query(&mut conn, redis::cmd("CLUSTER").arg("NODES"))
+            .await
+            .ok()
+            .as_ref()
+            .and_then(reply_text)
+            .unwrap_or_default();
+        let mut masters = Vec::new();
+        for (address, myself) in master_addresses(&nodes) {
+            if myself {
+                masters.push(first.clone());
+            } else if let Ok(node) = self.node(&address).await {
+                masters.push(node);
+            }
+            if masters.len() >= MAX_MASTERS {
+                break;
+            }
+        }
+        if masters.is_empty() {
+            masters.push(first);
+        }
+        Ok(masters)
     }
 
     async fn dedicated(&self, db: i64) -> Result<MultiplexedConnection, DbError> {
@@ -412,6 +665,7 @@ impl Driver {
     pub(crate) async fn close(&self) {
         self.closed.store(true, Ordering::SeqCst);
         self.shared.lock().await.clear();
+        self.nodes.lock().await.clear();
     }
 
     pub(crate) async fn ping(&self) -> Result<(), DbError> {
@@ -465,58 +719,69 @@ impl Driver {
     }
 
     async fn sample_keys(&self, db: i64) -> Result<(Vec<(String, String)>, bool), DbError> {
-        let mut conn = self.shared(db).await?;
-        let mut cursor = String::from("0");
-        let mut keys: Vec<Vec<u8>> = Vec::new();
-        loop {
-            let reply = query(
-                &mut conn,
-                redis::cmd("SCAN").arg(&cursor).arg("COUNT").arg(500),
-            )
-            .await?;
-            let mut parts = as_items(reply).into_iter();
-            cursor = parts
-                .next()
-                .as_ref()
-                .and_then(reply_text)
-                .unwrap_or_default();
-            keys.extend(
-                parts
+        let nodes = if self.cluster {
+            self.masters().await?
+        } else {
+            vec![self.shared(db).await?]
+        };
+        let share = (SAMPLE_LIMIT / nodes.len().max(1)).max(50);
+        let mut found: Vec<(String, String)> = Vec::new();
+        let mut partial = false;
+        for mut conn in nodes {
+            let mut cursor = String::from("0");
+            let mut keys: Vec<Vec<u8>> = Vec::new();
+            loop {
+                let reply = query(
+                    &mut conn,
+                    redis::cmd("SCAN").arg(&cursor).arg("COUNT").arg(500),
+                )
+                .await?;
+                let mut parts = as_items(reply).into_iter();
+                cursor = parts
                     .next()
-                    .map(as_items)
-                    .unwrap_or_default()
-                    .iter()
-                    .map(as_bytes),
-            );
-            if cursor == "0" || cursor.is_empty() || keys.len() >= SAMPLE_LIMIT {
-                break;
+                    .as_ref()
+                    .and_then(reply_text)
+                    .unwrap_or_default();
+                keys.extend(
+                    parts
+                        .next()
+                        .map(as_items)
+                        .unwrap_or_default()
+                        .iter()
+                        .map(as_bytes),
+                );
+                if cursor == "0" || cursor.is_empty() || keys.len() >= share {
+                    break;
+                }
             }
-        }
-        let partial = cursor != "0" && !cursor.is_empty();
-        keys.sort();
-        keys.dedup();
-        keys.truncate(SAMPLE_LIMIT);
-        let mut kinds = Vec::with_capacity(keys.len());
-        for chunk in keys.chunks(500) {
-            let mut pipe = redis::pipe();
-            for key in chunk {
-                pipe.cmd("TYPE").arg(key.as_slice());
+            partial |= cursor != "0" && !cursor.is_empty();
+            keys.sort();
+            keys.dedup();
+            keys.truncate(share);
+            let mut kinds = Vec::with_capacity(keys.len());
+            for chunk in keys.chunks(500) {
+                let mut pipe = redis::pipe();
+                for key in chunk {
+                    pipe.cmd("TYPE").arg(key.as_slice());
+                }
+                let replies: Vec<Reply> = pipe.query_async(&mut conn).await.map_err(map_error)?;
+                kinds.extend(
+                    replies
+                        .iter()
+                        .map(|reply| reply_text(reply).unwrap_or_default()),
+                );
             }
-            let replies: Vec<Reply> = pipe.query_async(&mut conn).await.map_err(map_error)?;
-            kinds.extend(
-                replies
-                    .iter()
-                    .map(|reply| reply_text(reply).unwrap_or_default()),
+            found.extend(
+                keys.iter()
+                    .map(|key| bytes_text(key))
+                    .zip(kinds)
+                    .filter(|(_, kind)| kind != "none"),
             );
         }
-        Ok((
-            keys.iter()
-                .map(|key| bytes_text(key))
-                .zip(kinds)
-                .filter(|(_, kind)| kind != "none")
-                .collect(),
-            partial,
-        ))
+        found.sort();
+        found.dedup();
+        found.truncate(SAMPLE_LIMIT);
+        Ok((found, partial))
     }
 
     pub(crate) async fn catalog(
@@ -553,8 +818,8 @@ impl Driver {
         key: &str,
     ) -> Result<TableStructure, DbError> {
         let db = parse_db(Some(schema)).unwrap_or(self.default_db);
-        let mut conn = self.shared(db).await?;
         let raw = key.as_bytes();
+        let mut conn = self.conn_for_key(db, raw).await?;
         let kind = reply_text(&query(&mut conn, &cmd("TYPE", &[raw])).await?).unwrap_or_default();
         if kind == "none" {
             return Err(DbError::NotFound(format!("Key `{key}` in {}", db_name(db))));
@@ -822,8 +1087,8 @@ impl Driver {
         key: &str,
     ) -> Result<Vec<String>, DbError> {
         let db = parse_db(schema).unwrap_or(self.default_db);
-        let mut conn = self.shared(db).await?;
         let raw = key.as_bytes();
+        let mut conn = self.conn_for_key(db, raw).await?;
         let kind = reply_text(&query(&mut conn, &cmd("TYPE", &[raw])).await?).unwrap_or_default();
         Ok(self.field_names(&mut conn, &kind, raw).await)
     }
@@ -940,12 +1205,7 @@ impl Driver {
                         Reply::Okay
                     }
                     None => {
-                        let mut conn = self.shared(current).await?;
-                        let result = query(&mut conn, &redis_command).await;
-                        if matches!(result, Err(DbError::Closed)) {
-                            self.forget(current).await;
-                        }
-                        result?
+                        self.call(current, &redis_command).await?
                     }
                 };
                 let (table, notices) = tabulate(command, reply, limit)?;
@@ -1022,5 +1282,41 @@ mod tests {
         assert_eq!(quote(b"a\"b\n"), "\"a\\\"b\\n\"");
         assert_eq!(quote(&[0, 255]), "\"\\x00\\xff\"");
         assert_eq!(quote(b""), "\"\"");
+    }
+
+    #[test]
+    fn cluster_nodes_list_reachable_masters() {
+        let nodes = "a1 172.17.0.2:6379@16379,node-a myself,master - 0 0 1 connected 0-5460\nb2 172.17.0.3:6379@16379 master - 0 1 2 connected 5461-10922\nc3 172.17.0.4:6379@16379 slave b2 0 1 2 connected\nd4 172.17.0.5:6379@16379 master,fail - 0 1 3 connected\ne5 :0@0 master,noaddr - 0 1 4 disconnected";
+        assert_eq!(
+            master_addresses(nodes),
+            vec![
+                (String::from("172.17.0.2:6379"), true),
+                (String::from("172.17.0.3:6379"), false),
+            ]
+        );
+        let current = ConnectionAddr::Tcp(String::from("redis.internal"), 6379);
+        assert_eq!(
+            node_address("10.0.0.5:7001", &current),
+            Some((String::from("10.0.0.5"), 7001))
+        );
+        assert_eq!(
+            node_address(":7002", &current),
+            Some((String::from("redis.internal"), 7002))
+        );
+        assert_eq!(
+            node_address("[::1]:7003@17003", &current),
+            Some((String::from("::1"), 7003))
+        );
+        assert_eq!(node_address("nonsense", &current), None);
+    }
+
+    #[test]
+    fn the_sentinel_master_comes_from_the_connection_options() {
+        let mut params = ConnectParams::new(KIND);
+        assert_eq!(sentinel_master(&params), None);
+        params.options = vec![(String::from("Sentinel_Master"), String::from(" mymaster "))];
+        assert_eq!(sentinel_master(&params).as_deref(), Some("mymaster"));
+        params.options = vec![(String::from("sentinel_master"), String::from("  "))];
+        assert_eq!(sentinel_master(&params), None);
     }
 }
