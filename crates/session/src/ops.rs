@@ -348,6 +348,72 @@ impl Session {
         cx.spawn(async move |_, _| received(receiver.await))
     }
 
+    pub fn run_tool(
+        &self,
+        id: ConnectionId,
+        build: impl FnOnce(&db::tools::ToolTarget) -> Result<db::tools::ToolSpec, DbError>
+        + Send
+        + 'static,
+        cancel: CancelToken,
+        cx: &mut Context<Self>,
+    ) -> Task<Result<String, SessionError>> {
+        let Some(connection) = self.connection(id) else {
+            return Task::ready(Err(SessionError::UnknownConnection(id)));
+        };
+        if connection.demo || connection.profile.is_file_based() {
+            return Task::ready(Err(SessionError::Unsupported(String::from(
+                "This connection is a file, so there is no server to back up with a tool.",
+            ))));
+        }
+        let profile = connection.profile.clone();
+        let mut plan = match self.plan(&profile, profile.read_only, false, cx) {
+            Ok(plan) => plan,
+            Err(error) => return Task::ready(Err(error)),
+        };
+        let (password, ssh_secret) = self.transient_secrets.get(&id).cloned().unwrap_or_default();
+        if let Some(password) = password.filter(|password| !password.is_empty()) {
+            plan.params.password = Some(password);
+            plan.wants_password = false;
+        }
+        if let (Some(ssh), Some(secret)) = (
+            plan.params.ssh.as_mut(),
+            ssh_secret.filter(|secret| !secret.is_empty()),
+        ) {
+            ssh.secret = Some(secret);
+        }
+        let storage = self.storage.clone();
+        let receiver = runtime::spawn_result(async move {
+            let ConnectPlan {
+                mut params,
+                wants_password,
+                wants_ssh_secret,
+                ..
+            } = plan;
+            if wants_ssh_secret
+                && let Some(ssh) = params.ssh.as_mut()
+                && ssh.secret.is_none()
+            {
+                ssh.secret = storage.secret(&SecretKey::Ssh(id.0)).ok().flatten();
+            }
+            if wants_password {
+                params.password = storage.secret(&SecretKey::Connection(id.0)).ok().flatten();
+            }
+            let target = {
+                let prepare = pin!(db::tools::tool_target(params));
+                let cancelled = pin!(cancel.cancelled());
+                match select(prepare, cancelled).await {
+                    Either::Left((target, _)) => target?,
+                    Either::Right(_) => return Err(DbError::Cancelled),
+                }
+            };
+            let spec = build(&target)?;
+            let log = db::tools::run_tool(spec, cancel).await;
+            drop(target);
+            log
+        });
+        cx.spawn(async move |_, _| received(receiver.await))
+    }
+
     pub fn connect(
         &mut self,
         id: ConnectionId,

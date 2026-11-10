@@ -810,6 +810,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "backup"
+version = "0.1.0"
+dependencies = [
+ "actions",
+ "domain",
+ "gpui",
+ "runtime",
+ "session",
+ "ui",
+ "workspace",
+]
+
+[[package]]
 name = "base64"
 version = "0.22.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1791,6 +1804,7 @@ dependencies = [
  "assets",
  "assistant",
  "auth",
+ "backup",
  "command_palette",
  "compare",
  "connection_dialog",

@@ -24,5 +24,6 @@ the commit log.
 - Undo and redo, find and replace, and several cursors in the SQL editor (Alt+click, Ctrl+D for the next match of the selection).
 - View any cell in full with Shift+Enter: long text, indented JSON, and binary values as a hex dump or an image.
 - Server activity: see every session, what it runs, how long and who blocks whom, then cancel the query or close the session (PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse).
+- Back up PostgreSQL, MySQL, MariaDB and SQLite databases to a file with the engine's own tools, and restore PostgreSQL archives in one transaction.
 - Import a CSV, TSV, JSON or Excel file into a new or existing table, with a preview, from the explorer or the command palette.
 - Glass appearance on Omarchy.

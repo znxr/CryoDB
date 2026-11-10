@@ -20,6 +20,7 @@ const WRAP_COLUMNS: usize = 82;
 const MAX_TEXT_BYTES: usize = 2 * 1024 * 1024;
 const MAX_LOAD_BYTES: u64 = 16 * 1024 * 1024;
 const HEX_ROW_BYTES: usize = 16;
+const MAX_IMAGE_PIXELS: u64 = 40_000_000;
 const VIEWER_WIDTH: f32 = 720.;
 const VIEWER_HEIGHT: f32 = 380.;
 
@@ -80,6 +81,93 @@ pub(crate) fn image_format(bytes: &[u8]) -> Option<ImageFormat> {
     } else {
         None
     }
+}
+
+fn be16(bytes: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from(u16::from_be_bytes(
+        bytes.get(at..at + 2)?.try_into().ok()?,
+    )))
+}
+
+fn le16(bytes: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from(u16::from_le_bytes(
+        bytes.get(at..at + 2)?.try_into().ok()?,
+    )))
+}
+
+fn le24(bytes: &[u8], at: usize) -> Option<u64> {
+    let part = bytes.get(at..at + 3)?;
+    Some(u64::from(part[0]) | u64::from(part[1]) << 8 | u64::from(part[2]) << 16)
+}
+
+fn be32(bytes: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from(u32::from_be_bytes(
+        bytes.get(at..at + 4)?.try_into().ok()?,
+    )))
+}
+
+fn le32(bytes: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from(u32::from_le_bytes(
+        bytes.get(at..at + 4)?.try_into().ok()?,
+    )))
+}
+
+fn jpeg_size(bytes: &[u8]) -> Option<(u64, u64)> {
+    let mut at = 2;
+    loop {
+        if *bytes.get(at)? != 0xff {
+            return None;
+        }
+        let marker = *bytes.get(at + 1)?;
+        if marker == 0xff {
+            at += 1;
+            continue;
+        }
+        if matches!(marker, 0xd0..=0xd9 | 0x01) {
+            at += 2;
+            continue;
+        }
+        let length = be16(bytes, at + 2)? as usize;
+        if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
+            return Some((be16(bytes, at + 7)?, be16(bytes, at + 5)?));
+        }
+        if length < 2 {
+            return None;
+        }
+        at += 2 + length;
+    }
+}
+
+fn webp_size(bytes: &[u8]) -> Option<(u64, u64)> {
+    match bytes.get(12..16)? {
+        b"VP8X" => Some((le24(bytes, 24)? + 1, le24(bytes, 27)? + 1)),
+        b"VP8L" => {
+            let bits = le32(bytes, 21)?;
+            Some(((bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1))
+        }
+        b"VP8 " => Some((le16(bytes, 26)? & 0x3fff, le16(bytes, 28)? & 0x3fff)),
+        _ => None,
+    }
+}
+
+pub(crate) fn image_size(bytes: &[u8]) -> Option<(u64, u64)> {
+    match image_format(bytes)? {
+        ImageFormat::Png => Some((be32(bytes, 16)?, be32(bytes, 20)?)),
+        ImageFormat::Gif => Some((le16(bytes, 6)?, le16(bytes, 8)?)),
+        ImageFormat::Bmp => Some((
+            le32(bytes, 18)?,
+            u64::from((le32(bytes, 22)? as u32 as i32).unsigned_abs()),
+        )),
+        ImageFormat::Jpeg => jpeg_size(bytes),
+        ImageFormat::Webp => webp_size(bytes),
+        _ => None,
+    }
+}
+
+fn previewable(bytes: &[u8]) -> bool {
+    image_size(bytes).is_some_and(|(width, height)| {
+        width > 0 && height > 0 && width.saturating_mul(height) <= MAX_IMAGE_PIXELS
+    })
 }
 
 fn file_extension(bytes: &[u8]) -> &'static str {
@@ -454,7 +542,7 @@ impl CellViewer {
     fn set_bytes(&mut self, bytes: Vec<u8>) {
         let complete = bytes.len() as u64 >= self.total_bytes;
         self.image = image_format(&bytes)
-            .filter(|_| complete)
+            .filter(|_| complete && previewable(&bytes))
             .map(|format| Arc::new(Image::from_bytes(format, bytes.clone())));
         if self.image.is_some() {
             self.mode = Mode::Image;
@@ -821,6 +909,31 @@ mod tests {
         assert_eq!(image_format(b"\xff\xd8\xff\xe0"), Some(ImageFormat::Jpeg));
         assert_eq!(image_format(b"<svg"), None);
         assert_eq!(file_extension(b"%PDF-1.7"), "pdf");
+    }
+
+    #[test]
+    fn image_sizes_are_read_before_decoding() {
+        let mut png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        png.extend_from_slice(&320u32.to_be_bytes());
+        png.extend_from_slice(&180u32.to_be_bytes());
+        assert_eq!(image_size(&png), Some((320, 180)));
+        assert!(previewable(&png));
+        let mut bomb = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        bomb.extend_from_slice(&60_000u32.to_be_bytes());
+        bomb.extend_from_slice(&60_000u32.to_be_bytes());
+        assert!(!previewable(&bomb));
+        assert!(!previewable(b"\x89PNG\r\n\x1a\n"));
+        let gif = b"GIF89a\x40\x01\xb4\x00rest";
+        assert_eq!(image_size(gif), Some((320, 180)));
+        let jpeg = [
+            0xff, 0xd8, 0xff, 0xe0, 0x00, 0x04, 0x00, 0x00, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00,
+            0xb4, 0x01, 0x40, 0x03,
+        ];
+        assert_eq!(image_size(&jpeg), Some((320, 180)));
+        assert_eq!(image_size(&[0xff, 0xd8, 0xff, 0xe0, 0x00]), None);
+        let mut webp = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\0\0\0\0".to_vec();
+        webp.extend_from_slice(&[0x3f, 0x01, 0x00, 0xb3, 0x00, 0x00]);
+        assert_eq!(image_size(&webp), Some((320, 180)));
     }
 
     #[test]

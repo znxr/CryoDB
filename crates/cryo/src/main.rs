@@ -40,6 +40,7 @@ fn main() {
         transfer::init(cx);
         roles::init(cx);
         activity::init(cx);
+        backup::init(cx);
         schema_diagram::init(cx);
         onboarding::init(cx);
         notifications::init(cx);

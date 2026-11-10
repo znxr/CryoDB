@@ -18,6 +18,7 @@ mod script;
 mod session;
 pub mod sql;
 mod structure;
+pub mod tools;
 mod transaction;
 pub mod tunnel;
 mod types;

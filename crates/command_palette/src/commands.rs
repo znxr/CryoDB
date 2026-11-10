@@ -86,6 +86,12 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         },
     },
     CommandSpec {
+        title: "Back up or restore a database",
+        icon: IconName::HardDrive,
+        keywords: "backup dump pg_dump mysqldump restore pg_restore archive copy snapshot",
+        build: || Box::new(ws::BackupDatabase { connection: None }),
+    },
+    CommandSpec {
         title: "Server activity",
         icon: IconName::Activity,
         keywords: "sessions processes processlist pg_stat_activity locks blocked kill cancel monitor running queries",
