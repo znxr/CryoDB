@@ -1674,5 +1674,18 @@
  "Select Next Occurrence": "Seleccionar siguiente coincidencia",
  "Select All Occurrences": "Seleccionar todas las coincidencias",
  "Add Cursor Above": "Añadir cursor arriba",
- "Add Cursor Below": "Añadir cursor abajo"
+ "Add Cursor Below": "Añadir cursor abajo",
+ "Text": "Texto",
+ "Hex": "Hex",
+ "Image": "Imagen",
+ "The row is no longer there": "La fila ya no existe",
+ "The server sent a value Cryo can't read": "El servidor envió un valor que Cryo no puede leer",
+ "This value is too large to load here. Only its first bytes are shown.": "Este valor es demasiado grande para cargarlo aquí. Solo se muestran sus primeros bytes.",
+ "Only the first bytes are shown. Open the table itself, with its primary key, to load the whole value.": "Solo se muestran los primeros bytes. Abre la tabla, con su clave primaria, para cargar el valor completo.",
+ "{} bytes": "{} bytes",
+ "{} characters · {} lines": "{} caracteres · {} líneas",
+ "Only the beginning is shown. Copy and Save use the whole value.": "Solo se muestra el comienzo. Copiar y Guardar usan el valor completo.",
+ "Save to file…": "Guardar en archivo…",
+ "View value…": "Ver valor…",
+ "View Cell": "Ver celda"
 }

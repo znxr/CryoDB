@@ -134,6 +134,10 @@ fn display_path(path: &Path) -> String {
 }
 
 pub fn save_text_as(name: String, text: String, cx: &mut App) {
+    save_bytes_as(name, text.into_bytes(), cx);
+}
+
+pub(crate) fn save_bytes_as(name: String, text: Vec<u8>, cx: &mut App) {
     cx.spawn(async move |cx| {
         let Some(path) = pick_path(&name, cx).await else {
             return;

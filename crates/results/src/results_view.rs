@@ -376,6 +376,11 @@ impl ResultsView {
             .on_action(cx.listener(|this, _: &OpenReferencedRow, window, cx| {
                 this.follow_active_reference(window, cx)
             }))
+            .on_action(
+                cx.listener(|this, _: &actions::grid::ViewCell, window, cx| {
+                    this.view_active_cell(window, cx)
+                }),
+            )
             .on_action(cx.listener(|this, _: &RevertSelection, _, cx| this.revert_selection(cx)))
             .on_action(cx.listener(|this, _: &UndoChange, window, cx| this.undo(window, cx)))
             .on_action(cx.listener(|this, _: &RedoChange, window, cx| this.redo(window, cx)))

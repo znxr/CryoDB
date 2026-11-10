@@ -6098,8 +6098,11 @@ dependencies = [
  "gpui",
  "runtime",
  "rust_xlsxwriter",
+ "serde",
+ "serde_json",
  "session",
  "settings",
+ "syntax",
  "ui",
 ]
 

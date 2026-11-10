@@ -1674,5 +1674,18 @@
  "Select Next Occurrence": "Выделить следующее вхождение",
  "Select All Occurrences": "Выделить все вхождения",
  "Add Cursor Above": "Добавить курсор выше",
- "Add Cursor Below": "Добавить курсор ниже"
+ "Add Cursor Below": "Добавить курсор ниже",
+ "Text": "Текст",
+ "Hex": "Hex",
+ "Image": "Изображение",
+ "The row is no longer there": "Строки больше нет",
+ "The server sent a value Cryo can't read": "Сервер прислал значение, которое Cryo не может прочитать",
+ "This value is too large to load here. Only its first bytes are shown.": "Значение слишком велико для загрузки. Показаны только первые байты.",
+ "Only the first bytes are shown. Open the table itself, with its primary key, to load the whole value.": "Показаны только первые байты. Откройте саму таблицу с первичным ключом, чтобы загрузить значение целиком.",
+ "{} bytes": "{} байт",
+ "{} characters · {} lines": "{} символов · {} строк",
+ "Only the beginning is shown. Copy and Save use the whole value.": "Показано только начало. «Копировать» и «Сохранить» используют всё значение.",
+ "Save to file…": "Сохранить в файл…",
+ "View value…": "Просмотреть значение…",
+ "View Cell": "Просмотр ячейки"
 }

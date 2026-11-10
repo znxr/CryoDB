@@ -14,6 +14,7 @@ gpui::actions!(
         AddRow,
         DuplicateRows,
         OpenReferencedRow,
+        ViewCell,
         RevertSelection,
         UndoChange,
         RedoChange,

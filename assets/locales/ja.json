@@ -1674,5 +1674,18 @@
  "Select Next Occurrence": "次の出現箇所を選択",
  "Select All Occurrences": "すべての出現箇所を選択",
  "Add Cursor Above": "上にカーソルを追加",
- "Add Cursor Below": "下にカーソルを追加"
+ "Add Cursor Below": "下にカーソルを追加",
+ "Text": "テキスト",
+ "Hex": "16 進",
+ "Image": "画像",
+ "The row is no longer there": "行はもう存在しません",
+ "The server sent a value Cryo can't read": "サーバーから Cryo が読めない値が返されました",
+ "This value is too large to load here. Only its first bytes are shown.": "この値は大きすぎてここでは読み込めません。先頭のバイトのみ表示しています。",
+ "Only the first bytes are shown. Open the table itself, with its primary key, to load the whole value.": "先頭のバイトのみ表示しています。値全体を読み込むには、主キーのあるテーブル自体を開いてください。",
+ "{} bytes": "{} バイト",
+ "{} characters · {} lines": "{} 文字 · {} 行",
+ "Only the beginning is shown. Copy and Save use the whole value.": "先頭のみ表示しています。コピーと保存は値全体を使います。",
+ "Save to file…": "ファイルに保存…",
+ "View value…": "値を表示…",
+ "View Cell": "セルを表示"
 }

@@ -67,6 +67,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("insert", AddRow, GRID),
         KeyBinding::new("secondary-d", DuplicateRows, GRID),
         KeyBinding::new("alt-enter", OpenReferencedRow, GRID),
+        KeyBinding::new("shift-enter", actions::grid::ViewCell, GRID),
         KeyBinding::new("secondary-z", UndoChange, GRID),
         KeyBinding::new("secondary-shift-z", RedoChange, GRID),
         KeyBinding::new("secondary-y", RedoChange, GRID),

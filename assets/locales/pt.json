@@ -1674,5 +1674,18 @@
  "Select Next Occurrence": "Selecionar próxima ocorrência",
  "Select All Occurrences": "Selecionar todas as ocorrências",
  "Add Cursor Above": "Adicionar cursor acima",
- "Add Cursor Below": "Adicionar cursor abaixo"
+ "Add Cursor Below": "Adicionar cursor abaixo",
+ "Text": "Texto",
+ "Hex": "Hex",
+ "Image": "Imagem",
+ "The row is no longer there": "A linha não existe mais",
+ "The server sent a value Cryo can't read": "O servidor enviou um valor que o Cryo não consegue ler",
+ "This value is too large to load here. Only its first bytes are shown.": "Este valor é grande demais para carregar aqui. Apenas os primeiros bytes são mostrados.",
+ "Only the first bytes are shown. Open the table itself, with its primary key, to load the whole value.": "Apenas os primeiros bytes são mostrados. Abra a tabela, com sua chave primária, para carregar o valor inteiro.",
+ "{} bytes": "{} bytes",
+ "{} characters · {} lines": "{} caracteres · {} linhas",
+ "Only the beginning is shown. Copy and Save use the whole value.": "Apenas o início é mostrado. Copiar e Salvar usam o valor inteiro.",
+ "Save to file…": "Salvar em arquivo…",
+ "View value…": "Ver valor…",
+ "View Cell": "Ver célula"
 }

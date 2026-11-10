@@ -1,4 +1,5 @@
 mod aggregate;
+mod cell_viewer;
 mod clipboard;
 mod column_ops;
 mod columns;

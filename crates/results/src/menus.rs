@@ -163,6 +163,17 @@ pub(crate) fn cell_menu(
                     .on_click(act(&view, |this, cx| this.copy_selection(cx))),
             );
         let menu = copy_formats(menu, &view, row);
+        let viewer_view = view.clone();
+        let menu = menu.item(
+            ContextMenuItem::new(t("View value…"))
+                .icon(IconName::Maximize2)
+                .key(ui::action_key(&actions::grid::ViewCell, cx).unwrap_or_default())
+                .on_click(move |window, cx| {
+                    if let Some(view) = viewer_view.upgrade() {
+                        crate::cell_viewer::view_cell(&view, data_row, column, true, window, cx);
+                    }
+                }),
+        );
         let menu = if vector {
             menu.separator()
                 .entry(
