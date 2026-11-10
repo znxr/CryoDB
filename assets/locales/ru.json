@@ -1761,5 +1761,7 @@
  "Back up": "Копия",
  "Backup": "Резервная копия",
  "Back up or restore…": "Копия или восстановление…",
- "Back up or restore a database": "Копия или восстановление базы данных"
+ "Back up or restore a database": "Копия или восстановление базы данных",
+ "Show as tree": "Показать деревом",
+ "Show as text": "Показать текстом"
 }

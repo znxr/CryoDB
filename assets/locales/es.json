@@ -1761,5 +1761,7 @@
  "Back up": "Respaldar",
  "Backup": "Backup",
  "Back up or restore…": "Respaldar o restaurar…",
- "Back up or restore a database": "Respaldar o restaurar una base de datos"
+ "Back up or restore a database": "Respaldar o restaurar una base de datos",
+ "Show as tree": "Ver como árbol",
+ "Show as text": "Ver como texto"
 }

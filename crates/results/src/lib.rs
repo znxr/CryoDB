@@ -13,6 +13,7 @@ mod grid;
 mod menus;
 mod messages;
 mod plan;
+mod plan_tree;
 mod predicate;
 mod results_view;
 mod rows;

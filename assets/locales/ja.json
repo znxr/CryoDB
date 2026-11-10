@@ -1761,5 +1761,7 @@
  "Back up": "バックアップ",
  "Backup": "バックアップ",
  "Back up or restore…": "バックアップまたは復元…",
- "Back up or restore a database": "データベースのバックアップまたは復元"
+ "Back up or restore a database": "データベースのバックアップまたは復元",
+ "Show as tree": "ツリーで表示",
+ "Show as text": "テキストで表示"
 }
