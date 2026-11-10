@@ -29,6 +29,8 @@ actions!(
         OpenActiveDiagram,
         ImportConnections,
         ImportConnectionsFile,
+        ExportSettings,
+        ImportSettings,
     ]
 );
 

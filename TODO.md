@@ -217,7 +217,8 @@ What daily-use clients have that Cryo still lacked.
 - [ ] SQL notebooks
 - [x] Vim mode (Settings › Editor): normal, insert, visual and visual-line modes; h j k l w b e 0 ^ $ gg G with counts; d c y with motions and doubled for lines, x D C J r p P; i a I A o O; u and Ctrl+R on the editor's undo history; / n N on the find bar; block cursor and a mode label. Checked live
 - [ ] Vim: text objects (iw, i", ip), f t ; , . repeat, marks and registers
-- [ ] Settings sync
+- [x] Export settings to a file and import them on another computer (appearance, editor, results, connections and Cryo AI preferences; keyboard shortcuts and connections are not in the file). Round trip covered by tests; the file dialogs were not driven live
+- [ ] Settings sync between computers (needs a service to sync through)
 
 ## Later
 

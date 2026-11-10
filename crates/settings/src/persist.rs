@@ -203,6 +203,35 @@ pub(crate) fn load(storage: &Storage) -> (Settings, Option<LoadIssue>) {
     (Settings::from(loaded.value), loaded.issue)
 }
 
+const EXPORT_MARK: &str = "cryo_settings";
+const MAX_IMPORT_BYTES: usize = 1024 * 1024;
+
+pub fn export_text(settings: &Settings) -> String {
+    let document = serde_json::json!({
+        EXPORT_MARK: 1,
+        "settings": StoredSettings::from(settings),
+    });
+    serde_json::to_string_pretty(&document).unwrap_or_default()
+}
+
+pub fn import_text(text: &str) -> Result<Settings, String> {
+    if text.len() > MAX_IMPORT_BYTES {
+        return Err(String::from("The file is too large to be a settings file."));
+    }
+    let document: serde_json::Value = serde_json::from_str(text)
+        .map_err(|_| String::from("This file is not a Cryo settings export."))?;
+    let stored = document
+        .get(EXPORT_MARK)
+        .and_then(|_| document.get("settings"))
+        .cloned()
+        .ok_or_else(|| String::from("This file is not a Cryo settings export."))?;
+    let stored: StoredSettings = serde_json::from_value(stored)
+        .map_err(|error| format!("The settings in this file can't be read: {error}"))?;
+    let mut settings = Settings::from(stored);
+    settings.appearance.clamp_font_sizes();
+    Ok(settings)
+}
+
 pub(crate) fn save(cx: &App) {
     let Some(SettingsStorage(storage)) = cx.try_global::<SettingsStorage>() else {
         return;
@@ -259,5 +288,23 @@ mod tests {
         assert!(settings.appearance.ui_font_size <= 22.0);
         assert_eq!(settings.editor.tab_size, 4);
         assert_eq!(settings.results.page_size, 500);
+    }
+
+    #[test]
+    fn exported_settings_come_back_and_other_files_are_refused() {
+        let mut settings = Settings::default();
+        settings.editor.tab_size = 2;
+        settings.editor.vim_mode = true;
+        settings.appearance.density = Density::Compact;
+        let text = export_text(&settings);
+        assert_eq!(import_text(&text), Ok(settings));
+        assert!(import_text("{}").is_err());
+        assert!(import_text("not json").is_err());
+        assert!(import_text("{\"cryo_settings\": 1, \"settings\": 5}").is_err());
+        let partial =
+            import_text("{\"cryo_settings\": 1, \"settings\": {\"editor\": {\"tab_size\": 8}}}")
+                .unwrap();
+        assert_eq!(partial.editor.tab_size, 8);
+        assert_eq!(partial.results, Settings::default().results);
     }
 }

@@ -1837,5 +1837,12 @@
  "Generate {} test rows…": "Generar {} filas de prueba…",
  "Couldn't generate test rows": "No se pudieron generar filas de prueba",
  "Vim mode": "Modo Vim",
- "Edit with Vim's normal, insert and visual modes: motions, counts, d c y with p, u and Ctrl+R, and / to search.": "Edita con los modos normal, inserción y visual de Vim: movimientos, contadores, d c y con p, u y Ctrl+R, y / para buscar."
+ "Edit with Vim's normal, insert and visual modes: motions, counts, d c y with p, u and Ctrl+R, and / to search.": "Edita con los modos normal, inserción y visual de Vim: movimientos, contadores, d c y con p, u y Ctrl+R, y / para buscar.",
+ "Settings exported": "Ajustes exportados",
+ "Couldn't export the settings": "No se pudieron exportar los ajustes",
+ "Settings imported": "Ajustes importados",
+ "Appearance, editor, results, connection and Cryo AI preferences were replaced.": "Se reemplazaron las preferencias de apariencia, editor, resultados, conexiones y Cryo AI.",
+ "Couldn't import the settings": "No se pudieron importar los ajustes",
+ "Export settings to a file": "Exportar ajustes a un archivo",
+ "Import settings from a file": "Importar ajustes desde un archivo"
 }

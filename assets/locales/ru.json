@@ -1837,5 +1837,12 @@
  "Generate {} test rows…": "Сгенерировать {} тестовых строк…",
  "Couldn't generate test rows": "Не удалось сгенерировать тестовые строки",
  "Vim mode": "Режим Vim",
- "Edit with Vim's normal, insert and visual modes: motions, counts, d c y with p, u and Ctrl+R, and / to search.": "Редактирование в режимах Vim (обычный, вставка, визуальный): перемещения, счётчики, d c y с p, u и Ctrl+R, / для поиска."
+ "Edit with Vim's normal, insert and visual modes: motions, counts, d c y with p, u and Ctrl+R, and / to search.": "Редактирование в режимах Vim (обычный, вставка, визуальный): перемещения, счётчики, d c y с p, u и Ctrl+R, / для поиска.",
+ "Settings exported": "Настройки экспортированы",
+ "Couldn't export the settings": "Не удалось экспортировать настройки",
+ "Settings imported": "Настройки импортированы",
+ "Appearance, editor, results, connection and Cryo AI preferences were replaced.": "Настройки оформления, редактора, результатов, подключений и Cryo AI заменены.",
+ "Couldn't import the settings": "Не удалось импортировать настройки",
+ "Export settings to a file": "Экспортировать настройки в файл",
+ "Import settings from a file": "Импортировать настройки из файла"
 }

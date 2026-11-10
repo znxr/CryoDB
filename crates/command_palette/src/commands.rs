@@ -110,6 +110,18 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::ImportConnectionsFile),
     },
     CommandSpec {
+        title: "Export settings to a file",
+        icon: IconName::Download,
+        keywords: "backup preferences sync another computer share theme editor",
+        build: || Box::new(ws::ExportSettings),
+    },
+    CommandSpec {
+        title: "Import settings from a file",
+        icon: IconName::Upload,
+        keywords: "restore preferences sync another computer theme editor",
+        build: || Box::new(ws::ImportSettings),
+    },
+    CommandSpec {
         title: "Compare schemas",
         icon: IconName::GitCompare,
         keywords: "diff migration script alter tables columns indexes sync structure",

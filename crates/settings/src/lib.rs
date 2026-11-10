@@ -15,7 +15,9 @@ pub use appearance::{AppearanceSettings, Density, glass_supported};
 pub use assistant::AssistantSettings;
 pub use connections::ConnectionSettings;
 pub use editor::EditorSettings;
-pub use persist::{accent_from_slug, accent_slug, density_from_slug, density_slug};
+pub use persist::{
+    accent_from_slug, accent_slug, density_from_slug, density_slug, export_text, import_text,
+};
 pub use results::ResultsSettings;
 pub use store::Settings;
 
