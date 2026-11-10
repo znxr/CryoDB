@@ -274,7 +274,10 @@ pub(crate) fn search_history(
                             entry.time,
                             entry.connection.0,
                             entry.duration_ms,
-                            clipped(&entry.statement, STATEMENT_CHARS)
+                            clipped(
+                                &session::sql_text::redact_secrets(&entry.statement),
+                                STATEMENT_CHARS,
+                            )
                         )
                     })
                     .collect::<Vec<_>>(),

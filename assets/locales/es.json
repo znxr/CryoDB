@@ -1875,5 +1875,7 @@
  "No notebooks yet": "Aún no hay notebooks",
  "Create one with New notebook in the command palette.": "Crea uno con Nuevo notebook en la paleta de comandos.",
  "New notebook": "Nuevo notebook",
- "Open the latest notebook": "Abrir el último notebook"
+ "Open the latest notebook": "Abrir el último notebook",
+ "Production · press Apply again to run these statements.": "Producción · pulsa Aplicar de nuevo para ejecutar estas sentencias.",
+ "Production · do the same again to run: {}": "Producción · repite la acción para ejecutar: {}"
 }

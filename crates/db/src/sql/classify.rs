@@ -24,6 +24,15 @@ const BLOCKED_TERMS: &[&str] = &[
     "set_config",
     "load_file",
     "query_only",
+    "pg_read_file",
+    "pg_read_binary_file",
+    "pg_ls_dir",
+    "pg_ls_logdir",
+    "pg_ls_waldir",
+    "pg_ls_tmpdir",
+    "pg_stat_file",
+    "pg_execute_server_program",
+    "copy_from_program",
     "/*!",
     "/*m!",
     "u&\"",
@@ -62,12 +71,46 @@ pub fn returns_rows(query: &str) -> bool {
     false
 }
 
+fn without_comments(query: &str) -> String {
+    let mut out = String::with_capacity(query.len());
+    let mut rest = query;
+    loop {
+        let block = rest.find("/*");
+        let line = rest.find("--");
+        match (block, line) {
+            (Some(at), other) if other.is_none_or(|line| at < line) => {
+                out.push_str(&rest[..at]);
+                out.push(' ');
+                rest = match rest[at + 2..].find("*/") {
+                    Some(end) => &rest[at + 2 + end + 2..],
+                    None => "",
+                };
+            }
+            (_, Some(at)) => {
+                out.push_str(&rest[..at]);
+                out.push(' ');
+                rest = match rest[at..].find('\n') {
+                    Some(end) => &rest[at + end..],
+                    None => "",
+                };
+            }
+            _ => {
+                out.push_str(rest);
+                return out;
+            }
+        }
+    }
+}
+
 pub fn read_only_blocked_term(query: &str) -> Option<&'static str> {
     let normalized = normalized_words(query);
-    BLOCKED_TERMS
-        .iter()
-        .copied()
-        .find(|term| normalized.contains(term))
+    let stripped = normalized_words(&without_comments(query));
+    let glued: String = stripped.split(' ').collect();
+    BLOCKED_TERMS.iter().copied().find(|term| {
+        normalized.contains(term)
+            || stripped.contains(term)
+            || glued.contains(&term.replace(' ', ""))
+    })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -197,5 +240,19 @@ mod tests {
         assert!(schema_change("CREATE UNIQUE INDEX i ON t (a)").objects);
         assert!(!schema_change("SELECT created, dropped FROM t").any());
         assert!(!schema_change("UPDATE t SET x = 'create table'").databases);
+    }
+
+    #[test]
+    fn blocked_terms_are_found_through_comments_and_file_reads_are_blocked() {
+        for query in [
+            "SELECT 'x' INTO/**/OUTFILE '/tmp/x'",
+            "SELECT 'x' INTO -- note\n OUTFILE '/tmp/x'",
+            "SELECT pg_read_file('/etc/passwd')",
+            "SELECT pg_ls_dir('.')",
+            "SELECT db/**/link('a', 'b')",
+        ] {
+            assert!(read_only_blocked_term(query).is_some(), "{query}");
+        }
+        assert!(read_only_blocked_term("SELECT a - -1 FROM t /* ok */").is_none());
     }
 }

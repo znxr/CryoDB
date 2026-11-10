@@ -33,18 +33,14 @@ const MAX_FIELDS: usize = 2_000;
 const HIT_COLUMNS: usize = 200;
 const READ_ONLY_ROW_WORDS: &[&str] = &["show", "describe", "desc"];
 const METHODS: [&str; 5] = ["get", "post", "put", "delete", "head"];
-const READ_ENDPOINTS: [&str; 14] = [
+const READ_ENDPOINTS: [&str; 10] = [
     "_search",
     "_count",
-    "_sql",
     "_msearch",
     "_mget",
-    "_explain",
     "_validate",
     "_field_caps",
     "_analyze",
-    "_translate",
-    "_termvectors",
     "_rank_eval",
     "_knn_search",
     "_search_shards",
@@ -171,7 +167,18 @@ pub(crate) fn parse_rest(statement: &str) -> Option<Result<RestCall<'_>, DbError
         Some(end) => (&rest[..end], rest[end..].trim()),
         None => (rest, ""),
     };
-    if target.is_empty() || target.contains("://") || target.chars().any(char::is_control) {
+    let odd = target
+        .split('?')
+        .next()
+        .unwrap_or_default()
+        .split('/')
+        .any(|segment| segment == "." || segment == "..");
+    if target.is_empty()
+        || odd
+        || target.contains("://")
+        || target.contains(['#', '%', '\\'])
+        || target.chars().any(char::is_control)
+    {
         return Some(Err(invalid(
             "Write the request as METHOD /path, for example GET /my-index/_search.",
         )));
@@ -203,11 +210,22 @@ pub(crate) fn rest_is_read(call: &RestCall<'_>) -> bool {
         return false;
     }
     let path = call.path.split('?').next().unwrap_or_default();
-    let mut segments = path.rsplit('/').filter(|segment| !segment.is_empty());
-    let last = segments.next().unwrap_or_default();
-    let previous = segments.next().unwrap_or_default();
-    READ_ENDPOINTS.contains(&last)
-        || (READ_ENDPOINTS.contains(&previous) && matches!(last, "query" | "template"))
+    let segments: Vec<&str> = path
+        .split('/')
+        .filter(|segment| !segment.is_empty())
+        .collect();
+    let endpoint = |name: &str| READ_ENDPOINTS.contains(&name);
+    let index = |name: &str| !name.starts_with('_');
+    match segments.as_slice() {
+        ["_sql"] | ["_sql", "translate"] => true,
+        [name] => endpoint(name),
+        [first, name] if index(first) => endpoint(name),
+        [name, "query" | "template"] => matches!(*name, "_validate" | "_search"),
+        [first, name, "query" | "template"] if index(first) => {
+            matches!(*name, "_validate" | "_search")
+        }
+        _ => false,
+    }
 }
 
 fn flatten_fields(prefix: &str, properties: &Json, out: &mut Vec<(String, String)>) {
@@ -352,7 +370,14 @@ impl Driver {
             builder = builder.danger_accept_invalid_certs(true);
         }
         if params.ssl_mode == SslMode::VerifyCa {
-            builder = builder.danger_accept_invalid_hostnames(true);
+            if params.ssl_ca.is_none() {
+                return Err(invalid(
+                    "verify-ca needs a CA certificate file. Use verify-full to trust the public certificate authorities instead.",
+                ));
+            }
+            builder = builder
+                .tls_built_in_root_certs(false)
+                .danger_accept_invalid_hostnames(true);
         }
         if params.ssl_mode.verifies_certificate()
             && let Some(ca) = &params.ssl_ca
@@ -884,7 +909,20 @@ mod tests {
         let cat = parse_rest("get _cat/indices").unwrap().unwrap();
         assert_eq!(cat.path, "/_cat/indices?format=json");
         assert!(rest_is_read(&cat));
+        for hidden in [
+            "POST /logs/_doc#/_search {}",
+            "POST /_bulk#/_search {}",
+            "POST /logs/_doc/%5fsearch {}",
+            "POST /logs/../_search {}",
+        ] {
+            assert!(parse_rest(hidden).unwrap().is_err(), "{hidden}");
+        }
         for write in [
+            "POST /logs/_doc/_search {\"a\": 1}",
+            "POST /logs/_update/_count {}",
+            "POST /_plugins/_sql {}",
+            "POST /a/b/_search {}",
+            "POST /_search/scroll {}",
             "DELETE /logs",
             "PUT /logs/_doc/1 {\"a\": 1}",
             "POST /logs/_doc {\"a\": 1}",

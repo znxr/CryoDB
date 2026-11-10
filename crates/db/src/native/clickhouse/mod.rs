@@ -174,7 +174,8 @@ impl Driver {
         let mut builder = reqwest::Client::builder()
             .connect_timeout(params.connect_timeout.max(Duration::from_secs(1)))
             .pool_idle_timeout(Duration::from_secs(60))
-            .pool_max_idle_per_host(4);
+            .pool_max_idle_per_host(4)
+            .redirect(reqwest::redirect::Policy::none());
         if let Some(name) = params
             .application_name
             .as_deref()

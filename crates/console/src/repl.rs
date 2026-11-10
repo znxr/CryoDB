@@ -84,9 +84,9 @@ impl ConsoleItem {
         let id = connection.id;
         let source: Arc<str> = connection.name.clone();
         if let Some(reason) = query_editor::confirmation_reason(connection, &text)
-            && self.repl_confirm.as_deref() != Some(text.as_str())
+            && self.repl_confirm.as_ref() != Some(&(id, text.clone()))
         {
-            self.repl_confirm = Some(text);
+            self.repl_confirm = Some((id, text));
             self.store.update(cx, |store, cx| {
                 store.push(
                     ConsoleLevel::Warning,
@@ -154,6 +154,7 @@ impl ConsoleItem {
                 .on_select(move |_, cx| {
                     weak.update(cx, |this, cx| {
                         this.repl_connection = Some(id);
+                        this.repl_confirm = None;
                         cx.emit(workspace::ItemEvent::UpdateTab);
                         cx.notify();
                     })

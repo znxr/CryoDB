@@ -3,7 +3,7 @@ use ui::{ContextMenuItem, EmptyState, Switch, Tag, prelude::*};
 
 use crate::{
     item::TableStructureItem,
-    util::{cell, copier, draft, header_cell, header_row, join, row_base},
+    util::{cell, copier, draft, header_cell, header_row, row_base},
 };
 
 const ENABLED: Pixels = px(54.);
@@ -11,18 +11,31 @@ const NAME: Pixels = px(220.);
 const TIMING: Pixels = px(90.);
 const EVENTS: Pixels = px(220.);
 
-fn create_statement(trigger: &TriggerDefinition, table: &str) -> String {
-    let events = join(&trigger.events, " OR ");
+fn create_statement(
+    driver: domain::DriverKind,
+    trigger: &TriggerDefinition,
+    table: &str,
+) -> String {
+    const EVENTS: [&str; 4] = ["INSERT", "UPDATE", "DELETE", "TRUNCATE"];
+    let events = trigger
+        .events
+        .iter()
+        .map(|event| event.to_ascii_uppercase())
+        .filter(|event| EVENTS.contains(&event.as_str()))
+        .collect::<Vec<_>>()
+        .join(" OR ");
+    let function = trigger
+        .function
+        .trim_end_matches("()")
+        .split('.')
+        .map(|part| crate::util::sql_ident(driver, part.trim_matches('"')))
+        .collect::<Vec<_>>()
+        .join(".");
     format!(
-        "CREATE TRIGGER {}\n  {} {events} ON {table}\n  FOR EACH ROW EXECUTE FUNCTION {}{};",
-        trigger.name,
+        "CREATE TRIGGER {}\n  {} {events} ON {}\n  FOR EACH ROW EXECUTE FUNCTION {function}();",
+        crate::util::sql_ident(driver, &trigger.name),
         trigger.timing.label(),
-        trigger.function,
-        if trigger.function.ends_with(')') {
-            ""
-        } else {
-            "()"
-        }
+        crate::util::sql_table(driver, table),
     )
 }
 
@@ -52,7 +65,7 @@ impl TableStructureItem {
 
         let rows = structure.triggers.iter().enumerate().map(|(ix, trigger)| {
             let name = SharedString::from(trigger.name.to_string());
-            let statement = SharedString::from(create_statement(trigger, &qualified));
+            let statement = SharedString::from(create_statement(driver, trigger, &qualified));
             let function = SharedString::from(trigger.function.to_string());
             let enabled = trigger.enabled;
             let togglable = self.trigger_statement(ix, cx).is_some();

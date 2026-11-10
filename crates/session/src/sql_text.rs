@@ -317,42 +317,176 @@ mod tests {
     }
 }
 
-const TYPE_KEYWORDS: [&str; 34] = [
-    "drop",
-    "create",
-    "alter",
-    "insert",
-    "update",
-    "delete",
-    "exec",
-    "execute",
-    "grant",
-    "revoke",
-    "truncate",
-    "select",
-    "default",
-    "references",
-    "check",
-    "generated",
-    "as",
-    "merge",
-    "use",
-    "go",
-    "begin",
-    "declare",
-    "call",
-    "shutdown",
-    "primary",
-    "unique",
-    "constraint",
-    "collate",
-    "on",
-    "returning",
-    "into",
-    "from",
-    "where",
-    "comment",
+const TYPE_WORDS: &[&str] = &[
+    "int",
+    "integer",
+    "smallint",
+    "bigint",
+    "tinyint",
+    "mediumint",
+    "serial",
+    "bigserial",
+    "smallserial",
+    "int2",
+    "int4",
+    "int8",
+    "numeric",
+    "decimal",
+    "dec",
+    "real",
+    "float",
+    "float4",
+    "float8",
+    "double",
+    "precision",
+    "money",
+    "smallmoney",
+    "bit",
+    "varbit",
+    "boolean",
+    "bool",
+    "char",
+    "character",
+    "varchar",
+    "nvarchar",
+    "nchar",
+    "text",
+    "ntext",
+    "tinytext",
+    "mediumtext",
+    "longtext",
+    "string",
+    "clob",
+    "nclob",
+    "blob",
+    "tinyblob",
+    "mediumblob",
+    "longblob",
+    "bytea",
+    "binary",
+    "varbinary",
+    "image",
+    "date",
+    "time",
+    "timetz",
+    "timestamp",
+    "timestamptz",
+    "datetime",
+    "datetime2",
+    "smalldatetime",
+    "datetimeoffset",
+    "interval",
+    "year",
+    "month",
+    "day",
+    "hour",
+    "minute",
+    "second",
+    "to",
+    "with",
+    "without",
+    "zone",
+    "local",
+    "varying",
+    "unsigned",
+    "signed",
+    "zerofill",
+    "json",
+    "jsonb",
+    "xml",
+    "uuid",
+    "uniqueidentifier",
+    "inet",
+    "cidr",
+    "macaddr",
+    "macaddr8",
+    "point",
+    "line",
+    "lseg",
+    "box",
+    "path",
+    "polygon",
+    "circle",
+    "geometry",
+    "geography",
+    "tsvector",
+    "tsquery",
+    "hstore",
+    "citext",
+    "oid",
+    "enum",
+    "set",
+    "array",
+    "vector",
+    "number",
+    "varchar2",
+    "nvarchar2",
+    "raw",
+    "long",
+    "rowid",
+    "urowid",
+    "binary_float",
+    "binary_double",
+    "int16",
+    "int32",
+    "int64",
+    "int128",
+    "int256",
+    "uint8",
+    "uint16",
+    "uint32",
+    "uint64",
+    "uint128",
+    "uint256",
+    "float32",
+    "float64",
+    "decimal32",
+    "decimal64",
+    "decimal128",
+    "decimal256",
+    "fixedstring",
+    "datetime64",
+    "date32",
+    "nullable",
+    "lowcardinality",
+    "map",
+    "tuple",
+    "ipv4",
+    "ipv6",
+    "hugeint",
+    "uhugeint",
+    "utinyint",
+    "usmallint",
+    "uinteger",
+    "ubigint",
+    "list",
+    "struct",
+    "national",
+    "native",
+    "hierarchyid",
+    "rowversion",
+    "sysname",
+    "bpchar",
+    "int4range",
+    "int8range",
+    "numrange",
+    "tsrange",
+    "tstzrange",
+    "daterange",
+    "max",
+    "keyword",
+    "half_float",
+    "scaled_float",
+    "byte",
+    "short",
+    "utc",
 ];
+
+fn type_word(word: &str) -> bool {
+    word.is_empty()
+        || word.bytes().all(|byte| byte.is_ascii_digit())
+        || TYPE_WORDS.contains(&word.to_ascii_lowercase().as_str())
+}
 
 pub fn safe_type_name(data_type: &str) -> bool {
     let text = data_type.trim();
@@ -360,11 +494,18 @@ pub fn safe_type_name(data_type: &str) -> bool {
         return false;
     }
     let mut depth = 0usize;
+    let mut bare = String::new();
     let mut chars = text.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {
-            '(' if depth == 0 => depth = 1,
-            ')' if depth == 1 => depth = 0,
+            '(' if depth == 0 => {
+                depth = 1;
+                bare.push(' ');
+            }
+            ')' if depth == 1 => {
+                depth = 0;
+                bare.push(' ');
+            }
             '(' | ')' => return false,
             '\'' if depth == 1 => loop {
                 match chars.next() {
@@ -377,37 +518,16 @@ pub fn safe_type_name(data_type: &str) -> bool {
                     Some(_) => {}
                 }
             },
-            ch if depth == 1 => {
-                if !(ch.is_ascii_alphanumeric() || ch == ',' || ch == ' ') {
-                    return false;
-                }
+            ',' if depth == 1 => bare.push(' '),
+            '[' if depth == 0 && chars.peek() == Some(&']') => {
+                chars.next();
+                bare.push(' ');
             }
-            ch => {
-                if !(ch.is_ascii_alphanumeric() || " _.[]".contains(ch)) {
-                    return false;
-                }
-            }
+            ch if ch.is_ascii_alphanumeric() || ch == '_' || ch == ' ' => bare.push(ch),
+            _ => return false,
         }
     }
-    if depth != 0 {
-        return false;
-    }
-    let outside: String = {
-        let mut out = String::new();
-        let mut inside = false;
-        for ch in text.chars() {
-            match ch {
-                '(' => inside = true,
-                ')' => inside = false,
-                ch if !inside => out.push(ch.to_ascii_lowercase()),
-                _ => {}
-            }
-        }
-        out
-    };
-    !outside
-        .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
-        .any(|word| TYPE_KEYWORDS.contains(&word))
+    depth == 0 && bare.split(' ').all(type_word)
 }
 
 pub fn redact_secrets(statement: &str) -> String {
@@ -436,15 +556,19 @@ pub fn redact_secrets(statement: &str) -> String {
         if at >= bytes.len() || bytes[at] != b'\'' {
             continue;
         }
-        let mut end = at + 1;
-        while end < bytes.len() {
-            match bytes[end] {
-                b'\\' => end += 2,
-                b'\'' if bytes.get(end + 1) == Some(&b'\'') => end += 2,
-                b'\'' => break,
-                _ => end += 1,
+        let scan = |escapes: bool| {
+            let mut end = at + 1;
+            while end < bytes.len() {
+                match bytes[end] {
+                    b'\\' if escapes => end += 2,
+                    b'\'' if bytes.get(end + 1) == Some(&b'\'') => end += 2,
+                    b'\'' => break,
+                    _ => end += 1,
+                }
             }
-        }
+            end
+        };
+        let end = scan(true).max(scan(false));
         let end = (end + 1).min(bytes.len());
         if !statement.is_char_boundary(end) {
             continue;
@@ -474,7 +598,9 @@ mod safety_tests {
             "text[]",
             "enum('a','it''s')",
             "nvarchar(max)",
-            "order_status",
+            "Nullable(String)",
+            "DateTime64(3, 'UTC')",
+            "interval year to month",
         ] {
             assert!(safe_type_name(good), "{good}");
         }
@@ -494,6 +620,15 @@ mod safety_tests {
             "enum('a')) x (",
             "int((1))",
             "int REFERENCES other",
+            "order_status",
+            "int DENY CONTROL TO [public] PRINT",
+            "int KILL 55",
+            "int DBCC CHECKIDENT('t', RESEED, 0)",
+            "integer USING 0",
+            "text USING other_col",
+            "public.my_type",
+            "int[",
+            "int COMMIT",
         ] {
             assert!(!safe_type_name(bad), "{bad}");
         }
@@ -522,6 +657,14 @@ mod safety_tests {
         assert_eq!(
             redact_secrets("SET PASSWORD 'open"),
             "SET PASSWORD '••••••'"
+        );
+    }
+
+    #[test]
+    fn a_backslash_before_a_quote_does_not_cut_the_mask_short() {
+        assert_eq!(
+            redact_secrets("ALTER ROLE \"a\" PASSWORD 'ab\\''cd';"),
+            "ALTER ROLE \"a\" PASSWORD '••••••';"
         );
     }
 }

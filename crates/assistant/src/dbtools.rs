@@ -254,9 +254,14 @@ pub(crate) async fn execute(
     env: &ToolEnv,
     cx: &mut AsyncApp,
 ) -> Result<Vec<StatementOutcome>, String> {
-    if read_only && target.driver == DriverKind::DuckDb && duck_reaches_outside(&sql) {
+    let outside = match target.driver {
+        DriverKind::DuckDb => duck_reaches_outside(&sql),
+        DriverKind::ClickHouse => clickhouse_reaches_outside(&sql),
+        _ => false,
+    };
+    if read_only && outside {
         return Err(String::from(
-            "This DuckDB statement reads a file or a URL. Cryo AI doesn't run those by itself; put it in the editor with open_in_editor and let the user run it.",
+            "This statement reads a file, a URL or another server. Cryo AI doesn't run those by itself; put it in the editor with open_in_editor and let the user run it.",
         ));
     }
     let session = session(cx)?;
@@ -277,6 +282,44 @@ pub(crate) async fn execute(
         })
         .map_err(|_| closed())?;
     task.await.map_err(|error| error.to_string())
+}
+
+pub(crate) fn clickhouse_reaches_outside(sql: &str) -> bool {
+    const CALLS: [&str; 22] = [
+        "file",
+        "url",
+        "remote",
+        "remotesecure",
+        "cluster",
+        "clusterallreplicas",
+        "s3",
+        "s3cluster",
+        "gcs",
+        "hdfs",
+        "azureblobstorage",
+        "mysql",
+        "postgresql",
+        "mongodb",
+        "redis",
+        "sqlite",
+        "jdbc",
+        "odbc",
+        "executable",
+        "deltalake",
+        "iceberg",
+        "hudi",
+    ];
+    let lower = sql.to_ascii_lowercase();
+    let word = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
+    lower.contains("outfile")
+        || lower.contains("infile")
+        || CALLS.iter().any(|call| {
+            lower.match_indices(call).any(|(at, _)| {
+                let before = lower[..at].chars().next_back().is_some_and(word);
+                let after = lower[at + call.len()..].trim_start();
+                !before && after.starts_with('(')
+            })
+        })
 }
 
 pub(crate) fn duck_reaches_outside(sql: &str) -> bool {
@@ -1245,6 +1288,26 @@ mod tests {
         ));
         assert!(!duck_reaches_outside(
             "SELECT name, total FROM orders WHERE note = 'ok'"
+        ));
+    }
+
+    #[test]
+    fn clickhouse_table_functions_that_leave_the_server_are_refused() {
+        assert!(clickhouse_reaches_outside(
+            "SELECT * FROM url('http://x/', CSV)"
+        ));
+        assert!(clickhouse_reaches_outside(
+            "SELECT * FROM file ('/etc/passwd', 'LineAsString')"
+        ));
+        assert!(clickhouse_reaches_outside("SELECT 1 INTO OUTFILE 'x'"));
+        assert!(clickhouse_reaches_outside(
+            "SELECT * FROM remote('h', db.t)"
+        ));
+        assert!(!clickhouse_reaches_outside(
+            "SELECT profile(url), count() FROM hits GROUP BY 1"
+        ));
+        assert!(!clickhouse_reaches_outside(
+            "SELECT domain(page_url) FROM hits"
         ));
     }
 }

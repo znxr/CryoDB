@@ -1875,5 +1875,7 @@
  "No notebooks yet": "Блокнотов пока нет",
  "Create one with New notebook in the command palette.": "Создайте его командой «Новый блокнот» в палитре команд.",
  "New notebook": "Новый блокнот",
- "Open the latest notebook": "Открыть последний блокнот"
+ "Open the latest notebook": "Открыть последний блокнот",
+ "Production · press Apply again to run these statements.": "Продакшен · нажмите «Применить» ещё раз, чтобы выполнить эти инструкции.",
+ "Production · do the same again to run: {}": "Продакшен · повторите действие, чтобы выполнить: {}"
 }

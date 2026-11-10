@@ -479,24 +479,40 @@ pub fn explain_failure(stderr: &str) -> String {
     line.to_string()
 }
 
-pub(crate) fn listener_owner(table: &str, port: u16) -> Option<u32> {
-    let wanted = format!("0100007F:{port:04X}");
-    table.lines().skip(1).find_map(|line| {
-        let fields: Vec<&str> = line.split_whitespace().collect();
-        (fields.get(1) == Some(&wanted.as_str()) && fields.get(3) == Some(&"0A"))
-            .then(|| fields.get(7)?.parse().ok())
-            .flatten()
-    })
+pub(crate) fn listeners(table: &str, port: u16) -> Vec<(bool, u32)> {
+    let suffix = format!(":{port:04X}");
+    table
+        .lines()
+        .skip(1)
+        .filter_map(|line| {
+            let fields: Vec<&str> = line.split_whitespace().collect();
+            let local = fields.get(1)?;
+            if !local.ends_with(&suffix) || fields.get(3) != Some(&"0A") {
+                return None;
+            }
+            let loopback = local.starts_with("0100007F:");
+            Some((loopback, fields.get(7)?.parse().ok()?))
+        })
+        .collect()
+}
+
+pub(crate) fn tunnel_port_is_ours(tables: &[String], port: u16, ours: u32) -> bool {
+    let found: Vec<(bool, u32)> = tables
+        .iter()
+        .flat_map(|table| listeners(table, port))
+        .collect();
+    found.iter().all(|(_, owner)| *owner == ours) && found.iter().any(|(loopback, _)| *loopback)
 }
 
 fn listener_is_foreign(port: u16) -> bool {
     #[cfg(target_os = "linux")]
     {
-        let Ok(table) = std::fs::read_to_string("/proc/net/tcp") else {
+        let Ok(tcp) = std::fs::read_to_string("/proc/net/tcp") else {
             return false;
         };
+        let tcp6 = std::fs::read_to_string("/proc/net/tcp6").unwrap_or_default();
         let ours = unsafe { libc::geteuid() };
-        listener_owner(&table, port).is_some_and(|owner| owner != ours)
+        !tunnel_port_is_ours(&[tcp, tcp6], port, ours)
     }
     #[cfg(not(target_os = "linux"))]
     {
@@ -811,10 +827,40 @@ mod tests {
     }
 
     #[test]
-    fn the_tunnel_port_owner_is_read_from_the_socket_table() {
-        let table = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:9C41 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 5 1 0 100 0 0 10 0\n   1: 00000000:0016 00000000:0000 0A 00000000:00000000 00:00000000 00000000     0        0 6 1 0 100 0 0 10 0\n   2: 0100007F:9C42 0100007F:D431 01 00000000:00000000 00:00000000 00000000  1000        0 7 1 0 100 0 0 10 0";
-        assert_eq!(listener_owner(table, 40001), Some(1001));
-        assert_eq!(listener_owner(table, 40002), None);
-        assert_eq!(listener_owner(table, 22), None);
+    fn the_tunnel_port_must_belong_to_us_on_loopback_only() {
+        let head = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n";
+        let row = |address: &str, state: &str, uid: u32| {
+            format!(
+                "   0: {address} 00000000:0000 {state} 00000000:00000000 00:00000000 00000000  {uid}        0 5 1 0 100 0 0 10 0\n"
+            )
+        };
+        let table = |rows: &[String]| format!("{head}{}", rows.concat());
+        let ours = table(&[row("0100007F:9C41", "0A", 1000)]);
+        assert!(tunnel_port_is_ours(
+            std::slice::from_ref(&ours),
+            40001,
+            1000
+        ));
+        assert!(!tunnel_port_is_ours(
+            std::slice::from_ref(&ours),
+            40001,
+            1001
+        ));
+        assert!(!tunnel_port_is_ours(
+            std::slice::from_ref(&ours),
+            40002,
+            1000
+        ));
+        let wildcard = table(&[row("00000000:9C41", "0A", 1001)]);
+        assert!(!tunnel_port_is_ours(
+            std::slice::from_ref(&wildcard),
+            40001,
+            1000
+        ));
+        assert!(!tunnel_port_is_ours(&[ours.clone(), wildcard], 40001, 1000));
+        let v6 = table(&[row("00000000000000000000000000000000:9C41", "0A", 1001)]);
+        assert!(!tunnel_port_is_ours(&[ours.clone(), v6], 40001, 1000));
+        let connected = table(&[row("0100007F:9C41", "01", 1001)]);
+        assert!(tunnel_port_is_ours(&[ours, connected], 40001, 1000));
     }
 }

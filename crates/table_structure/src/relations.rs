@@ -10,13 +10,21 @@ use crate::{
     util::{copier, join, unqualified},
 };
 
-fn alter_statement(table: &str, fk: &ForeignKeyDefinition) -> String {
+fn alter_statement(driver: domain::DriverKind, table: &str, fk: &ForeignKeyDefinition) -> String {
+    let list = |columns: &[std::sync::Arc<str>]| {
+        columns
+            .iter()
+            .map(|column| crate::util::sql_ident(driver, column))
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
     format!(
-        "ALTER TABLE {table} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
-        fk.name,
-        join(&fk.columns, ", "),
-        fk.references_table,
-        join(&fk.references_columns, ", "),
+        "ALTER TABLE {} ADD CONSTRAINT {} FOREIGN KEY ({}) REFERENCES {} ({}) ON DELETE {} ON UPDATE {};",
+        crate::util::sql_table(driver, table),
+        crate::util::sql_ident(driver, &fk.name),
+        list(&fk.columns),
+        crate::util::sql_table(driver, &fk.references_table),
+        list(&fk.references_columns),
         fk.on_delete.label(),
         fk.on_update.label()
     )
@@ -42,7 +50,7 @@ impl TableStructureItem {
         let list = structure.foreign_keys.iter().enumerate().map(|(ix, fk)| {
             let name = SharedString::from(fk.name.to_string());
             let target = SharedString::from(unqualified(&fk.references_table).to_string());
-            let statement = SharedString::from(alter_statement(&qualified, fk));
+            let statement = SharedString::from(alter_statement(driver, &qualified, fk));
             let menu = {
                 let name = name.clone();
                 let target = target.clone();

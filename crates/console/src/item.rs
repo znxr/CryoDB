@@ -29,7 +29,7 @@ pub struct ConsoleItem {
     pub(crate) scroll: UniformListScrollHandle,
     pub(crate) running: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
-    pub(crate) repl_confirm: Option<String>,
+    pub(crate) repl_confirm: Option<(domain::ConnectionId, String)>,
 }
 
 impl EventEmitter<ItemEvent> for ConsoleItem {}

@@ -266,7 +266,16 @@ fn container_menu(
         .action(
             t("New query here"),
             Some(IconName::FilePlus),
-            open_sql(connection, format!("{name}.sql"), format!("-- {name}\n")),
+            open_sql(
+                connection,
+                format!("{name}.sql"),
+                format!(
+                    "-- {}\n",
+                    name.chars()
+                        .map(|ch| if ch.is_control() { ' ' } else { ch })
+                        .collect::<String>()
+                ),
+            ),
         )
         .entry(t("Refresh"), Some(IconName::Refresh), refresh(explorer));
     let menu = match create {

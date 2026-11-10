@@ -21,6 +21,7 @@ pub(crate) struct AlterColumnEditor {
     type_input: Entity<TextInput>,
     default_input: Entity<TextInput>,
     error: Option<SharedString>,
+    armed: Option<String>,
     running: bool,
     task: Option<Task<()>>,
     _subscriptions: Vec<Subscription>,
@@ -76,6 +77,7 @@ impl AlterColumnEditor {
             type_input,
             default_input,
             error: None,
+            armed: None,
             running: false,
             task: None,
             _subscriptions: subscriptions,
@@ -130,6 +132,18 @@ impl AlterColumnEditor {
             return;
         };
         let connection = item.read(cx).connection;
+        let script = statements.join("\n");
+        let production = Session::global(cx)
+            .read(cx)
+            .connection(connection)
+            .is_some_and(|found| found.environment == domain::Environment::Production);
+        if production && self.armed.as_deref() != Some(script.as_str()) {
+            self.armed = Some(script);
+            self.error = Some(t("Production · press Apply again to run these statements.").into());
+            cx.notify();
+            return;
+        }
+        self.armed = None;
         self.running = true;
         self.error = None;
         cx.notify();

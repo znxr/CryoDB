@@ -342,14 +342,36 @@ fn flag_at(row: &[Option<String>], index: usize) -> bool {
     )
 }
 
+const READ_ONLY_STARTS: &[&str] = &["select", "with", "declare", "set", "print", "use"];
+const READ_ONLY_CALLS: &[&str] = &["sp_executesql", "xp_", "exec", "execute"];
+
 fn read_only_check(statement: &str) -> Option<DbError> {
     let lower = statement.to_ascii_lowercase();
+    let bare: String = lower
+        .chars()
+        .filter(|ch| !matches!(ch, '[' | ']' | '"'))
+        .collect();
     if let Some(term) = READ_ONLY_BLOCKED
         .iter()
         .copied()
-        .find(|term| lower.contains(term))
+        .find(|term| lower.contains(term) || bare.contains(term))
     {
         return Some(DbError::ReadOnlyBlocked { term });
+    }
+    let words: Vec<&str> = sql::strip_leading_comments(&bare)
+        .split(|ch: char| !(ch.is_ascii_alphanumeric() || ch == '_'))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let starts = words
+        .first()
+        .is_some_and(|first| READ_ONLY_STARTS.contains(first));
+    let calls = words.iter().any(|word| {
+        READ_ONLY_CALLS
+            .iter()
+            .any(|call| word == call || (call.ends_with('_') && word.starts_with(call)))
+    });
+    if !starts || calls {
+        return Some(DbError::ReadOnlyStatement);
     }
     if let Some(term) = sql::read_only_blocked_term(statement) {
         return Some(DbError::ReadOnlyBlocked { term });
@@ -1093,5 +1115,27 @@ mod tests {
         );
         assert_eq!(bracket("we]ird"), "[we]]ird]");
         assert_eq!(literal("it's"), "N'it''s'");
+    }
+
+    #[test]
+    fn read_only_batches_must_start_with_a_read_and_call_nothing() {
+        for blocked in [
+            "[sp_executesql] N'COMMIT; DELETE FROM t; BEGIN TRAN'",
+            "sp_who",
+            "my_proc 1, 2",
+            "SELECT 1; EXEC my_proc",
+            "/* x */ \"sp_executesql\" N'x'",
+            "SELECT * FROM [OPENROWSET]('a','b','c')",
+            "DELETE FROM t",
+        ] {
+            assert!(read_only_check(blocked).is_some(), "{blocked}");
+        }
+        for allowed in [
+            "SELECT sp_rate, [exec_count] FROM t",
+            "WITH c AS (SELECT 1 AS n) SELECT n FROM c",
+            "-- note\nSELECT 1",
+        ] {
+            assert!(read_only_check(allowed).is_none(), "{allowed}");
+        }
     }
 }

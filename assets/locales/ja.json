@@ -1875,5 +1875,7 @@
  "No notebooks yet": "ノートブックはまだありません",
  "Create one with New notebook in the command palette.": "コマンドパレットの「新しいノートブック」で作成してください。",
  "New notebook": "新しいノートブック",
- "Open the latest notebook": "最新のノートブックを開く"
+ "Open the latest notebook": "最新のノートブックを開く",
+ "Production · press Apply again to run these statements.": "本番 · これらのステートメントを実行するには、もう一度「適用」を押してください。",
+ "Production · do the same again to run: {}": "本番 · 実行するには同じ操作をもう一度: {}"
 }

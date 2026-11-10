@@ -142,6 +142,7 @@ pub struct TableStructureItem {
     pub(crate) refreshing: bool,
     pub(crate) loaded: bool,
     pub(crate) error: Option<SharedString>,
+    pub(crate) armed: Option<String>,
     pub(crate) maintenance: Option<Maintenance>,
     pub(crate) diagram: crate::diagram::DiagramState,
     pub(crate) relations_view: crate::diagram::RelationsView,
@@ -185,6 +186,7 @@ impl TableStructureItem {
             refreshing: false,
             loaded: false,
             error: None,
+            armed: None,
             maintenance: None,
             diagram: crate::diagram::DiagramState::default(),
             relations_view: crate::diagram::RelationsView::default(),
@@ -341,6 +343,28 @@ impl TableStructureItem {
         }));
     }
 
+    pub(crate) fn hold_for_production(&mut self, statement: &str, cx: &mut Context<Self>) -> bool {
+        let production = Session::global(cx)
+            .read(cx)
+            .connection(self.connection)
+            .is_some_and(|connection| connection.environment == domain::Environment::Production);
+        if !production || self.armed.as_deref() == Some(statement) {
+            self.armed = None;
+            return false;
+        }
+        self.armed = Some(statement.to_string());
+        let flat = statement.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.error = Some(
+            ui::tf(
+                "Production · do the same again to run: {}",
+                &[&flat.chars().take(160).collect::<String>()],
+            )
+            .into(),
+        );
+        cx.notify();
+        true
+    }
+
     pub(crate) fn run_maintenance(&mut self, kind: Maintenance, cx: &mut Context<Self>) {
         if self.maintenance.is_some() {
             return;
@@ -348,6 +372,10 @@ impl TableStructureItem {
         let Some(statement) = self.maintenance_statement(kind, cx) else {
             return;
         };
+        if self.hold_for_production(&statement, cx) {
+            return;
+        }
+        self.error = None;
         self.maintenance = Some(kind);
         cx.notify();
         let connection = self.connection;
@@ -406,6 +434,10 @@ impl TableStructureItem {
         let Some(statement) = self.trigger_statement(ix, cx) else {
             return;
         };
+        if self.hold_for_production(&statement, cx) {
+            return;
+        }
+        self.error = None;
         let connection = self.connection;
         let run = Session::global(cx).update(cx, |session, cx| {
             session.execute(

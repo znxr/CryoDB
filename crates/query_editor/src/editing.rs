@@ -42,6 +42,7 @@ impl QueryItem {
     }
 
     pub(crate) fn cursor_moved(&mut self, cx: &mut Context<Self>) {
+        self.confirm_run = None;
         self.history.moved(&self.document);
         self.pristine = false;
         self.clear_ghost();

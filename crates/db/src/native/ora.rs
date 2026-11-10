@@ -716,7 +716,18 @@ impl Driver {
             .await?;
         }
         let statements = sql::split_statements(script);
-        let check = sql_read_only_check(&[], &["dbms_", "utl_"]);
+        let check = sql_read_only_check(
+            &[],
+            &[
+                "dbms_",
+                "utl_",
+                "with function",
+                "with procedure",
+                "autonomous_transaction",
+                "execute immediate",
+                "\\'",
+            ],
+        );
         let check: &ReadOnlyCheck = &check;
         let read_only = options.read_only;
         let limit = options.row_limit;
@@ -728,7 +739,8 @@ impl Driver {
             let finished: Option<Result<Step, DbError>> = cancellable(cancel, async {
                 let output = blocking(&conn, move |conn| {
                     if read_only {
-                        let _ = conn.execute("SET TRANSACTION READ ONLY", &[]);
+                        conn.execute("SET TRANSACTION READ ONLY", &[])
+                            .map_err(|error| map_error(&error, "", 0))?;
                         let result = run_sync(conn, &sql, base, limit);
                         let _ = conn.rollback();
                         result
