@@ -21,4 +21,6 @@ the commit log.
 - Vector columns show their values, open in an inspector and can find similar rows. Semantic search finds rows by meaning with an embeddings model.
 - Cryo AI works with Anthropic, OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM, any OpenAI-compatible server and local CLIs like Claude Code and Codex. It can draft or run read-only SQL, open tables and learn from your feedback.
 - Inline AI completions in the SQL editor (turn them on in Settings › Editor).
+- Undo and redo, find and replace, and several cursors in the SQL editor (Alt+click, Ctrl+D for the next match of the selection).
+- Import a CSV, TSV, JSON or Excel file into a new or existing table, with a preview, from the explorer or the command palette.
 - Glass appearance on Omarchy.

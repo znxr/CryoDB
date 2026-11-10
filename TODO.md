@@ -185,6 +185,33 @@ Everything still missing to match CryoDB and to make every control in the app do
 
 - [ ] Updater (only once Cryo is declared finished): move the project into github.com/znxr/cryodb, reuse CryoDB's release/tag method and ship as 2.0.0 so CryoDB users update to Cryo; sign releases, check and install updates from the app
 
+## Phase 8 — Complete client (gap review, 2026-11-09)
+
+What daily-use clients have that Cryo still lacked.
+
+### Daily use
+
+- [x] Import a CSV, TSV, JSON or Excel file from the app (Transfer tab mode with a preview and inferred types, explorer menu on connections and tables, command palette); the file picker itself was not driven live
+- [x] SQL editor: undo and redo (typing grouped by word), find and replace (match case, whole word, replace one or all), several cursors (Alt+click, add above or below, select next or all occurrences)
+- [ ] Cell viewer: formatted JSON, long text and binary values (image or hex)
+- [ ] Server monitor: sessions, running queries, locks, cancel or kill
+- [ ] Backup and restore with the engine's own tools (pg_dump, mysqldump, sqlite)
+
+### Professional
+
+- [ ] Visual query plan (tree with costs)
+- [ ] Charts and pivot on the results grid
+- [ ] Compare whole schemas with a migration script
+- [ ] Redis: Cluster, Sentinel, edit key values from the grid; live check on Redis 7/8 and Valkey
+- [ ] Oracle: live check with a container and decide whether it ships in the default build
+
+### Reach
+
+- [ ] More engines: Snowflake, BigQuery, Elasticsearch/OpenSearch
+- [ ] Import connections from DBeaver, DataGrip and TablePlus
+- [ ] Test data generator; SQL notebooks
+- [ ] Vim mode; settings sync
+
 ## Later
 
 - Windows/macOS packaging (signing, notarization, installers) and native CI builds.
