@@ -4,6 +4,7 @@ use domain::{
 
 use crate::{
     compare::{SchemaDiff, schema_diff},
+    edits::string_literal,
     schema_sql::{AlterColumn, ColumnShape, alter_column_sql, supports_alter_column},
     sql_text::{qualified_ident, quote_ident},
     transfer::{TransferColumn, create_table_sql, target_type},
@@ -294,6 +295,63 @@ fn drop_key_sql(driver: DriverKind, table: &str, key: &ForeignKeyDefinition) -> 
     })
 }
 
+fn note(text: String) -> String {
+    let flat: String = text
+        .chars()
+        .map(|ch| if ch.is_control() { ' ' } else { ch })
+        .collect();
+    format!("-- {flat}")
+}
+
+fn safe_type(data_type: &str) -> bool {
+    let quotes = data_type.matches('"').count() + data_type.matches('`').count();
+    !data_type.trim().is_empty()
+        && !data_type.chars().any(char::is_control)
+        && !data_type.contains([';', '\'', '\\'])
+        && !data_type.contains("--")
+        && !data_type.contains("/*")
+        && quotes.is_multiple_of(2)
+}
+
+fn quoted_literal(text: &str) -> bool {
+    let Some(inner) = text
+        .strip_prefix('\'')
+        .and_then(|rest| rest.strip_suffix('\''))
+    else {
+        return false;
+    };
+    !inner.contains('\\')
+        && !inner.chars().any(char::is_control)
+        && !inner.replace("''", "").contains('\'')
+}
+
+fn default_clause(driver: DriverKind, default: &str) -> Option<String> {
+    const KEYWORDS: [&str; 10] = [
+        "null",
+        "true",
+        "false",
+        "current_timestamp",
+        "current_date",
+        "current_time",
+        "now()",
+        "current_timestamp()",
+        "gen_random_uuid()",
+        "uuid()",
+    ];
+    let value = default.trim();
+    if value.is_empty() || value.chars().any(char::is_control) {
+        return None;
+    }
+    let plain = value.parse::<f64>().is_ok_and(f64::is_finite)
+        || KEYWORDS.contains(&value.to_ascii_lowercase().as_str())
+        || quoted_literal(value);
+    if plain {
+        return Some(format!(" DEFAULT {value}"));
+    }
+    matches!(driver, DriverKind::MySql | DriverKind::MariaDb)
+        .then(|| format!(" DEFAULT {}", string_literal(driver, value)))
+}
+
 pub struct MigrationTarget<'a> {
     pub source_driver: DriverKind,
     pub driver: DriverKind,
@@ -312,6 +370,16 @@ pub fn migration_sql(deltas: &[TableDelta], into: &MigrationTarget) -> Vec<Strin
             (TableChange::OnlySource, Some(source), _) => {
                 let columns: Vec<TransferColumn> =
                     source.columns.iter().map(transfer_column).collect();
+                if let Some(odd) = columns
+                    .iter()
+                    .find(|column| !safe_type(&target_type(into.source_driver, driver, column)))
+                {
+                    statements.push(note(format!(
+                        "{table}: the type of {} can't be written safely, create this table by hand",
+                        odd.name
+                    )));
+                    continue;
+                }
                 statements.push(create_table_sql(
                     into.source_driver,
                     driver,
@@ -326,10 +394,10 @@ pub fn migration_sql(deltas: &[TableDelta], into: &MigrationTarget) -> Vec<Strin
                     if alters_keys {
                         keys.push(key_sql(driver, into.schema, &table, key));
                     } else {
-                        keys.push(format!(
-                            "-- {table}: SQLite can't add the foreign key on ({}) to an existing table",
+                        keys.push(note(format!(
+                            "{table}: SQLite can't add the foreign key on ({}) to an existing table",
                             key.columns.join(", ")
-                        ));
+                        )));
                     }
                 }
             }
@@ -351,21 +419,33 @@ pub fn migration_sql(deltas: &[TableDelta], into: &MigrationTarget) -> Vec<Strin
                         (Some(from), None) => {
                             let ty =
                                 target_type(into.source_driver, driver, &transfer_column(from));
+                            if !safe_type(&ty) {
+                                statements.push(note(format!(
+                                    "{table}.{column}: its type can't be written safely, add this column by hand"
+                                )));
+                                continue;
+                            }
                             let default = from
                                 .default
                                 .as_deref()
                                 .filter(|_| into.source_driver == driver)
-                                .map(|default| format!(" DEFAULT {default}"))
-                                .unwrap_or_default();
+                                .and_then(|default| default_clause(driver, default));
+                            let skipped = from.default.is_some() && default.is_none();
+                            let default = default.unwrap_or_default();
                             let required = !from.nullable && !default.is_empty();
                             statements.push(format!(
                                 "ALTER TABLE {table} ADD COLUMN {column} {ty}{default}{};",
                                 if required { " NOT NULL" } else { "" }
                             ));
+                            if skipped {
+                                statements.push(note(format!(
+                                    "{table}.{column} has a default in the source that was left out; set it by hand"
+                                )));
+                            }
                             if !from.nullable && !required {
-                                statements.push(format!(
-                                    "-- {table}.{column} is NOT NULL in the source; fill it, then add the constraint"
-                                ));
+                                statements.push(note(format!(
+                                    "{table}.{column} is NOT NULL in the source; fill it, then add the constraint"
+                                )));
                             }
                         }
                         (None, Some(_)) if into.drop_extra => {
@@ -391,8 +471,12 @@ pub fn migration_sql(deltas: &[TableDelta], into: &MigrationTarget) -> Vec<Strin
                                 },
                                 ddl: &target.ddl,
                             };
+                            let writable = safe_type(&change.after.data_type)
+                                && change.after.default.as_deref().is_none_or(|default| {
+                                    default_clause(driver, default).is_some()
+                                });
                             match alter_column_sql(&change) {
-                                Ok(sql) if supports_alter_column(driver) => {
+                                Ok(sql) if writable && supports_alter_column(driver) => {
                                     statements.extend(sql.into_iter().map(|statement| {
                                         if statement.trim_end().ends_with(';') {
                                             statement
@@ -401,10 +485,10 @@ pub fn migration_sql(deltas: &[TableDelta], into: &MigrationTarget) -> Vec<Strin
                                         }
                                     }));
                                 }
-                                _ => statements.push(format!(
-                                    "-- {table}.{column}: this engine can't change a column in place ({} → {})",
+                                _ => statements.push(note(format!(
+                                    "{table}.{column}: this engine can't change a column in place ({} → {})",
                                     to.data_type, from.data_type
-                                )),
+                                ))),
                             }
                         }
                         _ => {}
@@ -631,5 +715,65 @@ mod tests {
         .join("\n");
         assert!(!sqlite.contains("FOREIGN KEY"), "{sqlite}");
         assert!(sqlite.contains("can't change a column in place"));
+    }
+
+    #[test]
+    fn hostile_names_types_and_defaults_stay_inert() {
+        let mut evil = column("a\nDROP TABLE users; --", "integer", false, false);
+        evil.default = None;
+        let mut sneaky = column("status", "text", true, false);
+        sneaky.default = Some(Arc::from("0; DROP TABLE users; --"));
+        let odd = column("kind", "int; DROP TABLE users", true, false);
+        let mut fine = column("state", "text", false, false);
+        fine.default = Some(Arc::from("'it''s new'"));
+        let source = vec![table(
+            "orders",
+            vec![
+                column("id", "integer", false, true),
+                evil,
+                sneaky,
+                odd,
+                fine,
+            ],
+        )];
+        let target = vec![table("orders", vec![column("id", "integer", false, true)])];
+        let deltas = compare_schemas(&source, &target);
+        for driver in [DriverKind::Postgres, DriverKind::MySql] {
+            let script = migration_sql(
+                &deltas,
+                &MigrationTarget {
+                    source_driver: driver,
+                    driver,
+                    schema: "",
+                    drop_extra: true,
+                },
+            );
+            for statement in &script {
+                if statement.starts_with("--") {
+                    assert_eq!(statement.lines().count(), 1, "{statement}");
+                } else {
+                    assert!(!statement.contains("DEFAULT 0; DROP"), "{statement}");
+                    assert!(!statement.contains("int; DROP"), "{statement}");
+                }
+            }
+            let text = script.join("\n");
+            assert!(text.contains("DEFAULT 'it''s new' NOT NULL"), "{text}");
+            assert!(text.contains("can't be written safely"), "{text}");
+        }
+        assert_eq!(
+            default_clause(DriverKind::Postgres, "nextval('s'); DROP"),
+            None
+        );
+        assert_eq!(
+            default_clause(DriverKind::MySql, "a'b").as_deref(),
+            Some(" DEFAULT 'a''b'")
+        );
+        assert_eq!(
+            default_clause(DriverKind::Postgres, "42").as_deref(),
+            Some(" DEFAULT 42")
+        );
+        assert!(!quoted_literal("'a' || pg_sleep(1) || 'b'"));
+        assert!(!safe_type("text\n; DROP"));
+        assert!(safe_type("numeric(10,2)"));
     }
 }

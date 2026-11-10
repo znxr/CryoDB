@@ -179,6 +179,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 - [x] Minimum TLS 1.3 enforced (Postgres, MySQL, MariaDB; hidden for drivers that cannot verify it)
 - [x] Passwords in URL query parameters go to the keyring field
 - [x] Second review (2026-11-08): MongoDB tls=true / SQL Server Encrypt=mandatory verify certificates; production approval compares canonical connection ids and asks for unbound runs; Redis key names and ClickHouse identifiers quoted on open; PostgreSQL forces standard_conforming_strings; MySQL ALTER COLUMN quotes stored defaults; MCP token and system prompt kept out of argv; Codex runs without user config, rules, shell, apps, plugins, browser and web search
+- [x] Third review (2026-11-09, complete-client work): the schema migration script keeps names, types and defaults read from the source database inert (comments are one line, odd types are refused, defaults are re-quoted or left out with a note); backup tools, session kill, cell viewer, Redis redirects and the new AI tools reviewed without findings
 - [x] macOS Apple silicon CI (manual dispatch): debug build, 537 tests and release build pass on macos-15-arm64
 
 ### Release
