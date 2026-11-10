@@ -1,5 +1,4 @@
 mod agent;
-mod chart;
 mod composer;
 mod context;
 mod dbtools;

@@ -31,7 +31,7 @@ fn color(colors: &[Hsla; 6], index: usize) -> Hsla {
     }
 }
 
-pub(crate) fn compact(value: f64) -> String {
+pub fn compact_number(value: f64) -> String {
     let magnitude = value.abs();
     let (scaled, suffix) = match magnitude {
         m if m >= 1e12 => (value / 1e12, "T"),
@@ -55,7 +55,7 @@ pub(crate) fn compact(value: f64) -> String {
     format!("{text}{suffix}")
 }
 
-pub(crate) fn chart_text(chart: &Chart) -> String {
+pub fn chart_text(chart: &Chart) -> String {
     let mut lines = vec![
         std::iter::once(String::from("label"))
             .chain(chart.series.iter().map(|series| series.name.to_string()))
@@ -131,7 +131,7 @@ fn bars(chart: &Chart, colors: &[Hsla; 6], cx: &App) -> AnyElement {
                 )
                 .child(
                     div().w(px(VALUE_WIDTH)).flex_none().text_right().child(
-                        Label::new(compact(value))
+                        Label::new(compact_number(value))
                             .size(LabelSize::XSmall)
                             .color(Color::Muted),
                     ),
@@ -286,9 +286,9 @@ fn line(chart: Arc<Chart>, colors: [Hsla; 6], cx: &App) -> AnyElement {
                         .flex_none()
                         .justify_between()
                         .items_end()
-                        .child(axis(compact(high)))
-                        .child(axis(compact((high + low) / 2.)))
-                        .child(axis(compact(low))),
+                        .child(axis(compact_number(high)))
+                        .child(axis(compact_number((high + low) / 2.)))
+                        .child(axis(compact_number(low))),
                 )
                 .child(div().flex_1().min_w_0().px_1().child(plot)),
         )
@@ -388,7 +388,7 @@ fn pie(chart: Arc<Chart>, colors: [Hsla; 6], cx: &App) -> AnyElement {
             )
             .child(
                 div().w(px(VALUE_WIDTH)).flex_none().text_right().child(
-                    Label::new(compact(value))
+                    Label::new(compact_number(value))
                         .size(LabelSize::XSmall)
                         .color(Color::Placeholder),
                 ),
@@ -411,7 +411,7 @@ fn pie(chart: Arc<Chart>, colors: [Hsla; 6], cx: &App) -> AnyElement {
         .into_any_element()
 }
 
-pub(crate) fn render_chart(chart: Arc<Chart>, cx: &App) -> AnyElement {
+pub fn render_chart(chart: Arc<Chart>, cx: &App) -> AnyElement {
     let colors = palette(cx);
     let theme = cx.theme().colors;
     let body = match chart.kind {
@@ -445,12 +445,12 @@ mod tests {
 
     #[test]
     fn numbers_are_compact() {
-        assert_eq!(compact(0.), "0");
-        assert_eq!(compact(12.5), "12.5");
-        assert_eq!(compact(1234.), "1234");
-        assert_eq!(compact(45_600.), "45.6K");
-        assert_eq!(compact(-2_500_000.), "-2.5M");
-        assert_eq!(compact(0.123), "0.12");
+        assert_eq!(compact_number(0.), "0");
+        assert_eq!(compact_number(12.5), "12.5");
+        assert_eq!(compact_number(1234.), "1234");
+        assert_eq!(compact_number(45_600.), "45.6K");
+        assert_eq!(compact_number(-2_500_000.), "-2.5M");
+        assert_eq!(compact_number(0.123), "0.12");
     }
 
     #[test]

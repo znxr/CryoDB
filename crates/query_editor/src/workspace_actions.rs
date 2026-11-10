@@ -1,7 +1,7 @@
 use actions::{
     query::{
-        CancelQuery, CommitTransaction, ExplainQuery, FormatQuery, RollbackTransaction, RunAll,
-        RunQuery, SaveQuery, ToggleResults,
+        CancelQuery, ChartResults, CommitTransaction, ExplainQuery, FormatQuery,
+        RollbackTransaction, RunAll, RunQuery, SaveQuery, ToggleResults,
     },
     workspace::{
         InsertSql, NewQuery, OpenReferencedRow, OpenRelated, OpenSql, OpenTable,
@@ -59,6 +59,14 @@ pub fn init(cx: &mut App) {
             })
             .register_action(|workspace, _: &SaveQuery, _, cx| {
                 with_active(workspace, cx, |item, cx| item.save(cx))
+            })
+            .register_action(|workspace, _: &ChartResults, _, cx| {
+                with_active(workspace, cx, |item, cx| {
+                    item.results_open = true;
+                    item.results
+                        .update(cx, |results, cx| results.show_chart(cx));
+                    cx.notify();
+                })
             })
             .register_action(|workspace, _: &ExplainQuery, _, cx| {
                 with_active(workspace, cx, |item, cx| item.explain(cx))

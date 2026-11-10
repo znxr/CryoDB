@@ -37,6 +37,7 @@ pub(crate) enum ResultsTab {
     Data,
     Messages,
     Plan,
+    Chart,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -123,6 +124,7 @@ pub struct ResultsView {
     pub(crate) plan: Option<PlanState>,
     pub(crate) plan_running: bool,
     pub(crate) plan_as_text: bool,
+    pub(crate) chart: crate::chart_tab::ChartSetup,
     pub(crate) plan_task: Option<Task<()>>,
     pub(crate) tab: ResultsTab,
     pub(crate) editing: Editing,
@@ -171,6 +173,7 @@ impl ResultsView {
             plan: None,
             plan_running: false,
             plan_as_text: false,
+            chart: Default::default(),
             plan_task: None,
             tab: ResultsTab::Data,
             editing: Editing::Off,
@@ -452,6 +455,7 @@ impl Render for ResultsView {
         let data_tab = self.tab == ResultsTab::Data;
         let body = match (self.result.clone(), self.tab) {
             (_, ResultsTab::Plan) => self.render_plan(cx),
+            (_, ResultsTab::Chart) => self.render_chart_tab(cx),
             (_, ResultsTab::Messages) if !self.messages.is_empty() => {
                 self.render_message_list(&self.messages, cx)
             }

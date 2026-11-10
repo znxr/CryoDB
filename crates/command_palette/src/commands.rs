@@ -63,6 +63,12 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(query::ToggleResults),
     },
     CommandSpec {
+        title: "Chart the results",
+        icon: IconName::BarChart,
+        keywords: "graph plot bars line pie pivot table group summarize aggregate",
+        build: || Box::new(query::ChartResults),
+    },
+    CommandSpec {
         title: "Toggle sidebar",
         icon: IconName::PanelLeft,
         keywords: "left dock hide show",

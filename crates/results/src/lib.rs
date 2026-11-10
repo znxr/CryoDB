@@ -1,5 +1,7 @@
 mod aggregate;
 mod cell_viewer;
+mod chart;
+mod chart_tab;
 mod clipboard;
 mod column_ops;
 mod columns;
@@ -12,6 +14,7 @@ mod format;
 mod grid;
 mod menus;
 mod messages;
+mod pivot;
 mod plan;
 mod plan_tree;
 mod predicate;
@@ -24,6 +27,7 @@ mod server_pages;
 mod toolbar;
 mod vectors;
 
+pub use chart::{chart_text, compact_number, render_chart};
 pub use clipboard::copy_to_clipboard;
 pub use editing::ResultsEvent;
 pub use export::{export_display_path, pick_export_path, save_text_as, write_result_file};

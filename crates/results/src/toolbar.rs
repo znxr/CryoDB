@@ -4,10 +4,11 @@ use crate::{
     ResultsView, clipboard::copy_to_clipboard, export::ExportFormat, results_view::ResultsTab,
 };
 
-const TABS: [(ResultsTab, &str, IconName); 3] = [
+const TABS: [(ResultsTab, &str, IconName); 4] = [
     (ResultsTab::Data, "Results", IconName::Table),
     (ResultsTab::Messages, "Messages", IconName::Terminal),
     (ResultsTab::Plan, "Plan", IconName::Zap),
+    (ResultsTab::Chart, "Chart", IconName::BarChart),
 ];
 
 impl ResultsView {

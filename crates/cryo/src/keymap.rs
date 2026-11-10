@@ -54,6 +54,7 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("secondary-shift-i", FormatQuery, WORKSPACE),
         KeyBinding::new("secondary-s", SaveQuery, WORKSPACE),
         KeyBinding::new("secondary-j", ToggleResults, WORKSPACE),
+        KeyBinding::new("secondary-shift-g", actions::query::ChartResults, WORKSPACE),
         KeyBinding::new("f6", SwitchFocus, Some("QueryItem")),
         KeyBinding::new("secondary-a", SelectAll, GRID),
         KeyBinding::new("secondary-c", CopySelection, GRID),
