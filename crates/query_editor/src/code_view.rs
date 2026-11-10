@@ -1,6 +1,9 @@
 use std::{cell::Cell, ops::Range, rc::Rc};
 
-use actions::editor::{Copy, Cut, Paste, SelectAll};
+use actions::editor::{
+    AddCursorAbove, AddCursorBelow, Copy, Cut, Find, FindNext, FindPrevious, Paste, Redo, Replace,
+    SelectAll, SelectAllOccurrences, SelectNextOccurrence, Undo,
+};
 use gpui::{
     Bounds, DispatchPhase, FocusHandle, Hitbox, HitboxBehavior, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, Point, ScrollHandle, WeakEntity, canvas, font,
@@ -11,8 +14,10 @@ use ui::prelude::*;
 use crate::{
     QueryItem,
     completion::{Completion, CompletionKind},
-    document::Cursor,
+    document::{Caret, Cursor},
 };
+
+pub(crate) type Span = (Cursor, Cursor);
 
 const GUTTER_WIDTH: Pixels = px(56.);
 const TEXT_INSET: Pixels = px(8.);
@@ -43,6 +48,9 @@ pub(crate) struct CodeView {
     cursor: Cursor,
     scroll: ScrollHandle,
     selection: Option<(Cursor, Cursor)>,
+    carets: Vec<Caret>,
+    matches: Rc<[Span]>,
+    current_match: Option<usize>,
     flash: Option<Range<usize>>,
     completion: Option<CompletionView>,
     ghost: Option<SharedString>,
@@ -207,7 +215,13 @@ fn mouse_layer(
                         MouseButton::Left => {
                             window.focus(&focus);
                             item.update(cx, |item, cx| {
-                                item.mouse_down(at, event.click_count, event.modifiers.shift, cx)
+                                item.mouse_down(
+                                    at,
+                                    event.click_count,
+                                    event.modifiers.shift,
+                                    event.modifiers.alt,
+                                    cx,
+                                )
                             })
                             .ok();
                         }
@@ -259,6 +273,9 @@ impl CodeView {
             cursor,
             scroll,
             selection: None,
+            carets: Vec::new(),
+            matches: Rc::from([]),
+            current_match: None,
             flash: None,
             completion: None,
             ghost: None,
@@ -290,6 +307,17 @@ impl CodeView {
 
     pub fn selection(mut self, selection: Option<(Cursor, Cursor)>) -> Self {
         self.selection = selection;
+        self
+    }
+
+    pub fn carets(mut self, carets: Vec<Caret>) -> Self {
+        self.carets = carets;
+        self
+    }
+
+    pub fn matches(mut self, matches: Rc<[Span]>, current: Option<usize>) -> Self {
+        self.matches = matches;
+        self.current_match = current;
         self
     }
 
@@ -443,6 +471,17 @@ impl RenderOnce for CodeView {
             }
         }
         let column_offset = char_width * cursor.column.saturating_sub(cursor_start) as f32;
+        let extra_carets = self.carets;
+        let matches = self.matches;
+        let current_match = self.current_match;
+        let match_color = colors.accent.opacity(0.22);
+        let match_current_color = colors.accent.opacity(0.5);
+        let mut match_lines: std::collections::HashMap<usize, Vec<usize>> = Default::default();
+        for (index, (start, end)) in matches.iter().enumerate() {
+            for line in start.line..=end.line {
+                match_lines.entry(line).or_default().push(index);
+            }
+        }
         let rows = pieces
             .into_iter()
             .enumerate()
@@ -458,8 +497,9 @@ impl RenderOnce for CodeView {
                     line.clone()
                 };
                 let text = styled_line(&piece, &syntax);
-                let highlight = selected_columns(selection, ix, line.text.chars().count())
-                    .and_then(|(start, end, continues)| {
+                let length = line.text.chars().count();
+                let band = |span: Option<Span>, color: gpui::Hsla| {
+                    selected_columns(span, ix, length).and_then(|(start, end, continues)| {
                         let a = start.max(from);
                         let b = end.min(to);
                         let tail = continues && last;
@@ -472,9 +512,42 @@ impl RenderOnce for CodeView {
                                 .left(char_width * (a - from) as f32)
                                 .w(char_width * b.saturating_sub(a) as f32 + extra)
                                 .h(line_height)
-                                .bg(colors.selection)
+                                .bg(color)
                         })
-                    });
+                    })
+                };
+                let found = match_lines
+                    .get(&ix)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|index| {
+                        let color = if Some(*index) == current_match {
+                            match_current_color
+                        } else {
+                            match_color
+                        };
+                        band(matches.get(*index).copied(), color)
+                    })
+                    .collect::<Vec<_>>();
+                let highlight = band(selection, colors.selection);
+                let extra_bands = extra_carets
+                    .iter()
+                    .filter_map(|caret| band(caret.selection(), colors.selection))
+                    .collect::<Vec<_>>();
+                let extra_cursors = extra_carets
+                    .iter()
+                    .map(|caret| caret.cursor)
+                    .filter(|at| at.line == ix && at.column >= from && (at.column < to || last))
+                    .map(|at| {
+                        div()
+                            .absolute()
+                            .top(px(2.))
+                            .left(char_width * at.column.saturating_sub(from) as f32)
+                            .w(px(2.))
+                            .h(line_height * 0.8)
+                            .bg(cursor_color)
+                    })
+                    .collect::<Vec<_>>();
                 h_flex()
                     .id(("code-line", row))
                     .h(line_height)
@@ -507,8 +580,11 @@ impl RenderOnce for CodeView {
                                 .h(line_height)
                                 .whitespace_nowrap()
                                 .text_color(syntax.identifier)
+                                .children(found)
                                 .children(highlight)
+                                .children(extra_bands)
                                 .child(text)
+                                .children(extra_cursors)
                                 .when(cursor_here, |this| {
                                     this.child(
                                         div()
@@ -564,6 +640,22 @@ impl RenderOnce for CodeView {
         let cut = self.item.clone();
         let paste = self.item.clone();
         let select_all = self.item.clone();
+        let on = |update: fn(&mut QueryItem, &mut Window, &mut Context<QueryItem>)| {
+            let item = self.item.clone();
+            move |window: &mut Window, cx: &mut App| {
+                item.update(cx, |item, cx| update(item, window, cx)).ok();
+            }
+        };
+        let undo = on(|item, _, cx| item.undo(cx));
+        let redo = on(|item, _, cx| item.redo(cx));
+        let find = on(|item, window, cx| item.open_find(false, window, cx));
+        let replace = on(|item, window, cx| item.open_find(true, window, cx));
+        let find_next = on(|item, _, cx| item.find_step(true, cx));
+        let find_previous = on(|item, _, cx| item.find_step(false, cx));
+        let next_occurrence = on(|item, _, cx| item.select_next_occurrence(cx));
+        let all_occurrences = on(|item, _, cx| item.select_all_occurrences(cx));
+        let cursor_above = on(|item, _, cx| item.add_cursor(-1, cx));
+        let cursor_below = on(|item, _, cx| item.add_cursor(1, cx));
         div()
             .id("code-view")
             .key_context("QueryEditor")
@@ -583,6 +675,16 @@ impl RenderOnce for CodeView {
             .on_action(move |_: &SelectAll, _, cx| {
                 select_all.update(cx, |item, cx| item.select_all(cx)).ok();
             })
+            .on_action(move |_: &Undo, window, cx| undo(window, cx))
+            .on_action(move |_: &Redo, window, cx| redo(window, cx))
+            .on_action(move |_: &Find, window, cx| find(window, cx))
+            .on_action(move |_: &Replace, window, cx| replace(window, cx))
+            .on_action(move |_: &FindNext, window, cx| find_next(window, cx))
+            .on_action(move |_: &FindPrevious, window, cx| find_previous(window, cx))
+            .on_action(move |_: &SelectNextOccurrence, window, cx| next_occurrence(window, cx))
+            .on_action(move |_: &SelectAllOccurrences, window, cx| all_occurrences(window, cx))
+            .on_action(move |_: &AddCursorAbove, window, cx| cursor_above(window, cx))
+            .on_action(move |_: &AddCursorBelow, window, cx| cursor_below(window, cx))
             .relative()
             .size_full()
             .bg(colors.editor)

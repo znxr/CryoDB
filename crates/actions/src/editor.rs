@@ -1,1 +1,19 @@
-gpui::actions!(editor, [Copy, Cut, Paste, SelectAll]);
+gpui::actions!(
+    editor,
+    [
+        Copy,
+        Cut,
+        Paste,
+        SelectAll,
+        Undo,
+        Redo,
+        Find,
+        Replace,
+        FindNext,
+        FindPrevious,
+        SelectNextOccurrence,
+        SelectAllOccurrences,
+        AddCursorAbove,
+        AddCursorBelow,
+    ]
+);

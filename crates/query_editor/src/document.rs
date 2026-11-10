@@ -23,11 +23,84 @@ pub(crate) struct Cursor {
     pub column: usize,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Caret {
+    pub cursor: Cursor,
+    pub anchor: Option<Cursor>,
+}
+
+impl Caret {
+    pub fn selection(&self) -> Option<(Cursor, Cursor)> {
+        let anchor = self.anchor.filter(|anchor| *anchor != self.cursor)?;
+        Some((anchor.min(self.cursor), anchor.max(self.cursor)))
+    }
+}
+
 pub(crate) struct OpenDocument {
     pub doc: QueryDocument,
     pub lines: Rc<[HighlightedLine]>,
     pub cursor: Cursor,
     pub anchor: Option<Cursor>,
+    pub extra: Vec<Caret>,
+}
+
+const MAX_MATCHES: usize = 10_000;
+const MAX_CARETS: usize = 500;
+
+fn same_char(left: char, right: char, case_sensitive: bool) -> bool {
+    left == right || (!case_sensitive && left.to_lowercase().eq(right.to_lowercase()))
+}
+
+fn match_len(haystack: &str, needle: &str, case_sensitive: bool) -> Option<usize> {
+    let mut rest = haystack.chars();
+    let mut length = 0;
+    for wanted in needle.chars() {
+        let found = rest.next()?;
+        if !same_char(found, wanted, case_sensitive) {
+            return None;
+        }
+        length += found.len_utf8();
+    }
+    Some(length)
+}
+
+fn is_word(ch: char) -> bool {
+    char_class(ch) == CharClass::Word
+}
+
+pub(crate) fn find_all(
+    text: &str,
+    needle: &str,
+    case_sensitive: bool,
+    whole_word: bool,
+) -> Vec<Range<usize>> {
+    let mut found = Vec::new();
+    if needle.is_empty() {
+        return found;
+    }
+    let mut skip_until = 0;
+    for (start, _) in text.char_indices() {
+        if start < skip_until {
+            continue;
+        }
+        let Some(length) = match_len(&text[start..], needle, case_sensitive) else {
+            continue;
+        };
+        let end = start + length;
+        if whole_word {
+            let before = text[..start].chars().next_back().is_some_and(is_word);
+            let after = text[end..].chars().next().is_some_and(is_word);
+            if before || after {
+                continue;
+            }
+        }
+        found.push(start..end);
+        if found.len() >= MAX_MATCHES {
+            break;
+        }
+        skip_until = end;
+    }
+    found
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -71,6 +144,7 @@ impl OpenDocument {
             lines,
             cursor: Cursor { line, column },
             anchor: None,
+            extra: Vec::new(),
         }
     }
 
@@ -92,6 +166,7 @@ impl OpenDocument {
         self.lines = highlight_text(&self.doc.text);
         self.doc.dirty = true;
         self.anchor = None;
+        self.extra.clear();
         self.clamp_cursor();
     }
 
@@ -453,6 +528,260 @@ impl OpenDocument {
         }
     }
 
+    pub fn replace(&mut self, range: Range<usize>, replacement: &str) {
+        self.replace_range(range, replacement);
+    }
+
+    pub fn caret(&self) -> Caret {
+        Caret {
+            cursor: self.cursor,
+            anchor: self.anchor,
+        }
+    }
+
+    pub fn has_extra(&self) -> bool {
+        !self.extra.is_empty()
+    }
+
+    pub fn clear_extra(&mut self) -> bool {
+        let had = !self.extra.is_empty();
+        self.extra.clear();
+        had
+    }
+
+    fn caret_range(&self, caret: &Caret) -> Range<usize> {
+        let cursor = self.offset_of(caret.cursor);
+        let anchor = caret.anchor.map_or(cursor, |anchor| self.offset_of(anchor));
+        cursor.min(anchor)..cursor.max(anchor)
+    }
+
+    fn set_carets(&mut self, mut carets: Vec<(Caret, bool)>) {
+        carets.sort_by_key(|(caret, _)| self.caret_range(caret).start);
+        let mut kept: Vec<(Caret, bool, Range<usize>)> = Vec::new();
+        for (caret, primary) in carets {
+            let range = self.caret_range(&caret);
+            match kept.last_mut() {
+                Some((_, kept_primary, last))
+                    if range.start < last.end || range.start == last.start =>
+                {
+                    *kept_primary |= primary;
+                }
+                _ => kept.push((caret, primary, range)),
+            }
+        }
+        if !kept.iter().any(|(_, primary, _)| *primary)
+            && let Some(first) = kept.first_mut()
+        {
+            first.1 = true;
+        }
+        self.extra.clear();
+        for (caret, primary, _) in kept {
+            if primary {
+                self.cursor = caret.cursor;
+                self.anchor = caret.anchor;
+            } else if self.extra.len() < MAX_CARETS {
+                self.extra.push(caret);
+            }
+        }
+    }
+
+    pub fn each_caret(&mut self, op: impl Fn(&mut Self)) {
+        if self.extra.is_empty() {
+            op(self);
+            return;
+        }
+        let offsets = |this: &Self, caret: &Caret| {
+            (
+                this.offset_of(caret.cursor),
+                caret.anchor.map(|anchor| this.offset_of(anchor)),
+            )
+        };
+        let mut pending: Vec<(usize, Option<usize>, bool)> = std::mem::take(&mut self.extra)
+            .iter()
+            .map(|caret| {
+                let (cursor, anchor) = offsets(self, caret);
+                (cursor, anchor, false)
+            })
+            .collect();
+        let (cursor, anchor) = offsets(self, &self.caret());
+        pending.push((cursor, anchor, true));
+        pending.sort_by_key(|entry| std::cmp::Reverse(entry.0));
+        let shift = |offset: usize, delta: isize| offset.saturating_add_signed(delta);
+        let mut done: Vec<(usize, Option<usize>, bool)> = Vec::with_capacity(pending.len());
+        for (cursor, anchor, primary) in pending {
+            self.cursor = self.cursor_at(cursor);
+            self.anchor = anchor.map(|anchor| self.cursor_at(anchor));
+            let before = self.doc.text.len();
+            op(self);
+            self.extra.clear();
+            let delta = self.doc.text.len() as isize - before as isize;
+            if delta != 0 {
+                for entry in &mut done {
+                    entry.0 = shift(entry.0, delta);
+                    entry.1 = entry.1.map(|anchor| shift(anchor, delta));
+                }
+            }
+            let (cursor, anchor) = offsets(self, &self.caret());
+            done.push((cursor, anchor, primary));
+        }
+        let carets = done
+            .into_iter()
+            .map(|(cursor, anchor, primary)| {
+                (
+                    Caret {
+                        cursor: self.cursor_at(cursor),
+                        anchor: anchor.map(|anchor| self.cursor_at(anchor)),
+                    },
+                    primary,
+                )
+            })
+            .collect();
+        self.set_carets(carets);
+    }
+
+    pub fn toggle_caret(&mut self, at: Cursor) {
+        let at = self.clamp(at);
+        if let Some(index) = self.extra.iter().position(|caret| caret.cursor == at) {
+            self.extra.remove(index);
+            return;
+        }
+        if at == self.cursor {
+            return;
+        }
+        let mut carets: Vec<(Caret, bool)> =
+            self.extra.iter().map(|caret| (*caret, false)).collect();
+        carets.push((self.caret(), false));
+        carets.push((
+            Caret {
+                cursor: at,
+                anchor: None,
+            },
+            true,
+        ));
+        self.set_carets(carets);
+    }
+
+    pub fn add_caret_vertical(&mut self, delta: isize) -> bool {
+        let lines = self
+            .extra
+            .iter()
+            .map(|caret| caret.cursor)
+            .chain(std::iter::once(self.cursor));
+        let edge = if delta < 0 {
+            lines.min_by_key(|cursor| cursor.line)
+        } else {
+            lines.max_by_key(|cursor| cursor.line)
+        };
+        let Some(edge) = edge else {
+            return false;
+        };
+        let line = edge.line.saturating_add_signed(delta);
+        if line == edge.line || line >= self.lines.len() {
+            return false;
+        }
+        let column = self
+            .extra
+            .iter()
+            .map(|caret| caret.cursor.column)
+            .fold(self.cursor.column, usize::max);
+        self.toggle_caret(Cursor { line, column });
+        true
+    }
+
+    pub fn selected_texts(&self) -> Vec<&str> {
+        let mut ranges: Vec<Range<usize>> = self
+            .extra
+            .iter()
+            .chain(std::iter::once(&self.caret()))
+            .map(|caret| self.caret_range(caret))
+            .filter(|range| !range.is_empty())
+            .collect();
+        ranges.sort_by_key(|range| range.start);
+        ranges
+            .into_iter()
+            .map(|range| &self.doc.text[range])
+            .collect()
+    }
+
+    fn select_word_near_cursor(&mut self) -> bool {
+        let line = self.active_line();
+        let column = self.cursor.column;
+        let word_at = |column: usize| line.chars().nth(column).is_some_and(is_word);
+        let at = if word_at(column) {
+            column
+        } else if column > 0 && word_at(column - 1) {
+            column - 1
+        } else {
+            return false;
+        };
+        self.select_word_at(Cursor {
+            line: self.cursor.line,
+            column: at,
+        });
+        self.has_selection()
+    }
+
+    pub fn select_next_occurrence(&mut self) -> bool {
+        let Some(range) = self.selected_range() else {
+            return self.select_word_near_cursor();
+        };
+        let text = self.doc.text.clone();
+        let needle = &text[range.clone()];
+        let taken: Vec<Range<usize>> = self
+            .extra
+            .iter()
+            .map(|caret| self.caret_range(caret))
+            .collect();
+        let matches = find_all(&text, needle, true, false);
+        let free = |found: &&Range<usize>| **found != range && !taken.contains(found);
+        let next = matches
+            .iter()
+            .filter(free)
+            .find(|found| found.start >= range.end)
+            .or_else(|| matches.iter().find(free))
+            .cloned();
+        let Some(next) = next else {
+            return false;
+        };
+        let mut carets: Vec<(Caret, bool)> =
+            self.extra.iter().map(|caret| (*caret, false)).collect();
+        carets.push((self.caret(), false));
+        carets.push((
+            Caret {
+                cursor: self.cursor_at(next.end),
+                anchor: Some(self.cursor_at(next.start)),
+            },
+            true,
+        ));
+        self.set_carets(carets);
+        true
+    }
+
+    pub fn select_all_occurrences(&mut self) -> bool {
+        if !self.has_selection() {
+            self.select_word_near_cursor();
+        }
+        let Some(range) = self.selected_range() else {
+            return false;
+        };
+        let text = self.doc.text.clone();
+        let carets = find_all(&text, &text[range.clone()], true, false)
+            .into_iter()
+            .take(MAX_CARETS)
+            .map(|found| {
+                (
+                    Caret {
+                        cursor: self.cursor_at(found.end),
+                        anchor: Some(self.cursor_at(found.start)),
+                    },
+                    found == range,
+                )
+            })
+            .collect();
+        self.set_carets(carets);
+        true
+    }
+
     pub fn append_block(&mut self, block: &str) {
         let mut text = self.doc.text.trim_end().to_string();
         if !text.is_empty() {
@@ -555,5 +884,73 @@ mod tests {
         doc.replace_lines(doc.selected_lines(), |line| format!("-- {line}"));
         assert_eq!(doc.doc.text.as_ref(), "-- a\n-- b\nc");
         assert_eq!(doc.selection(), Some((at(0, 0), at(1, 4))));
+    }
+
+    #[test]
+    fn every_caret_types_and_erases() {
+        let mut doc = document("a\nb\nc");
+        doc.cursor = at(0, 1);
+        doc.toggle_caret(at(1, 1));
+        doc.toggle_caret(at(2, 1));
+        assert_eq!(doc.extra.len(), 2);
+        doc.each_caret(|doc| doc.insert(","));
+        assert_eq!(doc.doc.text.as_ref(), "a,\nb,\nc,");
+        assert_eq!(doc.cursor, at(2, 2));
+        assert_eq!(doc.extra.len(), 2);
+        doc.each_caret(|doc| doc.backspace());
+        assert_eq!(doc.doc.text.as_ref(), "a\nb\nc");
+        doc.each_caret(|doc| doc.newline());
+        assert_eq!(doc.doc.text.as_ref(), "a\n\nb\n\nc\n");
+        assert_eq!(doc.extra.len(), 2);
+    }
+
+    #[test]
+    fn carets_that_meet_become_one() {
+        let mut doc = document("ab");
+        doc.cursor = at(0, 1);
+        doc.toggle_caret(at(0, 2));
+        doc.each_caret(|doc| doc.move_home());
+        assert!(doc.extra.is_empty());
+        assert_eq!(doc.cursor, at(0, 0));
+        doc.toggle_caret(at(0, 2));
+        doc.toggle_caret(at(0, 0));
+        assert!(doc.extra.is_empty());
+    }
+
+    #[test]
+    fn next_occurrence_adds_a_selection_and_wraps() {
+        let mut doc = document("id, uid, id\nid");
+        doc.cursor = at(0, 3);
+        assert!(!doc.select_next_occurrence());
+        doc.cursor = at(0, 11);
+        assert!(doc.select_next_occurrence());
+        assert_eq!(doc.selected_text(), Some("id"));
+        assert!(doc.extra.is_empty());
+        assert!(doc.select_next_occurrence());
+        assert_eq!(doc.cursor, at(1, 2));
+        assert!(doc.select_next_occurrence());
+        assert_eq!(doc.cursor, at(0, 2));
+        assert!(doc.select_next_occurrence());
+        assert_eq!(doc.extra.len(), 3);
+        assert!(!doc.select_next_occurrence());
+        doc.each_caret(|doc| doc.insert("key"));
+        assert_eq!(doc.doc.text.as_ref(), "key, ukey, key\nkey");
+    }
+
+    #[test]
+    fn all_occurrences_and_vertical_carets() {
+        let mut doc = document("x = x\n\nlong line");
+        doc.cursor = at(0, 0);
+        assert!(doc.select_all_occurrences());
+        assert_eq!(doc.selected_texts(), vec!["x", "x"]);
+        doc.clear_extra();
+        doc.clear_selection();
+        doc.cursor = at(0, 4);
+        assert!(doc.add_caret_vertical(1));
+        assert!(doc.add_caret_vertical(1));
+        assert!(!doc.add_caret_vertical(1));
+        assert_eq!(doc.extra.len(), 2);
+        doc.each_caret(|doc| doc.insert("|"));
+        assert_eq!(doc.doc.text.as_ref(), "x = |x\n|\nlong| line");
     }
 }

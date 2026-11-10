@@ -44,6 +44,8 @@ pub struct QueryItem {
     pub(crate) completion: Option<Completion>,
     pub(crate) ghost: crate::ai_complete::GhostState,
     pub(crate) edits_task: Option<Task<()>>,
+    pub(crate) history: crate::history::History,
+    pub(crate) find: Option<crate::find::FindState>,
     saved_id: Option<u32>,
     pub(crate) toolbar_width: ui::WidthProbe,
     pub(crate) focus_handle: FocusHandle,
@@ -82,17 +84,20 @@ impl QueryItem {
         });
         cx.on_release(|item, cx| item.release_transaction(cx))
             .detach();
+        let document = OpenDocument::new(QueryDocument {
+            id: next_document_id(),
+            kind,
+            title: title.into(),
+            connection,
+            text: text.into(),
+            dirty,
+            result,
+        });
         let mut this = Self {
             session,
-            document: OpenDocument::new(QueryDocument {
-                id: next_document_id(),
-                kind,
-                title: title.into(),
-                connection,
-                text: text.into(),
-                dirty,
-                result,
-            }),
+            history: crate::history::History::new(&document),
+            find: None,
+            document,
             results,
             results_open: true,
             results_height: None,

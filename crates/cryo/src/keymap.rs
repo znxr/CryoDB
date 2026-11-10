@@ -99,6 +99,21 @@ pub fn init(cx: &mut App) {
         KeyBinding::new("secondary-c", editor::Copy, QUERY_EDITOR),
         KeyBinding::new("secondary-x", editor::Cut, QUERY_EDITOR),
         KeyBinding::new("secondary-v", editor::Paste, QUERY_EDITOR),
+        KeyBinding::new("secondary-z", editor::Undo, QUERY_EDITOR),
+        KeyBinding::new("secondary-shift-z", editor::Redo, QUERY_EDITOR),
+        KeyBinding::new("secondary-y", editor::Redo, QUERY_EDITOR),
+        KeyBinding::new("secondary-f", editor::Find, QUERY_EDITOR),
+        KeyBinding::new("secondary-h", editor::Replace, QUERY_EDITOR),
+        KeyBinding::new("f3", editor::FindNext, QUERY_EDITOR),
+        KeyBinding::new("shift-f3", editor::FindPrevious, QUERY_EDITOR),
+        KeyBinding::new("secondary-d", editor::SelectNextOccurrence, QUERY_EDITOR),
+        KeyBinding::new(
+            "secondary-shift-d",
+            editor::SelectAllOccurrences,
+            QUERY_EDITOR,
+        ),
+        KeyBinding::new("secondary-alt-up", editor::AddCursorAbove, QUERY_EDITOR),
+        KeyBinding::new("secondary-alt-down", editor::AddCursorBelow, QUERY_EDITOR),
     ]);
 
     for context in MENU_CONTEXTS {

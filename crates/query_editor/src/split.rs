@@ -28,6 +28,7 @@ fn editor_menu(
     menu: ContextMenu,
     item: &WeakEntity<QueryItem>,
     has_selection: bool,
+    (can_undo, can_redo): (bool, bool),
     ai: bool,
     cx: &App,
 ) -> ContextMenu {
@@ -62,6 +63,27 @@ fn editor_menu(
             ContextMenuItem::new(t("Select all"))
                 .key(ui::action_key(&actions::editor::SelectAll, cx).unwrap_or_default())
                 .on_click(with_item(item, |item, cx| item.select_all(cx))),
+        )
+        .separator()
+        .item(
+            ContextMenuItem::new(t("Undo"))
+                .icon(IconName::Undo)
+                .key(ui::action_key(&actions::editor::Undo, cx).unwrap_or_default())
+                .disabled(!can_undo)
+                .on_click(with_item(item, |item, cx| item.undo(cx))),
+        )
+        .item(
+            ContextMenuItem::new(t("Redo"))
+                .icon(IconName::Redo)
+                .key(ui::action_key(&actions::editor::Redo, cx).unwrap_or_default())
+                .disabled(!can_redo)
+                .on_click(with_item(item, |item, cx| item.redo(cx))),
+        )
+        .item(
+            ContextMenuItem::new(t("Find and replace…"))
+                .icon(IconName::Search)
+                .key(ui::action_key(&actions::editor::Find, cx).unwrap_or_default())
+                .action(actions::editor::Find.boxed_clone()),
         )
         .separator()
         .entry(
@@ -125,10 +147,27 @@ impl QueryItem {
         let line = self.document.cursor.line + 1;
         let run_label = self.run_label(cx);
         let has_selection = self.document.has_selection();
+        let history = (self.history.can_undo(), self.history.can_redo());
         let editor = crate::editor_settings(cx);
         if !editor.word_wrap {
             self.wrap.cols.set(0);
         }
+        let (matches, current_match) = match self.find.as_ref() {
+            Some(find) => (
+                find.matches
+                    .iter()
+                    .map(|found| {
+                        (
+                            self.document.cursor_at(found.start),
+                            self.document.cursor_at(found.end),
+                        )
+                    })
+                    .collect(),
+                find.current,
+            ),
+            None => (std::rc::Rc::from([]), None),
+        };
+        let find_bar = self.render_find(cx);
         let code = CodeView::new(
             weak.clone(),
             self.focus_handle.clone(),
@@ -137,18 +176,21 @@ impl QueryItem {
             self.scroll.clone(),
         )
         .selection(self.document.selection())
+        .carets(self.document.extra.clone())
+        .matches(matches, current_match)
         .ghost(self.ghost_text())
         .flash(self.flash.clone())
         .completion(self.completion.as_ref().map(CompletionView::new))
         .wrap(editor.word_wrap.then(|| self.wrap.clone()))
         .line_numbers(editor.line_numbers)
         .active_line(editor.highlight_active_line);
-        div()
+        v_flex()
             .id("query-code")
             .flex_1()
             .min_h_0()
             .w_full()
-            .child(code)
+            .children(find_bar)
+            .child(div().flex_1().min_h_0().w_full().child(code))
             .context_menu(move |menu, _, cx| {
                 let menu = menu
                     .header(ui::tf("Line {}", &[&line]))
@@ -179,7 +221,14 @@ impl QueryItem {
                             .action(FormatQuery.boxed_clone()),
                     )
                     .separator();
-                editor_menu(menu, &weak, has_selection, workspace::ai_enabled(cx), cx)
+                editor_menu(
+                    menu,
+                    &weak,
+                    has_selection,
+                    history,
+                    workspace::ai_enabled(cx),
+                    cx,
+                )
             })
     }
 

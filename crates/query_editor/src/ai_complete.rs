@@ -150,8 +150,10 @@ impl QueryItem {
 
     pub(crate) fn ghost_text(&self) -> Option<SharedString> {
         let ghost = self.ghost.ghost.as_ref()?;
-        (ghost.offset == self.document.cursor_offset() && !self.document.has_selection())
-            .then(|| SharedString::from(ghost.text.clone()))
+        (ghost.offset == self.document.cursor_offset()
+            && !self.document.has_selection()
+            && !self.document.has_extra())
+        .then(|| SharedString::from(ghost.text.clone()))
     }
 
     pub(crate) fn accept_ghost_word(&mut self, cx: &mut Context<Self>) -> bool {

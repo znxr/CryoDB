@@ -20,7 +20,7 @@ const PAGE_LINES: isize = 10;
 impl QueryItem {
     pub(crate) fn refresh_completion(&mut self, cx: &App) {
         let doc = &self.document;
-        if doc.has_selection() || !crate::editor_settings(cx).autocomplete {
+        if doc.has_selection() || doc.has_extra() || !crate::editor_settings(cx).autocomplete {
             self.completion = None;
             return;
         }
@@ -42,6 +42,7 @@ impl QueryItem {
     }
 
     pub(crate) fn cursor_moved(&mut self, cx: &mut Context<Self>) {
+        self.history.moved(&self.document);
         self.pristine = false;
         self.clear_ghost();
         self.refresh_completion(cx);
@@ -50,10 +51,16 @@ impl QueryItem {
     }
 
     pub(crate) fn edited(&mut self, cx: &mut Context<Self>) {
+        self.history.record(&self.document);
         self.pristine = false;
         self.confirm_run = None;
         self.refresh_completion(cx);
-        self.schedule_ghost(cx);
+        self.refresh_find(false, cx);
+        if self.document.has_extra() {
+            self.clear_ghost();
+        } else {
+            self.schedule_ghost(cx);
+        }
         self.scroll_to_cursor();
         cx.emit(ItemEvent::UpdateTab);
         cx.notify();
@@ -64,10 +71,18 @@ impl QueryItem {
         at: Cursor,
         click_count: usize,
         extend: bool,
+        add: bool,
         cx: &mut Context<Self>,
     ) {
         let at = self.document.clamp(at);
         self.completion = None;
+        if add && click_count == 1 {
+            self.dragging = false;
+            self.document.toggle_caret(at);
+            self.cursor_moved(cx);
+            return;
+        }
+        self.document.clear_extra();
         match click_count {
             2 => {
                 self.dragging = false;
@@ -116,19 +131,27 @@ impl QueryItem {
         if inside || at == self.document.cursor {
             return;
         }
+        self.document.clear_extra();
         self.document.select(at, at);
         self.cursor_moved(cx);
     }
 
     pub(crate) fn select_all(&mut self, cx: &mut Context<Self>) {
+        self.document.clear_extra();
         self.document.select_all();
+        self.history.moved(&self.document);
         self.completion = None;
         self.pristine = false;
         cx.notify();
     }
 
     pub(crate) fn copy(&self, cx: &mut App) {
-        if let Some(text) = self.document.selected_text() {
+        if self.document.has_extra() {
+            let texts = self.document.selected_texts();
+            if !texts.is_empty() {
+                copy_to_clipboard(cx, texts.join("\n"));
+            }
+        } else if let Some(text) = self.document.selected_text() {
             copy_to_clipboard(cx, text.to_string());
         } else {
             let mut line = self.document.active_line().to_string();
@@ -139,7 +162,11 @@ impl QueryItem {
 
     pub(crate) fn cut(&mut self, cx: &mut Context<Self>) {
         self.copy(cx);
-        if !self.document.delete_selection() {
+        if self.document.has_extra() {
+            self.document.each_caret(|doc| {
+                doc.delete_selection();
+            });
+        } else if !self.document.delete_selection() {
             let line = self.document.cursor.line;
             self.document.select_line(line);
             self.document.delete_selection();
@@ -152,8 +179,53 @@ impl QueryItem {
             return;
         }
         self.completion = None;
+        self.document.clear_extra();
         self.document.insert(text);
         self.edited(cx);
+    }
+
+    pub(crate) fn undo(&mut self, cx: &mut Context<Self>) {
+        if self.history.undo(&mut self.document) {
+            self.restored(cx);
+        }
+    }
+
+    pub(crate) fn redo(&mut self, cx: &mut Context<Self>) {
+        if self.history.redo(&mut self.document) {
+            self.restored(cx);
+        }
+    }
+
+    fn restored(&mut self, cx: &mut Context<Self>) {
+        self.pristine = false;
+        self.confirm_run = None;
+        self.completion = None;
+        self.clear_ghost();
+        self.refresh_find(false, cx);
+        self.scroll_to_cursor();
+        cx.emit(ItemEvent::UpdateTab);
+        cx.notify();
+    }
+
+    pub(crate) fn select_next_occurrence(&mut self, cx: &mut Context<Self>) {
+        if self.document.select_next_occurrence() {
+            self.completion = None;
+            self.cursor_moved(cx);
+        }
+    }
+
+    pub(crate) fn select_all_occurrences(&mut self, cx: &mut Context<Self>) {
+        if self.document.select_all_occurrences() {
+            self.completion = None;
+            self.cursor_moved(cx);
+        }
+    }
+
+    pub(crate) fn add_cursor(&mut self, delta: isize, cx: &mut Context<Self>) {
+        if self.document.add_caret_vertical(delta) {
+            self.completion = None;
+            self.cursor_moved(cx);
+        }
     }
 
     pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
@@ -164,7 +236,7 @@ impl QueryItem {
             return;
         }
         self.completion = None;
-        self.document.insert(&text);
+        self.document.each_caret(|doc| doc.insert(&text));
         self.edited(cx);
     }
 
@@ -216,6 +288,10 @@ impl QueryItem {
                 self.completion = None;
                 cx.notify();
             }
+            "escape" if self.document.has_extra() => {
+                self.document.clear_extra();
+                self.cursor_moved(cx);
+            }
             "escape" if self.document.has_selection() => {
                 self.document.clear_selection();
                 cx.notify();
@@ -224,27 +300,28 @@ impl QueryItem {
             "down" => self.move_and_refresh(extend, |doc| doc.move_lines(1), cx),
             "pageup" => self.move_and_refresh(extend, |doc| doc.move_lines(-PAGE_LINES), cx),
             "pagedown" => self.move_and_refresh(extend, |doc| doc.move_lines(PAGE_LINES), cx),
-            "left" if !extend && self.document.collapse_selection(false) => self.cursor_moved(cx),
-            "right" if !extend && self.document.collapse_selection(true) => self.cursor_moved(cx),
+            "left" if !extend && self.collapse_selections(false) => self.cursor_moved(cx),
+            "right" if !extend && self.collapse_selections(true) => self.cursor_moved(cx),
             "left" => self.move_and_refresh(extend, |doc| doc.move_columns(-1), cx),
             "right" => self.move_and_refresh(extend, |doc| doc.move_columns(1), cx),
             "home" => self.move_and_refresh(extend, |doc| doc.move_home(), cx),
             "end" => self.move_and_refresh(extend, |doc| doc.move_end(), cx),
             "delete" => {
-                self.document.delete_forward();
+                self.document.each_caret(|doc| doc.delete_forward());
                 self.edited(cx);
             }
             "enter" => {
-                self.document.newline();
+                self.document.each_caret(|doc| doc.newline());
                 self.edited(cx);
             }
             "tab" => {
                 let width = usize::from(crate::editor_settings(cx).tab_size.clamp(1, 8));
-                self.document.insert(&" ".repeat(width));
+                let indent = " ".repeat(width);
+                self.document.each_caret(|doc| doc.insert(&indent));
                 self.edited(cx);
             }
             "backspace" => {
-                self.document.backspace();
+                self.document.each_caret(|doc| doc.backspace());
                 self.edited(cx);
             }
             _ => {
@@ -255,25 +332,42 @@ impl QueryItem {
                 let Some(text) = printable else {
                     return;
                 };
-                self.document.insert(text);
+                self.document.each_caret(|doc| doc.insert(text));
                 self.edited(cx);
             }
         }
         cx.stop_propagation();
     }
 
+    fn collapse_selections(&mut self, to_end: bool) -> bool {
+        let any = self.document.has_selection()
+            || self
+                .document
+                .extra
+                .iter()
+                .any(|caret| caret.selection().is_some());
+        if any {
+            self.document.each_caret(|doc| {
+                doc.collapse_selection(to_end);
+            });
+        }
+        any
+    }
+
     fn move_and_refresh(
         &mut self,
         extend: bool,
-        movement: impl FnOnce(&mut OpenDocument),
+        movement: impl Fn(&mut OpenDocument),
         cx: &mut Context<Self>,
     ) {
-        if extend {
-            self.document.begin_selection();
-        } else {
-            self.document.clear_selection();
-        }
-        movement(&mut self.document);
+        self.document.each_caret(|doc| {
+            if extend {
+                doc.begin_selection();
+            } else {
+                doc.clear_selection();
+            }
+            movement(doc);
+        });
         self.cursor_moved(cx);
     }
 
@@ -285,6 +379,7 @@ impl QueryItem {
             completion.selected = index;
         }
         if let Some(name) = completion.current() {
+            self.document.clear_extra();
             self.document.insert(&name);
             self.edited(cx);
         }
@@ -312,6 +407,7 @@ impl QueryItem {
     }
 
     pub(crate) fn toggle_comment(&mut self, cx: &mut Context<Self>) {
+        self.document.clear_extra();
         let lines = self.document.selected_lines();
         if lines.len() <= 1 {
             self.document.replace_lines(lines, toggle_comment);
