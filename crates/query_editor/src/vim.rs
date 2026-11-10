@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::document::{Cursor, OpenDocument};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -46,6 +48,218 @@ pub(crate) struct Vim {
     linewise: bool,
     visual_anchor: Cursor,
     count_given: bool,
+    selected: Option<char>,
+    registers: HashMap<char, (String, bool)>,
+    wrote: bool,
+    marks: HashMap<char, Cursor>,
+    last_find: Option<(char, char)>,
+    recording: Vec<String>,
+    inserting: Option<(Vec<String>, Cursor)>,
+    last_change: Option<(Vec<String>, String)>,
+}
+
+enum Object {
+    Span(Cursor, Cursor),
+    Lines(usize, usize),
+}
+
+fn single(key: &str) -> Option<char> {
+    let mut chars = key.chars();
+    match (chars.next(), chars.next()) {
+        (Some(ch), None) => Some(ch),
+        _ => None,
+    }
+}
+
+fn find_char(
+    doc: &OpenDocument,
+    from: Cursor,
+    kind: char,
+    target: char,
+    count: usize,
+    repeated: bool,
+) -> Option<Cursor> {
+    let chars = line_chars(doc, from.line);
+    let mut column = from.column;
+    for round in 0..count {
+        let skip = repeated || round > 0;
+        if matches!(kind, 'f' | 't') {
+            let start = column + if kind == 't' && skip { 2 } else { 1 };
+            let found = (start..chars.len()).find(|index| chars[*index] == target)?;
+            column = if kind == 't' { found - 1 } else { found };
+        } else {
+            let end = if kind == 'T' && skip {
+                column.saturating_sub(1)
+            } else {
+                column
+            };
+            let found = (0..end.min(chars.len()))
+                .rev()
+                .find(|index| chars[*index] == target)?;
+            column = if kind == 'T' { found + 1 } else { found };
+        }
+    }
+    Some(Cursor {
+        line: from.line,
+        column,
+    })
+}
+
+fn word_object(doc: &OpenDocument, at: Cursor, around: bool) -> Option<Object> {
+    let chars = line_chars(doc, at.line);
+    if chars.is_empty() {
+        return None;
+    }
+    let column = at.column.min(chars.len() - 1);
+    let kind = class(chars[column]);
+    let mut start = column;
+    while start > 0 && class(chars[start - 1]) == kind {
+        start -= 1;
+    }
+    let mut end = column + 1;
+    while end < chars.len() && class(chars[end]) == kind {
+        end += 1;
+    }
+    if around {
+        if end < chars.len() && chars[end].is_whitespace() {
+            while end < chars.len() && chars[end].is_whitespace() {
+                end += 1;
+            }
+        } else {
+            while start > 0 && chars[start - 1].is_whitespace() {
+                start -= 1;
+            }
+        }
+    }
+    let line = at.line;
+    Some(Object::Span(
+        Cursor {
+            line,
+            column: start,
+        },
+        Cursor { line, column: end },
+    ))
+}
+
+fn quote_object(doc: &OpenDocument, at: Cursor, around: bool, quote: char) -> Option<Object> {
+    let chars = line_chars(doc, at.line);
+    let marks: Vec<usize> = (0..chars.len())
+        .filter(|index| chars[*index] == quote && (*index == 0 || chars[*index - 1] != '\\'))
+        .collect();
+    let pairs: Vec<(usize, usize)> = marks
+        .chunks(2)
+        .filter(|pair| pair.len() == 2)
+        .map(|pair| (pair[0], pair[1]))
+        .collect();
+    let (open, close) = pairs
+        .iter()
+        .find(|(open, close)| *open <= at.column && at.column <= *close)
+        .or_else(|| pairs.iter().find(|(open, _)| *open > at.column))
+        .copied()?;
+    let line = at.line;
+    let (start, end) = if around {
+        (open, close + 1)
+    } else {
+        (open + 1, close)
+    };
+    Some(Object::Span(
+        Cursor {
+            line,
+            column: start,
+        },
+        Cursor { line, column: end },
+    ))
+}
+
+fn pair_object(
+    doc: &OpenDocument,
+    at: Cursor,
+    around: bool,
+    open: char,
+    close: char,
+) -> Option<Object> {
+    let mut flat: Vec<char> = Vec::new();
+    let mut starts = Vec::with_capacity(doc.lines.len());
+    for line in 0..doc.lines.len() {
+        starts.push(flat.len());
+        flat.extend(doc.line_text(line).chars());
+        flat.push('\n');
+    }
+    let line_length = line_chars(doc, at.line).len();
+    let index = starts.get(at.line)? + at.column.min(line_length);
+    let mut depth = 0usize;
+    let mut first = None;
+    for position in (0..=index.min(flat.len().saturating_sub(1))).rev() {
+        let ch = flat[position];
+        if ch == close && position != index {
+            depth += 1;
+        } else if ch == open {
+            if depth == 0 {
+                first = Some(position);
+                break;
+            }
+            depth -= 1;
+        }
+    }
+    let first = first?;
+    let mut depth = 0usize;
+    let mut last = None;
+    for (position, ch) in flat.iter().enumerate().skip(first + 1) {
+        if *ch == open {
+            depth += 1;
+        } else if *ch == close {
+            if depth == 0 {
+                last = Some(position);
+                break;
+            }
+            depth -= 1;
+        }
+    }
+    let last = last?;
+    let cursor = |position: usize| {
+        let line = starts.partition_point(|start| *start <= position) - 1;
+        Cursor {
+            line,
+            column: position - starts[line],
+        }
+    };
+    Some(if around {
+        Object::Span(cursor(first), cursor(last + 1))
+    } else {
+        Object::Span(cursor(first + 1), cursor(last))
+    })
+}
+
+fn paragraph_object(doc: &OpenDocument, at: Cursor, around: bool) -> Option<Object> {
+    let blank = |line: usize| doc.line_text(line).trim().is_empty();
+    let kind = blank(at.line);
+    let mut first = at.line;
+    while first > 0 && blank(first - 1) == kind {
+        first -= 1;
+    }
+    let mut last = at.line;
+    while last < last_line(doc) && blank(last + 1) == kind {
+        last += 1;
+    }
+    if around && !kind {
+        while last < last_line(doc) && blank(last + 1) {
+            last += 1;
+        }
+    }
+    Some(Object::Lines(first, last))
+}
+
+fn text_object(doc: &OpenDocument, at: Cursor, around: bool, key: &str) -> Option<Object> {
+    match key {
+        "w" => word_object(doc, at, around),
+        "\"" | "'" | "`" => quote_object(doc, at, around, single(key)?),
+        "(" | ")" | "b" => pair_object(doc, at, around, '(', ')'),
+        "[" | "]" => pair_object(doc, at, around, '[', ']'),
+        "{" | "}" | "B" => pair_object(doc, at, around, '{', '}'),
+        "<" | ">" => pair_object(doc, at, around, '<', '>'),
+        "p" => paragraph_object(doc, at, around),
+        _ => None,
+    }
 }
 
 fn is_word(ch: char) -> bool {
@@ -178,6 +392,130 @@ impl Vim {
         self.count.clear();
         self.operator = None;
         self.pending = None;
+        self.selected = None;
+    }
+
+    fn idle(&self) -> bool {
+        self.mode == VimMode::Normal
+            && self.operator.is_none()
+            && self.pending.is_none()
+            && self.count.is_empty()
+            && self.selected.is_none()
+    }
+
+    fn choose_register(&mut self, key: &str) {
+        self.selected =
+            single(key).filter(|name| name.is_ascii_alphabetic() || matches!(name, '0' | '_'));
+    }
+
+    fn file_register(&mut self, edited: bool, unnamed: Option<(String, bool)>) {
+        if !std::mem::take(&mut self.wrote) {
+            return;
+        }
+        let target = self.selected.take();
+        match target {
+            Some('_') => {
+                if let Some((text, linewise)) = unnamed {
+                    self.register = text;
+                    self.linewise = linewise;
+                }
+                return;
+            }
+            Some(name) if name.is_ascii_uppercase() => {
+                let entry = self.registers.entry(name.to_ascii_lowercase()).or_default();
+                if self.linewise && !entry.0.is_empty() && !entry.0.ends_with('\n') {
+                    entry.0.push('\n');
+                }
+                entry.0.push_str(&self.register);
+                entry.1 = entry.1 || self.linewise;
+            }
+            Some(name) => {
+                self.registers
+                    .insert(name, (self.register.clone(), self.linewise));
+            }
+            None => {}
+        }
+        if !edited {
+            self.registers
+                .insert('0', (self.register.clone(), self.linewise));
+        }
+    }
+
+    fn run(&mut self, doc: &mut OpenDocument, key: &str, ctrl: bool) -> VimOutcome {
+        let unnamed = (self.selected == Some('_')).then(|| (self.register.clone(), self.linewise));
+        let outcome = self.step(doc, key, ctrl);
+        self.file_register(outcome.edited, unnamed);
+        outcome
+    }
+
+    fn repeat(&mut self, doc: &mut OpenDocument, count: usize) -> VimOutcome {
+        self.reset();
+        let Some((keys, text)) = self.last_change.clone() else {
+            return VimOutcome {
+                handled: true,
+                edited: false,
+                action: None,
+            };
+        };
+        for _ in 0..count {
+            for key in &keys {
+                self.run(doc, key, false);
+            }
+            if self.mode == VimMode::Insert {
+                if !text.is_empty() {
+                    doc.clear_selection();
+                    doc.insert(&text);
+                }
+                self.step(doc, "escape", false);
+            }
+            self.reset();
+        }
+        self.clamp_normal(doc);
+        VimOutcome {
+            handled: true,
+            edited: true,
+            action: None,
+        }
+    }
+
+    pub fn key(&mut self, doc: &mut OpenDocument, key: &str, ctrl: bool) -> VimOutcome {
+        if self.mode == VimMode::Insert {
+            if key == "escape"
+                && let Some((keys, start)) = self.inserting.take()
+            {
+                let (from, to) = (doc.offset_of(start), doc.offset_of(doc.cursor));
+                let text = doc
+                    .doc
+                    .text
+                    .get(from..to.max(from))
+                    .unwrap_or_default()
+                    .to_string();
+                self.last_change = Some((keys, text));
+            }
+            return self.step(doc, key, ctrl);
+        }
+        if !ctrl
+            && key == "."
+            && self.mode == VimMode::Normal
+            && self.operator.is_none()
+            && self.pending.is_none()
+        {
+            let count = self.take_count();
+            return self.repeat(doc, count);
+        }
+        if self.idle() {
+            self.recording.clear();
+        }
+        if !ctrl {
+            self.recording.push(key.to_string());
+        }
+        let outcome = self.run(doc, key, ctrl);
+        if self.mode == VimMode::Insert {
+            self.inserting = Some((self.recording.clone(), doc.cursor));
+        } else if outcome.edited && outcome.action.is_none() {
+            self.last_change = Some((self.recording.clone(), String::new()));
+        }
+        outcome
     }
 
     fn clamp_normal(&self, doc: &mut OpenDocument) {
@@ -221,6 +559,18 @@ impl Vim {
             "$" | "end" => {
                 at.column = line_chars(doc, at.line).len();
             }
+            ";" | "," => {
+                let (kind, target) = self.last_find?;
+                let kind = match (key, kind) {
+                    (";", kind) => kind,
+                    (_, 'f') => 'F',
+                    (_, 'F') => 'f',
+                    (_, 't') => 'T',
+                    (_, _) => 't',
+                };
+                at = find_char(doc, at, kind, target, count, true)?;
+                inclusive = matches!(kind, 'f' | 't');
+            }
             "G" => {
                 at.line = if self.count_given {
                     count.saturating_sub(1).min(last_line(doc))
@@ -238,6 +588,7 @@ impl Vim {
         if let Some(text) = doc.selected_text() {
             self.register = text.to_string();
             self.linewise = linewise;
+            self.wrote = true;
         }
     }
 
@@ -317,11 +668,19 @@ impl Vim {
     }
 
     fn paste(&mut self, doc: &mut OpenDocument, before: bool, count: usize) -> bool {
-        if self.register.is_empty() {
+        let (register, linewise) = match self.selected.take() {
+            Some(name) => self
+                .registers
+                .get(&name.to_ascii_lowercase())
+                .cloned()
+                .unwrap_or_default(),
+            None => (self.register.clone(), self.linewise),
+        };
+        if register.is_empty() {
             return false;
         }
-        let text = self.register.repeat(count);
-        if self.linewise {
+        let text = register.repeat(count);
+        if linewise {
             let line = doc.cursor.line;
             if before {
                 doc.cursor = Cursor { line, column: 0 };
@@ -337,7 +696,7 @@ impl Vim {
                     column: usize::MAX,
                 });
                 doc.clear_selection();
-                doc.insert(&format!("\n{}", text.trim_end_matches('\n')));
+                doc.insert(&format!("\n{}", text.strip_suffix('\n').unwrap_or(&text)));
                 doc.cursor = Cursor {
                     line: line + 1,
                     column: first_non_blank(doc, line + 1),
@@ -372,10 +731,69 @@ impl Vim {
             action: None,
         };
         let linewise = self.mode == VimMode::VisualLine;
+        let prefixed = self.pending.take();
+        if let Some(pending) = prefixed {
+            match (pending, key) {
+                ('g', "g") => doc.cursor = Cursor::default(),
+                ('"', name) => {
+                    self.choose_register(name);
+                    return done(false);
+                }
+                ('f' | 'F' | 't' | 'T', target) => {
+                    let count = self.take_count();
+                    if let Some(target) = single(target) {
+                        self.last_find = Some((pending, target));
+                        if let Some(found) =
+                            find_char(doc, doc.cursor, pending, target, count, false)
+                        {
+                            doc.cursor = found;
+                        }
+                    }
+                }
+                ('\'' | '`', name) => {
+                    if let Some(mark) = single(name).and_then(|name| self.marks.get(&name)) {
+                        let mark = doc.clamp(*mark);
+                        doc.cursor = if pending == '\'' {
+                            Cursor {
+                                line: mark.line,
+                                column: first_non_blank(doc, mark.line),
+                            }
+                        } else {
+                            mark
+                        };
+                    }
+                }
+                ('i' | 'a', object) => match text_object(doc, doc.cursor, pending == 'a', object) {
+                    Some(Object::Span(start, end)) => {
+                        self.visual_anchor = start;
+                        self.mode = VimMode::Visual;
+                        doc.cursor = Cursor {
+                            line: end.line,
+                            column: end.column.saturating_sub(1),
+                        };
+                    }
+                    Some(Object::Lines(first, last)) => {
+                        self.mode = VimMode::VisualLine;
+                        self.visual_anchor = Cursor {
+                            line: first,
+                            column: 0,
+                        };
+                        doc.cursor = Cursor {
+                            line: last,
+                            column: 0,
+                        };
+                    }
+                    None => return done(false),
+                },
+                _ => return done(false),
+            }
+        }
         match key {
+            _ if prefixed.is_some() => {}
             "escape" => {
                 doc.clear_selection();
                 self.mode = VimMode::Normal;
+                self.selected = None;
                 self.clamp_normal(doc);
                 return done(false);
             }
@@ -430,13 +848,12 @@ impl Vim {
                     self.count.push_str(key);
                     return done(false);
                 }
-                if key == "g" {
-                    if self.pending.take() == Some('g') {
-                        doc.cursor = Cursor::default();
-                    } else {
-                        self.pending = Some('g');
-                        return done(false);
-                    }
+                if matches!(
+                    key,
+                    "g" | "\"" | "f" | "F" | "t" | "T" | "'" | "`" | "i" | "a"
+                ) {
+                    self.pending = single(key);
+                    return done(false);
                 } else {
                     self.count_given = !self.count.is_empty();
                     let count = self.take_count();
@@ -472,7 +889,7 @@ impl Vim {
         done(false)
     }
 
-    pub fn key(&mut self, doc: &mut OpenDocument, key: &str, ctrl: bool) -> VimOutcome {
+    fn step(&mut self, doc: &mut OpenDocument, key: &str, ctrl: bool) -> VimOutcome {
         let done = |edited| VimOutcome {
             handled: true,
             edited,
@@ -537,6 +954,93 @@ impl Vim {
                         return done(true);
                     }
                 }
+                ('"', name) => {
+                    self.choose_register(name);
+                    return done(false);
+                }
+                ('m', name) => {
+                    if let Some(name) = single(name).filter(char::is_ascii_lowercase) {
+                        self.marks.insert(name, doc.cursor);
+                    }
+                }
+                ('\'' | '`', name) => {
+                    let mark = single(name)
+                        .and_then(|name| self.marks.get(&name))
+                        .map(|mark| doc.clamp(*mark));
+                    let operator = self.operator.take();
+                    self.count.clear();
+                    if let Some(mark) = mark {
+                        match (operator, pending) {
+                            (Some(operator), '\'') => {
+                                let (first, last) = (
+                                    doc.cursor.line.min(mark.line),
+                                    doc.cursor.line.max(mark.line),
+                                );
+                                return self.line_operator(doc, operator, first, last);
+                            }
+                            (Some(operator), _) => {
+                                let edited = self.apply_operator(doc, operator, mark, false);
+                                self.clamp_normal(doc);
+                                return done(edited);
+                            }
+                            (None, '\'') => {
+                                doc.cursor = Cursor {
+                                    line: mark.line,
+                                    column: first_non_blank(doc, mark.line),
+                                };
+                            }
+                            (None, _) => doc.cursor = mark,
+                        }
+                        doc.clear_selection();
+                        self.clamp_normal(doc);
+                        self.selected = None;
+                        return done(false);
+                    }
+                }
+                ('f' | 'F' | 't' | 'T', target) => {
+                    let count = self.take_count();
+                    let operator = self.operator.take();
+                    if let Some(target) = single(target) {
+                        self.last_find = Some((pending, target));
+                        if let Some(found) =
+                            find_char(doc, doc.cursor, pending, target, count, false)
+                        {
+                            return match operator {
+                                Some(operator) => {
+                                    let inclusive = matches!(pending, 'f' | 't');
+                                    let edited =
+                                        self.apply_operator(doc, operator, found, inclusive);
+                                    self.clamp_normal(doc);
+                                    done(edited)
+                                }
+                                None => {
+                                    doc.clear_selection();
+                                    doc.cursor = found;
+                                    self.selected = None;
+                                    done(false)
+                                }
+                            };
+                        }
+                    }
+                }
+                ('i' | 'a', object) => {
+                    let operator = self.operator.take();
+                    self.count.clear();
+                    if let Some(operator) = operator {
+                        match text_object(doc, doc.cursor, pending == 'a', object) {
+                            Some(Object::Lines(first, last)) => {
+                                return self.line_operator(doc, operator, first, last);
+                            }
+                            Some(Object::Span(start, end)) => {
+                                doc.cursor = start;
+                                let edited = self.apply_operator(doc, operator, end, false);
+                                self.clamp_normal(doc);
+                                return done(edited);
+                            }
+                            None => {}
+                        }
+                    }
+                }
                 _ => {}
             }
             self.reset();
@@ -550,6 +1054,10 @@ impl Vim {
             return done(false);
         }
         if let Some(operator) = self.operator {
+            if matches!(key, "f" | "F" | "t" | "T" | "i" | "a" | "'" | "`") {
+                self.pending = single(key);
+                return done(false);
+            }
             let doubled = key.starts_with(operator) && key.len() == 1;
             self.count_given = !self.count.is_empty();
             let count = self.take_count();
@@ -597,7 +1105,7 @@ impl Vim {
                 self.operator = key.chars().next();
                 return done(false);
             }
-            "g" | "r" => {
+            "g" | "r" | "f" | "F" | "t" | "T" | "m" | "'" | "`" | "\"" => {
                 self.pending = key.chars().next();
                 return done(false);
             }
@@ -901,5 +1409,158 @@ mod tests {
         run(&mut vim, &mut doc, "v\u{1b}");
         assert_eq!(vim.mode, VimMode::Normal);
         assert!(!doc.has_selection());
+    }
+
+    #[test]
+    fn text_objects_pick_words_quotes_brackets_and_paragraphs() {
+        let mut doc = document("where name = 'a b' and (y in (1, 2))\nand z\n\nlimit 5");
+        let mut vim = Vim::default();
+        run(&mut vim, &mut doc, "wdiw");
+        assert_eq!(doc.line_text(0), "where  = 'a b' and (y in (1, 2))");
+        run(&mut vim, &mut doc, "ciwcol\u{1b}");
+        assert_eq!(doc.line_text(0), "wherecol= 'a b' and (y in (1, 2))");
+        run(&mut vim, &mut doc, "0daw");
+        assert_eq!(doc.line_text(0), "= 'a b' and (y in (1, 2))");
+        run(&mut vim, &mut doc, "ci'x y z\u{1b}");
+        assert_eq!(doc.line_text(0), "= 'x y z' and (y in (1, 2))");
+        run(&mut vim, &mut doc, "da'");
+        assert_eq!(doc.line_text(0), "=  and (y in (1, 2))");
+        run(&mut vim, &mut doc, "$hhdi(");
+        assert_eq!(doc.line_text(0), "=  and (y in ())");
+        run(&mut vim, &mut doc, "hhhyibP");
+        assert_eq!(doc.line_text(0), "=  and (y in ()y in ())");
+        run(&mut vim, &mut doc, "0fyda(");
+        assert_eq!(doc.line_text(0), "=  and ");
+        run(&mut vim, &mut doc, "yapGp");
+        assert_eq!(
+            doc.doc.text.as_ref(),
+            "=  and \nand z\n\nlimit 5\n=  and \nand z\n"
+        );
+        run(&mut vim, &mut doc, "ggdip");
+        assert_eq!(doc.doc.text.as_ref(), "\nlimit 5\n=  and \nand z\n");
+        run(&mut vim, &mut doc, "jviwd");
+        assert_eq!(doc.line_text(1), " 5");
+        run(&mut vim, &mut doc, "jvipd");
+        assert_eq!(doc.doc.text.as_ref(), "\n");
+    }
+
+    #[test]
+    fn find_motions_work_alone_and_with_operators() {
+        let mut doc = document("select a, b, c from t where a = b");
+        let mut vim = Vim::default();
+        run(&mut vim, &mut doc, "fa");
+        assert_eq!(doc.cursor, at(0, 7));
+        run(&mut vim, &mut doc, ";");
+        assert_eq!(doc.cursor, at(0, 28));
+        run(&mut vim, &mut doc, ",");
+        assert_eq!(doc.cursor, at(0, 7));
+        run(&mut vim, &mut doc, "0t,");
+        assert_eq!(doc.cursor, at(0, 7));
+        run(&mut vim, &mut doc, ";");
+        assert_eq!(doc.cursor, at(0, 10));
+        run(&mut vim, &mut doc, "$Fw");
+        assert_eq!(doc.cursor, at(0, 22));
+        run(&mut vim, &mut doc, "02f,");
+        assert_eq!(doc.cursor, at(0, 11));
+        run(&mut vim, &mut doc, "0dfa");
+        assert_eq!(doc.line_text(0), ", b, c from t where a = b");
+        run(&mut vim, &mut doc, "ctfx \u{1b}");
+        assert_eq!(doc.line_text(0), "x from t where a = b");
+        run(&mut vim, &mut doc, "$dTw");
+        assert_eq!(doc.line_text(0), "x from t wb");
+        run(&mut vim, &mut doc, "0fzx");
+        assert_eq!(doc.line_text(0), " from t wb");
+        run(&mut vim, &mut doc, "0vftd");
+        assert_eq!(doc.line_text(0), " wb");
+    }
+
+    #[test]
+    fn dot_repeats_the_last_change() {
+        let mut doc = document("one two three four five\nsix\nseven\neight");
+        let mut vim = Vim::default();
+        run(&mut vim, &mut doc, "dw.");
+        assert_eq!(doc.line_text(0), "three four five");
+        run(&mut vim, &mut doc, "2.");
+        assert_eq!(doc.line_text(0), "five");
+        run(&mut vim, &mut doc, "ciwV\u{1b}j.");
+        assert_eq!(doc.doc.text.as_ref(), "V\nV\nseven\neight");
+        run(&mut vim, &mut doc, "A;\u{1b}j.");
+        assert_eq!(doc.doc.text.as_ref(), "V\nV;\nseven;\neight");
+        run(&mut vim, &mut doc, "ggdd.");
+        assert_eq!(doc.doc.text.as_ref(), "seven;\neight");
+        run(&mut vim, &mut doc, "x..");
+        assert_eq!(doc.line_text(0), "en;");
+        run(&mut vim, &mut doc, "j.");
+        assert_eq!(doc.line_text(1), "ight");
+        run(&mut vim, &mut doc, "onew\u{1b}.");
+        assert_eq!(doc.doc.text.as_ref(), "en;\night\nnew\nnew");
+        run(&mut vim, &mut doc, "ggrZl.");
+        assert_eq!(doc.line_text(0), "ZZ;");
+        let mut empty = document("a");
+        let mut fresh = Vim::default();
+        run(&mut fresh, &mut empty, ".");
+        assert_eq!(empty.doc.text.as_ref(), "a");
+    }
+
+    #[test]
+    fn marks_remember_positions() {
+        let mut doc = document("one\n  two\nthree\nfour");
+        let mut vim = Vim::default();
+        run(&mut vim, &mut doc, "jllmaGmb'a");
+        assert_eq!(doc.cursor, at(1, 2));
+        run(&mut vim, &mut doc, "gg`a");
+        assert_eq!(doc.cursor, at(1, 2));
+        run(&mut vim, &mut doc, "0'a");
+        assert_eq!(doc.cursor, at(1, 2));
+        run(&mut vim, &mut doc, "'b");
+        assert_eq!(doc.cursor, at(3, 0));
+        run(&mut vim, &mut doc, "'z");
+        assert_eq!(doc.cursor, at(3, 0));
+        run(&mut vim, &mut doc, "d'a");
+        assert_eq!(doc.doc.text.as_ref(), "one");
+        let mut doc = document("abcdef");
+        run(&mut vim, &mut doc, "llmqlld`q");
+        assert_eq!(doc.line_text(0), "abef");
+    }
+
+    #[test]
+    fn named_registers_keep_text_apart() {
+        let mut doc = document("alpha beta\ngamma\ndelta");
+        let mut vim = Vim::default();
+        run(&mut vim, &mut doc, "\"ayiwj\"byyjdd");
+        assert_eq!(doc.doc.text.as_ref(), "alpha beta\ngamma");
+        run(&mut vim, &mut doc, "gg\"aP");
+        assert_eq!(doc.line_text(0), "alphaalpha beta");
+        run(&mut vim, &mut doc, "\"bp");
+        assert_eq!(doc.doc.text.as_ref(), "alphaalpha beta\ngamma\ngamma");
+        run(&mut vim, &mut doc, "p");
+        assert_eq!(
+            doc.doc.text.as_ref(),
+            "alphaalpha beta\ngamma\ndelta\ngamma"
+        );
+        run(&mut vim, &mut doc, "\"0p");
+        assert_eq!(doc.line_text(3), "gamma");
+        assert_eq!(doc.lines.len(), 5);
+        run(&mut vim, &mut doc, "gg\"_ddp");
+        assert_eq!(doc.line_text(1), "delta");
+        run(&mut vim, &mut doc, "gg\"cyiwj\"Cyiw\"cP");
+        assert_eq!(doc.line_text(1), "gammadeltadelta");
+        run(&mut vim, &mut doc, "\"zp");
+        assert_eq!(doc.line_text(1), "gammadeltadelta");
+    }
+
+    #[test]
+    fn a_change_can_follow_a_repeat() {
+        let mut doc = document("select name, city from (people) where x = 1");
+        let mut vim = Vim::default();
+        run(&mut vim, &mut doc, "0wciwZZ\u{1b}ww.");
+        assert_eq!(doc.line_text(0), "select ZZ, ZZ from (people) where x = 1");
+        assert_eq!(vim.mode, VimMode::Normal);
+        run(&mut vim, &mut doc, "f(");
+        assert_eq!(vim.mode, VimMode::Normal);
+        run(&mut vim, &mut doc, "di(");
+        assert_eq!(doc.line_text(0), "select ZZ, ZZ from () where x = 1");
+        run(&mut vim, &mut doc, "$ma0dt,");
+        assert_eq!(doc.line_text(0), ", ZZ from () where x = 1");
     }
 }

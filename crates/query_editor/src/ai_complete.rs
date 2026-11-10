@@ -218,7 +218,10 @@ impl QueryItem {
             self.ghost.ghost = Some(ghost);
             return;
         }
-        if !self.ai_completions_enabled(cx) || self.document.has_selection() {
+        if !self.ai_completions_enabled(cx)
+            || self.document.has_selection()
+            || self.vim_commands(cx)
+        {
             return;
         }
         let text = self.document.doc.text.clone();

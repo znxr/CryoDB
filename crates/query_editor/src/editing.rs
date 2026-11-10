@@ -18,9 +18,17 @@ use crate::{
 const PAGE_LINES: isize = 10;
 
 impl QueryItem {
+    pub(crate) fn vim_commands(&self, cx: &App) -> bool {
+        self.vim.mode != crate::vim::VimMode::Insert && crate::editor_settings(cx).vim_mode
+    }
+
     pub(crate) fn refresh_completion(&mut self, cx: &App) {
         let doc = &self.document;
-        if doc.has_selection() || doc.has_extra() || !crate::editor_settings(cx).autocomplete {
+        if doc.has_selection()
+            || doc.has_extra()
+            || !crate::editor_settings(cx).autocomplete
+            || self.vim_commands(cx)
+        {
             self.completion = None;
             return;
         }
@@ -253,8 +261,7 @@ impl QueryItem {
             && !modifiers.alt
             && !modifiers.platform
             && !modifiers.function
-            && self.completion.is_none()
-            && self.ghost_text().is_none()
+            && (self.vim_commands(cx) || (self.completion.is_none() && self.ghost_text().is_none()))
         {
             let named = matches!(
                 keystroke.key.as_str(),
