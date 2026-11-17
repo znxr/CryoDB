@@ -27,6 +27,8 @@ record() {
 }
 record &
 RECORDER=$!
+screencapture -x -C -v -V 85 dist/demo.mov >/dev/null 2>&1 &
+VIDEO=$!
 
 key() {
   osascript -e "tell application \"System Events\" to key code $1 $2" || true
@@ -73,8 +75,11 @@ sleep 2
 type_text "orders" 2
 key 36 "" 6
 
+sleep 2
 touch "$FRAMES/.stop"
 wait "$RECORDER" 2>/dev/null || true
+wait "$VIDEO" 2>/dev/null || true
+ls -la dist/demo.mov || echo "no video was recorded"
 rm -f "$FRAMES/.stop"
 pgrep -lf cryo || echo "cryo is not running"
 ls "$FRAMES" | wc -l
