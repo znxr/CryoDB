@@ -55,10 +55,21 @@ jobs:
           plutil -lint target/macos/check/Cryo.app/Contents/Info.plist
           hdiutil detach target/macos/check
 
+      - name: Take a picture of the open disk image
+        continue-on-error: true
+        run: |
+          hdiutil attach dist/*.dmg
+          open /Volumes/Cryo
+          sleep 8
+          screencapture -x dist/dmg-window.png
+          hdiutil detach /Volumes/Cryo -force || true
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cryo-macos
-          path: dist/*.dmg
+          path: |
+            dist/*.dmg
+            dist/dmg-window.png
           if-no-files-found: error
 
   windows:
@@ -97,8 +108,33 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Get-ChildItem dist
 
+      - name: Walk through the installer and take pictures
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          function Shot($name) {
+            $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+            $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+            $graphics.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+            $bitmap.Save("dist\$name.png")
+          }
+          $setup = (Get-ChildItem dist\*-setup.exe | Select-Object -First 1).FullName
+          Start-Process $setup
+          Start-Sleep -Seconds 10
+          foreach ($step in 1..7) {
+            Shot "installer-$step"
+            [System.Windows.Forms.SendKeys]::SendWait("{ENTER}")
+            Start-Sleep -Seconds 6
+          }
+          Shot "installer-8"
+          Get-ChildItem "$env:LOCALAPPDATA\Programs\Cryo" -ErrorAction SilentlyContinue
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cryo-windows
-          path: dist/*-setup.exe
+          path: |
+            dist/*-setup.exe
+            dist/installer-*.png
           if-no-files-found: error
