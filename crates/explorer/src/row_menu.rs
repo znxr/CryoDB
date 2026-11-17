@@ -73,11 +73,6 @@ fn connection_menu(
     explorer: WeakEntity<Explorer>,
 ) -> ContextMenu {
     let id = target.connection;
-    let menu = menu.action(
-        t("New query"),
-        Some(IconName::FilePlus),
-        open_sql(id, "untitled.sql".into(), String::new()),
-    );
     let menu = match target.status {
         ConnectionStatus::Connected => {
             menu.entry(t("Disconnect"), Some(IconName::Unplug), move |_, cx| {
@@ -99,6 +94,11 @@ fn connection_menu(
                 move |_, cx| ops::connect(id, Some(true), cx),
             ),
     };
+    let menu = menu.action(
+        t("New query"),
+        Some(IconName::FilePlus),
+        open_sql(id, "untitled.sql".into(), String::new()),
+    );
     let current = target.environment;
     let sql = target.driver.full_sql();
     let menu = menu.entry(t("Refresh"), Some(IconName::Refresh), refresh(explorer));

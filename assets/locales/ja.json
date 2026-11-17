@@ -1882,5 +1882,6 @@
  "client commands left out: {}": "省略したクライアントコマンド: {}",
  "The file is not UTF-8 text. Dump MySQL or MariaDB binary columns with --hex-blob.": "ファイルが UTF-8 テキストではありません。MySQL または MariaDB のバイナリ列は --hex-blob でダンプしてください。",
  "Read one whole key to edit it: GET, HGETALL, SMEMBERS, LRANGE key 0 n or ZRANGE key 0 n WITHSCORES.": "編集するにはキー全体を読み取ってください: GET、HGETALL、SMEMBERS、LRANGE キー 0 n、ZRANGE キー 0 n WITHSCORES。",
- "This result does not have the columns of the key, so it cannot be edited.": "この結果にはキーの列がないため、編集できません。"
+ "This result does not have the columns of the key, so it cannot be edited.": "この結果にはキーの列がないため、編集できません。",
+ "Other connections": "その他の接続"
 }

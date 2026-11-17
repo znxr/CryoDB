@@ -1882,5 +1882,6 @@
  "client commands left out: {}": "comandos de cliente omitidos: {}",
  "The file is not UTF-8 text. Dump MySQL or MariaDB binary columns with --hex-blob.": "O arquivo não é texto UTF-8. Exporte as colunas binárias do MySQL ou MariaDB com --hex-blob.",
  "Read one whole key to edit it: GET, HGETALL, SMEMBERS, LRANGE key 0 n or ZRANGE key 0 n WITHSCORES.": "Leia uma chave inteira para editá-la: GET, HGETALL, SMEMBERS, LRANGE chave 0 n ou ZRANGE chave 0 n WITHSCORES.",
- "This result does not have the columns of the key, so it cannot be edited.": "Este resultado não tem as colunas da chave, portanto não pode ser editado."
+ "This result does not have the columns of the key, so it cannot be edited.": "Este resultado não tem as colunas da chave, portanto não pode ser editado.",
+ "Other connections": "Outras conexões"
 }

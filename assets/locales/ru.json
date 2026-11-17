@@ -1882,5 +1882,6 @@
  "client commands left out: {}": "пропущены клиентские команды: {}",
  "The file is not UTF-8 text. Dump MySQL or MariaDB binary columns with --hex-blob.": "Файл не является текстом UTF-8. Выгружайте двоичные столбцы MySQL или MariaDB с --hex-blob.",
  "Read one whole key to edit it: GET, HGETALL, SMEMBERS, LRANGE key 0 n or ZRANGE key 0 n WITHSCORES.": "Чтобы редактировать ключ, прочитайте его целиком: GET, HGETALL, SMEMBERS, LRANGE ключ 0 n или ZRANGE ключ 0 n WITHSCORES.",
- "This result does not have the columns of the key, so it cannot be edited.": "В этом результате нет столбцов ключа, поэтому его нельзя редактировать."
+ "This result does not have the columns of the key, so it cannot be edited.": "В этом результате нет столбцов ключа, поэтому его нельзя редактировать.",
+ "Other connections": "Другие подключения"
 }

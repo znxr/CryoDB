@@ -13,12 +13,14 @@ const SYSTEM_ID_BASE: u32 = 0x4000_0000;
 pub enum NodeKey {
     Connection(ConnectionId),
     Object(ConnectionId, ObjectId),
+    Others,
 }
 
 impl NodeKey {
-    pub fn connection(self) -> ConnectionId {
+    pub fn connection(self) -> Option<ConnectionId> {
         match self {
-            Self::Connection(id) | Self::Object(id, _) => id,
+            Self::Connection(id) | Self::Object(id, _) => Some(id),
+            Self::Others => None,
         }
     }
 }
@@ -69,6 +71,7 @@ pub(crate) enum RowKind {
         status: ConnectionStatus,
     },
     Object(ObjectKind),
+    Others,
 }
 
 #[derive(Clone, Debug)]
@@ -269,9 +272,38 @@ pub(crate) fn flatten(
         }),
     }
 
+    let open = |connection: &Connection| {
+        matches!(
+            connection.status,
+            ConnectionStatus::Connected | ConnectionStatus::Connecting
+        )
+    };
+    let split = list.iter().any(|connection| open(connection))
+        && list.iter().any(|connection| !open(connection));
+    if split {
+        list.sort_by_key(|connection| !open(connection));
+    }
     let filtering = !options.query.is_empty();
     let mut rows = Vec::with_capacity(connections.len() * 8);
+    let mut header: Option<usize> = None;
+    let mut hidden = 0usize;
     for connection in list {
+        let other = split && !open(connection);
+        if other && header.is_none() {
+            header = Some(rows.len());
+            rows.push(Row {
+                key: NodeKey::Others,
+                depth: 0,
+                label: SharedString::from(t("Other connections")),
+                detail: None,
+                kind: RowKind::Others,
+                expandable: true,
+                expanded: expanded.contains(&NodeKey::Others),
+                parent: None,
+                system: false,
+            });
+        }
+        let base = usize::from(other);
         let mut walker = Walker {
             expanded,
             options,
@@ -284,11 +316,17 @@ pub(crate) fn flatten(
         if !self_match && !child_match {
             continue;
         }
+        if other {
+            hidden += 1;
+            if !filtering && !expanded.contains(&NodeKey::Others) {
+                continue;
+            }
+        }
         let key = NodeKey::Connection(connection.id);
         let is_expanded = child_match || expanded.contains(&key);
         walker.rows.push(Row {
             key,
-            depth: 0,
+            depth: base,
             label: SharedString::from(&connection.name),
             detail: None,
             kind: RowKind::Connection {
@@ -302,7 +340,17 @@ pub(crate) fn flatten(
             system: false,
         });
         if is_expanded {
-            walker.objects(&connection.objects, 1, None, child_match);
+            walker.objects(&connection.objects, base + 1, None, child_match);
+        }
+    }
+    if let Some(index) = header {
+        if hidden == 0 {
+            rows.remove(index);
+        } else {
+            rows[index].detail = Some(SharedString::from(hidden.to_string()));
+            if filtering {
+                rows[index].expanded = true;
+            }
         }
     }
     rows
@@ -342,4 +390,76 @@ pub(crate) fn default_expanded(connections: &[Connection]) -> HashSet<NodeKey> {
         level = object.children.first();
     }
     expanded
+}
+
+#[cfg(test)]
+mod tests {
+    use domain::ConnectionProfile;
+
+    use super::*;
+
+    fn connection(id: u32, name: &str, status: ConnectionStatus) -> Connection {
+        let mut connection = Connection::from_profile(
+            ConnectionId(id),
+            ConnectionProfile::new(name, DriverKind::Postgres),
+        );
+        connection.name = name.into();
+        connection.status = status;
+        connection
+    }
+
+    fn labels(rows: &[Row]) -> Vec<(usize, String)> {
+        rows.iter()
+            .map(|row| (row.depth, row.label.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn open_connections_come_first_and_the_rest_fold_away() {
+        let idle = ConnectionStatus::Disconnected;
+        let all = [
+            connection(1, "prod", idle),
+            connection(2, "local", ConnectionStatus::Connected),
+            connection(3, "logs", idle),
+        ];
+        let mut expanded = HashSet::new();
+        let options = TreeOptions::default();
+        let rows = flatten(&all, &expanded, &options);
+        assert_eq!(
+            labels(&rows),
+            [(0, "local".into()), (0, "Other connections".into())]
+        );
+        assert_eq!(
+            rows[1].detail.as_ref().map(ToString::to_string),
+            Some("2".to_string())
+        );
+        assert!(!rows[1].expanded);
+
+        expanded.insert(NodeKey::Others);
+        let rows = flatten(&all, &expanded, &options);
+        assert_eq!(
+            labels(&rows),
+            [
+                (0, "local".into()),
+                (0, "Other connections".into()),
+                (1, "prod".into()),
+                (1, "logs".into())
+            ]
+        );
+
+        let filter = TreeOptions {
+            query: String::from("log"),
+            ..TreeOptions::default()
+        };
+        let rows = flatten(&all, &HashSet::new(), &filter);
+        assert_eq!(
+            labels(&rows),
+            [(0, "Other connections".into()), (1, "logs".into())]
+        );
+        assert!(rows[0].expanded);
+
+        let none_open = [connection(1, "prod", idle), connection(3, "logs", idle)];
+        let rows = flatten(&none_open, &HashSet::new(), &options);
+        assert_eq!(labels(&rows), [(0, "prod".into()), (0, "logs".into())]);
+    }
 }

@@ -1,3 +1,4 @@
+use domain::ConnectionStatus;
 use gpui::{KeyDownEvent, ScrollStrategy};
 use ui::{input_actions::MoveDown, prelude::*};
 
@@ -18,8 +19,10 @@ impl Explorer {
         };
         self.selected = Some(key);
         self.scroll.scroll_to_item(ix, strategy);
-        self.session
-            .update(cx, |session, cx| session.activate(key.connection(), cx));
+        if let Some(connection) = key.connection() {
+            self.session
+                .update(cx, |session, cx| session.activate(connection, cx));
+        }
         cx.notify();
     }
 
@@ -84,10 +87,23 @@ impl Explorer {
         let Some((_, row)) = self.current(cx) else {
             return;
         };
-        let connection = row.key.connection();
+        let Some(connection) = row.key.connection() else {
+            self.set_expanded(&row, !row.expanded, cx);
+            return;
+        };
         self.session
             .update(cx, |session, cx| session.activate(connection, cx));
         match (row.key, row.kind) {
+            (
+                _,
+                RowKind::Connection {
+                    status: ConnectionStatus::Disconnected | ConnectionStatus::Failed,
+                    ..
+                },
+            ) => {
+                self.expanded.insert(row.key);
+                crate::ops::connect(connection, None, cx);
+            }
             (NodeKey::Object(_, object), RowKind::Object(kind)) if kind.is_queryable() => {
                 self.open_object(connection, object, kind, cx);
             }

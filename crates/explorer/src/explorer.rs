@@ -92,8 +92,10 @@ impl Explorer {
 
     pub(crate) fn set_expanded(&mut self, row: &Row, expand: bool, cx: &mut Context<Self>) {
         if expand {
-            if matches!(row.kind, RowKind::Object(ObjectKind::Database)) {
-                self.use_database(row.key.connection(), row.label.to_string(), cx);
+            if matches!(row.kind, RowKind::Object(ObjectKind::Database))
+                && let Some(connection) = row.key.connection()
+            {
+                self.use_database(connection, row.label.to_string(), cx);
             }
             self.expanded.insert(row.key);
         } else {
@@ -197,7 +199,10 @@ impl Explorer {
         self.selected = Some(row.key);
         window.focus(&self.focus_handle);
 
-        let connection = row.key.connection();
+        let Some(connection) = row.key.connection() else {
+            self.set_expanded(&row, !row.expanded, cx);
+            return;
+        };
         self.session
             .update(cx, |session, cx| session.activate(connection, cx));
 
@@ -208,9 +213,20 @@ impl Explorer {
             _ => None,
         };
 
+        let offline = matches!(
+            row.kind,
+            RowKind::Connection {
+                status: ConnectionStatus::Disconnected | ConnectionStatus::Failed,
+                ..
+            }
+        );
         match open {
             Some((object, kind)) if event.click_count() >= 2 => {
                 self.open_object(connection, object, kind, cx);
+            }
+            _ if offline && event.click_count() >= 2 => {
+                self.expanded.insert(row.key);
+                ops::connect(connection, None, cx);
             }
             _ if row.expandable => self.set_expanded(&row, !row.expanded, cx),
             _ => cx.notify(),
@@ -266,21 +282,21 @@ impl Explorer {
         cx.notify();
     }
 
-    fn row_target(&self, row: &Row, cx: &App) -> RowTarget {
-        let connection = row.key.connection();
+    fn row_target(&self, row: &Row, cx: &App) -> Option<RowTarget> {
+        let connection = row.key.connection()?;
         let found = self.session.read(cx).connection(connection);
-        RowTarget {
+        Some(RowTarget {
             connection,
             name: row.label.clone(),
             kind: match row.kind {
-                RowKind::Connection { .. } => None,
+                RowKind::Connection { .. } | RowKind::Others => None,
                 RowKind::Object(kind) => Some(kind),
             },
             driver: found.map_or(DriverKind::Postgres, |found| found.driver),
             environment: found.map_or(Environment::Development, |found| found.environment),
             status: found.map_or(ConnectionStatus::Disconnected, |found| found.status),
             parent: row.parent.clone(),
-        }
+        })
     }
 
     fn render_rows(&self, range: Range<usize>, cx: &mut Context<Self>) -> Vec<ListItem> {
@@ -300,9 +316,25 @@ impl Explorer {
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                 this.click_row(ix, event, window, cx)
             }))
-            .context_menu(move |menu, _, cx| row_menu(menu, &target, explorer.clone(), cx));
+            .when_some(target, |item, target| {
+                item.context_menu(move |menu, _, cx| row_menu(menu, &target, explorer.clone(), cx))
+            });
 
         match row.kind {
+            RowKind::Others => item
+                .child(
+                    Label::new(row.label.clone())
+                        .size(LabelSize::Small)
+                        .color(Color::Muted),
+                )
+                .when_some(row.detail.clone(), |item, detail| {
+                    item.end_slot(
+                        Label::new(detail)
+                            .size(LabelSize::XSmall)
+                            .color(Color::Placeholder)
+                            .mono(),
+                    )
+                }),
             RowKind::Connection {
                 driver,
                 environment,
@@ -312,7 +344,7 @@ impl Explorer {
                     status,
                     ConnectionStatus::Connected | ConnectionStatus::Connecting
                 );
-                let id = row.key.connection();
+                let id = row.key.connection().unwrap_or(ConnectionId(0));
                 item.start_slot(
                     div()
                         .when(!online, |this| this.opacity(0.45))
