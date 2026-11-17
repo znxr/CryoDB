@@ -6,6 +6,7 @@ gpui::actions!(
         NewChat,
         SendMessage,
         FocusComposer,
+        CompactChat,
     ]
 );
 

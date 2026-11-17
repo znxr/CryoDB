@@ -24,7 +24,15 @@ pub(crate) struct Usage {
     pub output: u64,
 }
 
+#[derive(Clone, PartialEq, Debug)]
+pub(crate) struct Compaction {
+    pub text: SharedString,
+    pub covered: usize,
+    pub at: i64,
+}
+
 pub(crate) struct Thread {
+    pub summary: Option<Compaction>,
     pub id: u32,
     pub key: String,
     pub title: SharedString,
@@ -51,6 +59,7 @@ impl Thread {
             title_locked: false,
             loaded: true,
             messages: Vec::new(),
+            summary: None,
         }
     }
 
@@ -70,6 +79,7 @@ impl Thread {
             title_locked: meta.title_locked,
             loaded: false,
             messages: Vec::new(),
+            summary: None,
         }
     }
 
@@ -102,10 +112,18 @@ impl Thread {
         self.messages.iter_mut().find(|message| message.id == id)
     }
 
+    pub fn summarized(&self, index: usize) -> usize {
+        self.summary
+            .as_ref()
+            .map_or(0, |summary| summary.covered)
+            .min(index)
+    }
+
     pub fn history_before(&self, index: usize) -> Vec<ai::ChatMessage> {
         self.messages
             .iter()
             .take(index)
+            .skip(self.summarized(index))
             .flat_map(|message| message.history.iter().cloned())
             .collect()
     }

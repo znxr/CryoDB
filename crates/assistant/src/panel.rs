@@ -128,6 +128,8 @@ pub struct AssistantPanel {
     pub(crate) storage: Storage,
     pub(crate) feedback: crate::feedback::FeedbackMemory,
     pub(crate) title_tasks: HashMap<u32, Task<()>>,
+    pub(crate) compact_tasks: HashMap<u32, Task<()>>,
+    pub(crate) summary_open: bool,
     user_scrolled: Rc<Cell<bool>>,
     settle: Option<Task<()>>,
     next_id: u32,
@@ -235,6 +237,8 @@ impl AssistantPanel {
             feedback: crate::feedback::FeedbackMemory::load(&storage),
             storage,
             title_tasks: HashMap::new(),
+            compact_tasks: HashMap::new(),
+            summary_open: false,
             user_scrolled,
             settle: None,
             next_id: next_id + 100,
@@ -274,6 +278,7 @@ impl AssistantPanel {
             eprintln!("cryo: {issue}");
         }
         let mut next = self.next_id;
+        let summary = loaded.value.summary();
         let messages = loaded.value.into_messages(|| {
             next += 1;
             next
@@ -281,6 +286,7 @@ impl AssistantPanel {
         self.next_id = next;
         if let Some(thread) = self.threads.get_mut(index) {
             thread.messages = messages;
+            thread.summary = summary;
             thread.loaded = true;
         }
     }
@@ -293,7 +299,7 @@ impl AssistantPanel {
             return;
         }
         let meta = thread.meta();
-        let body = StoredConversation::from_messages(&thread.messages);
+        let body = StoredConversation::from_thread(&thread.messages, thread.summary.as_ref());
         let storage = self.storage.clone();
         cx.background_spawn(async move {
             if let Err(error) = storage.save_conversation(&meta, &body) {

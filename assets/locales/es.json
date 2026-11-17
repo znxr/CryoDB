@@ -1885,5 +1885,17 @@
  "This result does not have the columns of the key, so it cannot be edited.": "Este resultado no tiene las columnas de la clave, así que no se puede editar.",
  "Other connections": "Otras conexiones",
  "Search connections and commands…": "Buscar conexiones y comandos…",
- "Go to a connection or command…": "Ir a una conexión o comando…"
+ "Go to a connection or command…": "Ir a una conexión o comando…",
+ "Summarizing earlier messages…": "Resumiendo los mensajes anteriores…",
+ "Nothing to compact yet": "Aún no hay nada que compactar",
+ "Cryo AI keeps the last two exchanges as they are; this chat has nothing older.": "Cryo AI conserva tal cual los dos últimos intercambios; este chat no tiene nada más antiguo.",
+ "Chat compacted": "Chat compactado",
+ "{} earlier messages are now a summary.": "{} mensajes anteriores ahora son un resumen.",
+ "The chat could not be compacted": "No se pudo compactar el chat",
+ "The model did not return a summary. Nothing changed.": "El modelo no devolvió un resumen. No cambió nada.",
+ "{} earlier messages summarized": "{} mensajes anteriores resumidos",
+ "What the model keeps from the messages above": "Lo que el modelo conserva de los mensajes de arriba",
+ "Summarize long chats": "Resumir chats largos",
+ "When a chat gets long, Cryo AI replaces its older messages with a summary so the model keeps the thread. You still see every message.": "Cuando un chat se alarga, Cryo AI sustituye los mensajes antiguos por un resumen para que el modelo no pierda el hilo. Tú sigues viendo todos los mensajes.",
+ "Compact this Cryo AI chat": "Compactar este chat de Cryo AI"
 }

@@ -1,5 +1,6 @@
 mod agent;
 mod apptools;
+mod compact;
 mod composer;
 mod context;
 mod dbtools;
@@ -64,6 +65,16 @@ pub fn init(cx: &mut App) {
                     panel.update(cx, |panel, cx| panel.new_chat(window, cx));
                 }
             })
+            .register_action(
+                |workspace, _: &actions::assistant::CompactChat, window, cx| {
+                    if ai_off(cx) {
+                        return;
+                    }
+                    if let Some(panel) = workspace.activate_panel::<AssistantPanel>(window, cx) {
+                        panel.update(cx, |panel, cx| panel.compact_now(cx));
+                    }
+                },
+            )
             .register_action(|workspace, action: &Ask, window, cx| {
                 if ai_off(cx) {
                     return;

@@ -30,7 +30,6 @@ use crate::{
 
 const MAX_STEPS: usize = 16;
 const HISTORY_TOKENS: usize = 48_000;
-const LOCAL_HISTORY_FLOOR: usize = 2_000;
 const SCHEMA_CHARS: usize = 8_000;
 const MAX_CONTEXT_TABLES: usize = 6;
 const FILE_CHARS: usize = 24_000;
@@ -292,7 +291,33 @@ impl AssistantPanel {
         if !structures.is_empty() {
             run.status = Some(SharedString::from(t("Reading attached tables…")));
         }
+        let compaction = self
+            .threads
+            .iter()
+            .find(|thread| thread.id == thread_id)
+            .filter(|_| assistant.auto_compact)
+            .and_then(|thread| {
+                let upto = thread.message_index(message_id)?;
+                let local = crate::compact::is_local(&config);
+                let budget = crate::compact::history_budget(
+                    &config,
+                    crate::compact::LOCAL_FIXED_TOKENS,
+                    HISTORY_TOKENS,
+                );
+                crate::compact::plan(thread, upto, budget, false, local)
+            })
+            .map(|plan| (crate::compact::summarize(&config, &plan), plan.cut));
+        if compaction.is_some() {
+            run.status = Some(SharedString::from(t("Summarizing earlier messages…")));
+        }
         let prep = cx.spawn(async move |this, cx| {
+            if let Some((receiver, cut)) = compaction {
+                let text = receiver.await.unwrap_or_default();
+                this.update(cx, |this, cx| {
+                    this.apply_summary(thread_id, cut, text, false, cx);
+                })
+                .ok();
+            }
             let mut described = Vec::new();
             for task in structures {
                 if let Ok(structure) = task.await {
@@ -452,11 +477,25 @@ impl AssistantPanel {
             writes: !read_only,
             approve_writes: assistant.require_approval_for_writes || production,
         };
-        let specs = if tools_on {
+        let local = crate::compact::is_local(&config);
+        let mut specs = if tools_on {
             tools::specs(&self.enabled_tools, &policy)
         } else {
             Vec::new()
         };
+        if local {
+            crate::compact::light_tools(&mut specs);
+        }
+        let history = if local {
+            ai::shrink_tool_results(history, 2, crate::compact::LOCAL_RESULT_CHARS)
+        } else {
+            history
+        };
+        let summary = thread
+            .summary
+            .as_ref()
+            .filter(|summary| summary.covered <= index && summary.covered > 0)
+            .map(|summary| summary.text.to_string());
         let writes = specs.iter().any(|spec| {
             tool_info(&spec.name).is_some_and(|tool| tool.category == ToolCategory::Write)
         });
@@ -467,7 +506,17 @@ impl AssistantPanel {
             writes,
             cx,
         );
-        let system = ai::build_system_prompt(&prompt);
+        let mut prompt = prompt;
+        if local {
+            prompt.max_schema_chars = crate::compact::LOCAL_SCHEMA_CHARS;
+        }
+        let mut system = ai::build_system_prompt(&prompt);
+        if let Some(summary) = summary {
+            system.push_str(
+                "\n\n## Earlier in this conversation\nThe first part of this chat was summarized to save space. Treat it as what was said before:\n",
+            );
+            system.push_str(&summary);
+        }
         let protected: std::collections::HashSet<String> = Session::global(cx)
             .read(cx)
             .connections()
@@ -482,14 +531,11 @@ impl AssistantPanel {
             .collect();
         let (executor, mut requests) =
             ChannelExecutor::new(policy.approve_writes, protected, connection.is_none());
-        let history_tokens = if config.provider == ai::Provider::Ollama {
-            let fixed = ai::estimate_request_tokens(&system, &[], &specs);
-            (ai::OLLAMA_MAX_CONTEXT * 2 / 3)
-                .saturating_sub(fixed + config.max_output_tokens as usize)
-                .max(LOCAL_HISTORY_FLOOR)
-        } else {
-            HISTORY_TOKENS
-        };
+        let history_tokens = crate::compact::history_budget(
+            &config,
+            ai::estimate_request_tokens(&system, &[], &specs),
+            HISTORY_TOKENS,
+        );
         let agent = AgentConfig {
             max_steps: MAX_STEPS,
             history_token_budget: Some(history_tokens),

@@ -96,6 +96,7 @@ impl From<&Settings> for StoredSettings {
                 share_rows: assistant.share_rows,
                 temperature: assistant.temperature,
                 learn_from_feedback: assistant.learn_from_feedback,
+                auto_compact: assistant.auto_compact,
             },
         }
     }
@@ -174,6 +175,7 @@ impl From<StoredSettings> for Settings {
                 share_schema: assistant.share_schema,
                 share_rows: assistant.share_rows,
                 learn_from_feedback: assistant.learn_from_feedback,
+                auto_compact: assistant.auto_compact,
                 temperature: if assistant.temperature.is_finite() {
                     assistant.temperature.clamp(0.0, 2.0)
                 } else {

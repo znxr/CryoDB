@@ -2,6 +2,7 @@ mod agent;
 mod assist;
 mod cancel;
 mod cli;
+mod compact;
 mod complete;
 mod config;
 mod db_tools;
@@ -38,6 +39,7 @@ pub use assist::{
 };
 pub use cancel::CancelToken;
 pub use cli::{CliAgent, CliConfig, CliProbe, detect_clis, find_binary, probe_cli};
+pub use compact::{SUMMARY_PROMPT, digest, shrink_tool_results, transcript};
 pub use complete::{complete_text, complete_text_with, stream_chat, stream_chat_with};
 pub use config::{
     AiConfig, DEFAULT_IDLE_TIMEOUT_SECS, DEFAULT_MAX_OUTPUT_TOKENS, DEFAULT_MAX_RETRIES, Provider,

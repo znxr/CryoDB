@@ -257,10 +257,23 @@ impl Render for Welcome {
             .id("welcome")
             .track_focus(&self.focus_handle)
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
-                if event.keystroke.key == "escape" {
-                    cx.stop_propagation();
-                    this.finish(cx);
+                match event.keystroke.key.as_str() {
+                    "escape" => this.finish(cx),
+                    "enter" | "right" => match this.step {
+                        Step::Welcome => this.step = Step::Appearance,
+                        Step::Appearance => this.step = Step::Start,
+                        Step::Start => this.finish(cx),
+                    },
+                    "left" | "backspace" => {
+                        this.step = match this.step {
+                            Step::Start => Step::Appearance,
+                            _ => Step::Welcome,
+                        }
+                    }
+                    _ => return,
                 }
+                cx.stop_propagation();
+                cx.notify();
             }))
             .w(px(WIDTH))
             .max_w_full()

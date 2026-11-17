@@ -1885,5 +1885,17 @@
  "This result does not have the columns of the key, so it cannot be edited.": "この結果にはキーの列がないため、編集できません。",
  "Other connections": "その他の接続",
  "Search connections and commands…": "接続とコマンドを検索…",
- "Go to a connection or command…": "接続またはコマンドへ移動…"
+ "Go to a connection or command…": "接続またはコマンドへ移動…",
+ "Summarizing earlier messages…": "以前のメッセージを要約中…",
+ "Nothing to compact yet": "まだ圧縮するものはありません",
+ "Cryo AI keeps the last two exchanges as they are; this chat has nothing older.": "Cryo AI は直近 2 回のやり取りをそのまま保持します。このチャットにはそれより古いものがありません。",
+ "Chat compacted": "チャットを圧縮しました",
+ "{} earlier messages are now a summary.": "以前のメッセージ {} 件を要約にまとめました。",
+ "The chat could not be compacted": "チャットを圧縮できませんでした",
+ "The model did not return a summary. Nothing changed.": "モデルが要約を返しませんでした。変更はありません。",
+ "{} earlier messages summarized": "以前のメッセージ {} 件を要約済み",
+ "What the model keeps from the messages above": "上のメッセージからモデルが保持している内容",
+ "Summarize long chats": "長いチャットを要約",
+ "When a chat gets long, Cryo AI replaces its older messages with a summary so the model keeps the thread. You still see every message.": "チャットが長くなると、Cryo AI は古いメッセージを要約に置き換え、モデルが流れを見失わないようにします。すべてのメッセージは引き続き表示されます。",
+ "Compact this Cryo AI chat": "この Cryo AI チャットを圧縮"
 }

@@ -173,6 +173,11 @@ impl AssistantPanel {
         };
         let thread_id = thread.id;
         thread.messages.remove(index);
+        if let Some(summary) = thread.summary.as_mut()
+            && index < summary.covered
+        {
+            summary.covered -= 1;
+        }
         self.list.splice(index..index + 1, 0);
         self.persist(thread_id, cx);
         cx.notify();

@@ -45,7 +45,7 @@ fn group(section: Section, mut entries: Vec<PaletteEntry>, cap: Option<(usize, M
     }
 }
 
-const GATE_COMMANDS: [&str; 9] = [
+const GATE_COMMANDS: [&str; 10] = [
     "New connection",
     "Open settings",
     "Toggle sidebar",
@@ -54,6 +54,7 @@ const GATE_COMMANDS: [&str; 9] = [
     "Import settings from a file",
     "Export settings to a file",
     "What's new in Cryo",
+    "Welcome tour",
     "Quit Cryo",
 ];
 

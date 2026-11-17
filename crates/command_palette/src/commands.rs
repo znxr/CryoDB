@@ -98,6 +98,12 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::BackupDatabase { connection: None }),
     },
     CommandSpec {
+        title: "Compact this Cryo AI chat",
+        icon: IconName::Sparkles,
+        keywords: "assistant ai summarize summary context shorten compress memory",
+        build: || Box::new(assistant::CompactChat),
+    },
+    CommandSpec {
         title: "Open settings",
         icon: IconName::Settings,
         keywords: "preferences config theme",

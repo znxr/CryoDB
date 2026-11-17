@@ -94,6 +94,16 @@ struct StoredMessage {
 #[serde(default)]
 pub(crate) struct StoredConversation {
     messages: Vec<StoredMessage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    summary: Option<StoredSummary>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct StoredSummary {
+    text: String,
+    covered: usize,
+    #[serde(default)]
+    at: i64,
 }
 
 fn output_out(output: &ToolOutput) -> StoredOutput {
@@ -238,8 +248,27 @@ fn part_in(part: StoredPart, next_id: &mut impl FnMut() -> u32) -> Part {
 }
 
 impl StoredConversation {
-    pub(crate) fn from_messages(messages: &[Message]) -> Self {
+    pub(crate) fn summary(&self) -> Option<crate::thread::Compaction> {
+        let summary = self.summary.as_ref()?;
+        (summary.covered <= self.messages.len() && !summary.text.trim().is_empty()).then(|| {
+            crate::thread::Compaction {
+                text: summary.text.clone().into(),
+                covered: summary.covered,
+                at: summary.at,
+            }
+        })
+    }
+
+    pub(crate) fn from_thread(
+        messages: &[Message],
+        summary: Option<&crate::thread::Compaction>,
+    ) -> Self {
         Self {
+            summary: summary.map(|summary| StoredSummary {
+                text: summary.text.to_string(),
+                covered: summary.covered,
+                at: summary.at,
+            }),
             messages: messages
                 .iter()
                 .map(|message| StoredMessage {

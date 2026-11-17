@@ -84,6 +84,11 @@ impl AssistantPanel {
             ChatRole::User => self.render_user(message, &pcx, cx).into_any_element(),
             ChatRole::Assistant => self.render_assistant(message, &pcx, cx).into_any_element(),
         };
+        let divider = self
+            .active_thread()
+            .and_then(|thread| thread.summary.as_ref())
+            .filter(|summary| summary.covered == ix && ix > 0)
+            .map(|summary| self.render_summary_divider(ix, summary, cx));
         h_flex()
             .w_full()
             .justify_center()
@@ -91,11 +96,100 @@ impl AssistantPanel {
             .pt_3()
             .when(last, |this| this.pb_4())
             .child(
-                div()
+                v_flex()
                     .w_full()
+                    .gap_3()
                     .when(zoomed, |this| this.max_w(COLUMN_WIDTH))
+                    .children(divider)
                     .child(inner),
             )
+            .into_any_element()
+    }
+
+    fn render_summary_divider(
+        &self,
+        ix: usize,
+        summary: &crate::thread::Compaction,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let colors = cx.theme().colors;
+        let open = self.summary_open;
+        let line = || div().flex_1().h(px(1.)).bg(colors.border_variant);
+        v_flex()
+            .w_full()
+            .gap_2()
+            .py_1()
+            .child(
+                h_flex()
+                    .w_full()
+                    .gap_2()
+                    .child(line())
+                    .child(
+                        h_flex()
+                            .id("summary-divider")
+                            .gap_1p5()
+                            .px_2()
+                            .py_0p5()
+                            .rounded_md()
+                            .cursor_pointer()
+                            .hover(|style| style.bg(colors.element_hover))
+                            .child(
+                                Icon::new(IconName::Sparkles)
+                                    .size(IconSize::XSmall)
+                                    .color(Color::Accent),
+                            )
+                            .child(
+                                Label::new(ui::tf(
+                                    "{} earlier messages summarized",
+                                    &[&summary.covered],
+                                ))
+                                .size(LabelSize::XSmall)
+                                .color(Color::Muted),
+                            )
+                            .child(
+                                Icon::new(if open {
+                                    IconName::ChevronUp
+                                } else {
+                                    IconName::ChevronDown
+                                })
+                                .size(IconSize::XSmall)
+                                .color(Color::Placeholder),
+                            )
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.summary_open = !this.summary_open;
+                                this.list.splice(ix..ix + 1, 1);
+                                cx.notify();
+                            })),
+                    )
+                    .child(line()),
+            )
+            .when(open, |this| {
+                this.child(
+                    v_flex()
+                        .w_full()
+                        .gap_1()
+                        .p_3()
+                        .rounded_lg()
+                        .border_1()
+                        .border_color(colors.border_variant)
+                        .bg(colors.surface)
+                        .child(
+                            Label::new(t("What the model keeps from the messages above"))
+                                .size(LabelSize::XSmall)
+                                .color(Color::Placeholder),
+                        )
+                        .child(
+                            div()
+                                .w_full()
+                                .text_size(rems_from_px(12.5))
+                                .text_color(colors.text_muted)
+                                .child(crate::markdown::render_blocks(
+                                    &crate::markdown::parse(&summary.text),
+                                    cx,
+                                )),
+                        ),
+                )
+            })
             .into_any_element()
     }
 

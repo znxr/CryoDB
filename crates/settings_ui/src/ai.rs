@@ -707,6 +707,15 @@ fn behaviour_rows(assistant: &AssistantSettings) -> Vec<SettingRow> {
             s.assistant.learn_from_feedback = AssistantSettings::default().learn_from_feedback
         }),
         SettingRow::new(
+            "assistant.auto_compact",
+            t("Summarize long chats"),
+            t("When a chat gets long, Cryo AI replaces its older messages with a summary so the model keeps the thread. You still see every message."),
+            switch("auto-compact", assistant.auto_compact, |s| {
+                s.assistant.auto_compact = !s.assistant.auto_compact
+            }),
+        )
+        .reset(|s| s.assistant.auto_compact = AssistantSettings::default().auto_compact),
+        SettingRow::new(
             "assistant.allow_tools",
             t("Allow tools"),
             t("Let Cryo AI inspect schemas and run read-only queries on the active connection."),
