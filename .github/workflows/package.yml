@@ -64,6 +64,18 @@ jobs:
           screencapture -x dist/dmg-window.png
           hdiutil detach /Volumes/Cryo -force || true
 
+      - name: Record installing and opening Cryo
+        if: contains(github.ref_name, 'video')
+        continue-on-error: true
+        run: packaging/macos/demo-recording.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: contains(github.ref_name, 'video')
+        continue-on-error: true
+        with:
+          name: cryo-macos-demo-frames
+          path: dist/demo-frames/*.jpg
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: cryo-macos

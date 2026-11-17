@@ -282,6 +282,13 @@ impl ConnectScreen {
     }
 
     fn focus_initial(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let covered = self
+            .workspace
+            .upgrade()
+            .is_some_and(|workspace| workspace.read(cx).has_active_modal());
+        if covered {
+            return;
+        }
         let field = if self.selected.is_some()
             && self.form.auth.uses_secret()
             && self.card_fields().contains(&Field::Password)

@@ -63,9 +63,16 @@ impl Workspace {
         let Some(modal) = self.modal.take() else {
             return false;
         };
-        match modal.previous_focus {
-            Some(previous) => window.focus(&previous),
-            None => window.focus(&self.focus_handle),
+        let gate = self
+            .gate
+            .as_ref()
+            .filter(|gate| !gate.shows_pane)
+            .map(|gate| gate.focus.clone());
+        match (modal.previous_focus, gate) {
+            (Some(previous), Some(gate)) if previous == self.focus_handle => window.focus(&gate),
+            (None, Some(gate)) => window.focus(&gate),
+            (Some(previous), _) => window.focus(&previous),
+            (None, None) => window.focus(&self.focus_handle),
         }
         cx.notify();
         true
