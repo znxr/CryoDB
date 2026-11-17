@@ -98,6 +98,12 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::BackupDatabase { connection: None }),
     },
     CommandSpec {
+        title: "Open settings",
+        icon: IconName::Settings,
+        keywords: "preferences config theme",
+        build: || Box::new(ws::OpenSettings),
+    },
+    CommandSpec {
         title: "Import connections from DBeaver, DataGrip or TablePlus",
         icon: IconName::Upload,
         keywords: "migrate other client data sources jetbrains dbeaver tableplus datagrip",
@@ -173,12 +179,6 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         icon: IconName::MessageSquarePlus,
         keywords: "assistant ai conversation",
         build: || Box::new(assistant::NewChat),
-    },
-    CommandSpec {
-        title: "Open settings",
-        icon: IconName::Settings,
-        keywords: "preferences config theme",
-        build: || Box::new(ws::OpenSettings),
     },
     CommandSpec {
         title: "Open console",

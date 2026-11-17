@@ -257,6 +257,10 @@ impl QueryItem {
 }
 
 impl Item for QueryItem {
+    fn runs_queries(&self, _cx: &App) -> bool {
+        true
+    }
+
     fn tab_content(&self, cx: &App) -> TabContent {
         let doc = &self.document.doc;
         let (icon, color) = domain_ui::document_icon(doc.kind);

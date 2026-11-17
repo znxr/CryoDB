@@ -375,19 +375,27 @@ fn find_in(objects: &[SchemaObject], id: ObjectId) -> Option<&SchemaObject> {
     })
 }
 
-pub(crate) fn default_expanded(connections: &[Connection]) -> HashSet<NodeKey> {
-    let mut expanded = HashSet::new();
-    let Some(first) = connections.first() else {
-        return expanded;
-    };
-    expanded.insert(NodeKey::Connection(first.id));
-    let mut level = first.objects.first();
+pub(crate) fn expand_into(connection: &Connection, expanded: &mut HashSet<NodeKey>) {
+    expanded.insert(NodeKey::Connection(connection.id));
+    let current = connection.database.as_deref();
+    let mut level = connection
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Database && Some(&*object.name) == current)
+        .or_else(|| connection.objects.first());
     while let Some(object) = level {
-        if object.kind == ObjectKind::Table {
+        if matches!(object.kind, ObjectKind::Table | ObjectKind::Key) {
             break;
         }
-        expanded.insert(NodeKey::Object(first.id, object.id));
+        expanded.insert(NodeKey::Object(connection.id, object.id));
         level = object.children.first();
+    }
+}
+
+pub(crate) fn default_expanded(connections: &[Connection]) -> HashSet<NodeKey> {
+    let mut expanded = HashSet::new();
+    if let Some(first) = connections.first() {
+        expand_into(first, &mut expanded);
     }
     expanded
 }

@@ -25,7 +25,7 @@ impl Workspace {
             .child(Label::new(t("Cryo")).semibold())
     }
 
-    fn render_search(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+    fn render_search(&self, gated: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let colors = cx.theme().colors;
         let palette_key = ui::action_key(&ToggleCommandPalette, cx);
         h_flex()
@@ -50,10 +50,14 @@ impl Workspace {
             )
             .child(
                 div().flex_1().min_w_0().overflow_hidden().child(
-                    Label::new(t("Go to a table, query or command…"))
-                        .size(LabelSize::Small)
-                        .color(Color::Placeholder)
-                        .truncate(),
+                    Label::new(if gated {
+                        t("Go to a connection or command…")
+                    } else {
+                        t("Go to a table, query or command…")
+                    })
+                    .size(LabelSize::Small)
+                    .color(Color::Placeholder)
+                    .truncate(),
                 ),
             )
             .children(palette_key.map(Kbd::new))
@@ -200,7 +204,7 @@ impl Workspace {
                     .gap_3()
                     .child(self.render_brand()),
             )
-            .when(!gated, |this| this.child(self.render_search(cx)))
+            .child(self.render_search(gated, cx))
             .child(
                 h_flex()
                     .flex_1()

@@ -80,6 +80,14 @@ pub(crate) struct PaletteEntry {
 }
 
 impl PaletteEntry {
+    pub(crate) fn section_origin(&self) -> Option<bool> {
+        match self.kind {
+            EntryKind::Command => None,
+            EntryKind::Connection { .. } => Some(true),
+            _ => Some(false),
+        }
+    }
+
     pub(crate) fn in_section(&self, section: Section) -> Self {
         let mut entry = self.clone();
         entry.section = section;
@@ -125,8 +133,14 @@ pub(crate) fn match_fields(
     if let Some(range) = find_ci(title, query) {
         return Some(Some(range));
     }
-    extra
-        .iter()
-        .any(|field| find_ci(field, query).is_some())
+    let plain = |text: &str| text.to_lowercase().replace(['\'', '\u{2019}'], "");
+    let mut haystack = plain(title);
+    for field in extra {
+        haystack.push(' ');
+        haystack.push_str(&plain(field));
+    }
+    plain(query)
+        .split_whitespace()
+        .all(|word| haystack.contains(word))
         .then_some(None)
 }

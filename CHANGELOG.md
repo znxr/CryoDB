@@ -26,6 +26,8 @@ the commit log.
 - Server activity: see every session, what it runs, how long and who blocks whom, then cancel the query or close the session (PostgreSQL, MySQL, MariaDB, SQL Server, ClickHouse).
 - Back up PostgreSQL, MySQL, MariaDB and SQLite databases to a file with the engine's own tools, and restore PostgreSQL archives in one transaction.
 - Restore plain SQL dumps from pg_dump, mysqldump and mariadb-dump with "Run SQL file", including COPY data, routines and triggers.
+- The command palette (Ctrl+K) works on the connection screen too, and only offers what can run from where you are. Picking a closed connection connects to it.
+- Local models through Ollama keep the whole conversation: Cryo now sizes the context window to the chat.
 - The explorer keeps open connections on top and folds the rest under "Other connections". Double-click or Enter connects, and Connect comes first in the menu.
 - Redis: open a key and edit it in the grid (hash fields, list items, set and sorted-set members, string values). Transactions work on Redis Cluster. Checked on Redis 6 to 8 and Valkey 8.
 - Query plans show as a tree with rows, cost and the costliest step marked.

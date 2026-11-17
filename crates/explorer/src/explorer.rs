@@ -22,6 +22,7 @@ fn row_height(cx: &App) -> Rems {
 pub struct Explorer {
     pub(crate) session: Entity<Session>,
     pub(crate) expanded: HashSet<NodeKey>,
+    opened: HashSet<ConnectionId>,
     pub(crate) selected: Option<NodeKey>,
     pub(crate) rows: Rc<[Row]>,
     pub(crate) options: TreeOptions,
@@ -62,6 +63,7 @@ impl Explorer {
         let mut this = Self {
             session,
             expanded,
+            opened: HashSet::new(),
             selected: None,
             rows: Rc::from([]),
             options: TreeOptions::default(),
@@ -78,6 +80,14 @@ impl Explorer {
 
     pub(crate) fn rebuild(&mut self, cx: &mut Context<Self>) {
         let session = self.session.read(cx);
+        for connection in session.connections() {
+            let open = connection.status == ConnectionStatus::Connected;
+            if !open {
+                self.opened.remove(&connection.id);
+            } else if !connection.objects.is_empty() && self.opened.insert(connection.id) {
+                tree::expand_into(connection, &mut self.expanded);
+            }
+        }
         let rows = tree::flatten(session.connections(), &self.expanded, &self.options);
         self.matches = if self.options.query.is_empty() {
             0

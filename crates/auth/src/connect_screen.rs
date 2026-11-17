@@ -522,6 +522,11 @@ impl Render for ConnectScreen {
             .on_action(
                 cx.listener(|this, _: &NewConnection, window, cx| this.new_draft(window, cx)),
             )
+            .on_action(cx.listener(
+                |this, action: &actions::workspace::ActivateConnection, window, cx| {
+                    this.connect_to(action.connection, None, window, cx)
+                },
+            ))
             .on_action(cx.listener(|this, _: &SelectNextConnection, window, cx| {
                 this.select_relative(1, window, cx)
             }))

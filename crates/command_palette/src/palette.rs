@@ -16,6 +16,17 @@ use crate::{
     sources::{self, Group},
 };
 
+const STAYS_FULL_SCREEN: [&str; 8] = [
+    "Toggle notifications",
+    "What's new in Cryo",
+    "Welcome tour",
+    "Quit Cryo",
+    "Export settings to a file",
+    "Import settings from a file",
+    "Import connections from DBeaver, DataGrip or TablePlus",
+    "Import connections from a file",
+];
+
 #[derive(Clone, Copy)]
 pub(crate) enum Row {
     Header {
@@ -29,7 +40,9 @@ pub(crate) enum Row {
 pub struct CommandPalette {
     pub(crate) input: Entity<TextInput>,
     workspace: WeakEntity<Workspace>,
+    pub(crate) gated: bool,
     commands: Rc<[PaletteEntry]>,
+    available: Rc<[bool]>,
     pub(crate) entries: Rc<[PaletteEntry]>,
     pub(crate) rows: Rc<[Row]>,
     entry_rows: Vec<usize>,
@@ -51,15 +64,29 @@ impl Focusable for CommandPalette {
 impl CommandPalette {
     pub fn new(
         workspace: WeakEntity<Workspace>,
+        scope: crate::Scope,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let gated = scope.gated;
         let previous_focus = window.focused(cx);
         let commands: Rc<[PaletteEntry]> =
             commands::command_entries(window, previous_focus.as_ref()).into();
+        let available: Rc<[bool]> = commands
+            .iter()
+            .map(|entry| {
+                scope.allows(&entry.key)
+                    && (window.is_action_available(&*entry.action, cx)
+                        || cx.is_action_available(&*entry.action))
+            })
+            .collect();
         let input = cx.new(|cx| {
             TextInput::new(cx)
-                .placeholder(t("Search commands, connections, tables, queries…"))
+                .placeholder(if gated {
+                    t("Search connections and commands…")
+                } else {
+                    t("Search commands, connections, tables, queries…")
+                })
                 .icon(IconName::Search)
                 .borderless()
         });
@@ -71,7 +98,9 @@ impl CommandPalette {
         let mut palette = Self {
             input,
             workspace,
+            gated,
             commands,
+            available,
             entries: Rc::from(Vec::new()),
             rows: Rc::from(Vec::new()),
             entry_rows: Vec::new(),
@@ -87,8 +116,12 @@ impl CommandPalette {
 
     pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         let text = self.input.read(cx).text().to_string();
-        let (mode, query) = Mode::parse(&text);
-        let groups = sources::collect(mode, query, &self.commands, cx);
+        let (mode, query) = if self.gated {
+            (Mode::All, text.as_str())
+        } else {
+            Mode::parse(&text)
+        };
+        let groups = sources::collect(mode, query, &self.commands, &self.available, self.gated, cx);
         self.mode = mode;
         self.query = SharedString::from(query.trim().to_string());
         self.rebuild(groups);
@@ -215,6 +248,21 @@ impl CommandPalette {
         };
         recent::record(entry, cx);
         let action = entry.action.clone();
+        let leaves_full_screen = match entry.kind {
+            crate::entry::EntryKind::Connection { .. } => false,
+            crate::entry::EntryKind::Command => {
+                !action.name().starts_with("assistant::")
+                    && !STAYS_FULL_SCREEN.contains(&entry.key.as_ref())
+            }
+            _ => true,
+        };
+        if leaves_full_screen && let Some(workspace) = self.workspace.upgrade() {
+            workspace.update(cx, |workspace, cx| {
+                if workspace.exit_zoom() {
+                    cx.notify();
+                }
+            });
+        }
         self.run(&*action, window, cx);
     }
 

@@ -49,6 +49,8 @@ pub(crate) trait StreamParser: Send {
     fn finish(&mut self) -> Vec<ProviderEvent>;
 }
 
+pub use ollama::OLLAMA_MAX_CONTEXT;
+
 pub(crate) struct Prompt<'a> {
     pub(crate) system: &'a str,
     pub(crate) messages: &'a [ChatMessage],

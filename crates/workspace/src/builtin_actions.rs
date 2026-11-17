@@ -63,5 +63,36 @@ pub(crate) fn register(workspace: &mut Workspace) {
                     window.focus(&item.focus_handle(cx));
                 }
             }
+            if !connected && workspace.is_gated() {
+                cx.propagate();
+            }
+            if !connected && !workspace.is_gated() {
+                let session = workspace.session.clone();
+                let task = session.update(cx, |session, cx| session.connect(connection, None, cx));
+                cx.spawn(async move |_, cx| {
+                    let result = task.await;
+                    cx.update(|cx| match result {
+                        Ok(()) => {
+                            session.update(cx, |session, cx| session.activate(connection, cx))
+                        }
+                        Err(error) if error.is_cancelled() => {}
+                        Err(error) => {
+                            let name = session
+                                .read(cx)
+                                .connection(connection)
+                                .map(|found| found.name.to_string())
+                                .unwrap_or_default();
+                            session::notify(
+                                cx,
+                                domain::NotificationLevel::Error,
+                                ui::tf("Couldn't connect to {}", &[&name]),
+                                error.to_string(),
+                            );
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
+            }
         });
 }

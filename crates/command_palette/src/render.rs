@@ -329,7 +329,9 @@ impl CommandPalette {
                     .child(key_hint("Enter", "open"))
                     .child(key_hint("Esc", "close")),
             )
-            .child(h_flex().gap_0p5().children(legend))
+            .when(!self.gated, |this| {
+                this.child(h_flex().gap_0p5().children(legend))
+            })
             .into_any_element()
     }
 }

@@ -14,6 +14,17 @@ use crate::event::StopReason;
 use crate::message::{ContentBlock, Role};
 use crate::reasoning::ReasoningSplitter;
 
+pub const OLLAMA_MAX_CONTEXT: usize = 32_768;
+const CONTEXT_STEPS: [usize; 3] = [8_192, 16_384, OLLAMA_MAX_CONTEXT];
+
+pub(crate) fn context_size(prompt_tokens: usize, output_tokens: usize) -> usize {
+    let needed = prompt_tokens + prompt_tokens / 2 + output_tokens;
+    CONTEXT_STEPS
+        .into_iter()
+        .find(|step| *step >= needed)
+        .unwrap_or(OLLAMA_MAX_CONTEXT)
+}
+
 pub(super) fn body(config: &AiConfig, prompt: &Prompt<'_>) -> Value {
     let mut body = Map::new();
     body.insert(String::from("model"), json!(config.model.trim()));
@@ -25,6 +36,15 @@ pub(super) fn body(config: &AiConfig, prompt: &Prompt<'_>) -> Value {
     body.insert(String::from("think"), json!(config.reasoning.is_enabled()));
     let mut options = Map::new();
     options.insert(String::from("num_predict"), json!(config.max_output_tokens));
+    let prompt_tokens =
+        crate::tokens::estimate_request_tokens(prompt.system, prompt.messages, prompt.tools);
+    options.insert(
+        String::from("num_ctx"),
+        json!(context_size(
+            prompt_tokens,
+            config.max_output_tokens as usize
+        )),
+    );
     if let Some(temperature) = config.temperature {
         options.insert(String::from("temperature"), json!(temperature));
     }
@@ -298,8 +318,17 @@ mod tests {
                 "stream": true,
                 "tools": [{"type": "function", "function": {"name": "list_tables", "description": "List", "parameters": {"type": "object"}}}],
                 "think": true,
-                "options": {"num_predict": 4096}
+                "options": {"num_predict": 4096, "num_ctx": 8192}
             })
         );
+    }
+
+    #[test]
+    fn the_context_window_grows_with_the_conversation() {
+        assert_eq!(context_size(100, 4096), 8_192);
+        assert_eq!(context_size(3_400, 4096), 16_384);
+        assert_eq!(context_size(8_000, 4096), 16_384);
+        assert_eq!(context_size(12_000, 4096), 32_768);
+        assert_eq!(context_size(90_000, 4096), OLLAMA_MAX_CONTEXT);
     }
 }

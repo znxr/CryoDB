@@ -30,6 +30,7 @@ use crate::{
 
 const MAX_STEPS: usize = 16;
 const HISTORY_TOKENS: usize = 48_000;
+const LOCAL_HISTORY_FLOOR: usize = 2_000;
 const SCHEMA_CHARS: usize = 8_000;
 const MAX_CONTEXT_TABLES: usize = 6;
 const FILE_CHARS: usize = 24_000;
@@ -481,9 +482,17 @@ impl AssistantPanel {
             .collect();
         let (executor, mut requests) =
             ChannelExecutor::new(policy.approve_writes, protected, connection.is_none());
+        let history_tokens = if config.provider == ai::Provider::Ollama {
+            let fixed = ai::estimate_request_tokens(&system, &[], &specs);
+            (ai::OLLAMA_MAX_CONTEXT * 2 / 3)
+                .saturating_sub(fixed + config.max_output_tokens as usize)
+                .max(LOCAL_HISTORY_FLOOR)
+        } else {
+            HISTORY_TOKENS
+        };
         let agent = AgentConfig {
             max_steps: MAX_STEPS,
-            history_token_budget: Some(HISTORY_TOKENS),
+            history_token_budget: Some(history_tokens),
             ..AgentConfig::from(config)
         };
         let AgentRun { handle, events } = ai::run_agent(agent, system, history, specs, executor);

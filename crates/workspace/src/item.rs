@@ -117,6 +117,10 @@ pub trait Item: Render + Focusable + EventEmitter<ItemEvent> {
         false
     }
 
+    fn runs_queries(&self, _cx: &App) -> bool {
+        false
+    }
+
     fn rename(&mut self, _title: SharedString, _cx: &mut gpui::Context<Self>) {}
 }
 
@@ -128,6 +132,7 @@ pub trait ItemHandle: 'static {
     fn connection(&self, cx: &App) -> Option<ConnectionId>;
     fn status(&self, cx: &App) -> ItemStatus;
     fn can_rename(&self, cx: &App) -> bool;
+    fn runs_queries(&self, cx: &App) -> bool;
     fn rename(&self, title: SharedString, cx: &mut App);
     fn focus_handle(&self, cx: &App) -> FocusHandle;
     fn boxed_clone(&self) -> Box<dyn ItemHandle>;
@@ -160,6 +165,10 @@ impl<T: Item> ItemHandle for Entity<T> {
 
     fn can_rename(&self, cx: &App) -> bool {
         self.read(cx).can_rename(cx)
+    }
+
+    fn runs_queries(&self, cx: &App) -> bool {
+        self.read(cx).runs_queries(cx)
     }
 
     fn rename(&self, title: SharedString, cx: &mut App) {

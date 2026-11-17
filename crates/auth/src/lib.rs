@@ -75,6 +75,21 @@ pub fn init(cx: &mut App) {
                 workspace.reset(window, cx);
                 gate(workspace, window, cx);
             })
+            .register_action(
+                |workspace, action: &actions::workspace::ActivateConnection, window, cx| {
+                    let connection = action.connection;
+                    let connected = workspace.session().read(cx).client(connection).is_some();
+                    match workspace.gate_view::<ConnectScreen>() {
+                        Some(screen) if !connected => {
+                            workspace.show_gate(window, cx);
+                            screen.update(cx, |screen, cx| {
+                                screen.connect_to(connection, None, window, cx)
+                            });
+                        }
+                        _ => cx.propagate(),
+                    }
+                },
+            )
             .register_action(|workspace, _: &ToggleLeftDock, _, cx| {
                 let Some(screen) = workspace.gate_view::<ConnectScreen>() else {
                     return;

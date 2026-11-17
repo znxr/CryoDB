@@ -415,6 +415,10 @@ impl Workspace {
         cx.notify();
     }
 
+    pub fn any_zoomed(&self) -> bool {
+        self.left_dock.zoomed || self.right_dock.zoomed
+    }
+
     pub fn exit_zoom(&mut self) -> bool {
         let zoomed = self.left_dock.zoomed || self.right_dock.zoomed;
         self.left_dock.zoomed = false;

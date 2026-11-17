@@ -68,7 +68,7 @@ pub use prompt::{
     ConnectionContext, DEFAULT_SCHEMA_CHARS, FailedQuery, FeedbackNote, PromptContext,
     build_system_prompt, dialect_notes,
 };
-pub use providers::build_request;
+pub use providers::{OLLAMA_MAX_CONTEXT, build_request};
 pub use reasoning::{Piece, ReasoningSplitter, split_reasoning};
 pub use schema::{ForeignKey, SchemaColumn, SchemaSummary, SchemaTable};
 pub use sql::{SqlClassification, StatementKind, classify_sql, is_read_only_sql};

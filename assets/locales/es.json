@@ -1883,5 +1883,7 @@
  "The file is not UTF-8 text. Dump MySQL or MariaDB binary columns with --hex-blob.": "El archivo no es texto UTF-8. Vuelca las columnas binarias de MySQL o MariaDB con --hex-blob.",
  "Read one whole key to edit it: GET, HGETALL, SMEMBERS, LRANGE key 0 n or ZRANGE key 0 n WITHSCORES.": "Lee una clave completa para editarla: GET, HGETALL, SMEMBERS, LRANGE clave 0 n o ZRANGE clave 0 n WITHSCORES.",
  "This result does not have the columns of the key, so it cannot be edited.": "Este resultado no tiene las columnas de la clave, así que no se puede editar.",
- "Other connections": "Otras conexiones"
+ "Other connections": "Otras conexiones",
+ "Search connections and commands…": "Buscar conexiones y comandos…",
+ "Go to a connection or command…": "Ir a una conexión o comando…"
 }

@@ -45,17 +45,71 @@ fn group(section: Section, mut entries: Vec<PaletteEntry>, cap: Option<(usize, M
     }
 }
 
-pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &App) -> Vec<Group> {
+const GATE_COMMANDS: [&str; 9] = [
+    "New connection",
+    "Open settings",
+    "Toggle sidebar",
+    "Import connections from DBeaver, DataGrip or TablePlus",
+    "Import connections from a file",
+    "Import settings from a file",
+    "Export settings to a file",
+    "What's new in Cryo",
+    "Quit Cryo",
+];
+
+pub(crate) fn at_the_gate(title: &str) -> bool {
+    GATE_COMMANDS.contains(&title)
+}
+
+pub(crate) fn collect(
+    mode: Mode,
+    query: &str,
+    commands: &[PaletteEntry],
+    available: &[bool],
+    gated: bool,
+    cx: &App,
+) -> Vec<Group> {
     let query = query.trim();
     let mut groups = Vec::with_capacity(6);
+    if gated {
+        groups.push(group(Section::Connections, connections(query, cx), None));
+        let mut commands: Vec<PaletteEntry> = filter_commands(commands, available, query, false)
+            .into_iter()
+            .filter(|entry| at_the_gate(&entry.key))
+            .collect();
+        commands.sort_by_key(|entry| {
+            GATE_COMMANDS
+                .iter()
+                .position(|title| *title == entry.key.as_ref())
+        });
+        groups.push(group(Section::Commands, commands, None));
+        groups.retain(|group| !group.entries.is_empty());
+        return groups;
+    }
     match mode {
         Mode::All => {
             if query.is_empty() {
-                groups.push(group(Section::Recent, recent::entries(cx), None));
+                let current = connections("", cx);
+                let recent = recent::entries(cx)
+                    .into_iter()
+                    .filter_map(|pick| match pick.section_origin() {
+                        Some(false) => Some(pick),
+                        Some(true) => current
+                            .iter()
+                            .find(|entry| entry.key == pick.key)
+                            .map(|entry| entry.in_section(Section::Recent)),
+                        None => commands
+                            .iter()
+                            .zip(available)
+                            .any(|(entry, available)| entry.key == pick.key && *available)
+                            .then_some(pick),
+                    })
+                    .collect();
+                groups.push(group(Section::Recent, recent, None));
             }
             groups.push(group(
                 Section::Commands,
-                filter_commands(commands, query, workspace::ai_enabled(cx)),
+                filter_commands(commands, available, query, workspace::ai_enabled(cx)),
                 None,
             ));
             groups.push(group(Section::Connections, connections(query, cx), None));
@@ -84,7 +138,7 @@ pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &A
         }
         Mode::Commands => groups.push(group(
             Section::Commands,
-            filter_commands(commands, query, workspace::ai_enabled(cx)),
+            filter_commands(commands, available, query, workspace::ai_enabled(cx)),
             None,
         )),
         Mode::Tables => {
@@ -98,10 +152,17 @@ pub(crate) fn collect(mode: Mode, query: &str, commands: &[PaletteEntry], cx: &A
     groups
 }
 
-fn filter_commands(commands: &[PaletteEntry], query: &str, ai: bool) -> Vec<PaletteEntry> {
+fn filter_commands(
+    commands: &[PaletteEntry],
+    available: &[bool],
+    query: &str,
+    ai: bool,
+) -> Vec<PaletteEntry> {
     commands
         .iter()
         .zip(COMMANDS)
+        .zip(available)
+        .filter_map(|(pair, available)| available.then_some(pair))
         .filter(|(_, spec)| ai || !(spec.build)().name().starts_with("assistant::"))
         .filter_map(|(command, spec)| {
             match_fields(query, &command.title, &[spec.keywords, spec.title]).map(|highlight| {
@@ -129,7 +190,8 @@ fn connections(query: &str, cx: &App) -> Vec<PaletteEntry> {
                     connection.environment.label(),
                 ],
             )?;
-            let is_active = active == Some(connection.id);
+            let is_active = active == Some(connection.id)
+                && connection.status == domain::ConnectionStatus::Connected;
             let hint = if is_active {
                 SharedString::new_static(t("Active"))
             } else {
