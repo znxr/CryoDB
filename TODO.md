@@ -228,4 +228,4 @@ What daily-use clients have that Cryo still lacked.
 
 ## Later
 
-- Windows/macOS packaging (signing, notarization, installers) and native CI builds.
+- macOS disk image and Windows installer: scripts, artwork and the Installers workflow are in packaging/ and .github/workflows/package.yml. Still to do: signing and notarization (Apple Developer ID, a Windows code-signing certificate).

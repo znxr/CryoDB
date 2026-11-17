@@ -1,0 +1,101 @@
+name: Installers
+
+on:
+  push:
+    branches:
+      - "installers/**"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Which installer to build
+        type: choice
+        default: both
+        options:
+          - both
+          - macos
+          - windows
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    if: github.event_name == 'push' || inputs.target == 'both' || inputs.target == 'macos'
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the app
+        run: cargo build --release -p cryo --locked
+
+      - name: Build the disk image
+        run: packaging/macos/build-dmg.sh
+
+      - name: Check the disk image
+        run: |
+          hdiutil verify dist/*.dmg
+          mkdir -p target/macos/check
+          hdiutil attach -nobrowse -readonly -mountpoint target/macos/check dist/*.dmg
+          ls -la target/macos/check target/macos/check/.background
+          codesign --verify --deep --verbose=2 target/macos/check/Cryo.app
+          plutil -lint target/macos/check/Cryo.app/Contents/Info.plist
+          hdiutil detach target/macos/check
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cryo-macos
+          path: dist/*.dmg
+          if-no-files-found: error
+
+  windows:
+    if: github.event_name == 'push' || inputs.target == 'both' || inputs.target == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      OPENSSL_DIR: C:\Program Files\OpenSSL
+      OPENSSL_NO_VENDOR: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build the app
+        run: cargo build --release -p cryo --locked
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version = "(.*)"' | Select-Object -First 1).Matches.Groups[1].Value
+          $env:CRYO_VERSION = $version
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          & $iscc packaging\windows\cryo.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cryo-windows
+          path: dist/*-setup.exe
+          if-no-files-found: error
