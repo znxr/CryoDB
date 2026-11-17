@@ -24,7 +24,7 @@ concurrency:
 
 jobs:
   macos:
-    if: github.event_name == 'push' || inputs.target == 'both' || inputs.target == 'macos'
+    if: (github.event_name == 'push' && !contains(github.ref_name, 'windows')) || inputs.target == 'both' || inputs.target == 'macos'
     runs-on: macos-15
     timeout-minutes: 60
     steps:
@@ -62,12 +62,12 @@ jobs:
           if-no-files-found: error
 
   windows:
-    if: github.event_name == 'push' || inputs.target == 'both' || inputs.target == 'windows'
+    if: (github.event_name == 'push' && !contains(github.ref_name, 'macos')) || inputs.target == 'both' || inputs.target == 'windows'
     runs-on: windows-latest
     timeout-minutes: 90
     env:
-      OPENSSL_DIR: C:\Program Files\OpenSSL
-      OPENSSL_NO_VENDOR: "1"
+      VCPKG_ROOT: C:\vcpkg
+      VCPKGRS_TRIPLET: x64-windows-static-md
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -80,6 +80,9 @@ jobs:
           rustup default stable
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Install OpenSSL
+        run: vcpkg install openssl:x64-windows-static-md
 
       - name: Build the app
         run: cargo build --release -p cryo --locked
