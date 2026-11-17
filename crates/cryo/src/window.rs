@@ -9,9 +9,23 @@ const TITLE: &str = "Cryo";
 const TRAFFIC_LIGHT_POSITION: Point<Pixels> = point(px(14.), px(12.));
 const DEFAULT_SIZE: Size<Pixels> = size(px(1440.), px(900.));
 const MIN_SIZE: Size<Pixels> = size(px(960.), px(600.));
+const SCREEN_MARGIN: Size<Pixels> = size(px(48.), px(120.));
 
 pub fn open_main_window(cx: &mut App) {
-    let bounds = Bounds::centered(None, DEFAULT_SIZE, cx);
+    let fitted = cx.primary_display().map_or(DEFAULT_SIZE, |display| {
+        let screen = display.bounds().size;
+        size(
+            DEFAULT_SIZE
+                .width
+                .min(screen.width - SCREEN_MARGIN.width)
+                .max(MIN_SIZE.width.min(screen.width)),
+            DEFAULT_SIZE
+                .height
+                .min(screen.height - SCREEN_MARGIN.height)
+                .max(MIN_SIZE.height.min(screen.height)),
+        )
+    });
+    let bounds = Bounds::centered(None, fitted, cx);
     let options = WindowOptions {
         window_bounds: Some(WindowBounds::Windowed(bounds)),
         titlebar: Some(TitlebarOptions {
