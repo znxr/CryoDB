@@ -164,7 +164,14 @@ CryoDB's data the same way. Covered here:
    - the rebranded site (Cryo name and logo) is served there;
    - `cryodb.znxr.dev` redirects every page except the feeds to it.
 3. The legacy redirect points at the fixed v0.5.0 URL.
-4. Cryo moves into znxr/cryodb. The repository keeps its name.
+4. Cryo replaces CryoDB in znxr/cryodb.
+   - Its main branch then holds only Cryo's code.
+   - CryoDB's code stays only in the git history.
+   - The repository keeps its name, because cryodb.znxr.dev and every installed
+     CryoDB point at it.
+   - The v0.4.0 and v0.5.0 tags and releases are never deleted. The bridge is
+     built from v0.5.0, and the stop stage and the recovery downloads point at
+     those releases.
 5. Cryo 1.0.0 and the v0.6.0 bridge are released. Before anything is marked
    final, the job verifies:
    - both manifests' signatures against the key baked into 0.5.0;
