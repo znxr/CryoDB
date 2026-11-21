@@ -9,7 +9,6 @@ use crate::{
     time::{clock_time, now_unix},
 };
 
-pub const DEFAULT_SAVED_FOLDER: &str = "Personal";
 pub const CONSOLE_CAPACITY: usize = 5_000;
 pub const HISTORY_LOAD_LIMIT: usize = storage::DEFAULT_HISTORY_CAP;
 

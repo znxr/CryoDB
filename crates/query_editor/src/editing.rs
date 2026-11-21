@@ -9,10 +9,7 @@ use crate::{
     QueryItem,
     completion::completion_for,
     document::{Cursor, OpenDocument},
-    sql::{
-        SNIPPETS, comment, file_name, format_sql_with, is_commented, split_extension,
-        toggle_comment, uncomment,
-    },
+    sql::{SNIPPETS, comment, file_name, is_commented, split_extension, toggle_comment, uncomment},
 };
 
 const PAGE_LINES: isize = 10;
@@ -445,7 +442,7 @@ impl QueryItem {
             return;
         }
         let uppercase = crate::editor_settings(cx).uppercase_keywords;
-        let formatted = format_sql_with(&self.document.doc.text, uppercase);
+        let formatted = engine::sql_format::format_sql(&self.document.doc.text, uppercase);
         if formatted.as_str() == self.document.doc.text.as_ref() {
             return;
         }

@@ -1,16 +1,10 @@
 use i18n::t;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use db::{CancelToken, DbError, ExecuteOptions};
-use domain::{Column, ColumnType, ConnectionId, ConsoleLevel, DriverKind, Value};
-use gpui::{Context, Task};
+use domain::{Column, ColumnType, DriverKind, Value};
 
-use crate::{
-    error::SessionError,
-    ops::browses_by_database,
-    session::Session,
-    sql_text::{qualified_ident, quote_ident, redis_quote},
-};
+use crate::sql_text::{qualified_ident, quote_ident, redis_quote};
 
 const REMOVED_ITEM: &str = "\0cryo:removed\0";
 
@@ -728,13 +722,17 @@ pub fn supports_default_values(driver: DriverKind) -> bool {
     )
 }
 
+pub const fn browses_by_database(driver: DriverKind) -> bool {
+    matches!(driver, DriverKind::MySql | DriverKind::MariaDb)
+}
+
 #[derive(Clone, Debug)]
 pub struct AppliedEdits {
     pub affected: Vec<u64>,
     pub elapsed: Duration,
 }
 
-fn edit_options(driver: DriverKind, database: Option<String>) -> ExecuteOptions {
+pub fn edit_options(driver: DriverKind, database: Option<String>) -> ExecuteOptions {
     ExecuteOptions {
         row_limit: None,
         read_only: false,
@@ -745,7 +743,7 @@ fn edit_options(driver: DriverKind, database: Option<String>) -> ExecuteOptions 
     }
 }
 
-async fn run_statements(
+pub async fn run_statements(
     db_session: &db::Session,
     statements: &[String],
     options: &ExecuteOptions,
@@ -772,96 +770,6 @@ async fn run_statements(
         affected.push(count);
     }
     Ok(affected)
-}
-
-impl Session {
-    pub fn apply_edits(
-        &mut self,
-        id: ConnectionId,
-        statements: Vec<String>,
-        existing: Option<db::Session>,
-        cx: &mut Context<Self>,
-    ) -> Task<Result<AppliedEdits, SessionError>> {
-        let client = match self.client_for(id) {
-            Ok(client) => client,
-            Err(error) => return Task::ready(Err(error)),
-        };
-        let Some(connection) = self.connection(id) else {
-            return Task::ready(Err(SessionError::UnknownConnection(id)));
-        };
-        if connection.read_only {
-            return Task::ready(Err(SessionError::Unsupported(String::from(t(
-                "This connection is read-only.",
-            )))));
-        }
-        let options = edit_options(
-            connection.driver,
-            connection.database.as_deref().map(str::to_string),
-        );
-        let logged = statements.clone();
-        let keyed = connection.driver == DriverKind::Redis;
-        let receiver = runtime::spawn_result(async move {
-            let started = Instant::now();
-            let result = match existing {
-                _ if keyed => client
-                    .apply_key_edits(&statements, options.database.as_deref())
-                    .await
-                    .map(|()| vec![1; statements.len()]),
-                Some(db_session) => run_statements(&db_session, &statements, &options, false).await,
-                None => {
-                    async {
-                        let db_session = client.session().await?;
-                        let result = match db_session.begin().await {
-                            Ok(()) => {
-                                match run_statements(&db_session, &statements, &options, true).await
-                                {
-                                    Ok(affected) => db_session.commit().await.map(|()| affected),
-                                    Err(error) => {
-                                        let _ = db_session.rollback().await;
-                                        Err(error)
-                                    }
-                                }
-                            }
-                            Err(error) => Err(error),
-                        };
-                        db_session.release().await;
-                        result
-                    }
-                    .await
-                }
-            };
-            (result, started.elapsed())
-        });
-        cx.spawn(async move |this, cx| {
-            let Ok((result, elapsed)) = receiver.await else {
-                return Err(SessionError::Cancelled);
-            };
-            this.update(cx, |this, cx| {
-                for statement in &logged {
-                    this.log(Some(id), ConsoleLevel::Query, statement.clone(), None, cx);
-                }
-                match &result {
-                    Ok(affected) => {
-                        let total: u64 = affected.iter().sum();
-                        this.log(
-                            Some(id),
-                            ConsoleLevel::Debug,
-                            format!("{total} rows affected"),
-                            Some(elapsed),
-                            cx,
-                        );
-                    }
-                    Err(error) => {
-                        this.log(Some(id), ConsoleLevel::Error, error.to_string(), None, cx)
-                    }
-                }
-            })
-            .ok();
-            result
-                .map(|affected| AppliedEdits { affected, elapsed })
-                .map_err(SessionError::from)
-        })
-    }
 }
 
 #[cfg(test)]

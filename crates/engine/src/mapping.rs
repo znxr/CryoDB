@@ -15,6 +15,7 @@ use crate::{
 };
 
 pub const SAVED_FOLDER_SEPARATOR: &str = " / ";
+pub const DEFAULT_SAVED_FOLDER: &str = "Personal";
 pub const SAVED_QUERY_OWNER: &str = "You";
 
 pub fn profile_from_stored(stored: &StoredConnection) -> Option<ConnectionProfile> {
@@ -337,7 +338,7 @@ pub fn saved_query(
         .folder_id
         .map(|id| library.folder_path(id))
         .filter(|path| !path.is_empty())
-        .unwrap_or_else(|| String::from(crate::DEFAULT_SAVED_FOLDER));
+        .unwrap_or_else(|| String::from(DEFAULT_SAVED_FOLDER));
     SavedQuery {
         id: query.id,
         folder: folder.into(),

@@ -159,6 +159,7 @@ pub(crate) struct HistoryLog {
     has_header: bool,
     entries: usize,
     next_id: u32,
+    known_len: Option<u64>,
 }
 
 impl HistoryLog {
@@ -170,7 +171,12 @@ impl HistoryLog {
             has_header: false,
             entries: 0,
             next_id: 1,
+            known_len: None,
         }
+    }
+
+    fn file_len(&self) -> Option<u64> {
+        fs::metadata(&self.path).ok().map(|meta| meta.len())
     }
 
     fn stats(&self) -> HistoryStats {
@@ -236,6 +242,7 @@ impl HistoryLog {
         self.entries = entries;
         self.has_header = has_header;
         self.next_id = self.next_id.max(max_id.saturating_add(1)).max(1);
+        self.known_len = self.file_len();
     }
 
     fn ensure_prepared(&mut self) -> Result<(), StorageError> {
@@ -307,6 +314,7 @@ impl HistoryLog {
         }
         write_atomic(&self.path, &bytes).map_err(|error| StorageError::io(&self.path, error))?;
         self.has_header = true;
+        self.known_len = self.file_len();
         Ok(())
     }
 
@@ -321,6 +329,9 @@ impl HistoryLog {
         &mut self,
         batch: Vec<NewHistoryEntry>,
     ) -> Result<Vec<HistoryEntry>, StorageError> {
+        if self.prepared && self.known_len != self.file_len() {
+            self.prepared = false;
+        }
         self.ensure_prepared()?;
         if batch.is_empty() {
             return Ok(Vec::new());
@@ -343,6 +354,7 @@ impl HistoryLog {
         create_private(&self.path, true)
             .and_then(|mut file| file.write_all(&bytes))
             .map_err(|error| StorageError::io(&self.path, error))?;
+        self.known_len = self.file_len();
         self.next_id = next_id;
         self.entries += entries.len();
         if self.entries > self.cap + self.cap / 10 {
@@ -364,6 +376,13 @@ impl HistoryLog {
         filter: &HistoryFilter,
     ) -> Result<Vec<HistoryEntry>, StorageError> {
         self.ensure_prepared()?;
+        self.matching(filter)
+    }
+
+    pub(crate) fn matching(
+        &self,
+        filter: &HistoryFilter,
+    ) -> Result<Vec<HistoryEntry>, StorageError> {
         let limit = filter.limit;
         if limit == 0 {
             return Ok(Vec::new());
@@ -448,6 +467,31 @@ mod tests {
 
     fn log(dir: &TempDir, cap: usize) -> HistoryLog {
         HistoryLog::new(dir.path().join(HISTORY_FILE), cap)
+    }
+
+    #[test]
+    fn two_writers_never_reuse_an_id() {
+        let dir = TempDir::new();
+        let path = dir.path().join(HISTORY_FILE);
+        let mut app = HistoryLog::new(path.clone(), 100);
+        let mut cli = HistoryLog::new(path, 100);
+        let mut ids = Vec::new();
+        for index in 0..4 {
+            ids.push(
+                app.append(entry(1, &format!("app {index}"), HistoryStatus::Success))
+                    .unwrap()
+                    .id,
+            );
+            ids.push(
+                cli.append(entry(1, &format!("cli {index}"), HistoryStatus::Success))
+                    .unwrap()
+                    .id,
+            );
+        }
+        let mut unique = ids.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), ids.len());
     }
 
     #[test]

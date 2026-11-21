@@ -1,28 +1,18 @@
-pub mod activity;
-pub mod compare;
-mod connection;
-pub mod datagen;
-mod demo;
-pub mod dump;
-mod edits;
-mod error;
-pub mod import;
+mod apply_edits;
+mod catalog_lookup;
 mod keepalive;
-mod mapping;
 mod notification_center;
 mod ops;
-pub mod paging;
-pub mod roles;
-pub mod schema_compare;
-pub mod schema_edit;
-pub mod schema_sql;
 mod session;
-pub mod sql_text;
 mod stores;
-mod time;
 mod transaction;
-pub mod transfer;
 pub mod vectors;
+
+pub use engine::{
+    activity, compare, datagen, dump, import, paging, roles, schema_compare, schema_edit,
+    schema_sql, sql_text, transfer,
+};
+pub(crate) use engine::{connection, demo, edits, error, mapping, time};
 
 pub use db;
 use i18n::t;
@@ -37,7 +27,8 @@ pub use edits::{
 };
 pub use error::SessionError;
 pub use mapping::{
-    SAVED_FOLDER_SEPARATOR, connect_params, profile_from_stored, stored_from_profile,
+    DEFAULT_SAVED_FOLDER, SAVED_FOLDER_SEPARATOR, connect_params, profile_from_stored,
+    stored_from_profile,
 };
 pub use notification_center::{
     Notification, NotificationCenter, NotificationEvent, NotificationId,
@@ -45,8 +36,7 @@ pub use notification_center::{
 pub use ops::ConnectionTest;
 pub use session::{CONSOLE_SOURCE, Session, SessionEvent};
 pub use stores::{
-    ConsoleStore, DEFAULT_SAVED_FOLDER, HistoryRecord, HistoryStore, SavedQueryStore, StoreEvent,
-    console_log,
+    ConsoleStore, HistoryRecord, HistoryStore, SavedQueryStore, StoreEvent, console_log,
 };
 pub use time::{clock_label, clock_time, history_day, history_time_label, now_unix, relative_time};
 pub use transaction::TransactionStep;

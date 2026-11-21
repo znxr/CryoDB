@@ -45,6 +45,7 @@ console = { path = "crates/console" }
 db = { path = "crates/db" }
 domain = { path = "crates/domain" }
 domain_ui = { path = "crates/domain_ui" }
+engine = { path = "crates/engine" }
 explorer = { path = "crates/explorer" }
 history_panel = { path = "crates/history_panel" }
 i18n = { path = "crates/i18n" }

@@ -272,6 +272,10 @@ impl Storage {
         self.history_log().query(filter)
     }
 
+    pub fn read_history(&self, filter: &HistoryFilter) -> Result<Vec<HistoryEntry>, StorageError> {
+        self.history_log().matching(filter)
+    }
+
     pub fn remove_history(&self, ids: &[u32]) -> Result<usize, StorageError> {
         self.history_log().retain(|entry| !ids.contains(&entry.id))
     }

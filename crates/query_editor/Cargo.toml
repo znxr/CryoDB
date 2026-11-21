@@ -6,6 +6,7 @@ publish.workspace = true
 
 [dependencies]
 syntax.workspace = true
+engine.workspace = true
 actions.workspace = true
 gpui.workspace = true
 domain.workspace = true

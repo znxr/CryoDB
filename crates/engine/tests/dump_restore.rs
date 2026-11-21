@@ -1,5 +1,5 @@
 use db::{CancelToken, Client, ConnectParams, ExecuteOptions};
-use session::dump::{dump_statements, next_batch};
+use engine::dump::{dump_statements, next_batch};
 
 const URL: &str = "CRYO_TEST_RESTORE_URL";
 const FILE: &str = "CRYO_TEST_RESTORE_FILE";

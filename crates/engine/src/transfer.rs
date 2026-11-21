@@ -4,7 +4,6 @@ use domain::{ColumnType, DriverKind, ObjectKind, ResultSet, SchemaObject, Value}
 
 use crate::{
     edits::{string_literal, value_literal},
-    session::Session,
     sql_text::{qualified_ident, quote_ident},
 };
 
@@ -268,7 +267,7 @@ pub fn empty_table_sql(target: DriverKind, schema: &str, table: &str) -> String 
     }
 }
 
-fn collect_tables(
+pub fn collect_tables(
     objects: &[SchemaObject],
     container: Option<&Arc<str>>,
     active: Option<&str>,
@@ -289,25 +288,6 @@ fn collect_tables(
             )),
             _ => {}
         }
-    }
-}
-
-impl Session {
-    pub fn catalog_tables(&self, id: domain::ConnectionId) -> Vec<(String, String)> {
-        let Some(connection) = self.connection(id) else {
-            return Vec::new();
-        };
-        let mut tables = Vec::new();
-        collect_tables(
-            &connection.objects,
-            None,
-            connection.database.as_deref(),
-            &mut tables,
-        );
-        if tables.is_empty() {
-            collect_tables(&connection.objects, None, None, &mut tables);
-        }
-        tables
     }
 }
 

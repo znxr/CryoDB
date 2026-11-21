@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
-use domain::{ConnectionId, DriverKind, ObjectKind, QueryLanguage, SchemaObject};
-
-use crate::session::Session;
+use domain::{DriverKind, ObjectKind, QueryLanguage, SchemaObject};
 
 pub const PREVIEW_ROWS: usize = 500;
 
@@ -59,7 +57,7 @@ pub fn read_key(key: &str, kind: &str, limit: usize) -> String {
     }
 }
 
-fn key_kind<'a>(objects: &'a [SchemaObject], name: &str) -> Option<&'a str> {
+pub fn key_kind<'a>(objects: &'a [SchemaObject], name: &str) -> Option<&'a str> {
     objects.iter().find_map(|object| {
         if object.kind == ObjectKind::Key && object.children.is_empty() && *object.name == *name {
             object.detail.as_deref()
@@ -136,45 +134,7 @@ pub fn relation_container(
     found.into_iter().nth(preferred)?.container
 }
 
-impl Session {
-    pub fn relation_schema(&self, id: ConnectionId, name: &str) -> Option<String> {
-        let connection = self.connection(id)?;
-        relation_container(&connection.objects, name, connection.database.as_deref())
-            .map(|container| container.to_string())
-            .or_else(|| {
-                matches!(connection.driver, DriverKind::MySql | DriverKind::MariaDb)
-                    .then(|| connection.database.as_deref().map(str::to_string))
-                    .flatten()
-            })
-            .filter(|schema| !schema.is_empty())
-    }
-
-    pub fn select_rows_sql(&self, id: ConnectionId, name: &str) -> String {
-        let Some(connection) = self.connection(id) else {
-            return select_rows(DriverKind::Postgres, "", name, PREVIEW_ROWS);
-        };
-        let driver = connection.driver;
-        if driver == DriverKind::Redis
-            && let Some(kind) = key_kind(&connection.objects, name)
-        {
-            return read_key(name, kind, PREVIEW_ROWS);
-        }
-        if driver.info().language != QueryLanguage::Sql {
-            return select_rows(driver, "", name, PREVIEW_ROWS);
-        }
-        let container =
-            relation_container(&connection.objects, name, connection.database.as_deref());
-        match container {
-            Some(container) => select_rows(driver, &container, name, PREVIEW_ROWS),
-            None => {
-                let (schema, table) = name.rsplit_once('.').unwrap_or(("", name));
-                select_rows(driver, schema, table, PREVIEW_ROWS)
-            }
-        }
-    }
-}
-
-fn find_column_type(objects: &[SchemaObject], column: &str) -> Option<Arc<str>> {
+pub fn find_column_type(objects: &[SchemaObject], column: &str) -> Option<Arc<str>> {
     objects.iter().find_map(|object| {
         if object.kind == ObjectKind::Column && object.name.eq_ignore_ascii_case(column) {
             object.detail.clone()
@@ -184,14 +144,7 @@ fn find_column_type(objects: &[SchemaObject], column: &str) -> Option<Arc<str>> 
     })
 }
 
-impl Session {
-    pub fn catalog_column_type(&self, id: ConnectionId, column: &str) -> Option<Arc<str>> {
-        let connection = self.connection(id)?;
-        find_column_type(&connection.objects, column)
-    }
-}
-
-fn outline_into(objects: &[SchemaObject], prefix: &str, out: &mut String, limit: usize) {
+pub fn outline_into(objects: &[SchemaObject], prefix: &str, out: &mut String, limit: usize) {
     for object in objects {
         if out.len() >= limit {
             return;
@@ -224,24 +177,6 @@ fn outline_into(objects: &[SchemaObject], prefix: &str, out: &mut String, limit:
             }
             _ => {}
         }
-    }
-}
-
-impl Session {
-    pub fn catalog_outline(&self, id: ConnectionId, limit: usize) -> String {
-        let Some(connection) = self.connection(id) else {
-            return String::new();
-        };
-        let mut out = String::new();
-        outline_into(&connection.objects, "", &mut out, limit);
-        if out.len() > limit {
-            let mut cut = limit;
-            while !out.is_char_boundary(cut) {
-                cut -= 1;
-            }
-            out.truncate(cut);
-        }
-        out
     }
 }
 

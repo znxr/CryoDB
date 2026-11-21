@@ -5,40 +5,8 @@ use ai::{CliAgent, CliProbe, Provider, ReasoningEffort};
 use gpui::{App, AppContext, Context, Entity, Global, SharedString, Task};
 use storage::{SecretLocation, Storage};
 
-const REASONING_KEY: &str = "reasoning";
-const AGENT_KEY: &str = "agent";
-const COMMAND_KEY: &str = "command";
-const FAST_MODEL_KEY: &str = "fast_model";
-
-pub const fn provider_slug(provider: Provider) -> &'static str {
-    match provider {
-        Provider::Anthropic => storage::providers::ANTHROPIC,
-        Provider::OpenAi => storage::providers::OPENAI,
-        Provider::OpenRouter => storage::providers::OPENROUTER,
-        Provider::Groq => storage::providers::GROQ,
-        Provider::LmStudio => storage::providers::LMSTUDIO,
-        Provider::Vllm => storage::providers::VLLM,
-        Provider::Ollama => storage::providers::OLLAMA,
-        Provider::Custom => storage::providers::CUSTOM,
-        Provider::LocalCli => storage::providers::LOCAL_CLI,
-    }
-}
-
-pub fn provider_from_slug(slug: &str) -> Option<Provider> {
-    let slug = slug.trim();
-    Provider::ALL
-        .into_iter()
-        .find(|provider| provider_slug(*provider).eq_ignore_ascii_case(slug))
-}
-
-pub fn reasoning_from_slug(slug: &str) -> ReasoningEffort {
-    match slug.trim().to_ascii_lowercase().as_str() {
-        "low" => ReasoningEffort::Low,
-        "medium" => ReasoningEffort::Medium,
-        "high" => ReasoningEffort::High,
-        _ => ReasoningEffort::Off,
-    }
-}
+use engine::ai_setup::{AGENT_KEY, COMMAND_KEY, FAST_MODEL_KEY, REASONING_KEY};
+pub use engine::ai_setup::{provider_from_slug, provider_slug, reasoning_from_slug};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum ModelList {
