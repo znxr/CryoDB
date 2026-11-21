@@ -40,7 +40,7 @@ jobs:
           key: rehearsal
           workspaces: |
             . -> target
-            target/bridge-src -> target
+            ../bridge-src -> target
 
       - name: Build Cryo as 1.0.0
         run: |
@@ -50,8 +50,8 @@ jobs:
 
       - name: Build the CryoDB 0.6.0 bridge
         run: |
-          packaging/bridge/prepare.sh cryodb-src target/bridge-src
-          cd target/bridge-src
+          packaging/bridge/prepare.sh cryodb-src ../bridge-src
+          cd ../bridge-src
           cargo build --release --locked --target aarch64-apple-darwin
           packaging/macos/build.sh aarch64-apple-darwin 0.6.0 arm64
 
@@ -70,7 +70,7 @@ jobs:
       - name: Rehearse the move
         env:
           CRYO_TAR: dist/Cryo-1.0.0-macos-arm64.tar.gz
-          BRIDGE_TAR: target/bridge-src/dist/cryodb-macos-arm64.tar.gz
+          BRIDGE_TAR: ../bridge-src/dist/cryodb-macos-arm64.tar.gz
           LEGACY: legacy
         run: packaging/macos/rehearse-migration.sh
 
