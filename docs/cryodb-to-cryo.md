@@ -11,7 +11,8 @@ checked, or leaves a CryoDB that still opens and data that is intact.
 
 - 0.4.0 and 0.5.0 ship the same updater (`src/update/mod.rs` is identical).
 - **Where old clients look.** Every installed CryoDB reads
-  `https://cryodb.znxr.dev/latest.json`. Cloudflare answers with a 302 to
+  `https://cryodb.znxr.dev/latest.json`. Caddy on the site's server, behind
+  Cloudflare, answers with a 302 to
   `https://github.com/znxr/cryodb/releases/latest/download/latest.json`. As things
   stand, the release marked **Latest** in znxr/cryodb is what every user's
   CryoDB reads.
@@ -65,9 +66,12 @@ the release job reads. They are independent: a Cryo release never changes what
 CryoDB users are offered.
 
 The legacy redirect points at fixed release URLs instead of `releases/latest`.
-It is switched through the Cloudflare API with a token the owner creates, scoped
-to the znxr.dev zone, or in Caddy on the site's server, depending on which of
-the two answers the 302 today:
+It is switched in the server's Caddyfile:
+1. Back the file up.
+2. Run `caddy validate`.
+3. Run `systemctl reload caddy`. Never a restart: the server also runs nolby.
+
+The stages:
 
 | Stage | `cryodb.znxr.dev/latest.json` redirects to | What CryoDB users see |
 |---|---|---|
