@@ -36,6 +36,7 @@ fn entry(appimage: &Path) -> String {
          Name=Cryo\n\
          GenericName=Database client\n\
          Comment=Fast multi-database client with an AI assistant\n\
+         TryExec={}\n\
          Exec={} %U\n\
          Icon={APP_ID}\n\
          Terminal=false\n\
@@ -44,6 +45,7 @@ fn entry(appimage: &Path) -> String {
          StartupNotify=true\n\
          StartupWMClass={APP_ID}\n\
          {MARKER}\n",
+        appimage.to_string_lossy(),
         exec_quote(appimage)
     )
 }
@@ -52,6 +54,9 @@ pub fn integrate(appimage: &Path, icon: &[u8]) -> std::io::Result<bool> {
     let Some(data) = data_home() else {
         return Ok(false);
     };
+    if !crate::trust::trusted(appimage) {
+        return Ok(false);
+    }
     integrate_into(&data, appimage, icon)
 }
 

@@ -10,6 +10,7 @@ pub const FEEDS: [&str; 2] = [
 ];
 
 const KEY_ENV: &str = "CRYO_UPDATE_PUBKEY";
+const FEED_LIMIT: usize = 256 * 1024;
 const FEED_ENV: &str = "CRYO_UPDATE_MANIFEST_URL";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,14 +109,16 @@ async fn fetch(http: &reqwest::Client, url: &str) -> Result<Manifest, String> {
         .await
         .and_then(reqwest::Response::error_for_status)
         .map_err(|error| format!("{url}: {error}"))?;
-    let bytes = response
-        .bytes()
-        .await
-        .map_err(|error| format!("{url}: {error}"))?;
-    if bytes.len() > 256 * 1024 {
-        return Err(format!("{url}: the update feed is too large"));
+    let mut body = Vec::new();
+    let mut stream = response.bytes_stream();
+    while let Some(chunk) = futures::StreamExt::next(&mut stream).await {
+        let chunk = chunk.map_err(|error| format!("{url}: {error}"))?;
+        if body.len() + chunk.len() > FEED_LIMIT {
+            return Err(format!("{url}: the update feed is too large"));
+        }
+        body.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&bytes).map_err(|error| format!("{url}: {error}"))
+    serde_json::from_slice(&body).map_err(|error| format!("{url}: {error}"))
 }
 
 pub async fn check(http: &reqwest::Client, current: &str) -> Result<Check, String> {

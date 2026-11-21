@@ -79,8 +79,22 @@ pub fn prepare(install: &Install) -> Result<Prepared, String> {
     let base = install
         .base()
         .ok_or("This copy of Cryo is updated by downloading it again.")?;
+    if let Install::AppImage(target) | Install::MacApp(target) = install
+        && !crate::trust::trusted(target)
+    {
+        return Err(String::from(
+            "Cryo is in a folder that other users can change. Move it to your own Applications folder, then update.",
+        ));
+    }
     let lock_path = base.join(".cryo-update.lock");
-    let lock = File::create(&lock_path).map_err(|error| {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NOFOLLOW);
+    }
+    let lock = options.open(&lock_path).map_err(|error| {
         format!(
             "Cryo can't write to {}, so it can't update itself there: {error}",
             base.display()
@@ -335,7 +349,9 @@ mod tests {
     use super::*;
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("cryo-updater-{name}-{}", std::process::id()));
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../target/updater-tests")
+            .join(format!("{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

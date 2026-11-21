@@ -48,6 +48,39 @@ fn private_dir(path: &Path) -> std::io::Result<()> {
     builder.create(path)
 }
 
+fn secret_key(key: &str) -> bool {
+    let key = key.to_ascii_lowercase();
+    key.contains("password")
+        || key.contains("secret")
+        || key.ends_with("api_key")
+        || key.ends_with("token")
+}
+
+fn scrub(value: &mut toml::Value) {
+    match value {
+        toml::Value::Table(table) => {
+            for (key, entry) in table.iter_mut() {
+                if secret_key(key) && entry.is_str() {
+                    *entry = toml::Value::String(String::new());
+                } else {
+                    scrub(entry);
+                }
+            }
+        }
+        toml::Value::Array(items) => items.iter_mut().for_each(scrub),
+        _ => {}
+    }
+}
+
+fn without_secrets(path: &Path, bytes: Vec<u8>) -> Option<Vec<u8>> {
+    if path.extension().is_none_or(|ext| ext != "toml") {
+        return Some(bytes);
+    }
+    let mut value: toml::Value = toml::from_str(std::str::from_utf8(&bytes).ok()?).ok()?;
+    scrub(&mut value);
+    toml::to_string(&value).ok().map(String::into_bytes)
+}
+
 fn copy_tree(from: &Path, to: &Path, depth: usize) -> Result<(), StorageError> {
     private_dir(to).map_err(|error| StorageError::io(to, error))?;
     let entries = std::fs::read_dir(from).map_err(|error| StorageError::io(from, error))?;
@@ -60,6 +93,9 @@ fn copy_tree(from: &Path, to: &Path, depth: usize) -> Result<(), StorageError> {
             copy_tree(&entry.path(), &target, depth - 1)?;
         } else if kind.is_file() {
             let bytes = std::fs::read(entry.path()).map_err(|error| StorageError::io(entry.path(), error))?;
+            let Some(bytes) = without_secrets(&entry.path(), bytes) else {
+                continue;
+            };
             let mut file =
                 create_private(&target, false).map_err(|error| StorageError::io(&target, error))?;
             std::io::Write::write_all(&mut file, &bytes)
@@ -411,18 +447,29 @@ mod tests {
         let source = fixture_source(dir.path());
         std::fs::create_dir_all(source.path().join("diagrams")).unwrap();
         std::fs::write(source.path().join("diagrams/shop.toml"), "tables = []\n").unwrap();
+        std::fs::write(
+            source.path().join("settings.toml"),
+            format!("ai_api_key = \"sk-kept-out\"\n{SETTINGS}"),
+        )
+        .unwrap();
         let (storage, _) = storage_with_cryodb_keyring(dir.path());
         let first = storage.backup_cryodb(&source).unwrap();
         let second = storage.backup_cryodb(&source).unwrap();
         assert_ne!(first, second);
         assert!(first.starts_with(storage.dir()));
-        for name in ["favorites.toml", "settings.toml", "cli-history.jsonl", "diagrams/shop.toml"] {
+        for name in ["cli-history.jsonl", "diagrams/shop.toml"] {
             assert_eq!(
                 std::fs::read(first.join(name)).unwrap(),
                 std::fs::read(source.path().join(name)).unwrap(),
                 "{name}"
             );
         }
+        let favorites = std::fs::read_to_string(first.join("favorites.toml")).unwrap();
+        assert!(favorites.contains("Local app"));
+        assert!(!favorites.contains("plain-pw"));
+        let settings = std::fs::read_to_string(first.join("settings.toml")).unwrap();
+        assert!(settings.contains("claude-sonnet"));
+        assert!(!settings.contains("sk-kept-out"));
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;

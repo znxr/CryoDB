@@ -8958,6 +8958,7 @@ dependencies = [
  "futures",
  "getrandom 0.3.4",
  "hex",
+ "libc",
  "reqwest",
  "runtime",
  "semver",

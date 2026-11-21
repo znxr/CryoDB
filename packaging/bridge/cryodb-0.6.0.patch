@@ -347,7 +347,7 @@ index 721feed..1d7aacd 100644
          };
  
 diff --git i/src/update/mod.rs w/src/update/mod.rs
-index cc81177..c735152 100644
+index cc81177..cb3bddf 100644
 --- i/src/update/mod.rs
 +++ w/src/update/mod.rs
 @@ -6,12 +6,15 @@ use serde::Deserialize;
@@ -438,19 +438,35 @@ index cc81177..c735152 100644
  
      if manifest.protocol != PROTOCOL {
          return Err(format!(
-@@ -249,12 +260,30 @@ pub(crate) async fn check(http: &reqwest::Client) -> Result<Status, String> {
+@@ -249,24 +260,58 @@ pub(crate) async fn check(http: &reqwest::Client) -> Result<Status, String> {
      }))
  }
  
++async fn read_capped(response: reqwest::Response, limit: u64) -> Result<Vec<u8>, String> {
++    use futures_util::StreamExt;
++
++    let mut body = Vec::new();
++    let mut stream = response.bytes_stream();
++    while let Some(chunk) = stream.next().await {
++        let chunk = chunk.map_err(|error| format!("update download failed: {error}"))?;
++        if body.len() as u64 + chunk.len() as u64 > limit {
++            return Err(String::from("the update is larger than announced"));
++        }
++        body.extend_from_slice(&chunk);
++    }
++    Ok(body)
++}
++
 +async fn fetch_manifest(http: &reqwest::Client, url: &str) -> Result<Manifest, String> {
-+    http.get(url)
++    let response = http
++        .get(url)
 +        .send()
 +        .await
 +        .map_err(|error| format!("update check failed: {error}"))?
 +        .error_for_status()
-+        .map_err(|error| format!("update check failed: {error}"))?
-+        .json()
-+        .await
++        .map_err(|error| format!("update check failed: {error}"))?;
++    let body = read_capped(response, 256 * 1024).await?;
++    serde_json::from_slice(&body)
 +        .map_err(|error| format!("update manifest is unreadable: {error}"))
 +}
 +
@@ -460,18 +476,24 @@ index cc81177..c735152 100644
  ) -> Result<Vec<u8>, String> {
      use sha2::{Digest, Sha256};
  
+-    let bytes = http
 +    if !artifact.url.starts_with("https://")
 +        && !(std::env::var_os(CRYO_FEED_ENV).is_some()
 +            && artifact.url.starts_with("http://127.0.0.1:"))
 +    {
 +        return Err(String::from("the update address is not https"));
 +    }
-     let bytes = http
++    let response = http
          .get(&artifact.url)
          .send()
-@@ -266,7 +295,9 @@ pub(crate) async fn download_verified(
          .await
+         .map_err(|error| format!("update download failed: {error}"))?
+         .error_for_status()
+-        .map_err(|error| format!("update download failed: {error}"))?
+-        .bytes()
+-        .await
          .map_err(|error| format!("update download failed: {error}"))?;
++    let bytes = read_capped(response, artifact.size).await?;
  
 -    if hex::encode(Sha256::digest(&bytes)) != artifact.sha256.to_ascii_lowercase() {
 +    if bytes.len() as u64 != artifact.size
@@ -480,7 +502,7 @@ index cc81177..c735152 100644
          return Err(String::from(
              "the downloaded update failed its checksum and was discarded",
          ));
-@@ -274,72 +305,154 @@ pub(crate) async fn download_verified(
+@@ -274,72 +319,206 @@ pub(crate) async fn download_verified(
      Ok(bytes.to_vec())
  }
  
@@ -546,7 +568,7 @@ index cc81177..c735152 100644
 +    match value.get("cryo") {
 +        Some(serde_json::Value::String(path)) => {
 +            let path = PathBuf::from(path);
-+            path.exists().then_some(Installed::App(path))
++            (path.exists() && trusted(&path)).then_some(Installed::App(path))
 +        }
 +        Some(serde_json::Value::Null) => Some(Installed::Setup),
 +        _ => None,
@@ -574,10 +596,59 @@ index cc81177..c735152 100644
 +fn install_dirs(current: &Path) -> Vec<PathBuf> {
 +    current
 +        .parent()
++        .filter(|dir| trusted(dir))
 +        .map(Path::to_path_buf)
 +        .into_iter()
 +        .chain(fallback_dir())
 +        .collect()
++}
++
++#[cfg(unix)]
++pub(crate) fn trusted(path: &Path) -> bool {
++    use std::os::unix::fs::MetadataExt;
++
++    const SHARED: [&str; 8] = [
++        "/tmp",
++        "/var/tmp",
++        "/dev/shm",
++        "/run/media",
++        "/media",
++        "/private/tmp",
++        "/private/var/tmp",
++        "/Volumes",
++    ];
++    let Ok(path) = path.canonicalize() else {
++        return false;
++    };
++    let temp = std::env::temp_dir().canonicalize().ok();
++    if SHARED.iter().any(|root| path.starts_with(root))
++        || temp.as_deref().is_some_and(|temp| path.starts_with(temp))
++        || path.to_string_lossy().contains("AppTranslocation")
++    {
++        return false;
++    }
++    let uid = unsafe { libc::getuid() };
++    let mut dir = Some(path.as_path());
++    while let Some(current) = dir {
++        let Ok(meta) = std::fs::metadata(current) else {
++            return false;
++        };
++        let owner = meta.uid();
++        let mode = meta.mode();
++        if (owner != uid && owner != 0)
++            || mode & 0o002 != 0
++            || (mode & 0o020 != 0 && owner != 0)
++        {
++            return false;
++        }
++        dir = current.parent();
++    }
++    true
++}
++
++#[cfg(not(unix))]
++pub(crate) fn trusted(_path: &Path) -> bool {
++    true
 +}
 +
 +fn staging_name(dir: &Path, suffix: &str) -> PathBuf {
@@ -619,6 +690,9 @@ index cc81177..c735152 100644
 +
 +fn write_appimage(dir: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
 +    std::fs::create_dir_all(dir).map_err(io_error("preparing the Cryo folder"))?;
++    if !trusted(dir) {
++        return Err(format!("{} can be changed by other users", dir.display()));
++    }
 +    let target = dir.join("Cryo-x86_64.AppImage");
 +    if target.is_dir() {
 +        return Err(format!("{} is a folder", target.display()));
@@ -690,7 +764,7 @@ index cc81177..c735152 100644
      }
      #[cfg(not(target_os = "macos"))]
      {
-@@ -348,102 +461,70 @@ fn apply_macos(bundle: &Path, bytes: Vec<u8>) -> Result<(), String> {
+@@ -348,102 +527,73 @@ fn apply_macos(bundle: &Path, bytes: Vec<u8>) -> Result<(), String> {
  }
  
  #[cfg(target_os = "macos")]
@@ -699,14 +773,16 @@ index cc81177..c735152 100644
 -    let had_previous = bundle.exists();
 -    if had_previous {
 -        std::fs::rename(bundle, &backup).map_err(swap_error("replacing the installed app"))?;
--    }
++fn unpack_macos(dir: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
++    std::fs::create_dir_all(dir).map_err(io_error("preparing the Cryo folder"))?;
++    if !trusted(dir) {
++        return Err(format!("{} can be changed by other users", dir.display()));
+     }
 -    match std::fs::rename(new_bundle, bundle) {
 -        Ok(()) => Ok(()),
 -        Err(error) => {
 -            if had_previous {
 -                let _ = std::fs::rename(&backup, bundle);
-+fn unpack_macos(dir: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
-+    std::fs::create_dir_all(dir).map_err(io_error("preparing the Cryo folder"))?;
 +    let staging = staging_name(dir, "");
 +    std::fs::create_dir(&staging).map_err(io_error("staging Cryo"))?;
 +    let result = (|| {
@@ -848,7 +924,7 @@ index cc81177..c735152 100644
      }
      #[cfg(not(target_os = "windows"))]
      {
-@@ -451,7 +532,7 @@ fn apply_windows(bytes: Vec<u8>) -> Result<(), String> {
+@@ -451,7 +601,7 @@ fn apply_windows(bytes: Vec<u8>) -> Result<(), String> {
      }
  }
  
@@ -857,7 +933,7 @@ index cc81177..c735152 100644
  fn run_ok(command: &str, args: &[&str]) -> Result<(), String> {
      let output = std::process::Command::new(command)
          .args(args)
-@@ -559,10 +640,10 @@ mod tests {
+@@ -559,10 +709,10 @@ mod tests {
      #[test]
      fn the_shipped_artifact_key_is_one_the_release_job_publishes() {
          let published = [

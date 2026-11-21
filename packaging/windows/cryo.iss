@@ -69,7 +69,7 @@ Name: "{autodesktop}\Cryo"; Filename: "{app}\cryo.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\cryo.exe"; Description: "{cm:LaunchProgram,Cryo}"; Flags: nowait postinstall skipifsilent
-Filename: "{app}\cryo.exe"; Flags: nowait; Check: RelaunchAfterUpdate
+Filename: "{app}\cryo.exe"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 
 [Code]
 const
