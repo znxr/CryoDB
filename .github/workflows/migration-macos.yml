@@ -1,6 +1,9 @@
 name: CryoDB to Cryo rehearsal (macOS)
 
 on:
+  push:
+    branches:
+      - "rehearsal/**"
   workflow_dispatch:
 
 permissions:
