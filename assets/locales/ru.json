@@ -1906,5 +1906,20 @@
  "{} belongs to another program, so Cryo leaves it alone.": "{} принадлежит другой программе, поэтому Cryo его не трогает.",
  "Command line": "Командная строка",
  "cryo shell, cryo tui and cryo mcp (for AI agents) come with it.": "В комплекте cryo shell, cryo tui и cryo mcp (для ИИ-агентов).",
- "This copy of Cryo has no command-line tool next to it.": "В этой копии Cryo нет инструмента командной строки."
+ "This copy of Cryo has no command-line tool next to it.": "В этой копии Cryo нет инструмента командной строки.",
+ "Cryo {} is available": "Доступна Cryo {}",
+ "Install it from Settings › About.": "Установите её в разделе Настройки › О программе.",
+ "You have Cryo {}.": "У вас Cryo {}.",
+ "Checking for updates…": "Проверка обновлений…",
+ "Cryo {} is the latest version.": "Cryo {} — последняя версия.",
+ "No updates are published for this system.": "Для этой системы обновления не публикуются.",
+ "Cryo {} is available.": "Доступна Cryo {}.",
+ "Downloading Cryo {}…": "Загрузка Cryo {}…",
+ "Starting Cryo {}…": "Запуск Cryo {}…",
+ "The update did not go through.": "Обновление не выполнено.",
+ "Install and restart": "Установить и перезапустить",
+ "Open the download page": "Открыть страницу загрузки",
+ "Check for updates": "Проверить обновления",
+ "Updates": "Обновления",
+ "Check for updates when Cryo starts": "Проверять обновления при запуске Cryo"
 }

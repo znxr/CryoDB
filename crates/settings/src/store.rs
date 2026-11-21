@@ -3,6 +3,7 @@ use theme::ActiveTheme;
 
 use crate::{
     AppearanceSettings, AssistantSettings, ConnectionSettings, EditorSettings, ResultsSettings,
+    UpdateSettings,
 };
 
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -12,6 +13,7 @@ pub struct Settings {
     pub results: ResultsSettings,
     pub connections: ConnectionSettings,
     pub assistant: AssistantSettings,
+    pub updates: UpdateSettings,
 }
 
 impl Global for Settings {}

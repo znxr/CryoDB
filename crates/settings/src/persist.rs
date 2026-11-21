@@ -1,13 +1,13 @@
 use gpui::{App, Global, SharedString};
 use storage::{
     AppearanceSection, AssistantSection, ConnectionsSection, EditorSection, LoadIssue,
-    ResultsSection, Storage, StoredSettings,
+    ResultsSection, Storage, StoredSettings, UpdatesSection,
 };
 use theme::Accent;
 
 use crate::{
     AppearanceSettings, AssistantSettings, ConnectionSettings, Density, EditorSettings,
-    ResultsSettings, Settings,
+    ResultsSettings, Settings, UpdateSettings,
 };
 
 pub(crate) struct SettingsStorage(pub(crate) Storage);
@@ -98,6 +98,9 @@ impl From<&Settings> for StoredSettings {
                 learn_from_feedback: assistant.learn_from_feedback,
                 auto_compact: assistant.auto_compact,
             },
+            updates: UpdatesSection {
+                check_on_start: settings.updates.check_on_start,
+            },
         }
     }
 }
@@ -110,6 +113,7 @@ impl From<StoredSettings> for Settings {
             results,
             connections,
             assistant,
+            updates,
         } = stored;
         let defaults = Settings::default();
         let mut settings = Settings {
@@ -181,6 +185,9 @@ impl From<StoredSettings> for Settings {
                 } else {
                     defaults.assistant.temperature
                 },
+            },
+            updates: UpdateSettings {
+                check_on_start: updates.check_on_start,
             },
         };
         settings.appearance.clamp_font_sizes();

@@ -34,6 +34,7 @@ schema_diagram.workspace = true
 onboarding.workspace = true
 theme.workspace = true
 ui.workspace = true
+updater.workspace = true
 workspace.workspace = true
 
 [build-dependencies]

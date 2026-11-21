@@ -18,6 +18,13 @@ the commit log.
 - `cryo tui`: a full-screen terminal interface with the connection list, a schema explorer, a query editor, result tabs and Cryo AI.
 - Queries run from the command line show up in the app's history.
 - Settings › About can install the `cryo` command for your terminal; the Windows installer offers to add it to PATH.
+- Cryo updates itself. It checks for a new version when it starts (you can turn that off in Settings › About), downloads it, checks its signature and checksum, and restarts into it. If the new version does not open its window, the previous one is put back.
+- Run as an AppImage, Cryo adds itself to the applications menu.
+- Importing from CryoDB first keeps a private copy of CryoDB's folder inside Cryo's own folder.
+
+### Fixed
+
+- On Windows, the import finds CryoDB's connections, settings and history in the temp folder where CryoDB kept them.
 
 ## [0.1.0] - 2026-11-07
 

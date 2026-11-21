@@ -254,11 +254,15 @@ repository until the owner allows the final migration.
 
 ### CryoDB → Cryo update
 
-- [ ] Self-updater in Cryo (signed manifest)
+- [x] Self-updater in Cryo: signed `cryo.json` (cryo.znxr.dev, then cryodb.znxr.dev), size and checksum checked, swap with rollback when the new version does not open its window, Windows setup run silently with relaunch; checked end to end with the real AppImage on a virtual display
+- [ ] Self-update checked in the GUI on Linux (video), then on macOS and Windows in the prepared CI run
 - [x] Passwords: CryoDB 0.4.0 and 0.5.0 keep them in plain text in `favorites.toml` and `settings.toml` (their `keyring` has no platform backend); the importer moves them into the system keychain
 - [x] Importer finds Windows data in `%TEMP%\cryodb`
-- [ ] Copy CryoDB's folder into Cryo's data folder before importing; pick another folder; report skipped items
-- [ ] Bridge (CryoDB 0.6.0 = v0.5.0 + patch in `packaging/bridge/`) and the separate `cryo.json` feed
+- [x] Copy CryoDB's folder into Cryo's data folder before importing
+- [ ] Pick another CryoDB folder; report skipped items
+- [x] Bridge source: CryoDB 0.6.0 = v0.5.0 + `packaging/bridge/cryodb-0.6.0.patch` (`prepare.sh`), installs Cryo next to CryoDB from `cryo.json`
+- [ ] Bridge built and checked: real CryoDB 0.4.0/0.5.0 AppImage → bridge → Cryo, locally on a virtual display
+- [ ] Bump the workspace to 1.0.0 before the release
 - [ ] Install Cryo next to CryoDB on every OS (no in-place swap); keep CryoDB and its files until the user confirms the connections they rely on work, then offer removal
 - [x] Bridge plan reviewed (Claude + Codex) and written down in docs/cryodb-to-cryo.md
 - [ ] Upgrade tests from the real CryoDB 0.4/0.5 artifacts with a throwaway signing key, Linux locally first, then one prepared macOS and Windows run

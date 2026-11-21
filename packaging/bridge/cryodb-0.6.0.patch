@@ -1,0 +1,867 @@
+diff --git i/CHANGELOG.md w/CHANGELOG.md
+index c5929a0..4fe7140 100644
+--- i/CHANGELOG.md
++++ w/CHANGELOG.md
+@@ -11,6 +11,13 @@ Versioning: [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+ Write entries for users, not for the commit log: say what changed in the app,
+ not which module was refactored.
+ 
++## [0.6.0] - 2026-12-01
++
++### Added
++
++- CryoDB continues as Cryo. A banner offers to install Cryo next to CryoDB; Cryo opens right away and offers to bring over your connections, saved queries, AI settings and history.
++- CryoDB stays installed and keeps working, so you can go back to it at any time.
++
+ ## [0.5.0] - 2026-10-11
+ 
+ ### Added
+diff --git i/Cargo.lock w/Cargo.lock
+index c0d74ca..0b05100 100644
+--- i/Cargo.lock
++++ w/Cargo.lock
+@@ -1087,7 +1087,7 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
+ 
+ [[package]]
+ name = "cryodb"
+-version = "0.5.0"
++version = "0.6.0"
+ dependencies = [
+  "catppuccin",
+  "clap",
+diff --git i/Cargo.toml w/Cargo.toml
+index 4d81135..730597c 100644
+--- i/Cargo.toml
++++ w/Cargo.toml
+@@ -1,6 +1,6 @@
+ [package]
+ name = "cryodb"
+-version = "0.5.0"
++version = "0.6.0"
+ authors = ["Mauricio Orquin <znxr.dev>"]
+ edition = "2024"
+ publish = false
+diff --git i/locales/en.json w/locales/en.json
+index d56c6ab..468ca61 100644
+--- i/locales/en.json
++++ w/locales/en.json
+@@ -1049,5 +1049,14 @@
+   "{count} pending schema change(s)": "{count} pending schema change(s)",
+   "{tables} tables, {relations} relations": "{tables} tables, {relations} relations",
+   "{table} is already on the diagram": "{table} is already on the diagram",
+-  "{table} · {count} relations": "{table} · {count} relations"
+-}
++  "{table} · {count} relations": "{table} · {count} relations",
++  "Cryo {version} is available.": "Cryo {version} is available.",
++  "Downloading Cryo {version}…": "Downloading Cryo {version}…",
++  "Installing Cryo {version}…": "Installing Cryo {version}…",
++  "Cryo is installed next to CryoDB.": "Cryo is installed next to CryoDB.",
++  "Cryo is installed. Open it from the Start menu.": "Cryo is installed. Open it from the Start menu.",
++  "Cryo is installed. It offers to bring your connections over when it opens.": "Cryo is installed. It offers to bring your connections over when it opens.",
++  "CryoDB continues as Cryo. Cryo {version} is ready to install next to CryoDB.": "CryoDB continues as Cryo. Cryo {version} is ready to install next to CryoDB.",
++  "Install Cryo": "Install Cryo",
++  "Open Cryo": "Open Cryo"
++}
+\ No newline at end of file
+diff --git i/locales/es.json w/locales/es.json
+index e409d58..23fafd0 100644
+--- i/locales/es.json
++++ w/locales/es.json
+@@ -1049,5 +1049,14 @@
+   "{count} pending schema change(s)": "{count} cambio(s) de esquema pendiente(s)",
+   "{tables} tables, {relations} relations": "{tables} tablas, {relations} relaciones",
+   "{table} is already on the diagram": "{table} ya está en el diagrama",
+-  "{table} · {count} relations": "{table} · {count} relaciones"
+-}
++  "{table} · {count} relations": "{table} · {count} relaciones",
++  "Cryo {version} is available.": "Cryo {version} está disponible.",
++  "Downloading Cryo {version}…": "Descargando Cryo {version}…",
++  "Installing Cryo {version}…": "Instalando Cryo {version}…",
++  "Cryo is installed next to CryoDB.": "Cryo quedó instalado junto a CryoDB.",
++  "Cryo is installed. Open it from the Start menu.": "Cryo quedó instalado. Ábrelo desde el menú Inicio.",
++  "Cryo is installed. It offers to bring your connections over when it opens.": "Cryo quedó instalado. Al abrirse te ofrece traer tus conexiones.",
++  "CryoDB continues as Cryo. Cryo {version} is ready to install next to CryoDB.": "CryoDB continúa como Cryo. Cryo {version} está listo para instalarse junto a CryoDB.",
++  "Install Cryo": "Instalar Cryo",
++  "Open Cryo": "Abrir Cryo"
++}
+\ No newline at end of file
+diff --git i/locales/ja.json w/locales/ja.json
+index c0a3a71..d42ced8 100644
+--- i/locales/ja.json
++++ w/locales/ja.json
+@@ -1049,5 +1049,14 @@
+   "{count} pending schema change(s)": "未適用のスキーマ変更 {count} 件",
+   "{tables} tables, {relations} relations": "テーブル {tables} 件、リレーション {relations} 件",
+   "{table} is already on the diagram": "{table} はすでに図にあります",
+-  "{table} · {count} relations": "{table} · リレーション {count} 件"
+-}
++  "{table} · {count} relations": "{table} · リレーション {count} 件",
++  "Cryo {version} is available.": "Cryo {version} が利用可能です。",
++  "Downloading Cryo {version}…": "Cryo {version} をダウンロードしています…",
++  "Installing Cryo {version}…": "Cryo {version} をインストールしています…",
++  "Cryo is installed next to CryoDB.": "Cryo を CryoDB の隣にインストールしました。",
++  "Cryo is installed. Open it from the Start menu.": "Cryo をインストールしました。スタートメニューから開いてください。",
++  "Cryo is installed. It offers to bring your connections over when it opens.": "Cryo をインストールしました。起動時に接続の取り込みを提案します。",
++  "CryoDB continues as Cryo. Cryo {version} is ready to install next to CryoDB.": "CryoDB は Cryo として続きます。Cryo {version} を CryoDB の隣にインストールできます。",
++  "Install Cryo": "Cryo をインストール",
++  "Open Cryo": "Cryo を開く"
++}
+\ No newline at end of file
+diff --git i/locales/pt.json w/locales/pt.json
+index 080773c..5297409 100644
+--- i/locales/pt.json
++++ w/locales/pt.json
+@@ -1049,5 +1049,14 @@
+   "{count} pending schema change(s)": "{count} alteração(ões) de esquema pendente(s)",
+   "{tables} tables, {relations} relations": "{tables} tabelas, {relations} relações",
+   "{table} is already on the diagram": "{table} já está no diagrama",
+-  "{table} · {count} relations": "{table} · {count} relações"
+-}
++  "{table} · {count} relations": "{table} · {count} relações",
++  "Cryo {version} is available.": "Cryo {version} está disponível.",
++  "Downloading Cryo {version}…": "Baixando o Cryo {version}…",
++  "Installing Cryo {version}…": "Instalando o Cryo {version}…",
++  "Cryo is installed next to CryoDB.": "O Cryo foi instalado ao lado do CryoDB.",
++  "Cryo is installed. Open it from the Start menu.": "O Cryo foi instalado. Abra-o pelo menu Iniciar.",
++  "Cryo is installed. It offers to bring your connections over when it opens.": "O Cryo foi instalado. Ao abrir, ele oferece trazer suas conexões.",
++  "CryoDB continues as Cryo. Cryo {version} is ready to install next to CryoDB.": "O CryoDB continua como Cryo. O Cryo {version} está pronto para ser instalado ao lado do CryoDB.",
++  "Install Cryo": "Instalar o Cryo",
++  "Open Cryo": "Abrir o Cryo"
++}
+\ No newline at end of file
+diff --git i/locales/ru.json w/locales/ru.json
+index 3612dfb..7b506ed 100644
+--- i/locales/ru.json
++++ w/locales/ru.json
+@@ -1049,5 +1049,14 @@
+   "{count} pending schema change(s)": "Ожидающих изменений схемы: {count}",
+   "{tables} tables, {relations} relations": "Таблиц: {tables}, связей: {relations}",
+   "{table} is already on the diagram": "{table} уже есть на диаграмме",
+-  "{table} · {count} relations": "{table} · связей: {count}"
+-}
++  "{table} · {count} relations": "{table} · связей: {count}",
++  "Cryo {version} is available.": "Доступна Cryo {version}.",
++  "Downloading Cryo {version}…": "Загрузка Cryo {version}…",
++  "Installing Cryo {version}…": "Установка Cryo {version}…",
++  "Cryo is installed next to CryoDB.": "Cryo установлена рядом с CryoDB.",
++  "Cryo is installed. Open it from the Start menu.": "Cryo установлена. Откройте её из меню «Пуск».",
++  "Cryo is installed. It offers to bring your connections over when it opens.": "Cryo установлена. При запуске она предложит перенести ваши подключения.",
++  "CryoDB continues as Cryo. Cryo {version} is ready to install next to CryoDB.": "CryoDB продолжает развиваться как Cryo. Cryo {version} готова к установке рядом с CryoDB.",
++  "Install Cryo": "Установить Cryo",
++  "Open Cryo": "Открыть Cryo"
++}
+\ No newline at end of file
+diff --git i/src/app/features/settings/view.rs w/src/app/features/settings/view.rs
+index fee16ef..3263ff5 100644
+--- i/src/app/features/settings/view.rs
++++ w/src/app/features/settings/view.rs
+@@ -1895,7 +1895,7 @@ impl<'a> View<'a> {
+             crate::update::Install::Other => "Unmanaged build",
+         };
+         let channel_label = if crate::update::update_channel_enabled() {
+-            crate::update::manifest_url()
++            crate::update::manifest_urls().join(", ")
+         } else {
+             String::from("Disabled for this build")
+         };
+diff --git i/src/app/features/updater/mod.rs w/src/app/features/updater/mod.rs
+index 134a7c0..6379e73 100644
+--- i/src/app/features/updater/mod.rs
++++ w/src/app/features/updater/mod.rs
+@@ -10,6 +10,8 @@ pub(crate) enum Message {
+     CheckFinished(Result<crate::update::Status, String>),
+     Install,
+     DownloadFinished(Result<Arc<Vec<u8>>, String>),
++    InstallFinished(Result<crate::update::Installed, String>),
++    OpenCryo,
+     DismissBanner,
+ }
+ 
+@@ -33,6 +35,8 @@ pub(crate) enum Status {
+     UpToDate,
+     Available(crate::update::Available),
+     Downloading(String),
++    Installing(String),
++    Ready(crate::update::Installed),
+     Failed,
+ }
+ 
+@@ -43,13 +47,23 @@ impl Status {
+             Status::Checking => String::from("Checking for updates..."),
+             Status::UpToDate => String::from("You are on the latest release."),
+             Status::Available(available) => crate::i18n::tr_with(
+-                "CryoDB {version} is available.",
++                "Cryo {version} is available.",
+                 &[("{version}", &available.version.to_string())],
+             ),
+             Status::Downloading(version) => crate::i18n::tr_with(
+-                "Downloading CryoDB {version}...",
++                "Downloading Cryo {version}…",
+                 &[("{version}", &version.to_string())],
+             ),
++            Status::Installing(version) => crate::i18n::tr_with(
++                "Installing Cryo {version}…",
++                &[("{version}", &version.to_string())],
++            ),
++            Status::Ready(crate::update::Installed::App(_)) => {
++                crate::i18n::tr("Cryo is installed next to CryoDB.")
++            }
++            Status::Ready(crate::update::Installed::Setup) => {
++                crate::i18n::tr("Cryo is installed. Open it from the Start menu.")
++            }
+             Status::Failed => String::from("The last update check failed."),
+         }
+     }
+@@ -62,7 +76,10 @@ impl Status {
+     }
+ 
+     pub(crate) fn is_busy(&self) -> bool {
+-        matches!(self, Status::Checking | Status::Downloading(_))
++        matches!(
++            self,
++            Status::Checking | Status::Downloading(_) | Status::Installing(_)
++        )
+     }
+ }
+ 
+@@ -88,7 +105,12 @@ impl State {
+             Message::CheckFinished(result) => {
+                 let announce = std::mem::take(&mut self.check_announces);
+                 self.status = match result {
+-                    Ok(crate::update::Status::Available(available)) => Status::Available(available),
++                    Ok(crate::update::Status::Available(available)) => {
++                        match crate::update::installed_cryo() {
++                            Some(installed) => Status::Ready(installed),
++                            None => Status::Available(available),
++                        }
++                    }
+                     Ok(crate::update::Status::UpToDate) => {
+                         if announce {
+                             output = Some(Output::Toast(
+@@ -150,11 +172,48 @@ impl State {
+                         return (Task::none(), output);
+                     }
+                 };
++                let version = match &self.status {
++                    Status::Downloading(version) => version.clone(),
++                    _ => String::new(),
++                };
++                self.status = Status::Installing(version);
+                 let install = crate::update::detect_install();
+-                let bytes = Arc::try_unwrap(bytes).unwrap_or_else(|shared| shared.to_vec());
+-                if let Err(error) = crate::update::apply_and_restart(&install, bytes) {
+-                    output = Some(Output::Toast(ToastLevel::Error, error.clone()));
+-                    self.status = Status::Failed;
++                Task::perform(
++                    async move {
++                        tokio::task::spawn_blocking(move || {
++                            crate::update::install_cryo(&install, &bytes)
++                        })
++                        .await
++                        .map_err(|error| error.to_string())
++                        .and_then(|result| result)
++                    },
++                    Message::InstallFinished,
++                )
++            }
++            Message::InstallFinished(result) => {
++                match result {
++                    Ok(installed) => {
++                        output = Some(Output::Toast(
++                            ToastLevel::Success,
++                            crate::i18n::tr(
++                                "Cryo is installed. It offers to bring your connections over when it opens.",
++                            ),
++                        ));
++                        self.banner_dismissed = false;
++                        self.status = Status::Ready(installed);
++                    }
++                    Err(error) => {
++                        output = Some(Output::Toast(ToastLevel::Error, error));
++                        self.status = Status::Failed;
++                    }
++                }
++                Task::none()
++            }
++            Message::OpenCryo => {
++                if let Status::Ready(crate::update::Installed::App(path)) = &self.status
++                    && let Err(error) = crate::update::open_cryo(path)
++                {
++                    output = Some(Output::Toast(ToastLevel::Error, error));
+                 }
+                 Task::none()
+             }
+diff --git i/src/app/features/updater/view.rs w/src/app/features/updater/view.rs
+index 721feed..1d7aacd 100644
+--- i/src/app/features/updater/view.rs
++++ w/src/app/features/updater/view.rs
+@@ -14,15 +14,12 @@ impl State {
+         let (headline, action): (String, Option<Element<'_, Message>>) = match &self.status {
+             Status::Available(available) => {
+                 let headline = crate::i18n::tr_with(
+-                    "CryoDB {version} is available — you are on {current}.",
+-                    &[
+-                        ("{version}", &available.version.to_string()),
+-                        ("{current}", crate::update::current_version()),
+-                    ],
++                    "CryoDB continues as Cryo. Cryo {version} is ready to install next to CryoDB.",
++                    &[("{version}", &available.version.to_string())],
+                 );
+                 let action: Element<'_, Message> = if available.self_updatable() {
+                     button(
+-                        text(crate::i18n::tr("Update available"))
++                        text(crate::i18n::tr("Install Cryo"))
+                             .font(appearance.ui_font())
+                             .size(appearance.button_text_size()),
+                     )
+@@ -40,13 +37,24 @@ impl State {
+                 };
+                 (headline, Some(action))
+             }
+-            Status::Downloading(version) => (
+-                crate::i18n::tr_with(
+-                    "Downloading CryoDB {version}…",
+-                    &[("{version}", &version.to_string())],
+-                ),
+-                None,
+-            ),
++            Status::Downloading(_) | Status::Installing(_) => (self.status.label(), None),
++            Status::Ready(installed) => {
++                let action: Option<Element<'_, Message>> = match installed {
++                    crate::update::Installed::App(_) => Some(
++                        button(
++                            text(crate::i18n::tr("Open Cryo"))
++                                .font(appearance.ui_font())
++                                .size(appearance.button_text_size()),
++                        )
++                        .padding(appearance.button_padding())
++                        .style(compact_primary_button_style)
++                        .on_press(Message::OpenCryo)
++                        .into(),
++                    ),
++                    crate::update::Installed::Setup => None,
++                };
++                (self.status.label(), action)
++            }
+             _ => return None,
+         };
+ 
+diff --git i/src/update/mod.rs w/src/update/mod.rs
+index cc81177..ff96b3b 100644
+--- i/src/update/mod.rs
++++ w/src/update/mod.rs
+@@ -6,7 +6,10 @@ use serde::Deserialize;
+ pub(crate) const UPDATE_PUBKEY: &str =
+     "b7622eb12096f9dbe29f1311f5c0012cf44be88e09647d87db7a053ecbccbd5f";
+ 
+-pub(crate) const MANIFEST_URL: &str = "https://cryodb.znxr.dev/latest.json";
++pub(crate) const CRYO_FEEDS: [&str; 2] = [
++    "https://cryo.znxr.dev/cryo.json",
++    "https://cryodb.znxr.dev/cryo.json",
++];
+ 
+ pub(crate) const PROTOCOL: u32 = 1;
+ 
+@@ -21,12 +24,13 @@ fn update_pubkey() -> String {
+         .unwrap_or_else(|| UPDATE_PUBKEY.to_string())
+ }
+ 
+-pub(crate) fn manifest_url() -> String {
++pub(crate) fn manifest_urls() -> Vec<String> {
+     std::env::var(MANIFEST_URL_ENV)
+         .ok()
+         .map(|value| value.trim().to_string())
+         .filter(|value| !value.is_empty())
+-        .unwrap_or_else(|| MANIFEST_URL.to_string())
++        .map(|value| vec![value])
++        .unwrap_or_else(|| CRYO_FEEDS.iter().map(|url| url.to_string()).collect())
+ }
+ 
+ pub(crate) fn update_channel_enabled() -> bool {
+@@ -165,10 +169,10 @@ fn owned_by(exe: &Path, tool: &str, args: &[&str]) -> bool {
+ 
+ pub(crate) fn current_artifact_key() -> Option<&'static str> {
+     match (std::env::consts::OS, std::env::consts::ARCH) {
+-        ("linux", "x86_64") => Some("linux-x64-appimage"),
+-        ("windows", "x86_64") => Some("windows-x64"),
+-        ("macos", "aarch64") => Some("macos-arm64"),
+-        ("macos", "x86_64") => Some("macos-x64"),
++        ("linux", "x86_64") => Some("cryo-linux-x64"),
++        ("windows", "x86_64") => Some("cryo-windows-x64"),
++        ("macos", "aarch64") => Some("cryo-macos-arm64"),
++        ("macos", "x86_64") => Some("cryo-macos-x64"),
+         _ => None,
+     }
+ }
+@@ -216,18 +220,25 @@ pub(crate) async fn check(http: &reqwest::Client) -> Result<Status, String> {
+         return Ok(Status::Disabled);
+     };
+ 
+-    let manifest: Manifest = http
+-        .get(manifest_url())
+-        .send()
+-        .await
+-        .map_err(|error| format!("update check failed: {error}"))?
+-        .error_for_status()
+-        .map_err(|error| format!("update check failed: {error}"))?
+-        .json()
+-        .await
+-        .map_err(|error| format!("update manifest is unreadable: {error}"))?;
+-
+-    verify_signature(&pubkey, &canonical(&manifest), &manifest.signature)?;
++    let mut errors = Vec::new();
++    let mut found = None;
++    for url in manifest_urls() {
++        match fetch_manifest(http, &url).await {
++            Ok(manifest) => {
++                match verify_signature(&pubkey, &canonical(&manifest), &manifest.signature) {
++                    Ok(()) => {
++                        found = Some(manifest);
++                        break;
++                    }
++                    Err(error) => errors.push(format!("{url}: {error}")),
++                }
++            }
++            Err(error) => errors.push(format!("{url}: {error}")),
++        }
++    }
++    let Some(manifest) = found else {
++        return Err(errors.join("; "));
++    };
+ 
+     if manifest.protocol != PROTOCOL {
+         return Err(format!(
+@@ -249,12 +260,30 @@ pub(crate) async fn check(http: &reqwest::Client) -> Result<Status, String> {
+     }))
+ }
+ 
++async fn fetch_manifest(http: &reqwest::Client, url: &str) -> Result<Manifest, String> {
++    http.get(url)
++        .send()
++        .await
++        .map_err(|error| format!("update check failed: {error}"))?
++        .error_for_status()
++        .map_err(|error| format!("update check failed: {error}"))?
++        .json()
++        .await
++        .map_err(|error| format!("update manifest is unreadable: {error}"))
++}
++
+ pub(crate) async fn download_verified(
+     http: &reqwest::Client,
+     artifact: &Artifact,
+ ) -> Result<Vec<u8>, String> {
+     use sha2::{Digest, Sha256};
+ 
++    if !artifact.url.starts_with("https://")
++        && !(std::env::var_os(MANIFEST_URL_ENV).is_some()
++            && artifact.url.starts_with("http://127.0.0.1:"))
++    {
++        return Err(String::from("the update address is not https"));
++    }
+     let bytes = http
+         .get(&artifact.url)
+         .send()
+@@ -266,7 +295,9 @@ pub(crate) async fn download_verified(
+         .await
+         .map_err(|error| format!("update download failed: {error}"))?;
+ 
+-    if hex::encode(Sha256::digest(&bytes)) != artifact.sha256.to_ascii_lowercase() {
++    if bytes.len() as u64 != artifact.size
++        || hex::encode(Sha256::digest(&bytes)) != artifact.sha256.to_ascii_lowercase()
++    {
+         return Err(String::from(
+             "the downloaded update failed its checksum and was discarded",
+         ));
+@@ -274,72 +305,154 @@ pub(crate) async fn download_verified(
+     Ok(bytes.to_vec())
+ }
+ 
+-pub(crate) fn apply_and_restart(install: &Install, bytes: Vec<u8>) -> Result<(), String> {
+-    match install {
+-        Install::AppImage(path) => apply_appimage(path, bytes),
+-        Install::MacApp(bundle) => apply_macos(bundle, bytes),
+-        Install::Windows => apply_windows(bytes),
+-        other => Err(String::from(other.manual_hint())),
++#[derive(Debug, Clone, PartialEq, Eq)]
++pub(crate) enum Installed {
++    App(PathBuf),
++    Setup,
++}
++
++const BRIDGE_FILE: &str = "bridge.json";
++
++pub(crate) fn install_cryo(install: &Install, bytes: &[u8]) -> Result<Installed, String> {
++    let installed = match install {
++        Install::AppImage(path) => install_appimage(path, bytes).map(Installed::App)?,
++        Install::MacApp(bundle) => install_macos(bundle, bytes).map(Installed::App)?,
++        Install::Windows => {
++            install_windows(bytes)?;
++            Installed::Setup
++        }
++        other => return Err(String::from(other.manual_hint())),
++    };
++    let _ = record_bridge(install, &installed);
++    if let Installed::App(path) = &installed {
++        open_cryo(path)?;
+     }
++    Ok(installed)
++}
++
++fn install_origin(install: &Install) -> Option<PathBuf> {
++    match install {
++        Install::AppImage(path) | Install::MacApp(path) => Some(path.clone()),
++        _ => std::env::current_exe().ok(),
++    }
++}
++
++fn record_bridge(install: &Install, installed: &Installed) -> Result<(), String> {
++    let cryo = match installed {
++        Installed::App(path) => serde_json::Value::String(path.to_string_lossy().into_owned()),
++        Installed::Setup => serde_json::Value::Null,
++    };
++    let body = serde_json::json!({
++        "cryodb": install_origin(install).map(|path| path.to_string_lossy().into_owned()),
++        "cryodb_version": current_version(),
++        "cryo": cryo,
++    });
++    let path = crate::storage::config_artifact_path(BRIDGE_FILE);
++    if let Some(parent) = path.parent() {
++        std::fs::create_dir_all(parent).map_err(io_error("recording the move to Cryo"))?;
++    }
++    std::fs::write(&path, body.to_string()).map_err(io_error("recording the move to Cryo"))
++}
++
++pub(crate) fn installed_cryo() -> Option<Installed> {
++    let text =
++        std::fs::read_to_string(crate::storage::config_artifact_path(BRIDGE_FILE)).ok()?;
++    let value: serde_json::Value = serde_json::from_str(&text).ok()?;
++    match value.get("cryo") {
++        Some(serde_json::Value::String(path)) => {
++            let path = PathBuf::from(path);
++            path.exists().then_some(Installed::App(path))
++        }
++        Some(serde_json::Value::Null) => Some(Installed::Setup),
++        _ => None,
++    }
++}
++
++pub(crate) fn open_cryo(path: &Path) -> Result<(), String> {
++    let mut command = if cfg!(target_os = "macos") {
++        let mut command = std::process::Command::new("open");
++        command.arg(path);
++        command
++    } else {
++        std::process::Command::new(path)
++    };
++    for key in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
++        command.env_remove(key);
++    }
++    command.spawn().map(drop).map_err(io_error("opening Cryo"))
++}
++
++fn fallback_dir() -> Option<PathBuf> {
++    std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Applications"))
++}
++
++fn install_dirs(current: &Path) -> Vec<PathBuf> {
++    current
++        .parent()
++        .map(Path::to_path_buf)
++        .into_iter()
++        .chain(fallback_dir())
++        .collect()
++}
++
++fn staging_name(dir: &Path, suffix: &str) -> PathBuf {
++    let stamp = std::time::SystemTime::now()
++        .duration_since(std::time::UNIX_EPOCH)
++        .map(|elapsed| elapsed.as_nanos())
++        .unwrap_or_default();
++    dir.join(format!(".cryo-install-{}-{stamp}{suffix}", std::process::id()))
+ }
+ 
+ #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+-fn apply_appimage(path: &Path, bytes: Vec<u8>) -> Result<(), String> {
+-    let dir = path.parent().unwrap_or_else(|| Path::new("."));
+-    let staged = dir.join(".cryodb-update.AppImage");
+-    std::fs::write(&staged, &bytes).map_err(io_error("writing the update"))?;
+-    #[cfg(unix)]
+-    {
+-        use std::os::unix::fs::PermissionsExt;
+-        std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
+-            .map_err(io_error("marking the update executable"))?;
++fn install_appimage(current: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
++    if !bytes.starts_with(b"\x7fELF") {
++        return Err(String::from("the download is not an AppImage"));
+     }
+-    std::fs::rename(&staged, path).map_err(io_error("installing the update"))?;
+-    std::process::Command::new(path)
+-        .spawn()
+-        .map_err(io_error("relaunching"))?;
+-    std::process::exit(0);
++    let mut last = String::from("no folder to install Cryo into");
++    for dir in install_dirs(current) {
++        match write_appimage(&dir, bytes) {
++            Ok(path) => return Ok(path),
++            Err(error) => last = error,
++        }
++    }
++    Err(last)
++}
++
++fn write_appimage(dir: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
++    std::fs::create_dir_all(dir).map_err(io_error("preparing the Cryo folder"))?;
++    let target = dir.join("Cryo-x86_64.AppImage");
++    if target.is_dir() {
++        return Err(format!("{} is a folder", target.display()));
++    }
++    let staged = staging_name(dir, ".AppImage");
++    let result = (|| {
++        std::fs::write(&staged, bytes).map_err(io_error("writing Cryo"))?;
++        #[cfg(unix)]
++        {
++            use std::os::unix::fs::PermissionsExt;
++            std::fs::set_permissions(&staged, std::fs::Permissions::from_mode(0o755))
++                .map_err(io_error("marking Cryo executable"))?;
++        }
++        std::fs::rename(&staged, &target).map_err(io_error("installing Cryo"))
++    })();
++    if result.is_err() {
++        let _ = std::fs::remove_file(&staged);
++    }
++    result.map(|()| target)
+ }
+ 
+ #[allow(unused_variables)]
+-fn apply_macos(bundle: &Path, bytes: Vec<u8>) -> Result<(), String> {
++fn install_macos(bundle: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
+     #[cfg(target_os = "macos")]
+     {
+-        let parent = bundle.parent().unwrap_or_else(|| Path::new("."));
+-        let staging = parent.join(".cryodb-update");
+-        let _ = std::fs::remove_dir_all(&staging);
+-        std::fs::create_dir_all(&staging).map_err(io_error("staging the update"))?;
+-        let tarball = staging.join("update.tar.gz");
+-        std::fs::write(&tarball, &bytes).map_err(io_error("writing the update"))?;
+-        run_ok(
+-            "tar",
+-            &[
+-                "-xzf",
+-                &tarball.to_string_lossy(),
+-                "-C",
+-                &staging.to_string_lossy(),
+-            ],
+-        )?;
+-        let new_bundle = staging.join("CryoDB.app");
+-        if !new_bundle.is_dir() {
+-            let _ = std::fs::remove_dir_all(&staging);
+-            return Err(String::from(
+-                "the downloaded update does not contain CryoDB.app",
+-            ));
++        let mut last = String::from("no folder to install Cryo into");
++        for dir in install_dirs(bundle) {
++            match unpack_macos(&dir, bytes) {
++                Ok(path) => return Ok(path),
++                Err(error) => last = error,
++            }
+         }
+-        let _ = std::fs::remove_file(&tarball);
+-        let _ = run_ok(
+-            "xattr",
+-            &["-dr", "com.apple.quarantine", &new_bundle.to_string_lossy()],
+-        );
+-        swap_macos_bundle(&new_bundle, bundle, &staging)?;
+-        let _ = std::fs::remove_dir_all(&staging);
+-        let _ = install_macos_cli_symlink(bundle);
+-        std::process::Command::new("open")
+-            .arg(bundle)
+-            .spawn()
+-            .map_err(io_error("relaunching"))?;
+-        std::process::exit(0);
++        Err(last)
+     }
+     #[cfg(not(target_os = "macos"))]
+     {
+@@ -348,102 +461,70 @@ fn apply_macos(bundle: &Path, bytes: Vec<u8>) -> Result<(), String> {
+ }
+ 
+ #[cfg(target_os = "macos")]
+-fn swap_macos_bundle(new_bundle: &Path, bundle: &Path, staging: &Path) -> Result<(), String> {
+-    let backup = staging.join("previous.app");
+-    let had_previous = bundle.exists();
+-    if had_previous {
+-        std::fs::rename(bundle, &backup).map_err(swap_error("replacing the installed app"))?;
+-    }
+-    match std::fs::rename(new_bundle, bundle) {
+-        Ok(()) => Ok(()),
+-        Err(error) => {
+-            if had_previous {
+-                let _ = std::fs::rename(&backup, bundle);
++fn unpack_macos(dir: &Path, bytes: &[u8]) -> Result<PathBuf, String> {
++    std::fs::create_dir_all(dir).map_err(io_error("preparing the Cryo folder"))?;
++    let staging = staging_name(dir, "");
++    std::fs::create_dir(&staging).map_err(io_error("staging Cryo"))?;
++    let result = (|| {
++        let tarball = staging.join("cryo.tar.gz");
++        std::fs::write(&tarball, bytes).map_err(io_error("writing Cryo"))?;
++        run_ok(
++            "/usr/bin/tar",
++            &[
++                "-xzf",
++                &tarball.to_string_lossy(),
++                "-C",
++                &staging.to_string_lossy(),
++            ],
++        )?;
++        let fresh = staging.join("Cryo.app");
++        if !fresh.join("Contents/MacOS/cryo").is_file() {
++            return Err(String::from("the download does not contain Cryo.app"));
++        }
++        let _ = run_ok(
++            "/usr/bin/xattr",
++            &["-dr", "com.apple.quarantine", &fresh.to_string_lossy()],
++        );
++        let target = dir.join("Cryo.app");
++        let old = staging.join("old.app");
++        let had_old = target.exists();
++        if had_old {
++            std::fs::rename(&target, &old).map_err(io_error("replacing the old Cryo"))?;
++        }
++        if let Err(error) = std::fs::rename(&fresh, &target) {
++            if had_old {
++                let _ = std::fs::rename(&old, &target);
+             }
+-            Err(swap_error("installing the new app")(error))
++            return Err(io_error("installing Cryo")(error));
+         }
+-    }
+-}
+-
+-#[cfg(target_os = "macos")]
+-fn swap_error(context: &'static str) -> impl Fn(std::io::Error) -> String {
+-    move |error| {
+-        if error.kind() == std::io::ErrorKind::PermissionDenied {
+-            format!(
+-                "{context}: {error}. Install the .pkg from https://cryodb.znxr.dev to update this copy."
+-            )
+-        } else {
+-            format!("{context}: {error}")
+-        }
+-    }
+-}
+-
+-#[cfg(target_os = "macos")]
+-fn install_macos_cli_symlink(bundle: &Path) -> Result<(), String> {
+-    let target = bundle.join("Contents/MacOS/cryodb");
+-    let link = Path::new("/usr/local/bin/cryodb");
+-    if !target.exists() {
+-        return Err(String::from("bundle has no cryodb binary"));
+-    }
+-    if let Some(parent) = link.parent()
+-        && !parent.exists()
+-    {
+-        return Err(String::from("/usr/local/bin does not exist"));
+-    }
+-    let _ = std::fs::remove_file(link);
+-    std::os::unix::fs::symlink(&target, link).map_err(io_error("linking the cryodb command"))
++        Ok(target)
++    })();
++    let _ = std::fs::remove_dir_all(&staging);
++    result
+ }
+ 
+ #[allow(unused_variables)]
+-fn apply_windows(bytes: Vec<u8>) -> Result<(), String> {
++fn install_windows(bytes: &[u8]) -> Result<(), String> {
+     #[cfg(target_os = "windows")]
+     {
+-        let exe = std::env::current_exe().map_err(io_error("locating the executable"))?;
+-        let dir = exe.parent().unwrap_or_else(|| Path::new(".")).to_path_buf();
+-        let staging = dir.join("cryodb-update");
++        if !bytes.starts_with(b"MZ") {
++            return Err(String::from("the download is not a Windows installer"));
++        }
++        let staging = staging_name(&std::env::temp_dir(), "");
++        std::fs::create_dir_all(&staging).map_err(io_error("staging Cryo"))?;
++        let setup = staging.join("Cryo-setup.exe");
++        std::fs::write(&setup, bytes).map_err(io_error("writing the Cryo installer"))?;
++        let status = std::process::Command::new(&setup)
++            .status()
++            .map_err(io_error("starting the Cryo installer"))?;
+         let _ = std::fs::remove_dir_all(&staging);
+-        std::fs::create_dir_all(&staging).map_err(io_error("staging the update"))?;
+-        let archive = staging.join("update.zip");
+-        std::fs::write(&archive, &bytes).map_err(io_error("writing the update"))?;
+-        run_ok(
+-            "powershell",
+-            &[
+-                "-NoProfile",
+-                "-Command",
+-                &format!(
+-                    "$ErrorActionPreference = 'Stop'; Expand-Archive -Force -LiteralPath '{}' -DestinationPath '{}'",
+-                    archive.display(),
+-                    staging.display()
+-                ),
+-            ],
+-        )?;
+-        let _ = std::fs::remove_file(&archive);
+-        let staged = staging.join("cryodb.exe");
+-        let previous = dir.join("cryodb-previous.exe");
+-        let pid = std::process::id();
+-        let script = staging.join("swap.bat");
+-        let body = format!(
+-            "@echo off\r\n\
+-             :wait\r\n\
+-             tasklist /FI \"PID eq {pid}\" | find \"{pid}\" >nul && (timeout /t 1 >nul & goto wait)\r\n\
+-             del /F /Q \"{previous}\" >nul 2>&1\r\n\
+-             start \"\" \"{exe}\"\r\n",
+-            pid = pid,
+-            previous = previous.display(),
+-            exe = exe.display(),
+-        );
+-        std::fs::write(&script, body).map_err(io_error("writing the update helper"))?;
+-        let _ = std::fs::remove_file(&previous);
+-        std::fs::rename(&exe, &previous).map_err(io_error("installing the update"))?;
+-        if let Err(error) = std::fs::rename(&staged, &exe) {
+-            let _ = std::fs::rename(&previous, &exe);
+-            return Err(io_error("installing the update")(error));
++        if status.success() {
++            Ok(())
++        } else {
++            Err(String::from(
++                "The Cryo installer closed before it finished. CryoDB is unchanged.",
++            ))
+         }
+-        std::process::Command::new("cmd")
+-            .args(["/C", "start", "", &script.to_string_lossy()])
+-            .spawn()
+-            .map_err(io_error("launching the update helper"))?;
+-        std::process::exit(0);
+     }
+     #[cfg(not(target_os = "windows"))]
+     {
+@@ -451,7 +532,7 @@ fn apply_windows(bytes: Vec<u8>) -> Result<(), String> {
+     }
+ }
+ 
+-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
++#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+ fn run_ok(command: &str, args: &[&str]) -> Result<(), String> {
+     let output = std::process::Command::new(command)
+         .args(args)
+@@ -559,10 +640,10 @@ mod tests {
+     #[test]
+     fn the_shipped_artifact_key_is_one_the_release_job_publishes() {
+         let published = [
+-            "linux-x64-appimage",
+-            "windows-x64",
+-            "macos-arm64",
+-            "macos-x64",
++            "cryo-linux-x64",
++            "cryo-windows-x64",
++            "cryo-macos-arm64",
++            "cryo-macos-x64",
+         ];
+         if let Some(key) = current_artifact_key() {
+             assert!(published.contains(&key));

@@ -6,6 +6,7 @@ mod editor;
 mod persist;
 mod results;
 mod store;
+mod updates;
 
 pub use ai::{
     AiStore, CliDetection, KeyStatus, ModelList, provider_from_slug, provider_slug,
@@ -15,6 +16,7 @@ pub use appearance::{AppearanceSettings, Density, glass_supported};
 pub use assistant::AssistantSettings;
 pub use connections::ConnectionSettings;
 pub use editor::EditorSettings;
+pub use updates::UpdateSettings;
 pub use persist::{
     accent_from_slug, accent_slug, density_from_slug, density_slug, export_text, import_text,
 };

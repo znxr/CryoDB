@@ -1,10 +1,10 @@
 use engine::command_line::{self, CommandState};
 use gpui::{ClipboardItem, img};
-use ui::{KeyValueRow, Tag, prelude::*};
+use settings::Settings;
+use ui::{KeyValueRow, Switch, Tag, prelude::*};
 
 use crate::item::SettingsItem;
-
-const VERSION: &str = env!("CARGO_PKG_VERSION");
+use crate::updates::{self, DOWNLOAD_PAGE, Status, Updates, VERSION};
 const GPUI_VERSION: &str = "0.2.2";
 
 const LICENSES: &[(&str, &str, &str)] = &[
@@ -28,6 +28,7 @@ const LICENSES: &[(&str, &str, &str)] = &[
 pub(crate) fn matches(query: &str) -> bool {
     [
         "about", "version", "license", "cryo", "gpui", "build", "command", "terminal", "cli", "mcp",
+        "update",
     ]
     .iter()
     .any(|keyword| keyword.contains(query) || query.contains(keyword))
@@ -166,6 +167,70 @@ fn command_block(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div {
     )
 }
 
+fn small(text: impl Into<SharedString>, color: Hsla) -> Div {
+    div()
+        .text_size(LabelSize::Small.px())
+        .text_color(color)
+        .child(text.into())
+}
+
+fn update_block(cx: &mut Context<SettingsItem>) -> Div {
+    let colors = cx.theme().colors;
+    let updates = Updates::get(cx);
+    let in_place = updates.install.can_update();
+    let summary: String = match &updates.status {
+        Status::Idle => ui::tf("You have Cryo {}.", &[&VERSION]),
+        Status::Checking => String::from(t("Checking for updates…")),
+        Status::UpToDate => ui::tf("Cryo {} is the latest version.", &[&VERSION]),
+        Status::Unsupported => String::from(t("No updates are published for this system.")),
+        Status::Available(release) => ui::tf("Cryo {} is available.", &[&release.version]),
+        Status::Downloading(version) => ui::tf("Downloading Cryo {}…", &[version]),
+        Status::Restarting(version) => ui::tf("Starting Cryo {}…", &[version]),
+        Status::Failed(_) => String::from(t("The update did not go through.")),
+    };
+    let failure = match &updates.status {
+        Status::Failed(error) => Some(error.clone()),
+        _ => None,
+    };
+    let busy = matches!(
+        updates.status,
+        Status::Checking | Status::Downloading(_) | Status::Restarting(_)
+    );
+    let action = match &updates.status {
+        Status::Available(_) if in_place => Button::new("update-install", t("Install and restart"))
+            .icon(IconName::Download)
+            .style(ButtonStyle::Filled)
+            .on_click(|_, _, cx| updates::install(cx)),
+        Status::Available(_) => Button::new("update-page", t("Open the download page"))
+            .icon(IconName::ExternalLink)
+            .style(ButtonStyle::Filled)
+            .on_click(|_, _, cx| cx.open_url(DOWNLOAD_PAGE)),
+        _ => Button::new("update-check", t("Check for updates"))
+            .icon(IconName::Refresh)
+            .style(ButtonStyle::Outlined)
+            .disabled(busy)
+            .on_click(|_, _, cx| updates::check(true, cx)),
+    }
+    .size(ButtonSize::Compact);
+    let on_start = Settings::get(cx).updates.check_on_start;
+    let mut block = v_flex()
+        .gap_2()
+        .child(Label::new(t("Updates")).medium())
+        .child(small(summary, colors.text_muted));
+    if let Some(error) = failure {
+        block = block.child(small(error, colors.danger));
+    }
+    block
+        .child(h_flex().child(action))
+        .child(
+            Switch::new("update-on-start", on_start)
+                .label(t("Check for updates when Cryo starts"))
+                .on_click(|_, _, cx| {
+                    Settings::update(cx, |s| s.updates.check_on_start = !s.updates.check_on_start)
+                }),
+        )
+}
+
 pub(crate) fn render(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div {
     let colors = cx.theme().colors;
 
@@ -237,6 +302,7 @@ pub(crate) fn render(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div
         .pt_2()
         .child(identity)
         .child(v_flex().gap_3().child(details).child(copy))
+        .child(update_block(cx))
         .child(command_block(item, cx))
         .child(licenses)
 }

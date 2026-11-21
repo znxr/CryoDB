@@ -24,6 +24,17 @@ fn main() {
         std::process::exit(code);
     }
     let connection = startup_connection();
+    let ready = updater::install::ready_marker(std::env::args());
+    if cfg!(target_os = "linux")
+        && let Some(appimage) = updater::install::appimage()
+    {
+        std::thread::spawn(move || {
+            let icon = include_bytes!("../../../assets/linux/dev.cryo.Cryo.png");
+            if let Err(error) = updater::desktop::integrate(&appimage, icon) {
+                eprintln!("cryo: could not add Cryo to the applications menu: {error}");
+            }
+        });
+    }
     Application::new().with_assets(Assets).run(move |cx| {
         if let Err(error) = cx.text_system().add_fonts(Assets::fonts()) {
             eprintln!("cryo: failed to load the bundled fonts: {error:#}");
@@ -71,7 +82,7 @@ fn main() {
         })
         .detach();
 
-        window::open_main_window(connection, cx);
+        window::open_main_window(connection, ready, cx);
         cx.activate(true);
     });
 }

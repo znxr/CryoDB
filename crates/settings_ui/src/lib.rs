@@ -10,6 +10,7 @@ mod row;
 mod section;
 mod sections;
 mod shortcuts;
+mod updates;
 
 pub use appearance::{accent_swatches, language_select, theme_cards};
 pub use item::SettingsItem;
@@ -19,6 +20,7 @@ use gpui::{App, KeyBinding, SharedString};
 use workspace::Workspace;
 
 pub fn init(cx: &mut App) {
+    updates::init(cx);
     cx.bind_keys([KeyBinding::new("escape", Cancel, Some("SettingsItem"))]);
     cx.observe_new(|workspace: &mut Workspace, window, _cx| {
         if window.is_none() {

@@ -1,5 +1,8 @@
 use std::path::{Path, PathBuf};
 
+#[cfg(not(windows))]
+use updater::install::appimage;
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum CommandState {
     Installed { path: PathBuf, on_path: bool },
@@ -20,17 +23,6 @@ pub fn cli_binary() -> Option<PathBuf> {
     [dir.join("bin").join(CLI_NAME), dir.join(CLI_NAME)]
         .into_iter()
         .find(|path| path.is_file() && *path != exe)
-}
-
-fn appimage() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("APPIMAGE")?);
-    let mount = PathBuf::from(std::env::var_os("APPDIR")?);
-    let exe = std::env::current_exe().ok()?;
-    let inside = exe
-        .canonicalize()
-        .unwrap_or(exe)
-        .starts_with(mount.canonicalize().unwrap_or(mount));
-    (inside && path.is_file()).then_some(path)
 }
 
 fn on_path(dir: &Path) -> bool {

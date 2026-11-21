@@ -53,7 +53,7 @@ pub use secrets::{
 };
 pub use settings::{
     AppearanceSection, AssistantSection, ConnectionsSection, EditorSection, ResultsSection,
-    StoredSettings,
+    StoredSettings, UpdatesSection,
 };
 pub use storage::{Storage, StorageOptions};
 pub use workspace_state::{TabState, WindowState, WorkspaceState};

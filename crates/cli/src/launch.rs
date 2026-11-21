@@ -33,19 +33,8 @@ fn same(a: &Path, b: &Path) -> bool {
     }
 }
 
-fn appimage() -> Option<PathBuf> {
-    let path = PathBuf::from(std::env::var_os("APPIMAGE")?);
-    let mount = PathBuf::from(std::env::var_os("APPDIR")?);
-    let exe = std::env::current_exe().ok()?;
-    let inside = exe
-        .canonicalize()
-        .unwrap_or(exe)
-        .starts_with(mount.canonicalize().unwrap_or(mount));
-    (inside && path.is_file()).then_some(path)
-}
-
 pub fn open(connection: Option<u32>) -> Result<(), CliError> {
-    let app = appimage().or_else(app_binary).ok_or_else(|| {
+    let app = updater::install::appimage().or_else(app_binary).ok_or_else(|| {
         CliError::not_found("Could not find the Cryo app next to this command.")
             .with_hint("Open Cryo from your applications menu.")
     })?;

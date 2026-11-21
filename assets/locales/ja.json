@@ -1906,5 +1906,20 @@
  "{} belongs to another program, so Cryo leaves it alone.": "{} は別のプログラムのものなので、Cryo は変更しません。",
  "Command line": "コマンドライン",
  "cryo shell, cryo tui and cryo mcp (for AI agents) come with it.": "cryo shell、cryo tui、cryo mcp（AI エージェント用）が含まれます。",
- "This copy of Cryo has no command-line tool next to it.": "この Cryo にはコマンドラインツールが同梱されていません。"
+ "This copy of Cryo has no command-line tool next to it.": "この Cryo にはコマンドラインツールが同梱されていません。",
+ "Cryo {} is available": "Cryo {} が利用可能です",
+ "Install it from Settings › About.": "設定 › Cryo について からインストールできます。",
+ "You have Cryo {}.": "Cryo {} を使用中です。",
+ "Checking for updates…": "アップデートを確認しています…",
+ "Cryo {} is the latest version.": "Cryo {} は最新バージョンです。",
+ "No updates are published for this system.": "このシステム向けのアップデートは公開されていません。",
+ "Cryo {} is available.": "Cryo {} が利用可能です。",
+ "Downloading Cryo {}…": "Cryo {} をダウンロードしています…",
+ "Starting Cryo {}…": "Cryo {} を起動しています…",
+ "The update did not go through.": "アップデートは完了しませんでした。",
+ "Install and restart": "インストールして再起動",
+ "Open the download page": "ダウンロードページを開く",
+ "Check for updates": "アップデートを確認",
+ "Updates": "アップデート",
+ "Check for updates when Cryo starts": "Cryo の起動時にアップデートを確認"
 }

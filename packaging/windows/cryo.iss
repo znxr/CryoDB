@@ -24,6 +24,8 @@ SetupIconFile=..\..\assets\windows\cryo.ico
 UninstallDisplayIcon={app}\cryo.exe
 UninstallDisplayName=Cryo
 WizardStyle=modern
+CloseApplications=yes
+RestartApplications=no
 WizardImageFile=wizard.bmp,wizard@2x.bmp
 WizardSmallImageFile=wizard-small.bmp,wizard-small@2x.bmp
 WizardImageStretch=no
@@ -67,11 +69,17 @@ Name: "{autodesktop}\Cryo"; Filename: "{app}\cryo.exe"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\cryo.exe"; Description: "{cm:LaunchProgram,Cryo}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\cryo.exe"; Flags: nowait; Check: RelaunchAfterUpdate
 
 [Code]
 const
   UserEnvironment = 'Environment';
   MachineEnvironment = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;
 
 function PathRoot: Integer;
 begin

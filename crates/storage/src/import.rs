@@ -1,10 +1,11 @@
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
 use crate::clock::now_unix;
 use crate::cryodb::{self, CryoDbSnapshot, CryoDbSource};
-use crate::document::decode_serde;
+use crate::document::{create_private, decode_serde};
 use crate::error::StorageError;
 use crate::history::{DEFAULT_HISTORY_CAP, NewHistoryEntry};
 use crate::saved_queries::NewSavedQuery;
@@ -14,6 +15,8 @@ use crate::storage::Storage;
 const IMPORTS_FILE: &str = "imports.json";
 const IMPORTS_VERSION: u32 = 1;
 pub const CRYODB_FOLDER: &str = "Imported from CryoDB";
+const BACKUP_DIR: &str = "cryodb-backup";
+const BACKUP_DEPTH: usize = 4;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -30,10 +33,55 @@ pub struct CryoDbImportReport {
     pub saved_queries_added: usize,
     pub ai_providers_added: usize,
     pub history_added: usize,
+    pub backup: Option<PathBuf>,
     pub issues: Vec<String>,
 }
 
+fn private_dir(path: &Path) -> std::io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)
+}
+
+fn copy_tree(from: &Path, to: &Path, depth: usize) -> Result<(), StorageError> {
+    private_dir(to).map_err(|error| StorageError::io(to, error))?;
+    let entries = std::fs::read_dir(from).map_err(|error| StorageError::io(from, error))?;
+    for entry in entries.flatten() {
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        let target = to.join(entry.file_name());
+        if kind.is_dir() && depth > 0 {
+            copy_tree(&entry.path(), &target, depth - 1)?;
+        } else if kind.is_file() {
+            let bytes = std::fs::read(entry.path()).map_err(|error| StorageError::io(entry.path(), error))?;
+            let mut file =
+                create_private(&target, false).map_err(|error| StorageError::io(&target, error))?;
+            std::io::Write::write_all(&mut file, &bytes)
+                .map_err(|error| StorageError::io(&target, error))?;
+        }
+    }
+    Ok(())
+}
+
 impl Storage {
+    pub fn backup_cryodb(&self, source: &CryoDbSource) -> Result<PathBuf, StorageError> {
+        let stamp = chrono::Utc::now().format("%Y%m%d-%H%M%S").to_string();
+        let mut target = self.dir().join(BACKUP_DIR).join(&stamp);
+        let mut attempt = 1;
+        while target.exists() {
+            attempt += 1;
+            target = self.dir().join(BACKUP_DIR).join(format!("{stamp}-{attempt}"));
+        }
+        copy_tree(source.path(), &target, BACKUP_DEPTH)?;
+        Ok(target)
+    }
+
     pub fn read_cryodb(&self, source: &CryoDbSource) -> CryoDbSnapshot {
         cryodb::read_snapshot(source, self.secret_backend(), DEFAULT_HISTORY_CAP)
     }
@@ -355,5 +403,32 @@ mod tests {
             std::fs::read_to_string(source.file("favorites.toml")).unwrap(),
             FAVORITES
         );
+    }
+
+    #[test]
+    fn backup_keeps_a_private_copy_of_the_cryodb_folder() {
+        let dir = TempDir::new();
+        let source = fixture_source(dir.path());
+        std::fs::create_dir_all(source.path().join("diagrams")).unwrap();
+        std::fs::write(source.path().join("diagrams/shop.toml"), "tables = []\n").unwrap();
+        let (storage, _) = storage_with_cryodb_keyring(dir.path());
+        let first = storage.backup_cryodb(&source).unwrap();
+        let second = storage.backup_cryodb(&source).unwrap();
+        assert_ne!(first, second);
+        assert!(first.starts_with(storage.dir()));
+        for name in ["favorites.toml", "settings.toml", "cli-history.jsonl", "diagrams/shop.toml"] {
+            assert_eq!(
+                std::fs::read(first.join(name)).unwrap(),
+                std::fs::read(source.path().join(name)).unwrap(),
+                "{name}"
+            );
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+            assert_eq!(mode(&first.join("favorites.toml")), 0o600);
+            assert_eq!(mode(&first), 0o700);
+        }
     }
 }

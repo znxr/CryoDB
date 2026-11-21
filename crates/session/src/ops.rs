@@ -1107,8 +1107,16 @@ impl Session {
         };
         let storage = self.storage.clone();
         let import = cx.background_spawn(async move {
+            let backup = storage.backup_cryodb(&source);
             let snapshot = storage.read_cryodb(&source);
-            storage.import_cryodb(&snapshot)
+            let mut report = storage.import_cryodb(&snapshot)?;
+            match backup {
+                Ok(path) => report.backup = Some(path),
+                Err(error) => report
+                    .issues
+                    .push(format!("A copy of CryoDB's folder could not be kept: {error}")),
+            }
+            Ok::<_, storage::StorageError>(report)
         });
         cx.spawn(async move |this, cx| {
             let report = import.await?;
@@ -1130,6 +1138,15 @@ impl Session {
                     None,
                     cx,
                 );
+                if let Some(path) = &report.backup {
+                    this.log(
+                        None,
+                        ConsoleLevel::Info,
+                        format!("A copy of CryoDB's folder is kept at {}", path.display()),
+                        None,
+                        cx,
+                    );
+                }
                 for issue in &report.issues {
                     this.log(None, ConsoleLevel::Warning, issue.clone(), None, cx);
                 }

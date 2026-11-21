@@ -27,6 +27,8 @@ pub struct StoredSettings {
     pub connections: ConnectionsSection,
     #[serde(deserialize_with = "lenient")]
     pub assistant: AssistantSection,
+    #[serde(deserialize_with = "lenient")]
+    pub updates: UpdatesSection,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -165,6 +167,20 @@ impl Default for AssistantSection {
             learn_from_feedback: true,
             auto_compact: true,
             temperature: 0.2,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdatesSection {
+    pub check_on_start: bool,
+}
+
+impl Default for UpdatesSection {
+    fn default() -> Self {
+        Self {
+            check_on_start: true,
         }
     }
 }

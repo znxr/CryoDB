@@ -12,6 +12,7 @@ WORK="target/macos"
 APP="$WORK/Cryo.app"
 STAGE="$WORK/dmg"
 DMG="dist/Cryo-${VERSION}-macos-${ARCH}.dmg"
+PAYLOAD="dist/Cryo-${VERSION}-macos-${ARCH}.tar.gz"
 IDENTITY="${CODESIGN_IDENTITY:--}"
 
 [ "$(uname -s)" = "Darwin" ] || { echo "this script runs on macOS" >&2; exit 1; }
@@ -59,6 +60,8 @@ PLIST
 codesign --force --deep --options runtime --sign "$IDENTITY" "$APP"
 
 cp -R "$APP" "$STAGE/Cryo.app"
+rm -f "$PAYLOAD"
+tar -czf "$PAYLOAD" -C "$WORK" Cryo.app
 ln -s /Applications "$STAGE/Applications"
 tiffutil -cathidpicheck packaging/macos/background.png "packaging/macos/background@2x.png" \
   -out "$STAGE/.background/background.tiff"
@@ -99,4 +102,4 @@ hdiutil detach "$DEVICE" >/dev/null || { sleep 3; hdiutil detach -force "$DEVICE
 rm -f "$DMG"
 hdiutil convert "$RW" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
 codesign --force --sign "$IDENTITY" "$DMG"
-ls -lh "$DMG"
+ls -lh "$DMG" "$PAYLOAD"

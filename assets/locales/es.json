@@ -1906,5 +1906,20 @@
  "{} belongs to another program, so Cryo leaves it alone.": "{} pertenece a otro programa, así que Cryo no lo toca.",
  "Command line": "Línea de comandos",
  "cryo shell, cryo tui and cryo mcp (for AI agents) come with it.": "Incluye cryo shell, cryo tui y cryo mcp (para agentes de IA).",
- "This copy of Cryo has no command-line tool next to it.": "Esta copia de Cryo no trae la herramienta de línea de comandos."
+ "This copy of Cryo has no command-line tool next to it.": "Esta copia de Cryo no trae la herramienta de línea de comandos.",
+ "Cryo {} is available": "Cryo {} está disponible",
+ "Install it from Settings › About.": "Instálalo desde Ajustes › Acerca de.",
+ "You have Cryo {}.": "Tienes Cryo {}.",
+ "Checking for updates…": "Buscando actualizaciones…",
+ "Cryo {} is the latest version.": "Cryo {} es la última versión.",
+ "No updates are published for this system.": "No se publican actualizaciones para este sistema.",
+ "Cryo {} is available.": "Cryo {} está disponible.",
+ "Downloading Cryo {}…": "Descargando Cryo {}…",
+ "Starting Cryo {}…": "Abriendo Cryo {}…",
+ "The update did not go through.": "La actualización no se completó.",
+ "Install and restart": "Instalar y reiniciar",
+ "Open the download page": "Abrir la página de descarga",
+ "Check for updates": "Buscar actualizaciones",
+ "Updates": "Actualizaciones",
+ "Check for updates when Cryo starts": "Buscar actualizaciones al abrir Cryo"
 }

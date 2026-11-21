@@ -27,3 +27,4 @@ serde_json.workspace = true
 storage.workspace = true
 tokio.workspace = true
 tui-textarea = "0.7"
+updater.workspace = true
