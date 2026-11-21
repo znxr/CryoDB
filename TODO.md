@@ -250,7 +250,7 @@ repository until the owner allows the final migration.
 - [ ] Windows installer (Inno Setup, per user) with an option to put `cryo` on PATH: script written, not built yet
 - [ ] macOS: `cryo` command installable from Settings: written, not run on a Mac yet
 - [x] Linux AppImage: `--cli` dispatch and `cryo` command install from Settings › About
-- [ ] Windows and macOS x64 builds passing
+- [ ] Windows build passing (macOS is Apple silicon only)
 
 ### CryoDB → Cryo update
 

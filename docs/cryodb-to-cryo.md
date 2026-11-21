@@ -58,8 +58,7 @@ checked, or leaves a CryoDB that still opens and data that is intact.
   - served at `https://cryo.znxr.dev/cryo.json`, falling back to
     `https://cryodb.znxr.dev/cryo.json`;
   - Cryo's own version;
-  - keys `cryo-linux-x64`, `cryo-windows-x64`, `cryo-macos-arm64`,
-    `cryo-macos-x64`.
+  - keys `cryo-linux-x64`, `cryo-windows-x64`, `cryo-macos-arm64`.
 
 Both feeds are signed with the CryoDB release key (`CRYODB_UPDATE_KEY`), which only
 the release job reads. They are independent: a Cryo release never changes what
@@ -157,7 +156,6 @@ What the patch adds:
 The site and the README link Cryo's own installers. Cryo installed by hand imports
 CryoDB's data the same way. Covered here:
 - anyone who turned the update check off;
-- Intel Macs (CryoDB never shipped for them);
 - self-built `pacman` and `dpkg` installs.
 
 ## Release order (with the owner's permission, at the end)
