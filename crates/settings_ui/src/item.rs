@@ -34,6 +34,9 @@ pub struct SettingsItem {
     recording: Option<usize>,
     content_scroll: ScrollHandle,
     last_settings: Settings,
+    pub(crate) command: Option<engine::command_line::CommandState>,
+    pub(crate) command_busy: bool,
+    pub(crate) command_error: Option<SharedString>,
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -134,6 +137,9 @@ impl SettingsItem {
             recording: None,
             content_scroll: ScrollHandle::new(),
             last_settings: settings,
+            command: None,
+            command_busy: false,
+            command_error: None,
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
         }
@@ -473,7 +479,7 @@ impl SettingsItem {
         let section = self.section;
         let header = self.render_section_header(section, false, cx);
         let body = if section == Section::About {
-            about::render(cx).into_any_element()
+            about::render(self, cx).into_any_element()
         } else {
             v_flex()
                 .children(
@@ -595,6 +601,9 @@ impl Item for SettingsItem {
 
 impl Render for SettingsItem {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.section == Section::About || !self.query.is_empty() {
+            self.load_command(cx);
+        }
         let colors = cx.theme().colors;
         let settings = Settings::get(cx).clone();
         let counts = if self.query.is_empty() {

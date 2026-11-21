@@ -96,7 +96,7 @@
  "Changes were not saved": "No se guardaron los cambios",
  "Charset": "Juego de caracteres",
  "Chat deleted": "Chat eliminado",
- "Checking…": "Verificando…",
+ "Checking…": "Comprobando…",
  "Checks the endpoint and key by listing the provider's models.": "Verifica el endpoint y la clave listando los modelos del proveedor.",
  "Choose a database file.": "Elige un archivo de base de datos.",
  "Choose a model": "Elige un modelo",
@@ -1897,5 +1897,14 @@
  "What the model keeps from the messages above": "Lo que el modelo conserva de los mensajes de arriba",
  "Summarize long chats": "Resumir chats largos",
  "When a chat gets long, Cryo AI replaces its older messages with a summary so the model keeps the thread. You still see every message.": "Cuando un chat se alarga, Cryo AI sustituye los mensajes antiguos por un resumen para que el modelo no pierda el hilo. Tú sigues viendo todos los mensajes.",
- "Compact this Cryo AI chat": "Compactar este chat de Cryo AI"
+ "Compact this Cryo AI chat": "Compactar este chat de Cryo AI",
+ "Installed at {}.": "Instalado en {}.",
+ "Installed at {}, but that folder is not on PATH yet. Open a new terminal or add it to PATH.": "Instalado en {}, pero esa carpeta todavía no está en el PATH. Abre una terminal nueva o agrégala al PATH.",
+ "Remove the command": "Quitar el comando",
+ "Not installed. Install it to use cryo from any terminal and from AI agents.": "No está instalado. Instálalo para usar cryo desde cualquier terminal y desde agentes de IA.",
+ "Install the cryo command": "Instalar el comando cryo",
+ "{} belongs to another program, so Cryo leaves it alone.": "{} pertenece a otro programa, así que Cryo no lo toca.",
+ "Command line": "Línea de comandos",
+ "cryo shell, cryo tui and cryo mcp (for AI agents) come with it.": "Incluye cryo shell, cryo tui y cryo mcp (para agentes de IA).",
+ "This copy of Cryo has no command-line tool next to it.": "Esta copia de Cryo no trae la herramienta de línea de comandos."
 }

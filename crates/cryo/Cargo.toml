@@ -12,6 +12,7 @@ assistant.workspace = true
 command_palette.workspace = true
 connection_dialog.workspace = true
 console.workspace = true
+domain.workspace = true
 explorer.workspace = true
 gpui.workspace = true
 history_panel.workspace = true

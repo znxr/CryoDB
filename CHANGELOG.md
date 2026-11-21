@@ -6,6 +6,19 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
+## [Unreleased]
+
+### Added
+
+- `cryo` command-line tool: run SQL and scripts, list databases, schemas, tables and views, describe a table, explain, search objects by name, sizes, server info and health checks, schema as SQL, Markdown, HTML or JSON, dump and restore SQL databases, lint, validate and format SQL files, and manage saved connections. It uses the connections and passwords you saved in the app.
+- Output is a table in a terminal and compact JSON when another program reads it, with stable exit codes, so scripts and AI agents can rely on it. `--read-only` makes the database itself refuse writes.
+- `cryo context` prints a schema summary sized for an AI model, `cryo ask` asks Cryo AI for a query (and `--run` runs it), and `cryo guide` explains the tool to an AI agent.
+- `cryo mcp` lets AI agents such as Claude Code, Codex or Cursor use your Cryo connections over MCP without ever seeing a password.
+- `cryo shell`: an interactive SQL prompt with completion, highlighting, history and backslash commands.
+- `cryo tui`: a full-screen terminal interface with the connection list, a schema explorer, a query editor, result tabs and Cryo AI.
+- Queries run from the command line show up in the app's history.
+- Settings › About can install the `cryo` command for your terminal; the Windows installer offers to add it to PATH.
+
 ## [0.1.0] - 2026-11-07
 
 ### Added

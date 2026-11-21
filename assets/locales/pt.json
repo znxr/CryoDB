@@ -1897,5 +1897,14 @@
  "What the model keeps from the messages above": "O que o modelo guarda das mensagens acima",
  "Summarize long chats": "Resumir chats longos",
  "When a chat gets long, Cryo AI replaces its older messages with a summary so the model keeps the thread. You still see every message.": "Quando um chat fica longo, o Cryo AI substitui as mensagens antigas por um resumo para o modelo não perder o fio. Você continua vendo todas as mensagens.",
- "Compact this Cryo AI chat": "Compactar este chat do Cryo AI"
+ "Compact this Cryo AI chat": "Compactar este chat do Cryo AI",
+ "Installed at {}.": "Instalado em {}.",
+ "Installed at {}, but that folder is not on PATH yet. Open a new terminal or add it to PATH.": "Instalado em {}, mas essa pasta ainda não está no PATH. Abra um novo terminal ou adicione-a ao PATH.",
+ "Remove the command": "Remover o comando",
+ "Not installed. Install it to use cryo from any terminal and from AI agents.": "Não está instalado. Instale-o para usar o cryo em qualquer terminal e em agentes de IA.",
+ "Install the cryo command": "Instalar o comando cryo",
+ "{} belongs to another program, so Cryo leaves it alone.": "{} pertence a outro programa, então o Cryo não mexe nele.",
+ "Command line": "Linha de comando",
+ "cryo shell, cryo tui and cryo mcp (for AI agents) come with it.": "Inclui cryo shell, cryo tui e cryo mcp (para agentes de IA).",
+ "This copy of Cryo has no command-line tool next to it.": "Esta cópia do Cryo não tem a ferramenta de linha de comando ao lado."
 }

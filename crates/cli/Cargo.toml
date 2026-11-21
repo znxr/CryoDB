@@ -1,0 +1,29 @@
+[package]
+name = "cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "cryo-cli"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4.6", features = ["derive"] }
+clap_complete = "4.6"
+ai.workspace = true
+chrono.workspace = true
+crossterm = "0.28"
+csv.workspace = true
+db.workspace = true
+domain.workspace = true
+engine.workspace = true
+futures.workspace = true
+ratatui = "0.29"
+rpassword = "7.5"
+runtime.workspace = true
+rustyline = { version = "17.0", default-features = false, features = ["with-file-history"] }
+serde_json.workspace = true
+storage.workspace = true
+tokio.workspace = true
+tui-textarea = "0.7"

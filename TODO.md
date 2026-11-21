@@ -186,7 +186,7 @@ Everything still missing to match CryoDB and to make every control in the app do
 
 ### Release
 
-- [ ] Updater (only once Cryo is declared finished): move the project into github.com/znxr/cryodb, reuse CryoDB's release/tag method and ship as 2.0.0 so CryoDB users update to Cryo; sign releases, check and install updates from the app
+- [ ] Updater: see Phase 9 (Cryo ships as 1.0.0)
 
 ## Phase 8 — Complete client (gap review, 2026-11-09)
 
@@ -225,6 +225,44 @@ What daily-use clients have that Cryo still lacked.
 - [ ] Vim: :ex commands, macros (q), the system clipboard register ("+), Ctrl+V block mode, counts on text objects
 - [x] Export settings to a file and import them on another computer (appearance, editor, results, connections and Cryo AI preferences; keyboard shortcuts and connections are not in the file). Round trip covered by tests; the file dialogs were not driven live
 - [ ] Settings sync between computers (needs a service to sync through)
+
+## Phase 9 — Cryo 1.0.0 (replaces CryoDB 0.5.0)
+
+Everything here happens in github.com/znxr/cryo. Nothing touches the CryoDB
+repository until the owner allows the final migration.
+
+### CLI and TUI (parity with CryoDB 0.5.0, improved)
+
+- [x] `engine`: the GPUI-free half of `session` (connection mapping, dumps, SQL text, edits, transfer, compare, schema scripts) so the terminal tools share it
+- [x] `cryo` console binary: query, run, connections (list, show, test, add, edit, remove, default), databases, schemas, tables, views, describe, indexes, relations, constraints, size, search, value, server-info, health, schema, docs, dump, restore, validate, lint, format, explain, ping, history (search, run, clear), doctor, guide, open, completion, version. Checked live on the local demo PostgreSQL, MySQL, MariaDB, SQLite, MongoDB and Redis; dump → restore round trips give identical tables and views on PostgreSQL, MySQL, MariaDB and SQLite
+- [x] `cryo shell` (completion, highlighting, history, backslash commands) and `cryo tui` (connections, explorer, editor, result tabs, cell viewer, pickers, Cryo AI, new connection form)
+- [ ] Dynamic shell completion of connection and table names
+- [x] AI-first: compact JSON envelope and exit codes, `context`, `guide`, `ask`, `mcp` (tools run the command itself with SQL on stdin; values can't become flags)
+- [ ] `cryodb` compatibility mode checked against the real 0.5.0 binary with fixtures
+- [ ] Import CryoDB's CLI config, folders and diagrams
+- [ ] TUI on the engine crate, CryoDB parity first
+- [ ] Screenshots and videos of the CLI and TUI
+
+### Installers
+
+- [ ] Windows installer (Inno Setup, per user) with an option to put `cryo` on PATH: script written, not built yet
+- [ ] macOS: `cryo` command installable from Settings: written, not run on a Mac yet
+- [x] Linux AppImage: `--cli` dispatch and `cryo` command install from Settings › About
+- [ ] Windows and macOS x64 builds passing
+
+### CryoDB → Cryo update
+
+- [ ] Self-updater in Cryo (signed manifest)
+- [ ] Note from the review: CryoDB 0.4.0 and 0.5.0 build `keyring` 3.6.3 without a platform backend, so their saved passwords only lived in memory; there are no keychain secrets to carry over, and users will be asked for passwords once in Cryo (which does keep them)
+- [ ] Install Cryo next to CryoDB on every OS (no in-place swap); keep CryoDB and its files until the user confirms the connections they rely on work, then offer removal
+- [ ] `cryodb` compatibility checked against the real 0.5.0 binary built from the v0.5.0 tag: exact bytes for text, CSV and raw, structural JSON, per-record NDJSON; stdout, stderr and exit codes compared separately
+- [ ] Bridge plan reviewed (Claude + Codex) and written down
+- [ ] Upgrade tests from the real CryoDB 0.4/0.5 artifacts with a throwaway signing key, Linux locally first, then one prepared macOS and Windows run
+
+### Launch
+
+- [ ] English motion trailer (GUI, CLI, TUI, Cryo AI)
+- [ ] Wiki with Linux, macOS and Windows guides (after publishing)
 
 ## Later
 

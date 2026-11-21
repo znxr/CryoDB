@@ -1,3 +1,4 @@
+use engine::command_line::{self, CommandState};
 use gpui::{ClipboardItem, img};
 use ui::{KeyValueRow, Tag, prelude::*};
 
@@ -25,9 +26,11 @@ const LICENSES: &[(&str, &str, &str)] = &[
 ];
 
 pub(crate) fn matches(query: &str) -> bool {
-    ["about", "version", "license", "cryo", "gpui", "build"]
-        .iter()
-        .any(|keyword| keyword.contains(query) || query.contains(keyword))
+    [
+        "about", "version", "license", "cryo", "gpui", "build", "command", "terminal", "cli", "mcp",
+    ]
+    .iter()
+    .any(|keyword| keyword.contains(query) || query.contains(keyword))
 }
 
 fn build_profile() -> &'static str {
@@ -42,7 +45,128 @@ fn platform() -> String {
     format!("{} · {}", std::env::consts::OS, std::env::consts::ARCH)
 }
 
-pub(crate) fn render(cx: &mut Context<SettingsItem>) -> Div {
+impl SettingsItem {
+    pub(crate) fn load_command(&mut self, cx: &mut Context<Self>) {
+        if self.command.is_some() || self.command_busy {
+            return;
+        }
+        self.command_busy = true;
+        let task = cx.background_spawn(async move { command_line::state() });
+        cx.spawn(async move |this, cx| {
+            let state = task.await;
+            this.update(cx, |this, cx| {
+                this.command = Some(state);
+                this.command_busy = false;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn change_command(&mut self, install: bool, cx: &mut Context<Self>) {
+        if self.command_busy {
+            return;
+        }
+        self.command_busy = true;
+        self.command_error = None;
+        cx.notify();
+        let task = cx.background_spawn(async move {
+            let result = if install {
+                command_line::install().map(drop)
+            } else {
+                command_line::uninstall()
+            };
+            (result, command_line::state())
+        });
+        cx.spawn(async move |this, cx| {
+            let (result, state) = task.await;
+            this.update(cx, |this, cx| {
+                this.command = Some(state);
+                this.command_busy = false;
+                this.command_error = result.err().map(SharedString::from);
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+fn command_block(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div {
+    let colors = cx.theme().colors;
+    let (summary, action): (String, Option<(bool, &'static str)>) = match &item.command {
+        None => (String::from(t("Checking…")), None),
+        Some(CommandState::Installed { path, on_path }) => (
+            if *on_path {
+                ui::tf("Installed at {}.", &[&path.display()])
+            } else {
+                ui::tf(
+                    "Installed at {}, but that folder is not on PATH yet. Open a new terminal or add it to PATH.",
+                    &[&path.display()],
+                )
+            },
+            Some((false, t("Remove the command"))),
+        ),
+        Some(CommandState::Missing) => (
+            String::from(t(
+                "Not installed. Install it to use cryo from any terminal and from AI agents.",
+            )),
+            Some((true, t("Install the cryo command"))),
+        ),
+        Some(CommandState::Taken(path)) => (
+            ui::tf(
+                "{} belongs to another program, so Cryo leaves it alone.",
+                &[&path.display()],
+            ),
+            None,
+        ),
+        Some(CommandState::Unavailable(reason)) => (ui::translate(reason), None),
+    };
+    let mut block = v_flex()
+        .gap_2()
+        .child(Label::new(t("Command line")).medium())
+        .child(
+            div()
+                .text_size(LabelSize::Small.px())
+                .text_color(colors.text_muted)
+                .child(summary),
+        );
+    if let Some((install, label)) = action {
+        block = block.child(
+            h_flex().child(
+                Button::new("command-line-action", label)
+                    .icon(if install {
+                        IconName::Download
+                    } else {
+                        IconName::Trash
+                    })
+                    .size(ButtonSize::Compact)
+                    .style(ButtonStyle::Outlined)
+                    .disabled(item.command_busy)
+                    .on_click(cx.listener(move |this, _, _, cx| this.change_command(install, cx))),
+            ),
+        );
+    }
+    if let Some(error) = &item.command_error {
+        block = block.child(
+            div()
+                .text_size(LabelSize::Small.px())
+                .text_color(colors.danger)
+                .child(error.clone()),
+        );
+    }
+    block.child(
+        div()
+            .text_size(LabelSize::XSmall.px())
+            .text_color(colors.text_muted)
+            .child(t(
+                "cryo shell, cryo tui and cryo mcp (for AI agents) come with it.",
+            )),
+    )
+}
+
+pub(crate) fn render(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div {
     let colors = cx.theme().colors;
 
     let identity = h_flex()
@@ -113,6 +237,7 @@ pub(crate) fn render(cx: &mut Context<SettingsItem>) -> Div {
         .pt_2()
         .child(identity)
         .child(v_flex().gap_3().child(details).child(copy))
+        .child(command_block(item, cx))
         .child(licenses)
 }
 

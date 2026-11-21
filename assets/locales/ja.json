@@ -1897,5 +1897,14 @@
  "What the model keeps from the messages above": "上のメッセージからモデルが保持している内容",
  "Summarize long chats": "長いチャットを要約",
  "When a chat gets long, Cryo AI replaces its older messages with a summary so the model keeps the thread. You still see every message.": "チャットが長くなると、Cryo AI は古いメッセージを要約に置き換え、モデルが流れを見失わないようにします。すべてのメッセージは引き続き表示されます。",
- "Compact this Cryo AI chat": "この Cryo AI チャットを圧縮"
+ "Compact this Cryo AI chat": "この Cryo AI チャットを圧縮",
+ "Installed at {}.": "{} にインストール済み。",
+ "Installed at {}, but that folder is not on PATH yet. Open a new terminal or add it to PATH.": "{} にインストールしましたが、そのフォルダーはまだ PATH にありません。新しいターミナルを開くか、PATH に追加してください。",
+ "Remove the command": "コマンドを削除",
+ "Not installed. Install it to use cryo from any terminal and from AI agents.": "未インストールです。インストールすると、どのターミナルや AI エージェントからでも cryo を使えます。",
+ "Install the cryo command": "cryo コマンドをインストール",
+ "{} belongs to another program, so Cryo leaves it alone.": "{} は別のプログラムのものなので、Cryo は変更しません。",
+ "Command line": "コマンドライン",
+ "cryo shell, cryo tui and cryo mcp (for AI agents) come with it.": "cryo shell、cryo tui、cryo mcp（AI エージェント用）が含まれます。",
+ "This copy of Cryo has no command-line tool next to it.": "この Cryo にはコマンドラインツールが同梱されていません。"
 }

@@ -6,11 +6,25 @@ mod window;
 use assets::Assets;
 use gpui::Application;
 
+fn startup_connection() -> Option<u32> {
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if let Some(value) = arg.strip_prefix("--connection=") {
+            return value.parse().ok();
+        }
+        if arg == "--connection" {
+            return args.next().and_then(|value| value.parse().ok());
+        }
+    }
+    None
+}
+
 fn main() {
     if let Some(code) = session::db::tunnel::askpass_main() {
         std::process::exit(code);
     }
-    Application::new().with_assets(Assets).run(|cx| {
+    let connection = startup_connection();
+    Application::new().with_assets(Assets).run(move |cx| {
         if let Err(error) = cx.text_system().add_fonts(Assets::fonts()) {
             eprintln!("cryo: failed to load the bundled fonts: {error:#}");
         }
@@ -57,7 +71,7 @@ fn main() {
         })
         .detach();
 
-        window::open_main_window(cx);
+        window::open_main_window(connection, cx);
         cx.activate(true);
     });
 }

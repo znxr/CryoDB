@@ -6,6 +6,7 @@ cd "$(dirname "$0")/../.."
 VERSION="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 ARCH="$(uname -m)"
 BINARY="target/release/cryo"
+CLI="target/release/cryo-cli"
 ICON="assets/linux/dev.cryo.Cryo.png"
 WORK="target/macos"
 APP="$WORK/Cryo.app"
@@ -14,12 +15,14 @@ DMG="dist/Cryo-${VERSION}-macos-${ARCH}.dmg"
 IDENTITY="${CODESIGN_IDENTITY:--}"
 
 [ "$(uname -s)" = "Darwin" ] || { echo "this script runs on macOS" >&2; exit 1; }
-[ -x "$BINARY" ] || { echo "missing $BINARY; build it first with: cargo build --release -p cryo" >&2; exit 1; }
+[ -x "$BINARY" ] || { echo "missing $BINARY; build it first with: cargo build --release -p cryo -p cli" >&2; exit 1; }
+[ -x "$CLI" ] || { echo "missing $CLI; build it first with: cargo build --release -p cryo -p cli" >&2; exit 1; }
 
 rm -rf "$WORK"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$STAGE/.background" dist
 
 install -m 755 "$BINARY" "$APP/Contents/MacOS/cryo"
+install -m 755 "$CLI" "$APP/Contents/MacOS/cryo-cli"
 
 ICONSET="$WORK/Cryo.iconset"
 mkdir -p "$ICONSET"

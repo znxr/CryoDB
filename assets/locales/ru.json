@@ -1897,5 +1897,14 @@
  "What the model keeps from the messages above": "Что модель помнит из сообщений выше",
  "Summarize long chats": "Сводить длинные чаты",
  "When a chat gets long, Cryo AI replaces its older messages with a summary so the model keeps the thread. You still see every message.": "Когда чат становится длинным, Cryo AI заменяет старые сообщения сводкой, чтобы модель не теряла нить. Вы по-прежнему видите все сообщения.",
- "Compact this Cryo AI chat": "Сжать этот чат Cryo AI"
+ "Compact this Cryo AI chat": "Сжать этот чат Cryo AI",
+ "Installed at {}.": "Установлено в {}.",
+ "Installed at {}, but that folder is not on PATH yet. Open a new terminal or add it to PATH.": "Установлено в {}, но эта папка ещё не в PATH. Откройте новый терминал или добавьте её в PATH.",
+ "Remove the command": "Удалить команду",
+ "Not installed. Install it to use cryo from any terminal and from AI agents.": "Не установлено. Установите, чтобы использовать cryo в любом терминале и из ИИ-агентов.",
+ "Install the cryo command": "Установить команду cryo",
+ "{} belongs to another program, so Cryo leaves it alone.": "{} принадлежит другой программе, поэтому Cryo его не трогает.",
+ "Command line": "Командная строка",
+ "cryo shell, cryo tui and cryo mcp (for AI agents) come with it.": "В комплекте cryo shell, cryo tui и cryo mcp (для ИИ-агентов).",
+ "This copy of Cryo has no command-line tool next to it.": "В этой копии Cryo нет инструмента командной строки."
 }
