@@ -54,6 +54,8 @@ checked, or leaves a CryoDB that still opens and data that is intact.
   - version `0.6.0`, protocol 1;
   - its three old keys point at the bridge.
 - **Cryo feed** (`cryo.json`, read by the bridge and by Cryo):
+  - served at `https://cryo.znxr.dev/cryo.json`, falling back to
+    `https://cryodb.znxr.dev/cryo.json`;
   - Cryo's own version;
   - keys `cryo-linux-x64`, `cryo-windows-x64`, `cryo-macos-arm64`,
     `cryo-macos-x64`.
@@ -62,8 +64,10 @@ Both feeds are signed with the CryoDB release key (`CRYODB_UPDATE_KEY`), which o
 the release job reads. They are independent: a Cryo release never changes what
 CryoDB users are offered.
 
-Where the legacy feed points is decided in Cloudflare by the owner, at fixed
-release URLs instead of `releases/latest`:
+The legacy redirect points at fixed release URLs instead of `releases/latest`.
+It is switched through the Cloudflare API with a token the owner creates, scoped
+to the znxr.dev zone, or in Caddy on the site's server, depending on which of
+the two answers the 302 today:
 
 | Stage | `cryodb.znxr.dev/latest.json` redirects to | What CryoDB users see |
 |---|---|---|
@@ -155,14 +159,18 @@ CryoDB's data the same way. Covered here:
 ## Release order (with the owner's permission, at the end)
 
 1. Everything below passes in znxr/cryo with a throwaway key.
-2. The owner points the legacy redirect at the fixed v0.5.0 URL.
-3. Cryo moves into znxr/cryodb. The repository keeps its name.
-4. Cryo 1.0.0 and the v0.6.0 bridge are released. Before anything is marked
+2. The site moves to Cryo:
+   - `cryo.znxr.dev` gets a DNS record;
+   - the rebranded site (Cryo name and logo) is served there;
+   - `cryodb.znxr.dev` redirects every page except the feeds to it.
+3. The legacy redirect points at the fixed v0.5.0 URL.
+4. Cryo moves into znxr/cryodb. The repository keeps its name.
+5. Cryo 1.0.0 and the v0.6.0 bridge are released. Before anything is marked
    final, the job verifies:
    - both manifests' signatures against the key baked into 0.5.0;
    - every artifact's checksum.
-5. The owner and early users install Cryo by hand and use it for a while.
-6. The owner points the legacy redirect at v0.6.0. If something goes wrong, the
+6. The owner and early users install Cryo by hand and use it for a while.
+7. The legacy redirect points at v0.6.0. If something goes wrong, the
    redirect goes back to v0.5.0.
 
 ## Tests

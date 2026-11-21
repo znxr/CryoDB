@@ -265,6 +265,8 @@ repository until the owner allows the final migration.
 
 ### Launch
 
+- [ ] Website rebranded to Cryo (name, logo, shots) from ~/Documents/znxr.dev, served at cryo.znxr.dev; cryodb.znxr.dev redirects there except the feeds
+- [ ] DNS for cryo.znxr.dev and the legacy feed redirect switched through the Cloudflare API (token scoped to znxr.dev, created by the owner)
 - [ ] English motion trailer (GUI, CLI, TUI, Cryo AI)
 - [ ] Wiki with Linux, macOS and Windows guides (after publishing)
 
