@@ -275,7 +275,7 @@ pub fn run(args: &TargetArgs, storage: &Storage, base: &Printer) -> Result<(), C
                     }
                     Ok(())
                 }
-                "clear" => printer.line("\x1b[2J\x1b[H"),
+                "clear" => printer.styled("\x1b[2J\x1b[H"),
                 "timing" => {
                     timing = !matches!(rest, "off" | "false" | "0");
                     printer.line(if timing {

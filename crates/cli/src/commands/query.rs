@@ -175,7 +175,7 @@ fn report(
                     if ix > 0 {
                         printer.line("")?;
                     }
-                    printer.line(&printer.dim(&format!("» {}", one_line(&outcome.statement))))?;
+                    printer.styled(&printer.dim(&format!("» {}", one_line(&outcome.statement))))?;
                 }
                 print_outcome(printer, outcome)?;
             }

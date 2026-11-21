@@ -35,7 +35,13 @@ fn same(a: &Path, b: &Path) -> bool {
 
 fn appimage() -> Option<PathBuf> {
     let path = PathBuf::from(std::env::var_os("APPIMAGE")?);
-    path.is_file().then_some(path)
+    let mount = PathBuf::from(std::env::var_os("APPDIR")?);
+    let exe = std::env::current_exe().ok()?;
+    let inside = exe
+        .canonicalize()
+        .unwrap_or(exe)
+        .starts_with(mount.canonicalize().unwrap_or(mount));
+    (inside && path.is_file()).then_some(path)
 }
 
 pub fn open(connection: Option<u32>) -> Result<(), CliError> {

@@ -7,6 +7,7 @@ mod launch;
 mod output;
 mod target;
 mod tui;
+mod url_text;
 
 use clap::{CommandFactory, Parser};
 
@@ -21,6 +22,9 @@ use crate::{
 };
 
 fn main() {
+    if let Some(code) = db::tunnel::askpass_main() {
+        std::process::exit(code);
+    }
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {

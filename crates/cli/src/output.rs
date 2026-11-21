@@ -121,10 +121,15 @@ impl Printer {
     }
 
     pub fn line(&self, text: &str) -> Result<(), CliError> {
+        writeln!(io::stdout().lock(), "{}", safe(text)).map_err(write_error)
+    }
+
+    pub fn styled(&self, text: &str) -> Result<(), CliError> {
         writeln!(io::stdout().lock(), "{text}").map_err(write_error)
     }
 
     pub fn note(&self, text: &str) {
+        let text = safe(text);
         let mut err = io::stderr().lock();
         let _ = if self.color {
             writeln!(err, "\x1b[2m{text}\x1b[0m")
@@ -134,6 +139,7 @@ impl Printer {
     }
 
     pub fn dim(&self, text: &str) -> String {
+        let text = safe(text);
         if self.color {
             format!("\x1b[2m{text}\x1b[0m")
         } else {
@@ -142,6 +148,7 @@ impl Printer {
     }
 
     pub fn bold(&self, text: &str) -> String {
+        let text = safe(text);
         if self.color {
             format!("\x1b[1m{text}\x1b[0m")
         } else {
@@ -160,8 +167,8 @@ impl Printer {
         } else {
             "error:"
         };
-        let _ = writeln!(err, "{label} {}", error.message);
-        if let Some(hint) = &error.hint {
+        let _ = writeln!(err, "{label} {}", safe(&error.message));
+        if let Some(hint) = error.hint.as_deref().map(safe) {
             let _ = if self.color {
                 writeln!(err, "\x1b[2mhint: {hint}\x1b[0m")
             } else {
@@ -194,14 +201,18 @@ impl Printer {
             .delimiter(delimiter)
             .from_writer(io::stdout().lock());
         let failed = |error: csv::Error| CliError::general(error.to_string());
+        let terminal = io::stdout().is_terminal();
+        let shown = |text: String| if terminal { safe(&text) } else { text };
         if self.header {
-            writer.write_record(&grid.columns).map_err(failed)?;
+            writer
+                .write_record(grid.columns.iter().map(|name| shown(name.clone())))
+                .map_err(failed)?;
         }
         for row in &grid.rows {
             writer
                 .write_record(row.iter().map(|value| match value {
                     Value::Null => String::new(),
-                    value => plain(value),
+                    value => shown(plain(value)),
                 }))
                 .map_err(failed)?;
         }
@@ -240,7 +251,13 @@ impl Printer {
         let mut widths: Vec<usize> = grid
             .columns
             .iter()
-            .map(|name| if self.header { width(name) } else { 0 })
+            .map(|name| {
+                if self.header {
+                    width(&clip(&flat(name)))
+                } else {
+                    0
+                }
+            })
             .collect();
         for row in &cells {
             for (ix, cell) in row.iter().enumerate() {
@@ -255,7 +272,7 @@ impl Printer {
                 .columns
                 .iter()
                 .zip(&widths)
-                .map(|(name, width)| self.bold(&pad(name, *width, false)))
+                .map(|(name, width)| self.bold(&pad(&clip(&flat(name)), *width, false)))
                 .collect();
             writeln!(out, "{}", names.join("  ").trim_end()).map_err(write_error)?;
             let rule: Vec<_> = widths.iter().map(|width| "─".repeat(*width)).collect();
@@ -321,6 +338,16 @@ pub fn plain(value: &Value) -> String {
     }
 }
 
+pub fn safe(text: &str) -> String {
+    text.chars()
+        .map(|ch| match ch {
+            '\n' | '\t' => ch,
+            ch if ch.is_control() => '·',
+            ch => ch,
+        })
+        .collect()
+}
+
 fn flat(text: &str) -> String {
     text.chars()
         .map(|ch| match ch {
@@ -354,6 +381,17 @@ fn pad(text: &str, width: usize, right: bool) -> String {
     }
 }
 
+pub fn create_private(path: &std::path::Path) -> io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 pub fn write_error(error: io::Error) -> CliError {
     if error.kind() == io::ErrorKind::BrokenPipe {
         std::process::exit(0);
@@ -377,6 +415,15 @@ mod tests {
             row_object(&columns, &row),
             json!({ "id": 1, "id_2": null, "ratio": "NaN" })
         );
+    }
+
+    #[test]
+    fn escape_sequences_from_the_database_never_reach_the_terminal() {
+        let hostile = "a\x1b]52;c;ZWNobyBoaQ==\x07b\u{9b}31mc\nd";
+        let cleaned = safe(hostile);
+        assert!(!cleaned.chars().any(|ch| ch.is_control() && ch != '\n'));
+        assert!(cleaned.ends_with("c\nd"));
+        assert!(!flat(hostile).chars().any(char::is_control));
     }
 
     #[test]

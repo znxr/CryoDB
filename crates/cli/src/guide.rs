@@ -29,7 +29,7 @@ system keyring. `cryo` runs against them without a password ever reaching you.
 - Several statements run in order and stop at the first error;
   --continue-on-error keeps going, --transaction makes them all-or-nothing.
 - -d NAME picks another database on the same server. CRYO_CONNECTION sets a
-  default connection, CRYO_PASSWORD overrides the saved password.
+  default connection, CRYO_PASSWORD is used when no password is saved.
 - SQL can also come from -f FILE or stdin.
 - If a connection needs a password that is not saved, ask the user to save it
   in Cryo rather than to paste it to you.

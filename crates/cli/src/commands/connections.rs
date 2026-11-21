@@ -70,44 +70,7 @@ fn place(connection: &StoredConnection) -> String {
 }
 
 fn redact_url(url: &str) -> String {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return url.to_string();
-    };
-    let query_start = rest.find(['?', '#']).unwrap_or(rest.len());
-    let (base, query) = rest.split_at(query_start);
-    let base = match base.rfind('@') {
-        Some(at) => {
-            let user = base[..at].split(':').next().unwrap_or_default();
-            format!("{user}@{}", &base[at + 1..])
-        }
-        None => base.to_string(),
-    };
-    format!("{scheme}://{base}{}", redact_query(query))
-}
-
-fn redact_query(query: &str) -> String {
-    let Some(params) = query.strip_prefix('?') else {
-        return query.to_string();
-    };
-    let (params, fragment) = match params.split_once('#') {
-        Some((params, fragment)) => (params, format!("#{fragment}")),
-        None => (params, String::new()),
-    };
-    let redacted: Vec<String> = params
-        .split('&')
-        .map(|pair| match pair.split_once('=') {
-            Some((key, _)) if secret_key(key) => format!("{key}=***"),
-            _ => pair.to_string(),
-        })
-        .collect();
-    format!("?{}{fragment}", redacted.join("&"))
-}
-
-fn secret_key(key: &str) -> bool {
-    let key = key.to_ascii_lowercase();
-    ["pass", "pwd", "secret", "token", "key", "credential"]
-        .iter()
-        .any(|word| key.contains(word))
+    crate::url_text::redact(url)
 }
 
 fn connection_json(connection: &StoredConnection) -> Json {
@@ -221,26 +184,4 @@ fn test(args: &TargetArgs, storage: &Storage, printer: &Printer) -> Result<(), C
 
 pub fn ping(args: &TargetArgs, storage: &Storage, printer: &Printer) -> Result<(), CliError> {
     test(args, storage, printer)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn urls_never_show_passwords() {
-        assert_eq!(
-            redact_url("postgres://me:secret@db.local:5432/app?sslmode=require"),
-            "postgres://me@db.local:5432/app?sslmode=require"
-        );
-        assert_eq!(redact_url("mysql://db.local/app"), "mysql://db.local/app");
-        assert_eq!(
-            redact_url("postgres://me:pa/ss@db/app"),
-            "postgres://me@db/app"
-        );
-        assert_eq!(
-            redact_url("clickhouse://db:8123/app?user=me&password=x&sslkey=k#top"),
-            "clickhouse://db:8123/app?user=me&password=***&sslkey=***#top"
-        );
-    }
 }

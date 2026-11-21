@@ -27,22 +27,30 @@ fn driver(slug: &str) -> Result<DriverKind, CliError> {
     })
 }
 
-fn split_url_password(url: &str) -> (String, Option<String>) {
-    let Some((scheme, rest)) = url.split_once("://") else {
-        return (url.to_string(), None);
+fn split_url_password(url: &str) -> Result<(String, Option<String>), CliError> {
+    let Some(parts) = crate::url_text::parts(url) else {
+        return Ok((url.to_string(), None));
     };
-    let query_start = rest.find(['?', '#']).unwrap_or(rest.len());
-    let (base, query) = rest.split_at(query_start);
-    let Some(at) = base.rfind('@') else {
-        return (url.to_string(), None);
+    if let Some(params) = parts.query.strip_prefix('?')
+        && params.split('&').any(|pair| {
+            crate::url_text::secret_key(pair.split_once('=').map_or(pair, |(key, _)| key))
+        })
+    {
+        return Err(CliError::usage("The URL carries a secret in its query string.")
+            .with_hint("Leave it out and pass it with --ask-password, --password-env or --password-stdin so it goes to the keyring."));
+    }
+    let Some(credentials) = parts.credentials else {
+        return Ok((url.to_string(), None));
     };
-    let (credentials, host) = (&base[..at], &base[at + 1..]);
     match credentials.split_once(':') {
-        Some((user, password)) => (
-            format!("{scheme}://{user}@{host}{query}"),
-            Some(percent_decode(password)),
-        ),
-        None => (url.to_string(), None),
+        Some((user, password)) => Ok((
+            format!(
+                "{}://{user}@{}{}",
+                parts.scheme, parts.host_and_rest, parts.query
+            ),
+            Some(percent_decode(password)).filter(|password| !password.is_empty()),
+        )),
+        None => Ok((url.to_string(), None)),
     }
 }
 
@@ -101,7 +109,7 @@ fn apply_fields(
         connection.driver = driver(slug)?.slug().to_string();
     }
     if let Some(url) = &target.url {
-        let (clean, secret) = split_url_password(url.trim());
+        let (clean, secret) = split_url_password(url.trim())?;
         connection.url = clean;
         url_password = secret;
         if fields.driver.is_none()
@@ -315,16 +323,24 @@ mod tests {
     #[test]
     fn passwords_leave_the_url_before_it_is_saved() {
         assert_eq!(
-            split_url_password("postgres://me:s%40cret@db:5432/app?sslmode=require"),
+            split_url_password("postgres://me:s%40cret@db:5432/app?sslmode=require").unwrap(),
             (
                 String::from("postgres://me@db:5432/app?sslmode=require"),
                 Some(String::from("s@cret"))
             )
         );
         assert_eq!(
-            split_url_password("mysql://me@db/app"),
+            split_url_password("postgres://me:pa#ss@db/app").unwrap(),
+            (
+                String::from("postgres://me@db/app"),
+                Some(String::from("pa#ss"))
+            )
+        );
+        assert_eq!(
+            split_url_password("mysql://me@db/app").unwrap(),
             (String::from("mysql://me@db/app"), None)
         );
+        assert!(split_url_password("clickhouse://db/app?password=x").is_err());
     }
 
     #[test]

@@ -24,7 +24,13 @@ pub fn cli_binary() -> Option<PathBuf> {
 
 fn appimage() -> Option<PathBuf> {
     let path = PathBuf::from(std::env::var_os("APPIMAGE")?);
-    path.is_file().then_some(path)
+    let mount = PathBuf::from(std::env::var_os("APPDIR")?);
+    let exe = std::env::current_exe().ok()?;
+    let inside = exe
+        .canonicalize()
+        .unwrap_or(exe)
+        .starts_with(mount.canonicalize().unwrap_or(mount));
+    (inside && path.is_file()).then_some(path)
 }
 
 fn on_path(dir: &Path) -> bool {
@@ -131,12 +137,22 @@ fn write_command(path: &Path) -> Result<(), String> {
 
 #[cfg(target_os = "macos")]
 fn install_with_admin(binary: &Path) -> Result<PathBuf, String> {
+    let installed = ["/Applications/", "/System/Applications/"]
+        .iter()
+        .any(|prefix| binary.starts_with(prefix))
+        || std::env::var_os("HOME")
+            .is_some_and(|home| binary.starts_with(PathBuf::from(home).join("Applications")));
+    if !installed || binary.to_string_lossy().contains("AppTranslocation") {
+        return Err(String::from(
+            "Move Cryo to the Applications folder first, then install the command.",
+        ));
+    }
     let status = std::process::Command::new("/usr/bin/osascript")
         .args([
             "-e",
             "on run argv",
             "-e",
-            "do shell script \"mkdir -p /usr/local/bin && ln -sf \" & quoted form of (item 1 of argv) & \" /usr/local/bin/cryo\" with administrator privileges",
+            "do shell script \"mkdir -p /usr/local/bin && ln -sfn \" & quoted form of (item 1 of argv) & \" /usr/local/bin/cryo\" with administrator privileges",
             "-e",
             "end run",
         ])

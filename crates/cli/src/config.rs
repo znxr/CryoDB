@@ -66,7 +66,10 @@ impl CliConfig {
             .map_err(|error| CliError::general(error.to_string()))?;
         let path = Self::path(dir);
         let staged = path.with_extension("json.tmp");
-        std::fs::write(&staged, format!("{text}\n"))
+        crate::output::create_private(&staged)
+            .and_then(|mut file| {
+                std::io::Write::write_all(&mut file, format!("{text}\n").as_bytes())
+            })
             .and_then(|()| std::fs::rename(&staged, &path))
             .map_err(|error| {
                 CliError::general(format!("Could not write {}: {error}", path.display()))

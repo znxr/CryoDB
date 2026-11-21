@@ -85,7 +85,7 @@ impl CliError {
         let hint = match &error {
             DbError::AuthFailed { .. } => Some(
                 "Check the user and password. Saved passwords come from the system keyring; \
-                 CRYO_PASSWORD overrides them.",
+                 CRYO_PASSWORD is used when none is saved.",
             ),
             DbError::ConnectionRefused { .. } | DbError::HostUnreachable { .. } => {
                 Some("Is the server running and reachable from this machine?")

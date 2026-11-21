@@ -172,9 +172,9 @@ pub fn describe(target: &Target, printer: &Printer, args: &DescribeArgs) -> Resu
     if !structure.stats.total_size.is_empty() {
         heading.push_str(&format!(" · {}", structure.stats.total_size));
     }
-    printer.line(&printer.bold(&heading))?;
+    printer.styled(&printer.bold(&heading))?;
     if let Some(comment) = &structure.comment {
-        printer.line(&printer.dim(comment))?;
+        printer.styled(&printer.dim(comment))?;
     }
     printer.line("")?;
     printer.grid(&columns)?;

@@ -148,8 +148,7 @@ fn invocation(name: &str, args: &Value) -> Result<(Vec<String>, Option<String>),
         "explain_query" => {
             argv.push(String::from("explain"));
             connection(&mut argv)?;
-            argv.push(String::from("--"));
-            argv.push(required(args, "sql")?.to_string());
+            stdin = Some(required(args, "sql")?.to_string());
         }
         "search_history" => {
             argv.push(String::from("history"));
@@ -183,6 +182,7 @@ fn call(name: &str, args: &Value) -> (String, bool) {
     command
         .args(&argv)
         .env_remove("CRYO_CONNECTION")
+        .env_remove("CRYO_PASSWORD")
         .stdin(if input.is_some() {
             Stdio::piped()
         } else {

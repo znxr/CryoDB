@@ -128,7 +128,7 @@ pub fn dump(target: &Target, printer: &Printer, options: DumpOptions<'_>) -> Res
     let driver = sql_driver(target)?;
     let mut sink: Box<dyn Write> = match options.out {
         Some(path) => Box::new(std::io::BufWriter::new(
-            std::fs::File::create(path).map_err(|error| {
+            crate::output::create_private(path).map_err(|error| {
                 CliError::general(format!("Could not create {}: {error}", path.display()))
             })?,
         )),

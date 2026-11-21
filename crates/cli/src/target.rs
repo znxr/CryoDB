@@ -48,10 +48,19 @@ pub fn find_connection<'a>(
     query: &str,
 ) -> Result<&'a StoredConnection, CliError> {
     let query = query.trim();
-    if let Ok(id) = query.parse::<u32>()
-        && let Some(found) = connections.iter().find(|connection| connection.id == id)
-    {
-        return Ok(found);
+    if let Ok(id) = query.parse::<u32>() {
+        return connections
+            .iter()
+            .find(|connection| connection.id == id)
+            .or_else(|| {
+                connections
+                    .iter()
+                    .find(|connection| connection.name.eq_ignore_ascii_case(query))
+            })
+            .ok_or_else(|| {
+                CliError::not_found(format!("No saved connection has id {id}."))
+                    .with_hint("Run `cryo connections` to see them.")
+            });
     }
     if let Some(found) = connections
         .iter()
@@ -138,7 +147,8 @@ pub fn resolve(args: &TargetArgs, storage: &Storage) -> Result<Target, CliError>
     } else if browses_by_database(target.driver()) {
         target.database = target.params.database.clone();
     }
-    if let Ok(password) = std::env::var(PASSWORD_ENV)
+    if target.params.password.is_none()
+        && let Ok(password) = std::env::var(PASSWORD_ENV)
         && !password.is_empty()
     {
         target.params.password = Some(password);
@@ -147,8 +157,12 @@ pub fn resolve(args: &TargetArgs, storage: &Storage) -> Result<Target, CliError>
 }
 
 fn from_url(url: &str, read_only: bool) -> Result<Target, CliError> {
-    let mut params = ConnectParams::from_url(url.trim()).map_err(|error| {
-        CliError::usage(format!("The URL could not be read: {error}"))
+    let url = url.trim();
+    let mut params = ConnectParams::from_url(url).map_err(|error| {
+        let detail = error
+            .to_string()
+            .replace(url, &crate::url_text::redact(url));
+        CliError::usage(format!("The URL could not be read: {detail}"))
             .with_hint("Example: postgres://user@localhost:5432/app")
     })?;
     params.read_only = read_only;

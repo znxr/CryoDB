@@ -186,7 +186,25 @@ impl HistoryLog {
         }
     }
 
+    fn lock(&self) -> Option<File> {
+        let mut name = self.path.file_name()?.to_os_string();
+        name.push(".lock");
+        let file = fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(self.path.with_file_name(name))
+            .ok()?;
+        file.lock().ok()?;
+        Some(file)
+    }
+
     pub(crate) fn prepare(&mut self) -> Result<Loaded<HistoryStats>, StorageError> {
+        let _lock = self.lock();
+        self.prepare_unlocked()
+    }
+
+    fn prepare_unlocked(&mut self) -> Result<Loaded<HistoryStats>, StorageError> {
         let scan = match self.scan(self.cap)? {
             Some(scan) => scan,
             None => {
@@ -247,7 +265,7 @@ impl HistoryLog {
 
     fn ensure_prepared(&mut self) -> Result<(), StorageError> {
         if !self.prepared {
-            self.prepare()?;
+            self.prepare_unlocked()?;
         }
         Ok(())
     }
@@ -329,6 +347,7 @@ impl HistoryLog {
         &mut self,
         batch: Vec<NewHistoryEntry>,
     ) -> Result<Vec<HistoryEntry>, StorageError> {
+        let _lock = self.lock();
         if self.prepared && self.known_len != self.file_len() {
             self.prepared = false;
         }
@@ -410,6 +429,7 @@ impl HistoryLog {
         &mut self,
         keep: impl Fn(&HistoryEntry) -> bool,
     ) -> Result<usize, StorageError> {
+        let _lock = self.lock();
         self.ensure_prepared()?;
         let mut kept = Vec::new();
         let mut removed = 0;

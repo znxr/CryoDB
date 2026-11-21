@@ -27,6 +27,21 @@ fn literal(text: &str) -> String {
     format!("'{}'", text.replace('\'', "''"))
 }
 
+fn role(name: &str) -> String {
+    let plain = name
+        .chars()
+        .next()
+        .is_some_and(|first| first.is_ascii_lowercase() || first == '_')
+        && name
+            .chars()
+            .all(|ch| ch.is_ascii_lowercase() || ch.is_ascii_digit() || ch == '_' || ch == '$');
+    if plain {
+        name.to_string()
+    } else {
+        format!("\"{}\"", name.replace('"', "\"\""))
+    }
+}
+
 impl PgDdl<'_> {
     fn body(&self) -> String {
         let name_width = self
@@ -94,7 +109,8 @@ impl PgDdl<'_> {
             };
             sections.push(format!(
                 "ALTER {keyword} {} OWNER TO {};",
-                self.qualified, self.owner
+                self.qualified,
+                role(self.owner)
             ));
         }
         let mut comments = Vec::new();
@@ -156,6 +172,17 @@ impl PgDdl<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn owners_are_quoted_when_they_need_it() {
+        assert_eq!(role("postgres"), "postgres");
+        assert_eq!(role("App User"), "\"App User\"");
+        assert_eq!(
+            role("x; ALTER ROLE x SUPERUSER; --"),
+            "\"x; ALTER ROLE x SUPERUSER; --\""
+        );
+        assert_eq!(role("a\"b"), "\"a\"\"b\"");
+    }
 
     fn column(name: &str, ty: &str, nullable: bool, default: Option<&str>) -> ColumnDefinition {
         ColumnDefinition {

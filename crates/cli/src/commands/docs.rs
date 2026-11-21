@@ -39,9 +39,11 @@ pub fn render(
     };
     match out {
         Some(path) => {
-            std::fs::write(path, body.as_bytes()).map_err(|error| {
-                CliError::general(format!("Could not write {}: {error}", path.display()))
-            })?;
+            crate::output::create_private(path)
+                .and_then(|mut file| std::io::Write::write_all(&mut file, body.as_bytes()))
+                .map_err(|error| {
+                    CliError::general(format!("Could not write {}: {error}", path.display()))
+                })?;
             printer.note(&format!("Wrote {}", path.display()));
             Ok(())
         }
