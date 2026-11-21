@@ -23,7 +23,7 @@ impl CryoDbSource {
     }
 
     pub fn locate() -> Option<Self> {
-        candidate_dirs(|key| std::env::var_os(key))
+        candidate_dirs(|key| std::env::var_os(key), windows_temp())
             .into_iter()
             .find(|dir| {
                 dir.join(legacy::CONNECTIONS_FILE).is_file()
@@ -41,7 +41,14 @@ impl CryoDbSource {
     }
 }
 
-pub fn candidate_dirs(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
+fn windows_temp() -> Option<PathBuf> {
+    cfg!(windows).then(std::env::temp_dir)
+}
+
+pub fn candidate_dirs(
+    env: impl Fn(&str) -> Option<OsString>,
+    temp: Option<PathBuf>,
+) -> Vec<PathBuf> {
     let var = |key: &str| {
         env(key)
             .filter(|value| !value.is_empty())
@@ -53,6 +60,7 @@ pub fn candidate_dirs(env: impl Fn(&str) -> Option<OsString>) -> Vec<PathBuf> {
     let parents: Vec<PathBuf> = var("XDG_CONFIG_HOME")
         .into_iter()
         .chain(var("HOME").map(|home| home.join(".config")))
+        .chain(temp)
         .collect();
     for name in ["cryodb", "cryosql"] {
         dirs.extend(parents.iter().map(|parent| parent.join(name)));
@@ -122,7 +130,7 @@ mod tests {
         ]
         .into_iter()
         .collect();
-        let dirs = candidate_dirs(|key| map.get(key).map(OsString::from));
+        let dirs = candidate_dirs(|key| map.get(key).map(OsString::from), None);
         assert_eq!(
             dirs,
             vec![
@@ -131,6 +139,24 @@ mod tests {
                 PathBuf::from("/home/me/.config/cryodb"),
                 PathBuf::from("/xdg/cryosql"),
                 PathBuf::from("/home/me/.config/cryosql"),
+            ]
+        );
+    }
+
+    #[test]
+    fn windows_data_in_the_temp_folder_is_found_last() {
+        let map: HashMap<&str, &str> = [("HOME", "C:/Users/me")].into_iter().collect();
+        let dirs = candidate_dirs(
+            |key| map.get(key).map(OsString::from),
+            Some(PathBuf::from("C:/Users/me/AppData/Local/Temp")),
+        );
+        assert_eq!(
+            dirs,
+            vec![
+                PathBuf::from("C:/Users/me/.config/cryodb"),
+                PathBuf::from("C:/Users/me/AppData/Local/Temp/cryodb"),
+                PathBuf::from("C:/Users/me/.config/cryosql"),
+                PathBuf::from("C:/Users/me/AppData/Local/Temp/cryosql"),
             ]
         );
     }
