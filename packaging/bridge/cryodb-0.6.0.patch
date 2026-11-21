@@ -347,10 +347,10 @@ index 721feed..1d7aacd 100644
          };
  
 diff --git i/src/update/mod.rs w/src/update/mod.rs
-index cc81177..ff96b3b 100644
+index cc81177..c735152 100644
 --- i/src/update/mod.rs
 +++ w/src/update/mod.rs
-@@ -6,7 +6,10 @@ use serde::Deserialize;
+@@ -6,12 +6,15 @@ use serde::Deserialize;
  pub(crate) const UPDATE_PUBKEY: &str =
      "b7622eb12096f9dbe29f1311f5c0012cf44be88e09647d87db7a053ecbccbd5f";
  
@@ -362,13 +362,20 @@ index cc81177..ff96b3b 100644
  
  pub(crate) const PROTOCOL: u32 = 1;
  
+ const PUBKEY_ENV: &str = "CRYODB_UPDATE_PUBKEY";
+-const MANIFEST_URL_ENV: &str = "CRYODB_UPDATE_MANIFEST_URL";
++const CRYO_FEED_ENV: &str = "CRYO_UPDATE_MANIFEST_URL";
+ 
+ fn update_pubkey() -> String {
+     std::env::var(PUBKEY_ENV)
 @@ -21,12 +24,13 @@ fn update_pubkey() -> String {
          .unwrap_or_else(|| UPDATE_PUBKEY.to_string())
  }
  
 -pub(crate) fn manifest_url() -> String {
+-    std::env::var(MANIFEST_URL_ENV)
 +pub(crate) fn manifest_urls() -> Vec<String> {
-     std::env::var(MANIFEST_URL_ENV)
++    std::env::var(CRYO_FEED_ENV)
          .ok()
          .map(|value| value.trim().to_string())
          .filter(|value| !value.is_empty())
@@ -454,7 +461,7 @@ index cc81177..ff96b3b 100644
      use sha2::{Digest, Sha256};
  
 +    if !artifact.url.starts_with("https://")
-+        && !(std::env::var_os(MANIFEST_URL_ENV).is_some()
++        && !(std::env::var_os(CRYO_FEED_ENV).is_some()
 +            && artifact.url.starts_with("http://127.0.0.1:"))
 +    {
 +        return Err(String::from("the update address is not https"));
