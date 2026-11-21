@@ -238,10 +238,10 @@ repository until the owner allows the final migration.
 - [x] `cryo shell` (completion, highlighting, history, backslash commands) and `cryo tui` (connections, explorer, editor, result tabs, cell viewer, pickers, Cryo AI, new connection form)
 - [ ] Dynamic shell completion of connection and table names
 - [x] AI-first: compact JSON envelope and exit codes, `context`, `guide`, `ask`, `mcp` (tools run the command itself with SQL on stdin; values can't become flags)
-- [ ] `cryodb` compatibility mode checked against the real 0.5.0 binary with fixtures
 - [ ] Import CryoDB's CLI config, folders and diagrams
-- [ ] TUI on the engine crate, CryoDB parity first
-- [ ] Screenshots and videos of the CLI and TUI
+- [x] TUI on the engine crate, CryoDB parity first
+- [x] Screenshots and videos of the CLI and TUI
+- No `cryodb` command in 1.0: its CLI had no users besides the owner, so scripts move to `cryo`
 
 - [x] Security review of the CLI batch (2026-11-21): owner names quoted in PostgreSQL DDL, control characters from the database filtered before they reach a terminal, SSH askpass handled by the CLI, URL passwords split and redacted the way connections parse them (secrets in the query string refused), ids never fall back to name matching, bad URLs reported without their password, CRYO_PASSWORD only used when nothing is saved and never passed to MCP children, SQL for explain over stdin, dumps and docs written 0600, APPIMAGE trusted only from inside its own mount, macOS command only linked from an installed app, history writes under a file lock
 
@@ -257,7 +257,6 @@ repository until the owner allows the final migration.
 - [ ] Self-updater in Cryo (signed manifest)
 - [ ] Note from the review: CryoDB 0.4.0 and 0.5.0 build `keyring` 3.6.3 without a platform backend, so their saved passwords only lived in memory; there are no keychain secrets to carry over, and users will be asked for passwords once in Cryo (which does keep them)
 - [ ] Install Cryo next to CryoDB on every OS (no in-place swap); keep CryoDB and its files until the user confirms the connections they rely on work, then offer removal
-- [ ] `cryodb` compatibility checked against the real 0.5.0 binary built from the v0.5.0 tag: exact bytes for text, CSV and raw, structural JSON, per-record NDJSON; stdout, stderr and exit codes compared separately
 - [ ] Bridge plan reviewed (Claude + Codex) and written down
 - [ ] Upgrade tests from the real CryoDB 0.4/0.5 artifacts with a throwaway signing key, Linux locally first, then one prepared macOS and Windows run
 
@@ -268,4 +267,4 @@ repository until the owner allows the final migration.
 
 ## Later
 
-- macOS disk image and Windows installer: scripts, artwork and the Installers workflow are in packaging/ and .github/workflows/package.yml. Still to do: signing and notarization (Apple Developer ID, a Windows code-signing certificate).
+- macOS disk image and Windows installer: scripts, artwork and the Installers workflow are in packaging/ and .github/workflows/package.yml. Apps ship unsigned, as CryoDB did (owner's decision for 1.0); updates stay verified by the ed25519-signed manifest.
