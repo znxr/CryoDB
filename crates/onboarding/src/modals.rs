@@ -60,9 +60,13 @@ impl Welcome {
             this.update(cx, |this, cx| {
                 this.importing = false;
                 this.imported = Some(match result {
-                    Ok(report) => format!(
-                        "Imported {} connections, {} saved queries and {} history entries.",
-                        report.connections_added, report.saved_queries_added, report.history_added
+                    Ok(report) => ui::tf(
+                        "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}",
+                        &[
+                            &report.connections_added,
+                            &report.saved_queries_added,
+                            &report.history_added,
+                        ],
                     )
                     .into(),
                     Err(error) => {

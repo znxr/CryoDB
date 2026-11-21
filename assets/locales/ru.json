@@ -1921,5 +1921,6 @@
  "Open the download page": "Открыть страницу загрузки",
  "Check for updates": "Проверить обновления",
  "Updates": "Обновления",
- "Check for updates when Cryo starts": "Проверять обновления при запуске Cryo"
+ "Check for updates when Cryo starts": "Проверять обновления при запуске Cryo",
+ "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}": "Импортировано из CryoDB. Подключения: {} · Сохранённые запросы: {} · История: {}"
 }
