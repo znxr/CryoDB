@@ -255,9 +255,12 @@ repository until the owner allows the final migration.
 ### CryoDB → Cryo update
 
 - [ ] Self-updater in Cryo (signed manifest)
-- [ ] Note from the review: CryoDB 0.4.0 and 0.5.0 build `keyring` 3.6.3 without a platform backend, so their saved passwords only lived in memory; there are no keychain secrets to carry over, and users will be asked for passwords once in Cryo (which does keep them)
+- [x] Passwords: CryoDB 0.4.0 and 0.5.0 keep them in plain text in `favorites.toml` and `settings.toml` (their `keyring` has no platform backend); the importer moves them into the system keychain
+- [x] Importer finds Windows data in `%TEMP%\cryodb`
+- [ ] Copy CryoDB's folder into Cryo's data folder before importing; pick another folder; report skipped items
+- [ ] Bridge (CryoDB 0.6.0 = v0.5.0 + patch in `packaging/bridge/`) and the separate `cryo.json` feed
 - [ ] Install Cryo next to CryoDB on every OS (no in-place swap); keep CryoDB and its files until the user confirms the connections they rely on work, then offer removal
-- [ ] Bridge plan reviewed (Claude + Codex) and written down
+- [x] Bridge plan reviewed (Claude + Codex) and written down in docs/cryodb-to-cryo.md
 - [ ] Upgrade tests from the real CryoDB 0.4/0.5 artifacts with a throwaway signing key, Linux locally first, then one prepared macOS and Windows run
 
 ### Launch
