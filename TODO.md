@@ -274,7 +274,7 @@ repository until the owner allows the final migration.
 
 - [ ] Website rebranded to Cryo (name, logo, shots) from ~/Documents/znxr.dev, served at cryo.znxr.dev; cryodb.znxr.dev redirects there except the feeds
 - [ ] DNS record for cryo.znxr.dev through the Cloudflare API; Caddy site block for it on the VPS; legacy feed redirect stages switched in the Caddyfile (backup, validate, reload)
-- [ ] README as a finished product, better than CryoDB's: what Cryo does, screenshots, the trailer, install on Linux, macOS and Windows, the `cryo` command, MCP for agents, Cryo AI, moving from CryoDB (the current one still calls Cryo a prototype)
+- [x] README as a finished product: what Cryo does, screenshots of a sample shop database (GUI, chart, diagram, TUI), install on Linux, macOS and Windows, the `cryo` command, MCP for agents, Cryo AI, build from source; the trailer and a Cryo AI screenshot go in once there is a model that answers well (the local ones here do not)
 - [ ] English motion trailer (GUI, CLI, TUI, Cryo AI)
 - [ ] Wiki with Linux, macOS and Windows guides (after publishing)
 

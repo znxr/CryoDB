@@ -1,118 +1,195 @@
-# Cryo
+<p align="center">
+  <img src="assets/images/logo.png" width="96" alt="Cryo logo">
+</p>
 
-Cryo is a prototype UI for a database client that supports several drivers. It is built with [GPUI](https://gpui.rs) 0.2.2.
-Everything is placeholder: there is no driver, no network, no real query execution and no real AI.
-The data comes from the mock fixtures in `crates/domain`. Behaviour is simulated with timers,
-state toggles and toast notifications. The results grid builds each cell on demand, and only for visible rows.
+<h1 align="center">Cryo</h1>
 
-## Run
+<p align="center">
+  A fast database client for the desktop and the terminal, with an AI assistant that asks before it changes anything.
+</p>
 
-```sh
-cargo run
+<p align="center">
+  <a href="https://github.com/znxr/cryodb/releases/latest">Download</a> ·
+  <a href="#the-cryo-command">Command line</a> ·
+  <a href="#ai-agents-over-mcp">MCP</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+![Cryo with a query and its results](docs/images/workspace.png)
+
+Cryo connects to PostgreSQL, MySQL, MariaDB, SQLite, CockroachDB, SQL Server,
+ClickHouse, DuckDB, MongoDB, Redis, Cassandra and Elasticsearch. It is written in
+Rust on [GPUI](https://gpui.rs), the GPU-drawn UI framework behind the Zed editor,
+so it opens fast and stays smooth with big results.
+
+The same connections work in three places: the desktop app, the `cryo` command for
+scripts and AI agents, and a full-screen terminal interface.
+
+## Download
+
+| System | File |
+|---|---|
+| Linux (x86_64) | `Cryo-<version>-x86_64.AppImage` |
+| macOS 12 or later (Apple silicon) | `Cryo-<version>-macos-arm64.dmg` |
+| Windows 10 or later (x64) | `Cryo-<version>-windows-x64-setup.exe` |
+
+Get them from the [latest release](https://github.com/znxr/cryodb/releases/latest).
+Cryo checks for new versions when it starts, verifies each download's signature
+and checksum, and puts the previous version back if the new one fails to open.
+You can turn the check off in Settings › About.
+
+**Linux.** Make the file executable and open it. The first time, Cryo adds itself to
+your applications menu.
+
+```bash
+chmod +x Cryo-*-x86_64.AppImage
+./Cryo-*-x86_64.AppImage
+```
+
+**macOS.** Open the disk image and drag Cryo into Applications. Cryo is not
+notarized by Apple, so the first time macOS refuses to open it: go to System
+Settings › Privacy & Security, click **Open Anyway** next to Cryo, and confirm.
+
+**Windows.** Run the setup. By default it installs for your user only, without administrator
+rights, and can add the `cryo` command to your PATH. Cryo is not signed, so
+SmartScreen may warn you: click **More info**, then **Run anyway**.
+
+## What it does
+
+**Query.** A SQL editor with highlighting, completion of tables and columns,
+several cursors, find and replace, formatting, and an optional Vim mode. Run one
+statement or a whole script, explain it and read the plan as a tree with the
+costliest step marked. MongoDB, Redis and Cassandra get their own query languages.
+
+**Results.** A spreadsheet-like grid that loads big results page by page from the
+server. Sort and filter on the server, edit cells, insert and delete rows, and save
+everything in one transaction, with undo. Open any cell in full: long text, indented
+JSON, a hex dump or an image. Chart a result as bars, a line, a pie or a pivot table
+without writing SQL. Export to CSV, TSV, JSON, SQL inserts, Markdown or Excel.
+
+![Results charted as bars](docs/images/chart.png)
+
+**Explore.** A tree of databases, schemas, tables, views and routines that keeps
+open connections on top. Table structure with columns, indexes, keys, constraints,
+triggers, DDL and statistics. A schema diagram with automatic layout and SVG
+export. A command palette (`Ctrl+K`) for every command, table, saved query and past
+query.
+
+![Schema diagram of the demo database](docs/images/diagram.png)
+
+**Manage.** Compare a table, or a whole schema, between two connections and get
+the script that makes them match. Copy tables between connections, even between
+different engines. Import CSV, TSV, JSON and Excel files. Back up and restore
+PostgreSQL, MySQL, MariaDB and SQLite. See every session on the server, who blocks
+whom, and cancel a query. Manage PostgreSQL roles and privileges. Generate realistic
+test rows from a table's columns and foreign keys.
+
+**Connect safely.** SSL with certificate checks, SSH tunnels, and a read-only
+switch on every connection that the database itself enforces. On connections
+marked Production, Cryo asks you to check risky statements before they run. Passwords live in your
+system keychain, never in Cryo's files.
+
+**Write notes.** SQL notebooks keep notes and queries in one tab, each query with
+its result, and export as Markdown.
+
+## Cryo AI
+
+Ask about your data in plain words. Cryo AI reads the schema, writes the SQL, runs
+read-only queries on its own and stops to ask before anything that would change
+data. It can also open tables, diagrams and other tools for you, save queries and
+search your history. Long chats are summarized so the model keeps the thread.
+
+It works with Anthropic, OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM, any
+OpenAI-compatible server, and command-line agents you already use, such as Claude
+Code and Codex. With Ollama or LM Studio, nothing leaves your computer.
+
+The SQL editor can also complete as you type (Settings › Editor), and semantic
+search finds rows by meaning with an embeddings model.
+
+## The `cryo` command
+
+Install it from Settings › About (on Windows, the setup offers it). It uses the
+connections and passwords you saved in the app.
+
+```bash
+cryo connections
+cryo q -c shop "SELECT status, count(*) FROM orders GROUP BY status"
+cryo describe -c shop orders
+cryo dump -c shop -o shop.sql
+cryo schema -c shop --as markdown > schema.md
+cryo lint migrations/*.sql
+```
+
+In a terminal it prints tables; when another program reads it, it prints compact
+JSON, with stable exit codes. `--read-only` makes the database refuse writes.
+`cryo shell` opens an interactive SQL prompt with completion and history, and
+`cryo tui` opens a full-screen terminal interface with the explorer, an editor,
+result tabs and Cryo AI.
+
+![cryo tui](docs/images/tui.png)
+
+Run `cryo --help` for every command, and `cryo completion bash` (or `zsh`, `fish`,
+`elvish`, `powershell`) for shell completion.
+
+## AI agents over MCP
+
+`cryo mcp` lets AI agents such as Claude Code, Codex or Cursor list your
+connections, read schemas, describe tables, explain and run queries, and search
+your history. The agent never sees a password.
+
+```bash
+claude mcp add cryo -- cryo mcp
+```
+
+For other agents, add Cryo to their MCP settings:
+
+```json
+{
+  "mcpServers": {
+    "cryo": { "command": "cryo", "args": ["mcp"] }
+  }
+}
+```
+
+Add `--read-only` to the arguments to keep an agent from writing, or `-c <name>`
+to give it one connection only. `cryo guide` explains the command to an agent, and
+`cryo context -c <name>` prints a schema summary sized for a model.
+
+## Your data
+
+Cryo keeps its settings, history and saved queries in:
+
+| System | Folder |
+|---|---|
+| Linux | `~/.config/cryo` (or `$XDG_CONFIG_HOME/cryo`) |
+| macOS | `~/Library/Application Support/Cryo` |
+| Windows | `%APPDATA%\Cryo` |
+
+Set `CRYO_CONFIG_DIR` to use another folder. Passwords and API keys are stored in
+the system keychain. Query history stays on your computer, and Settings › Privacy
+can clear it.
+
+## Build from source
+
+You need the stable Rust toolchain. On Linux, also the libraries GPUI links
+against; on Debian or Ubuntu:
+
+```bash
+sudo apt install build-essential clang pkg-config libssl-dev libfontconfig-dev \
+  libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev libvulkan-dev
+```
+
+Then:
+
+```bash
 cargo run --release
+cargo run --release -p cli --bin cryo-cli -- --help
 ```
 
-On Linux you need Vulkan and the Wayland/X11 development libraries that GPUI links against.
-The default theme uses the `Geist` and `Geist Mono` fonts. If they are missing, system fonts are used instead.
+The Oracle driver needs Oracle Instant Client and is behind the `oracle` feature.
+The installers are built by `packaging/linux/build-appimage.sh`,
+`packaging/macos/build-dmg.sh` and `packaging/windows/cryo.iss`.
 
-## Features
+## License
 
-- **Workspace shell**: client-side window frame, title bar with the connection and database pickers,
-  activity bar, left/right docks with resize handles, tabbed center pane, status bar and a toast layer.
-- **Explorer**: virtualized tree of connections, databases, schemas, tables, views, functions and sequences.
-  It has a live filter, a refresh with a spinner, collapse all, a menu to toggle system schemas and row counts and to choose the sort order,
-  a Retry button on failed connections, and a context menu on every kind of row.
-- **Query editor**: SQL tabs with syntax highlighting, a cursor, basic typing, completion popovers for tables and columns,
-  run, explain, format, save and cancel, connection, database and limit selects, auto-commit, and a resizable results split.
-- **Results**: spreadsheet-like virtualized grid with cell and range selection, copy, sorting,
-  column freezing and hiding, resize, filter chips, pagination, and Messages and Plan tabs.
-- **Table structure**: Columns, Indexes, Foreign keys (with a relationship diagram), Constraints, Triggers,
-  DDL (a highlighted code block) and Stats.
-- **Console**: virtualized log of every simulated statement and event, with level, source and text filters,
-  pause and auto-scroll, and a REPL prompt.
-- **Connection dialog**: searchable driver list with recent drivers, a form for each driver, URL import,
-  a simulated connection test, and validation. Connecting adds a mock connection to the explorer.
-- **Command palette** (`ctrl-k`): commands, connections, tables, saved queries and history, with the
-  prefixes `>` (commands), `@` (connections and tables), `#` (saved queries), `!` (history) and `:` (go to line).
-- **Side panels**: global search, query history (grouped by day, status and connection filters)
-  and saved queries (folders, starring, tags, sort).
-- **Notifications**: popover above the status bar with All, Unread and Errors filters, read and unread state, muting by source,
-  and toasts with an auto-dismiss countdown.
-- **Cryo AI assistant**: an agent chat docked on the right, with a full-screen mode, a conversation sidebar,
-  simulated tool calls, approval cards, highlighted SQL answers, context chips, and Ask and Agent modes.
-- **Settings**: appearance (theme, accent, font sizes, density, status bar), editor, results, connections,
-  AI assistant, keyboard shortcuts (read from the live keymap), privacy and about, with search across all sections.
-  Changes apply immediately.
-
-## Layout
-
-```
-assets/icons/            SVG icons, embedded at build time (rust-embed)
-assets/images/           bitmap assets (logo)
-assets/linux/            desktop icon (dev.cryo.Cryo)
-crates/
-  cryo/                  binary: bootstrap, window options, keymap, feature init
-  workspace/             app shell: title bar, activity bar, docks, panes, status bar, modals, CSD frame
-  explorer/              connection/schema tree (virtualized)
-  query_editor/          query tabs, toolbar, SQL editor, completions
-  results/               results grid (virtualized, lazy cells), selection, filters, messages, plan
-  table_structure/       table structure item (columns, indexes, keys, DDL, stats)
-  console/               console item: statement/event log and REPL
-  connection_dialog/     "New connection" modal with per-driver form
-  command_palette/       ctrl-k palette over commands, catalog, saved queries and history
-  search_panel/          left-dock global search panel
-  history_panel/         left-dock query history panel
-  saved_queries/         left-dock saved queries panel
-  notifications/         notification popover and toasts
-  assistant/             Cryo AI agent chat panel (docked and full-screen)
-  settings_ui/           settings item
-  settings/              persisted-in-memory settings model (Settings::get / update)
-  session/               shared state: connections, console, history, saved queries, notifications
-  syntax/                SQL highlighter and CodeBlock
-  domain/                pure models (drivers, connections, schema, results) and fixtures, no GPUI
-  domain_ui/             maps domain values to icons, colors and badges
-  ui/                    design system components (Button, Tab, ListItem, ContextMenu, Select, ...)
-  theme/                 theme tokens (colors, syntax, fonts, accents) as a GPUI global
-  actions/               app-wide actions shared by every crate
-  assets/                AssetSource implementation
-```
-
-Dependencies point one way: `cryo → features → workspace/session/settings/domain_ui/ui/syntax → domain/theme`.
-Features do not depend on each other. Each one registers its items and panels in its own `init`, through
-`cx.observe_new::<Workspace>`, and features talk to each other through the shared actions.
-
-## Keyboard shortcuts
-
-| Key                  | Action                         |
-| -------------------- | ------------------------------ |
-| `ctrl-k`, `ctrl-shift-p` | Command palette           |
-| `ctrl-n`             | New connection                 |
-| `ctrl-t`             | New query tab                  |
-| `ctrl-w`             | Close active tab               |
-| `ctrl-tab` / `ctrl-shift-tab` | Next / previous tab   |
-| `ctrl-enter`         | Run query                      |
-| `ctrl-shift-enter`   | Explain query                  |
-| `ctrl-shift-i`       | Format query                   |
-| `ctrl-s`             | Save query                     |
-| `ctrl-j`             | Toggle results panel           |
-| `ctrl-b`             | Toggle left dock               |
-| `ctrl-alt-b`         | Toggle right dock              |
-| `ctrl-shift-e`       | Explorer                       |
-| `ctrl-shift-f`       | Search panel                   |
-| `ctrl-shift-h`       | History panel                  |
-| `ctrl-shift-s`       | Saved queries panel            |
-| `ctrl-shift-n`       | Notifications                  |
-| `ctrl-l`             | Toggle Cryo AI                 |
-| `ctrl-shift-l`       | Cryo AI full screen            |
-| `ctrl-n` (in Cryo AI) | New chat                      |
-| ``ctrl-` ``          | Console                        |
-| `ctrl-,`             | Settings                       |
-| `ctrl-a` / `ctrl-c` / `escape` (grid) | Select all / copy / clear selection |
-| `ctrl-q`             | Quit                           |
-
-Menus, pickers and dialogs use `up`/`down`/`home`/`end`, `enter` and `escape`.
-
-## Notes
-
-`Cargo.lock` pins `libc` to `0.2.189`. `gpui 0.2.2` pulls in `xattr 0.2.3`, which no longer
-builds against newer `libc` versions because `ENOATTR` was removed on Linux. Keep the pin until gpui updates.
+[MIT](LICENSE)
