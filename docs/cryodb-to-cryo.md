@@ -158,6 +158,32 @@ CryoDB's data the same way. Covered here:
 - anyone who turned the update check off;
 - self-built `pacman` and `dpkg` installs.
 
+## Release workflows
+
+Both live in `.github/workflows/` and move to znxr/cryodb with the code. Both sign
+with `CRYODB_UPDATE_KEY` from the `release` environment, and only a tag can
+publish. A push to a `release-rehearsal/**` branch runs everything with a
+throwaway key and uploads the result as a workflow artifact instead.
+
+- **`release.yml`** (tags `v1.*` and later):
+  - builds the AppImage on Ubuntu 22.04, the disk image on macOS 26 (so the
+    Icon Composer icon is compiled in) and the Windows setup;
+  - signs `cryo.json` with the three `cryo-*` kinds and writes `SHA256SUMS`;
+  - checks the signature against the key in `crates/updater/src/feed.rs`, and
+    every artifact's size and checksum, before the release is created;
+  - publishes the release as **Latest**.
+- **`bridge.yml`** (tag `v0.6.0`, once):
+  - builds CryoDB 0.6.0 from the `v0.5.0` tag plus the bridge patch, in the
+    three shapes CryoDB's updater expects;
+  - signs `latest.json` with protocol 1 and the old kinds, and checks it against
+    the key baked into 0.5.0;
+  - publishes v0.6.0 **without** marking it Latest.
+- The AppImage tool and runtime are pinned and checked by SHA-256
+  (`packaging/linux/fetch-appimagetool.sh`), for Cryo and for the bridge.
+- On the VPS, `cryo.znxr.dev/cryo.json` answers 302 to
+  `github.com/znxr/cryodb/releases/latest/download/cryo.json`. The legacy
+  `latest.json` keeps pointing at fixed release URLs, as the stages below say.
+
 ## Release order (with the owner's permission, at the end)
 
 1. Everything below passes in znxr/cryo with a throwaway key.

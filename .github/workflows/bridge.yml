@@ -1,0 +1,221 @@
+name: Bridge (CryoDB 0.6.0)
+
+on:
+  push:
+    tags:
+      - "v0.6.0"
+    branches:
+      - "release-rehearsal/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bridge-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  BRIDGE_VERSION: "0.6.0"
+  PROTOCOL: "1"
+
+jobs:
+  build:
+    name: Build ${{ matrix.label }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            label: linux-x64
+            features: renderer-wgpu-dual
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            label: windows-x64
+            features: renderer-wgpu-windows-dx12
+          - os: macos-15
+            target: aarch64-apple-darwin
+            label: macos-arm64
+            features: renderer-wgpu-macos-metal
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: znxr/cryodb
+          ref: v0.5.0
+          path: cryodb-src
+          persist-credentials: false
+
+      - name: Bridge source
+        shell: bash
+        run: |
+          packaging/bridge/prepare.sh cryodb-src bridge-src
+          grep -q 'b7622eb12096f9dbe29f1311f5c0012cf44be88e09647d87db7a053ecbccbd5f' bridge-src/src/update/mod.rs
+
+      - name: System libraries
+        if: matrix.label == 'linux-x64'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libssl-dev libxkbcommon-dev \
+            libxcb-shape0-dev libxcb-xfixes0-dev \
+            libwayland-dev libgtk-3-dev libclang-dev
+
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+          rustup default stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: bridge
+          workspaces: bridge-src -> target
+
+      - name: Build
+        working-directory: bridge-src
+        run: >
+          cargo build --release --locked
+          --no-default-features --features ${{ matrix.features }}
+          --target ${{ matrix.target }}
+
+      - name: Package Linux AppImage
+        if: matrix.label == 'linux-x64'
+        shell: bash
+        run: |
+          packaging/linux/fetch-appimagetool.sh bridge-src
+          cd bridge-src
+          packaging/linux/build-appimage.sh "$BRIDGE_VERSION" "${{ matrix.target }}"
+
+      - name: Package Windows zip
+        if: matrix.label == 'windows-x64'
+        shell: pwsh
+        working-directory: bridge-src
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Compress-Archive -Path "target/${{ matrix.target }}/release/cryodb.exe" `
+            -DestinationPath "dist/cryodb-windows-x64.zip" -Force
+
+      - name: Package macOS update payload
+        if: matrix.label == 'macos-arm64'
+        shell: bash
+        working-directory: bridge-src
+        run: packaging/macos/build.sh "${{ matrix.target }}" "$BRIDGE_VERSION" arm64
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bridge-${{ matrix.label }}
+          path: |
+            bridge-src/dist/cryodb-linux-x64.AppImage
+            bridge-src/dist/cryodb-windows-x64.zip
+            bridge-src/dist/cryodb-macos-arm64.tar.gz
+          if-no-files-found: error
+          retention-days: 3
+
+  rehearse:
+    name: Sign with a throwaway key (rehearsal, publishes nothing)
+    needs: build
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bridge-*
+          path: dist
+          merge-multiple: true
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Sign and check
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p updater --bin cryo-release
+          umask 077
+          target/release/cryo-release keygen > throwaway.key
+          PUBKEY=$(awk '/^public/{print $2}' throwaway.key)
+          packaging/bridge/sign.sh target/release/cryo-release throwaway.key "$PUBKEY" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${BRIDGE_VERSION}" dist
+          rm -f throwaway.key
+          ls -la dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bridge-rehearsal
+          path: dist/*
+          retention-days: 7
+
+  publish:
+    name: Sign and publish v0.6.0
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: znxr/cryodb
+          ref: v0.5.0
+          path: cryodb-src
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bridge-*
+          path: dist
+          merge-multiple: true
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: Sign and check against the key in CryoDB 0.5.0
+        env:
+          UPDATE_KEY: ${{ secrets.CRYODB_UPDATE_KEY }}
+        run: |
+          set -euo pipefail
+          [ -n "$UPDATE_KEY" ] || { echo "::error::CRYODB_UPDATE_KEY is not set"; exit 1; }
+          cargo build --release --locked -p updater --bin cryo-release
+          umask 077
+          printf 'private %s\n' "$UPDATE_KEY" > update.key
+          PUBKEY=$(sed -n '/const UPDATE_PUBKEY/,+1p' cryodb-src/src/update/mod.rs | grep -oE '[0-9a-f]{64}' | head -1)
+          packaging/bridge/sign.sh target/release/cryo-release update.key "$PUBKEY" \
+            "https://github.com/${GITHUB_REPOSITORY}/releases/download/v${BRIDGE_VERSION}" dist
+          rm -f update.key
+
+      - name: Publish v0.6.0 without marking it latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cat > notes.md <<'NOTES'
+          CryoDB 0.6.0 hands over to Cryo. On its first launch it offers to install Cryo next to CryoDB,
+          checks the download against its signature and opens it. CryoDB itself keeps working.
+
+          This release exists for CryoDB 0.4 and 0.5 to update through. For a new install, get Cryo
+          from the latest release.
+          NOTES
+          gh release create "v${BRIDGE_VERSION}" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "CryoDB ${BRIDGE_VERSION} (bridge to Cryo)" --notes-file notes.md --latest=false
+          gh release edit "v${BRIDGE_VERSION}" --repo "$GITHUB_REPOSITORY" --draft=false --latest=false

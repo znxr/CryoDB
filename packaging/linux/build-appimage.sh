@@ -56,7 +56,7 @@ cat > "$APPDIR/usr/share/metainfo/dev.cryo.Cryo.metainfo.xml" <<METAINFO
   <summary>Fast multi-database client with an AI assistant</summary>
   <developer id="dev.cryo"><name>Mauricio Orquin</name></developer>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-proprietary</project_license>
+  <project_license>MIT</project_license>
   <launchable type="desktop-id">dev.cryo.Cryo.desktop</launchable>
   <description>
     <p>
@@ -70,11 +70,8 @@ cat > "$APPDIR/usr/share/metainfo/dev.cryo.Cryo.metainfo.xml" <<METAINFO
 </component>
 METAINFO
 
-if [ ! -x "$TOOL" ]; then
-  mkdir -p "$(dirname "$TOOL")"
-  curl -fsSL -o "$TOOL" \
-    https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-  chmod +x "$TOOL"
+if [ -z "${APPIMAGETOOL:-}" ]; then
+  packaging/linux/fetch-appimagetool.sh target/appimage
 fi
 
 export APPIMAGE_EXTRACT_AND_RUN=1

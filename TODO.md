@@ -279,6 +279,8 @@ repository until the owner allows the final migration.
 - [x] Website rebranded to Cryo in ~/Documents/znxr.dev/cryo (logo without outline, favicon, OG image, shots, twelve engines, Cryo AI, cryo command and MCP); checked on desktop and phone, light and dark
 - [x] DNS: proxied A record cryo.znxr.dev through the Cloudflare API (2026-11-22)
 - [x] Caddy: `cryo.znxr.dev` block on the VPS (backup, validate, reload); until launch it answers 302 to cryodb.znxr.dev; /var/www/cryo-site created
+- [x] Release workflows (release.yml for Cryo, bridge.yml for CryoDB 0.6.0): sign cryo.json and latest.json, check signatures against the baked keys and every artifact's checksum before publishing, tags only; AppImage tool and runtime pinned by SHA-256; actionlint clean
+- [ ] Rehearsal run of both workflows on a release-rehearsal/** branch (throwaway key, publishes nothing)
 - [ ] Launch day: rsync the site to /var/www/cryo-site, swap the 302 for a file server that also serves cryo.json (no-store), send cryodb.znxr.dev pages to cryo.znxr.dev except latest.json and cryo.json, then the legacy feed stages (owner's go)
 - [x] README as a finished product: what Cryo does, screenshots of a sample shop database (GUI, chart, diagram, TUI), install on Linux, macOS and Windows, the `cryo` command, MCP for agents, Cryo AI, build from source; the trailer and a Cryo AI screenshot go in once there is a model that answers well (the local ones here do not)
 - [x] English motion trailer, 61 s 1080p with an original synthesized soundtrack and synced SFX (dist/trailer): engines orbiting into the logo, in-app camera moves over query and results, chart, diagram, Cryo AI through Claude Code, the cryo command, the TUI with its splash, MCP typing, animated outro; no Oracle

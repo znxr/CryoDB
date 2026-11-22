@@ -177,8 +177,9 @@ You need the stable Rust toolchain. On Linux, also the libraries GPUI links
 against; on Debian or Ubuntu:
 
 ```bash
-sudo apt install build-essential clang pkg-config libssl-dev libfontconfig-dev \
-  libwayland-dev libxkbcommon-x11-dev libx11-xcb-dev libvulkan-dev
+sudo apt install build-essential clang libclang-dev pkg-config libssl-dev libdbus-1-dev \
+  libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libwayland-dev \
+  libvulkan-dev libfontconfig-dev libfreetype-dev libzstd-dev libbrotli-dev
 ```
 
 Then:
@@ -190,7 +191,8 @@ cargo run --release -p cli --bin cryo-cli -- --help
 
 The Oracle driver needs Oracle Instant Client and is behind the `oracle` feature.
 The installers are built by `packaging/linux/build-appimage.sh`,
-`packaging/macos/build-dmg.sh` and `packaging/windows/cryo.iss`.
+`packaging/macos/build-dmg.sh` and `packaging/windows/cryo.iss`, and released by
+`.github/workflows/release.yml`.
 
 ## License
 
