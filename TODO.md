@@ -265,7 +265,7 @@ repository until the owner allows the final migration.
 - [x] Bridge source: CryoDB 0.6.0 = v0.5.0 + `packaging/bridge/cryodb-0.6.0.patch` (`prepare.sh`), installs Cryo next to CryoDB from `cryo.json`
 - [x] Bridge built and checked: the real CryoDB 0.5.0 and 0.4.0 AppImages verify a test-signed feed, install the bridge, the bridge installs Cryo next to CryoDB and opens it, Cryo imports and connects (local feeds, throwaway key, virtual display)
 - [x] Bridge on macOS: the released CryoDB 0.5.0 and 0.4.0 replace themselves with the bridge in /Applications, the bridge installs Cryo.app next to them (valid ad-hoc signature, no quarantine), Cryo imports and updates itself; no App Management denials in the system log
-- [ ] Bump the workspace to 1.0.0 before the release
+- [x] Bump the workspace to 1.0.0 before the release (the changelog folds the unpublished 0.1.0 into 1.0.0)
 - [ ] Install Cryo next to CryoDB on every OS (no in-place swap); keep CryoDB and its files until the user confirms the connections they rely on work, then offer removal
 - [x] Bridge plan reviewed (Claude + Codex) and written down in docs/cryodb-to-cryo.md
 - [x] Upgrade tests from the real CryoDB 0.4/0.5 artifacts with a throwaway signing key: Linux locally, macOS in one prepared run; no Windows rehearsal (owner's call, a single Windows user)
