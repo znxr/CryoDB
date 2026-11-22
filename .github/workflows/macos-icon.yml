@@ -14,26 +14,17 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  preview:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-26, macos-15]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 20
+  build:
+    runs-on: macos-26
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Tools
-        run: |
-          sw_vers
-          xcode-select -p
-          xcrun --find actool && xcrun actool --version || true
-
       - name: Build Cryo.app around a placeholder program
         run: |
+          xcrun actool --version
           mkdir -p target/release
           printf '#!/bin/sh\nexec sleep 900\n' > target/release/cryo
           printf '#!/bin/sh\nexit 0\n' > target/release/cryo-cli
@@ -41,15 +32,35 @@ jobs:
           packaging/macos/build-dmg.sh 1.0.0
           plutil -p target/macos/Cryo.app/Contents/Info.plist
           ls -la target/macos/Cryo.app/Contents/Resources
-          if [ -f target/macos/Cryo.app/Contents/Resources/Assets.car ]; then
-            xcrun assetutil --info target/macos/Cryo.app/Contents/Resources/Assets.car | head -80
-          fi
+          test -f target/macos/Cryo.app/Contents/Resources/Assets.car
+          xcrun assetutil --info target/macos/Cryo.app/Contents/Resources/Assets.car | grep -E '"(AssetType|Name|RenditionName|PixelWidth)"' | sort | uniq -c
+          tar -C target/macos -czf cryo-app.tar.gz Cryo.app
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cryo-app
+          path: cryo-app.tar.gz
+          if-no-files-found: error
+
+  preview:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-26, macos-15]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: cryo-app
 
       - name: Install, open and take pictures
         run: |
           set -x
-          mkdir -p dist/shots
-          ditto target/macos/Cryo.app /Applications/Cryo.app
+          sw_vers
+          mkdir -p shots
+          tar -C /Applications -xzf cryo-app.tar.gz
           /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f /Applications/Cryo.app
           defaults write com.apple.dock persistent-apps -array-add \
             '<dict><key>tile-data</key><dict><key>file-data</key><dict><key>_CFURLString</key><string>/Applications/Cryo.app</string><key>_CFURLStringType</key><integer>0</integer></dict></dict></dict>'
@@ -60,13 +71,13 @@ jobs:
           sleep 6
           open /Applications/Cryo.app
           sleep 6
-          screencapture -x dist/shots/desktop.png
+          screencapture -x shots/desktop.png
           open -a Finder /Applications
           sleep 4
           osascript -e 'tell application "Finder" to set current view of front window to icon view' \
             -e 'tell application "Finder" to set icon size of icon view options of front window to 128' || true
           sleep 3
-          screencapture -x dist/shots/finder.png
+          screencapture -x shots/finder.png
           osascript -e 'tell application "Finder" to close every window' || true
           if [ -d /System/Applications/Apps.app ]; then
             open -a Apps
@@ -74,13 +85,11 @@ jobs:
             open -a Launchpad
           fi
           sleep 6
-          screencapture -x dist/shots/launcher.png
-          osascript -e 'tell application "System Events" to key code 53' || true
-          qlmanage -t -s 512 -o dist/shots /Applications/Cryo.app >/dev/null 2>&1 || true
-          ls -la dist/shots
+          screencapture -x shots/launcher.png
+          ls -la shots
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: icon-${{ matrix.runner }}
-          path: dist/shots
-          if-no-files-found: error
+          path: shots
