@@ -272,6 +272,9 @@ repository until the owner allows the final migration.
 
 ### Launch
 
+- [x] New icon and logo (2026-11-22): Linux hicolor set, Windows ico, macOS Icon Composer `Cryo.icon` compiled by actool on macos-26 (Assets.car + CFBundleIconName) with a rounded `Cryo.icns` for macOS 12 to 15; checked in the Dock and the app launcher on macOS 26 and 15 (dist/preview/90-93)
+- [ ] Retake the README screenshots with the new logo, and add the Cryo AI one through Local CLI
+- [ ] Oracle stays out of 1.0 (hidden from the form); ship it once it is checked against a real server
 - [ ] Website rebranded to Cryo (name, logo, shots) from ~/Documents/znxr.dev, served at cryo.znxr.dev; cryodb.znxr.dev redirects there except the feeds
 - [ ] DNS record for cryo.znxr.dev through the Cloudflare API; Caddy site block for it on the VPS; legacy feed redirect stages switched in the Caddyfile (backup, validate, reload)
 - [x] README as a finished product: what Cryo does, screenshots of a sample shop database (GUI, chart, diagram, TUI), install on Linux, macOS and Windows, the `cryo` command, MCP for agents, Cryo AI, build from source; the trailer and a Cryo AI screenshot go in once there is a model that answers well (the local ones here do not)
