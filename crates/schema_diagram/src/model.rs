@@ -258,7 +258,10 @@ pub fn to_svg(
         let (fx, fy) = positions[edge.from];
         let (tx, ty) = positions[edge.to];
         let rightward = tx + BOX_W / 2. >= fx + BOX_W / 2.;
-        let (sx, ex) = if rightward {
+        let looped = edge.from == edge.to || (tx - fx).abs() < BOX_W;
+        let (sx, ex) = if looped {
+            (fx + BOX_W, tx + BOX_W)
+        } else if rightward {
             (fx + BOX_W, tx)
         } else {
             (fx, tx + BOX_W)
@@ -267,10 +270,15 @@ pub fn to_svg(
         let (ex, ey) = shift(ex, ty + to.row_y(edge.to_row));
         let bend = ((ex - sx).abs() / 2.).max(40.);
         let direction = if rightward { 1. } else { -1. };
+        let (c1, c2) = if looped {
+            (sx + 60., ex + 60.)
+        } else {
+            (sx + bend * direction, ex - bend * direction)
+        };
         out.push_str(&format!(
             "<path d=\"M{sx:.1},{sy:.1} C{:.1},{sy:.1} {:.1},{ey:.1} {ex:.1},{ey:.1}\" fill=\"none\" stroke=\"#8a8fa3\" stroke-width=\"1.3\"{}/>\n",
-            sx + bend * direction,
-            ex - bend * direction,
+            c1,
+            c2,
             if edge.optional { " stroke-dasharray=\"5 4\"" } else { "" }
         ));
     }
@@ -376,5 +384,24 @@ mod tests {
         assert!(svg.contains("a&lt;b"));
         assert!(svg.contains("<path"));
         assert!(svg.starts_with("<svg"));
+    }
+
+    #[test]
+    fn stacked_tables_link_on_their_right_side() {
+        let tables = vec![table("orders"), table("customers")];
+        let svg = to_svg(&tables, &[(0., 0.), (20., 200.)], &[edge(0, 1)], &[]);
+        let path = svg
+            .split("<path d=\"M")
+            .nth(1)
+            .and_then(|rest| rest.split('"').next())
+            .unwrap();
+        let numbers: Vec<f32> = path
+            .split([',', ' ', 'C'])
+            .filter(|part| !part.is_empty())
+            .map(|part| part.parse().unwrap())
+            .collect();
+        let (start_x, end_x) = (numbers[0], numbers[6]);
+        assert!(end_x - start_x == 20.);
+        assert!(numbers[2] > start_x && numbers[4] > end_x);
     }
 }

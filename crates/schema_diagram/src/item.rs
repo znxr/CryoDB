@@ -1234,14 +1234,15 @@ impl SchemaDiagram {
                 let (fx, fy) = self.positions[edge.from];
                 let (tx, ty) = self.positions[edge.to];
                 let rightward = tx + BOX_W / 2. >= fx + BOX_W / 2.;
-                let (sx, ex) = if edge.from == edge.to {
+                let looped = edge.from == edge.to || (tx - fx).abs() < BOX_W;
+                let (sx, ex) = if looped {
                     (fx + BOX_W, tx + BOX_W)
                 } else if rightward {
                     (fx + BOX_W, tx)
                 } else {
                     (fx, tx + BOX_W)
                 };
-                let direction = if rightward || edge.from == edge.to {
+                let direction = if rightward || looped {
                     1.
                 } else {
                     -1.
@@ -1285,7 +1286,10 @@ impl SchemaDiagram {
         let self_loop = self
             .edges
             .iter()
-            .map(|edge| edge.from == edge.to)
+            .map(|edge| {
+                edge.from == edge.to
+                    || (self.positions[edge.to].0 - self.positions[edge.from].0).abs() < BOX_W
+            })
             .collect::<Vec<_>>();
         let (areas, notes, editor) = self.render_annotations(cx);
         let wire_layer = canvas(
