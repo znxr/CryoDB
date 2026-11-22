@@ -51,6 +51,7 @@ the commit log.
 - `cryo tui`: a full-screen terminal interface with the connection list, a schema explorer, a query editor, result tabs and Cryo AI. In a terminal large enough for it, it opens with the Cryo logo for a moment.
 - Queries run from the command line show up in the app's history.
 - Settings › About can install the `cryo` command for your terminal; the Windows installer offers to add it to PATH.
+- Shell completion for bash, zsh, fish, elvish and PowerShell, including the names of your saved connections.
 - Cryo updates itself. It checks for a new version when it starts (you can turn that off in Settings › About), downloads it, checks its signature and checksum, and restarts into it. If the new version does not open its window, the previous one is put back.
 - Run as an AppImage, Cryo adds itself to the applications menu.
 - Importing from CryoDB first keeps a private copy of CryoDB's folder inside Cryo's own folder.

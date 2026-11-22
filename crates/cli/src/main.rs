@@ -1,5 +1,6 @@
 mod args;
 mod commands;
+mod complete;
 mod config;
 mod error;
 mod guide;
@@ -25,6 +26,9 @@ fn main() {
     if let Some(code) = db::tunnel::askpass_main() {
         std::process::exit(code);
     }
+    clap_complete::CompleteEnv::with_factory(Cli::command)
+        .var(complete::VAR)
+        .complete();
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(error) => {
@@ -87,11 +91,7 @@ fn run(cli: Cli, printer: &Printer) -> Result<(), CliError> {
                 printer.line(guide::GUIDE.trim_end())
             }
         }
-        Command::Completion(args) => {
-            let mut command = Cli::command();
-            clap_complete::generate(args.shell, &mut command, "cryo", &mut std::io::stdout());
-            Ok(())
-        }
+        Command::Completion(args) => complete::write_registration(args.shell),
         Command::Open(args) => {
             let id = match args.name {
                 Some(name) => {

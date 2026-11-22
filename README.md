@@ -130,8 +130,9 @@ result tabs and Cryo AI.
 
 ![cryo tui](docs/images/tui.png)
 
-Run `cryo --help` for every command, and `cryo completion bash` (or `zsh`, `fish`,
-`elvish`, `powershell`) for shell completion.
+Run `cryo --help` for every command. Shell completion also offers the names of
+your saved connections: add `source <(cryo completion bash)` to `~/.bashrc`, or
+use `zsh`, `fish`, `elvish` or `powershell` in its place.
 
 ## AI agents over MCP
 

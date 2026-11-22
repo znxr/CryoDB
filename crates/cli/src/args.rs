@@ -40,7 +40,8 @@ pub struct TargetArgs {
         long = "connection",
         global = true,
         value_name = "NAME",
-        help = "Saved connection, by name or id [env: CRYO_CONNECTION]"
+        help = "Saved connection, by name or id [env: CRYO_CONNECTION]",
+        add = clap_complete::ArgValueCandidates::new(crate::complete::connection_names)
     )]
     pub connection: Option<String>,
     #[arg(
@@ -243,9 +244,15 @@ pub enum ConnectionAction {
     #[command(alias = "ls", about = "List saved connections")]
     List,
     #[command(about = "Show one connection, without its password")]
-    Show { name: String },
+    Show {
+        #[arg(add = clap_complete::ArgValueCandidates::new(crate::complete::connection_names))]
+        name: String,
+    },
     #[command(about = "Connect and report the server version and latency")]
-    Test { name: String },
+    Test {
+        #[arg(add = clap_complete::ArgValueCandidates::new(crate::complete::connection_names))]
+        name: String,
+    },
     #[command(about = "Save a new connection")]
     Add {
         name: String,
@@ -256,6 +263,7 @@ pub enum ConnectionAction {
     },
     #[command(about = "Change a saved connection")]
     Edit {
+        #[arg(add = clap_complete::ArgValueCandidates::new(crate::complete::connection_names))]
         name: String,
         #[arg(long, value_name = "NAME", help = "New name")]
         rename: Option<String>,
@@ -268,13 +276,19 @@ pub enum ConnectionAction {
         alias = "rm",
         about = "Delete a saved connection and its saved passwords"
     )]
-    Remove { name: String },
+    Remove {
+        #[arg(add = clap_complete::ArgValueCandidates::new(crate::complete::connection_names))]
+        name: String,
+    },
     #[command(
         name = "default",
         alias = "set-default",
         about = "Use this connection when none is given; leave the name out to clear it"
     )]
-    Default { name: Option<String> },
+    Default {
+        #[arg(add = clap_complete::ArgValueCandidates::new(crate::complete::connection_names))]
+        name: Option<String>,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -519,7 +533,11 @@ pub struct HistoryArgs {
 
 #[derive(Args, Debug)]
 pub struct OpenArgs {
-    #[arg(value_name = "NAME", help = "Connection to open")]
+    #[arg(
+        value_name = "NAME",
+        help = "Connection to open",
+        add = clap_complete::ArgValueCandidates::new(crate::complete::connection_names)
+    )]
     pub name: Option<String>,
 }
 

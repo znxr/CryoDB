@@ -236,7 +236,7 @@ repository until the owner allows the final migration.
 - [x] `engine`: the GPUI-free half of `session` (connection mapping, dumps, SQL text, edits, transfer, compare, schema scripts) so the terminal tools share it
 - [x] `cryo` console binary: query, run, connections (list, show, test, add, edit, remove, default), databases, schemas, tables, views, describe, indexes, relations, constraints, size, search, value, server-info, health, schema, docs, dump, restore, validate, lint, format, explain, ping, history (search, run, clear), doctor, guide, open, completion, version. Checked live on the local demo PostgreSQL, MySQL, MariaDB, SQLite, MongoDB and Redis; dump → restore round trips give identical tables and views on PostgreSQL, MySQL, MariaDB and SQLite
 - [x] `cryo shell` (completion, highlighting, history, backslash commands) and `cryo tui` (connections, explorer, editor, result tabs, cell viewer, pickers, Cryo AI, new connection form)
-- [ ] Dynamic shell completion of connection and table names
+- [x] Dynamic shell completion of saved connection names (`-c`, `open`, `connections show|test|edit|remove|default`), read from the connections file only; table names are left out on purpose, since completing them would connect to the server on every Tab
 - [x] AI-first: compact JSON envelope and exit codes, `context`, `guide`, `ask`, `mcp` (tools run the command itself with SQL on stdin; values can't become flags)
 - [ ] Import CryoDB's CLI config, folders and diagrams
 - [x] TUI on the engine crate, CryoDB parity first
