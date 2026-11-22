@@ -27,7 +27,7 @@ use crate::{
         sql_read_only_check, text,
     },
     outcome::{ExecuteOptions, Output},
-    params::ConnectParams,
+    params::{ConnectParams, SslMode},
     sql,
     structure::common::{
         NOT_APPLICABLE, empty_stats, link_keys, referential_action, trigger_timing,
@@ -232,6 +232,60 @@ where
     result?
 }
 
+fn wallet_value(path: &std::path::Path) -> Result<String, DbError> {
+    let dir = if path.is_dir() {
+        path
+    } else {
+        path.parent().unwrap_or(path)
+    };
+    let text = dir.to_string_lossy();
+    if text.contains(['"', '\0', '\n', '\r']) {
+        return Err(DbError::InvalidConfig(String::from(
+            "the Oracle wallet folder name contains characters Oracle cannot read",
+        )));
+    }
+    Ok(format!("\"{text}\""))
+}
+
+fn connect_target(params: &ConnectParams, service: &str) -> Result<String, DbError> {
+    let host = params.host_name();
+    let tls = matches!(
+        params.ssl_mode,
+        SslMode::Require | SslMode::VerifyCa | SslMode::VerifyFull
+    );
+    if host.contains('/') || host.contains('(') {
+        if tls && !host.to_ascii_lowercase().contains("tcps") {
+            return Err(DbError::InvalidConfig(String::from(
+                "TCPS is turned on, but the Oracle connect descriptor does not use TCPS",
+            )));
+        }
+        return Ok(host.to_owned());
+    }
+    if !tls {
+        return Ok(format!(
+            "//{host}:{}/{service}",
+            params.port.unwrap_or(1521)
+        ));
+    }
+    let mut query = Vec::new();
+    if params.ssl_mode == SslMode::VerifyFull {
+        query.push(String::from("ssl_server_dn_match=true"));
+    }
+    if let Some(ca) = params
+        .ssl_ca
+        .as_deref()
+        .filter(|ca| !ca.as_os_str().is_empty())
+    {
+        query.push(format!("wallet_location={}", wallet_value(ca)?));
+    }
+    let mut target = format!("tcps://{host}:{}/{service}", params.port.unwrap_or(2484));
+    if !query.is_empty() {
+        target.push('?');
+        target.push_str(&query.join("&"));
+    }
+    Ok(target)
+}
+
 impl Driver {
     pub(crate) async fn connect(params: &ConnectParams) -> Result<Self, DbError> {
         let user = params.user_name().unwrap_or_default().to_owned();
@@ -240,15 +294,7 @@ impl Driver {
             .database_name()
             .unwrap_or(KIND.info().default_database)
             .to_owned();
-        let target = if params.host_name().contains('/') || params.host_name().contains('(') {
-            params.host_name().to_owned()
-        } else {
-            format!(
-                "//{}:{}/{service}",
-                params.host_name(),
-                params.effective_port().unwrap_or(1521)
-            )
-        };
+        let target = connect_target(params, &service)?;
         let connection = tokio::task::spawn_blocking(move || {
             let mut connector = Connector::new(user, password, target);
             connector.driver_name("Cryo");
@@ -761,6 +807,38 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn oracle(host: &str, mode: SslMode) -> ConnectParams {
+        let mut params = ConnectParams::new(DriverKind::Oracle);
+        params.host = host.to_owned();
+        params.ssl_mode = mode;
+        params
+    }
+
+    #[test]
+    fn tcps_settings_reach_the_connect_string() {
+        assert_eq!(
+            connect_target(&oracle("db", SslMode::Disable), "FREEPDB1").unwrap(),
+            "//db:1521/FREEPDB1"
+        );
+        assert_eq!(
+            connect_target(&oracle("db", SslMode::Require), "FREEPDB1").unwrap(),
+            "tcps://db:2484/FREEPDB1"
+        );
+        let mut verify = oracle("db", SslMode::VerifyFull);
+        verify.port = Some(1522);
+        verify.ssl_ca = Some(std::path::PathBuf::from("/etc/oracle/wallet/ewallet.pem"));
+        assert_eq!(
+            connect_target(&verify, "FREEPDB1").unwrap(),
+            "tcps://db:1522/FREEPDB1?ssl_server_dn_match=true&wallet_location=\"/etc/oracle/wallet\""
+        );
+        assert!(
+            connect_target(&oracle("//db:1521/FREEPDB1", SslMode::Require), "FREEPDB1").is_err()
+        );
+        assert!(
+            connect_target(&oracle("tcps://db:2484/FREEPDB1", SslMode::VerifyFull), "x").is_ok()
+        );
+    }
 
     #[test]
     fn oracle_types_map_to_domain_types() {

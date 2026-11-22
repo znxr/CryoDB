@@ -25,6 +25,9 @@ the commit log.
 
 ### Fixed
 
+- Cryo AI no longer reads local files through DuckDB, or reaches outside ClickHouse, when a query hides the file behind a comment, a comma join or a double-quoted name.
+- In read-only mode, PostgreSQL queries can no longer run a blocked function through `query_to_xml`, `cursor_to_xml` or `ts_stat`.
+- Oracle connections with SSL turned on use TCPS, check the server's name with "TCPS + verify DN", and refuse a connect descriptor that does not use TCPS.
 - On Windows, the import finds CryoDB's connections, settings and history in the temp folder where CryoDB kept them.
 
 ## [0.1.0] - 2026-11-07

@@ -252,7 +252,8 @@ pub(crate) fn search_history(
                 .iter()
                 .filter(|entry| connection.is_none_or(|id| entry.connection == id))
                 .filter(|entry| {
-                    let statement = entry.statement.to_lowercase();
+                    let statement =
+                        session::sql_text::redact_secrets(&entry.statement).to_lowercase();
                     words.iter().all(|word| statement.contains(word))
                 })
                 .collect();

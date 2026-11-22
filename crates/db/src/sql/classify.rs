@@ -33,6 +33,9 @@ const BLOCKED_TERMS: &[&str] = &[
     "pg_stat_file",
     "pg_execute_server_program",
     "copy_from_program",
+    "query_to_xml",
+    "cursor_to_xml",
+    "ts_stat",
     "/*!",
     "/*m!",
     "u&\"",
@@ -250,6 +253,9 @@ mod tests {
             "SELECT pg_read_file('/etc/passwd')",
             "SELECT pg_ls_dir('.')",
             "SELECT db/**/link('a', 'b')",
+            "SELECT query_to_xml('select pg_read'||'_file(''/etc/passwd'')', true, true, '')",
+            "SELECT * FROM ts_stat('select to_tsvector(pg_read'||'_file(''x''))')",
+            "SELECT cursor_to_xml('c', 1, true, true, '')",
         ] {
             assert!(read_only_blocked_term(query).is_some(), "{query}");
         }

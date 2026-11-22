@@ -244,6 +244,7 @@ repository until the owner allows the final migration.
 - No `cryodb` command in 1.0: its CLI had no users besides the owner, so scripts move to `cryo`
 
 - [x] Security review of the CLI batch (2026-11-21): owner names quoted in PostgreSQL DDL, control characters from the database filtered before they reach a terminal, SSH askpass handled by the CLI, URL passwords split and redacted the way connections parse them (secrets in the query string refused), ids never fall back to name matching, bad URLs reported without their password, CRYO_PASSWORD only used when nothing is saved and never passed to MCP children, SQL for explain over stdin, dumps and docs written 0600, APPIMAGE trusted only from inside its own mount, macOS command only linked from an installed app, history writes under a file lock
+- [x] Security review of the whole branch (2026-11-22): Cryo AI's DuckDB and ClickHouse guards read the SQL as tokens (comments, comma joins, double-quoted paths, DESCRIBE/SUMMARIZE, dollar strings), PostgreSQL read-only mode blocks query_to_xml, cursor_to_xml and ts_stat, Oracle uses TCPS when SSL is on (DN match for verify, wallet folder from the CA path) and refuses a non-TCPS descriptor, history search matches redacted statements
 
 ### Installers
 

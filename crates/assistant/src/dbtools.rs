@@ -284,6 +284,94 @@ pub(crate) async fn execute(
     task.await.map_err(|error| error.to_string())
 }
 
+#[derive(Debug, PartialEq)]
+enum SqlToken {
+    Word(String),
+    Single(String),
+    Double(String),
+    Dollar,
+    Punct(char),
+}
+
+fn sql_tokens(sql: &str) -> Vec<SqlToken> {
+    let chars: Vec<char> = sql.chars().collect();
+    let mut tokens = Vec::new();
+    let mut at = 0;
+    let quoted = |at: &mut usize, quote: char| {
+        let mut text = String::new();
+        *at += 1;
+        while *at < chars.len() {
+            if chars[*at] == quote {
+                if chars.get(*at + 1) == Some(&quote) {
+                    text.push(quote);
+                    *at += 2;
+                    continue;
+                }
+                *at += 1;
+                break;
+            }
+            text.push(chars[*at]);
+            *at += 1;
+        }
+        text
+    };
+    while at < chars.len() {
+        let ch = chars[at];
+        if ch.is_whitespace() {
+            at += 1;
+        } else if ch == '-' && chars.get(at + 1) == Some(&'-') {
+            while at < chars.len() && chars[at] != '\n' {
+                at += 1;
+            }
+        } else if ch == '/' && chars.get(at + 1) == Some(&'*') {
+            at += 2;
+            while at < chars.len() && !(chars[at] == '*' && chars.get(at + 1) == Some(&'/')) {
+                at += 1;
+            }
+            at += 2;
+        } else if ch == '\'' {
+            tokens.push(SqlToken::Single(quoted(&mut at, '\'')));
+        } else if ch == '"' {
+            tokens.push(SqlToken::Double(quoted(&mut at, '"')));
+        } else if ch == '$' {
+            tokens.push(SqlToken::Dollar);
+            at += 1;
+        } else if ch.is_alphanumeric() || ch == '_' {
+            let mut word = String::new();
+            while at < chars.len() && (chars[at].is_alphanumeric() || chars[at] == '_') {
+                word.push(chars[at].to_ascii_lowercase());
+                at += 1;
+            }
+            if word == "e" && chars.get(at) == Some(&'\'') {
+                continue;
+            }
+            tokens.push(SqlToken::Word(word));
+        } else {
+            tokens.push(SqlToken::Punct(ch));
+            at += 1;
+        }
+    }
+    tokens
+}
+
+fn glued_lowercase(tokens: &[SqlToken]) -> String {
+    let mut text = String::new();
+    for token in tokens {
+        match token {
+            SqlToken::Word(word) => text.push_str(word),
+            SqlToken::Single(value) => {
+                text.push('\'');
+                text.push_str(&value.to_ascii_lowercase());
+                text.push('\'');
+            }
+            SqlToken::Double(value) => text.push_str(&value.to_ascii_lowercase()),
+            SqlToken::Dollar => text.push('$'),
+            SqlToken::Punct(ch) => text.push(*ch),
+        }
+    }
+    text
+}
+
 pub(crate) fn clickhouse_reaches_outside(sql: &str) -> bool {
     const CALLS: [&str; 22] = [
         "file",
@@ -309,21 +397,23 @@ pub(crate) fn clickhouse_reaches_outside(sql: &str) -> bool {
         "iceberg",
         "hudi",
     ];
-    let lower = sql.to_ascii_lowercase();
-    let word = |ch: char| ch.is_ascii_alphanumeric() || ch == '_';
-    lower.contains("outfile")
-        || lower.contains("infile")
-        || CALLS.iter().any(|call| {
-            lower.match_indices(call).any(|(at, _)| {
-                let before = lower[..at].chars().next_back().is_some_and(word);
-                let after = lower[at + call.len()..].trim_start();
-                !before && after.starts_with('(')
-            })
-        })
+    let tokens = sql_tokens(&sql.replace('`', "\""));
+    let lower = glued_lowercase(&tokens);
+    if lower.contains("outfile") || lower.contains("infile") {
+        return true;
+    }
+    tokens.windows(2).any(|pair| {
+        let name = match &pair[0] {
+            SqlToken::Word(word) => word.clone(),
+            SqlToken::Double(name) => name.to_ascii_lowercase(),
+            _ => return false,
+        };
+        pair[1] == SqlToken::Punct('(') && CALLS.contains(&name.as_str())
+    })
 }
 
 pub(crate) fn duck_reaches_outside(sql: &str) -> bool {
-    const CALLS: [&str; 16] = [
+    const CALLS: [&str; 12] = [
         "read_",
         "glob(",
         "sniff_csv",
@@ -336,20 +426,78 @@ pub(crate) fn duck_reaches_outside(sql: &str) -> bool {
         "mysql_",
         "getenv",
         "httpfs",
-        "from '",
-        "from \"",
-        "join '",
-        "copy ",
     ];
     const PATHS: [&str; 10] = [
         "'/", "'~", "'./", "'../", "'http", "'s3:", "'gs:", "'az:", "'file:", "'hf:",
     ];
-    let lower = sql
-        .to_ascii_lowercase()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ");
-    CALLS.iter().chain(&PATHS).any(|mark| lower.contains(mark))
+    const BEFORE_TABLE: [&str; 10] = [
+        "from",
+        "join",
+        "lateral",
+        "pivot",
+        "unpivot",
+        "describe",
+        "desc",
+        "summarize",
+        "table",
+        "show",
+    ];
+    const ENDS_FROM: [&str; 16] = [
+        "where",
+        "group",
+        "order",
+        "having",
+        "limit",
+        "offset",
+        "qualify",
+        "window",
+        "union",
+        "except",
+        "intersect",
+        "select",
+        "on",
+        "using",
+        "returning",
+        "values",
+    ];
+    let tokens = sql_tokens(sql);
+    let glued = glued_lowercase(&tokens);
+    if CALLS.iter().chain(&PATHS).any(|mark| glued.contains(mark))
+        || tokens.contains(&SqlToken::Dollar)
+        || tokens.contains(&SqlToken::Word(String::from("copy")))
+    {
+        return true;
+    }
+    let path_like = |name: &str| name.contains(['/', '\\', '~', ':', '.', '*', '?', '[', '{']);
+    let mut in_from = vec![false];
+    let mut previous: Option<&SqlToken> = None;
+    for token in &tokens {
+        let table_position = match previous {
+            Some(SqlToken::Word(word)) => BEFORE_TABLE.contains(&word.as_str()),
+            Some(SqlToken::Punct(',')) => in_from.last().copied().unwrap_or(false),
+            _ => false,
+        };
+        match token {
+            SqlToken::Single(_) if table_position => return true,
+            SqlToken::Double(name) if table_position && path_like(name) => return true,
+            SqlToken::Word(word) => {
+                if let Some(state) = in_from.last_mut() {
+                    if BEFORE_TABLE.contains(&word.as_str()) {
+                        *state = true;
+                    } else if ENDS_FROM.contains(&word.as_str()) {
+                        *state = false;
+                    }
+                }
+            }
+            SqlToken::Punct('(') => in_from.push(false),
+            SqlToken::Punct(')') if in_from.len() > 1 => {
+                in_from.pop();
+            }
+            _ => {}
+        }
+        previous = Some(token);
+    }
+    false
 }
 
 fn redact_quoted(text: &str, quotes: &[char]) -> String {
@@ -1289,6 +1437,35 @@ mod tests {
         assert!(!duck_reaches_outside(
             "SELECT name, total FROM orders WHERE note = 'ok'"
         ));
+        for sql in [
+            "SELECT * FROM/**/'.docker/config.json'",
+            "SELECT * FROM (SELECT 1) a, '.aws/x.json'",
+            "SELECT * FROM t, \"/home/u/.docker/config.json\"",
+            "SELECT * FROM (SELECT 1) t, \"~/.docker/config.json\"",
+            "SELECT * FROM/**/\"~/.config/gcloud/application_default_credentials.json\"",
+            "SELECT * FROM t JOIN \"/home/u/x.csv\" ON true",
+            "SELECT * FROM t -- note\n JOIN \"x.csv\" ON true",
+            "SELECT * FROM t, LATERAL \"x.parquet\"",
+            "DESCRIBE 'x.csv'",
+            "SUMMARIZE \"data.json\"",
+            "FROM 'x.csv'",
+            "SELECT * FROM glob ('*')",
+            "SELECT * FROM read_csv /**/ ('x')",
+            "SELECT * FROM $$x.csv$$",
+            "SELECT * FROM e'x.csv'",
+            "COPY t TO 'x.csv'",
+        ] {
+            assert!(duck_reaches_outside(sql), "{sql}");
+        }
+        for sql in [
+            "SELECT * FROM \"My Table\" t, orders o WHERE t.id = o.id",
+            "SELECT a, 'b/c' FROM t",
+            "SELECT * FROM t WHERE x IN (SELECT y FROM u) AND z = 'a.b'",
+            "SELECT \"col.with.dots\" FROM t",
+            "SELECT copy_count, attachments, load_date FROM t",
+        ] {
+            assert!(!duck_reaches_outside(sql), "{sql}");
+        }
     }
 
     #[test]
@@ -1305,6 +1482,15 @@ mod tests {
         ));
         assert!(!clickhouse_reaches_outside(
             "SELECT profile(url), count() FROM hits GROUP BY 1"
+        ));
+        assert!(clickhouse_reaches_outside(
+            "SELECT * FROM url/**/('http://x/', CSV)"
+        ));
+        assert!(clickhouse_reaches_outside(
+            "SELECT * FROM `url`('http://x/', CSV)"
+        ));
+        assert!(clickhouse_reaches_outside(
+            "SELECT * FROM \"file\"('/etc/passwd')"
         ));
         assert!(!clickhouse_reaches_outside(
             "SELECT domain(page_url) FROM hits"
