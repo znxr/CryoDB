@@ -49,7 +49,6 @@ pub fn artifact_key() -> Option<&'static str> {
         ("linux", "x86_64") => Some("cryo-linux-x64"),
         ("windows", "x86_64") => Some("cryo-windows-x64"),
         ("macos", "aarch64") => Some("cryo-macos-arm64"),
-        ("macos", "x86_64") => Some("cryo-macos-x64"),
         _ => None,
     }
 }

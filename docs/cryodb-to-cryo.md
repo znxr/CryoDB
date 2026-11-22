@@ -21,7 +21,7 @@ checked, or leaves a CryoDB that still opens and data that is intact.
     `cryosql-update-v1\nversion=…\nprotocol=…\npub_date=…\n` plus one
     `kind\turl\tsha256\tsize` line per artifact, sorted by kind.
   - Old clients use only their own key: `linux-x64-appimage`, `windows-x64` or
-    `macos-arm64` (`macos-x64` was never published).
+    `macos-arm64`.
   - A manifest without their key reads as "up to date".
   - `protocol` must be 1, or old clients refuse the manifest.
 - **The old updater needs a click.** It installs in place, relaunches without a
@@ -190,8 +190,8 @@ All of these run in znxr/cryo against local feeds, never against production.
    - The real 0.4.0 and 0.5.0 artifacts are driven through their GUI, using
      `CRYODB_UPDATE_PUBKEY` and `CRYODB_UPDATE_MANIFEST_URL` (release builds
      honor both) and a throwaway key.
-   - Linux runs locally in a headless display. macOS and Windows run in one
-     prepared CI run.
+   - Linux runs locally in a headless display. macOS runs in one prepared CI
+     run. Windows gets no rehearsal: it has a single CryoDB user.
    - Chain: CryoDB → bridge → Cryo alongside → import → Cryo updates to a test
      1.0.1 → Cryo removes CryoDB.
 2. **Each stage of the legacy feed**, including a stale offer clicked after the
