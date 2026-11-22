@@ -103,7 +103,7 @@ end;
 function PathWith(Current, Dir: String; Add: Boolean): String;
 var
   Rest, Part: String;
-  Found: Boolean;
+  Found, Keep: Boolean;
   Split: Integer;
 begin
   Result := '';
@@ -122,18 +122,22 @@ begin
       Part := Copy(Rest, 1, Split - 1);
       Rest := Copy(Rest, Split + 1, Length(Rest));
     end;
-    if Trim(Part) = '' then
-      Continue;
-    if SameDir(Part, Dir) then
+    if Trim(Part) <> '' then
     begin
-      Found := True;
-      if not Add then
-        Continue;
+      Keep := True;
+      if SameDir(Part, Dir) then
+      begin
+        Found := True;
+        Keep := Add;
+      end;
+      if Keep then
+      begin
+        if Result = '' then
+          Result := Part
+        else
+          Result := Result + ';' + Part;
+      end;
     end;
-    if Result = '' then
-      Result := Part
-    else
-      Result := Result + ';' + Part;
   end;
   if Add and not Found then
   begin
