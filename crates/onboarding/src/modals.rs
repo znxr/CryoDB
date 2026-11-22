@@ -1,4 +1,4 @@
-use actions::workspace::NewConnection;
+use actions::workspace::{NewConnection, OpenDemo};
 use domain::NotificationLevel;
 use gpui::{
     DismissEvent, EventEmitter, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, Task, img,
@@ -245,6 +245,17 @@ impl Welcome {
                         cx.listener(|this, _, window, cx| {
                             this.finish(cx);
                             window.dispatch_action(Box::new(NewConnection), cx);
+                        }),
+                        cx,
+                    ))
+                    .child(start_card(
+                        "welcome-demo",
+                        IconName::Database,
+                        t("Try the demo"),
+                        t("A sample shop database in SQLite, created on this computer. Nothing to install or set up."),
+                        cx.listener(|this, _, window, cx| {
+                            this.finish(cx);
+                            window.dispatch_action(Box::new(OpenDemo), cx);
                         }),
                         cx,
                     ))

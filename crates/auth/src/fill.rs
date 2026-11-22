@@ -257,7 +257,10 @@ impl ConnectScreen {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let all = DriverKind::ALL;
+        let all: Vec<DriverKind> = DriverKind::ALL
+            .into_iter()
+            .filter(|driver| session::db::is_supported(*driver))
+            .collect();
         let ix = all
             .iter()
             .position(|driver| *driver == self.form.driver)

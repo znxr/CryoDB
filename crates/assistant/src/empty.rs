@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use actions::workspace::OpenSettings;
+use actions::workspace::OpenAiSettings;
 use gpui::{Action, img};
 use session::Session;
 use settings::{AiStore, Settings};
@@ -16,7 +16,7 @@ fn open_settings_button(id: &'static str, label: &'static str) -> Button {
         .icon(IconName::Settings)
         .style(ButtonStyle::Filled)
         .size(ButtonSize::Compact)
-        .on_click(|_, window, cx| window.dispatch_action(OpenSettings.boxed_clone(), cx))
+        .on_click(|_, window, cx| window.dispatch_action(OpenAiSettings.boxed_clone(), cx))
 }
 
 impl AssistantPanel {

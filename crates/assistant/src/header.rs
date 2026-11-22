@@ -1,6 +1,6 @@
 use actions::{
     assistant::{ToggleAssistant, ToggleAssistantFullscreen},
-    workspace::{FocusExplorer, OpenSettings, OpenStructure},
+    workspace::{FocusExplorer, OpenAiSettings, OpenStructure},
 };
 use gpui::{Action, WeakEntity};
 use session::Session;
@@ -43,6 +43,8 @@ fn chat_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &App) -> 
     )
 }
 
+const MODEL_LABEL_CHARS: usize = 28;
+
 pub(crate) fn model_select(
     id: &'static str,
     panel: WeakEntity<AssistantPanel>,
@@ -63,6 +65,11 @@ pub(crate) fn model_select(
     let label = if current.is_empty() {
         SharedString::from(t("Choose model"))
     } else {
+        SharedString::from(settings::short_model_label(&current, MODEL_LABEL_CHARS))
+    };
+    let tooltip = if current.is_empty() {
+        SharedString::from(t("Model"))
+    } else {
         current.clone()
     };
     let refresh = store.clone();
@@ -71,7 +78,7 @@ pub(crate) fn model_select(
         .size(ButtonSize::Compact)
         .style(ButtonStyle::Ghost)
         .placeholder(current.is_empty())
-        .tooltip(t("Model"))
+        .tooltip(tooltip)
         .options(options.into_iter().map(|model| {
             let panel = panel.clone();
             let selected = model == current;
@@ -100,7 +107,7 @@ pub(crate) fn model_select(
         .option(
             SelectOption::new(t("AI settings…"))
                 .icon(IconName::Settings)
-                .on_select(|window, cx| window.dispatch_action(OpenSettings.boxed_clone(), cx)),
+                .on_select(|window, cx| window.dispatch_action(OpenAiSettings.boxed_clone(), cx)),
         )
 }
 

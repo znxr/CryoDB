@@ -1933,5 +1933,8 @@
  "The system keyring is not available, so imported passwords are kept only until Cryo closes.": "Системное хранилище ключей недоступно, поэтому импортированные пароли хранятся только до закрытия Cryo.",
  "1 older history entry": "Старых записей истории: 1",
  "1 history entry without a saved connection": "Записей истории без сохранённого подключения: 1",
- "1 connection to a database Cryo does not support": "Подключений к неподдерживаемым базам данных: 1"
+ "1 connection to a database Cryo does not support": "Подключений к неподдерживаемым базам данных: 1",
+ "Try the demo": "Открыть демо",
+ "A sample shop database in SQLite, created on this computer. Nothing to install or set up.": "Пример базы данных магазина в SQLite, создаётся на этом компьютере. Ничего не нужно устанавливать и настраивать.",
+ "Open the demo database": "Открыть демонстрационную базу данных"
 }

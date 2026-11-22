@@ -75,7 +75,7 @@ impl CliAgent {
     pub const fn suggested_models(self) -> &'static [&'static str] {
         match self {
             Self::Claude => &["sonnet", "opus", "haiku"],
-            Self::Codex => &["gpt-6.1-sol", "gpt-6-luna"],
+            Self::Codex => &["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna"],
         }
     }
 

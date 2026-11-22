@@ -15,7 +15,10 @@ mod updates;
 pub use appearance::{accent_swatches, language_select, theme_cards};
 pub use item::SettingsItem;
 
-use actions::{menu::Cancel, workspace::OpenSettings};
+use actions::{
+    menu::Cancel,
+    workspace::{OpenAiSettings, OpenSettings},
+};
 use gpui::{App, KeyBinding, SharedString};
 use workspace::Workspace;
 
@@ -104,6 +107,16 @@ pub fn init(cx: &mut App) {
                 .ok();
             })
             .detach();
+        });
+        workspace.register_action(|workspace, _: &OpenAiSettings, window, cx| {
+            workspace.exit_zoom();
+            let item = workspace.open_or_activate(
+                SharedString::from(SettingsItem::KEY),
+                window,
+                cx,
+                SettingsItem::new,
+            );
+            item.update(cx, |item, cx| item.select(section::Section::Assistant, window, cx));
         });
         workspace.register_action(|workspace, _: &OpenSettings, window, cx| {
             workspace.exit_zoom();

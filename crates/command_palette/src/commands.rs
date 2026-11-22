@@ -110,6 +110,12 @@ pub(crate) const COMMANDS: &[CommandSpec] = &[
         build: || Box::new(ws::OpenSettings),
     },
     CommandSpec {
+        title: "Open the demo database",
+        icon: IconName::Database,
+        keywords: "sample example try shop sqlite tutorial",
+        build: || Box::new(ws::OpenDemo),
+    },
+    CommandSpec {
         title: "Import connections from DBeaver, DataGrip or TablePlus",
         icon: IconName::Upload,
         keywords: "migrate other client data sources jetbrains dbeaver tableplus datagrip",

@@ -32,6 +32,8 @@ actions!(
         ExportSettings,
         NewNotebook,
         ImportSettings,
+        OpenDemo,
+        OpenAiSettings,
     ]
 );
 

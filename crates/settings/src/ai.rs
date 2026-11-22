@@ -546,6 +546,12 @@ impl AiStore {
                 Err(_) => ModelList::Idle,
             };
             this.update(cx, |this, cx| {
+                if this.provider() == provider
+                    && let ModelList::Loaded(models) = &state
+                    && let Some(model) = installed_default(provider, &this.model(), models)
+                {
+                    this.set_model(model.to_string(), cx);
+                }
                 this.models.insert(slug, state);
                 this.refresh = None;
                 cx.notify();
@@ -555,9 +561,71 @@ impl AiStore {
     }
 }
 
+pub fn short_model_label(model: &str, max_chars: usize) -> String {
+    let name = model.rsplit('/').next().unwrap_or(model);
+    if name.chars().count() <= max_chars {
+        return name.to_string();
+    }
+    let mut short: String = name.chars().take(max_chars.saturating_sub(1)).collect();
+    short.push('…');
+    short
+}
+
+fn installed_default(
+    provider: Provider,
+    current: &str,
+    models: &[SharedString],
+) -> Option<SharedString> {
+    if provider.requires_api_key()
+        || models.is_empty()
+        || models.iter().any(|model| model.as_ref() == current)
+        || !(current.is_empty() || provider.suggested_models().contains(&current))
+    {
+        return None;
+    }
+    models
+        .iter()
+        .find(|model| !model.ends_with(":cloud"))
+        .or_else(|| models.first())
+        .cloned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_model_names_are_shortened() {
+        assert_eq!(short_model_label("qwen3", 28), "qwen3");
+        assert_eq!(short_model_label("anthropic/claude-x", 28), "claude-x");
+        let short = short_model_label(
+            "hf.co/yuxinlu1/gemma-4-12B-coder-fable5-composer2.5-v1-GGUF:Q2_K",
+            28,
+        );
+        assert_eq!(short.chars().count(), 28);
+        assert!(short.starts_with("gemma-4-12B"));
+        assert!(short.ends_with('…'));
+    }
+
+    #[test]
+    fn a_local_server_switches_from_a_missing_suggestion_to_an_installed_model() {
+        let installed: Vec<SharedString> = vec![
+            "deepseek-v4.1-flash:cloud".into(),
+            "ministral-3:3b".into(),
+        ];
+        assert_eq!(
+            installed_default(Provider::Ollama, "qwen3", &installed).as_ref().map(|model| model.as_ref()),
+            Some("ministral-3:3b")
+        );
+        assert_eq!(installed_default(Provider::Ollama, "ministral-3:3b", &installed), None);
+        assert_eq!(installed_default(Provider::Ollama, "my-own-model", &installed), None);
+        assert_eq!(installed_default(Provider::Anthropic, "claude-opus-5-5", &installed), None);
+        let only_cloud: Vec<SharedString> = vec!["minimax-m3.1-flash:cloud".into()];
+        assert_eq!(
+            installed_default(Provider::Ollama, "", &only_cloud).as_ref().map(|model| model.as_ref()),
+            Some("minimax-m3.1-flash:cloud")
+        );
+    }
 
     #[test]
     fn provider_slugs_roundtrip() {

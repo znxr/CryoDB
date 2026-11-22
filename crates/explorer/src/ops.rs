@@ -43,6 +43,13 @@ pub(crate) fn connect(id: ConnectionId, read_only: Option<bool>, cx: &mut App) {
     .detach();
 }
 
+pub(crate) fn load_demo(cx: &mut App) -> Option<ConnectionId> {
+    Session::global(cx)
+        .update(cx, |session, cx| session.load_demo_connections(cx))
+        .first()
+        .copied()
+}
+
 pub(crate) fn disconnect(id: ConnectionId, cx: &mut App) {
     Session::global(cx)
         .update(cx, |session, cx| session.disconnect(id, cx))

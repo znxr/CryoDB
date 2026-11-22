@@ -10,7 +10,7 @@ mod updates;
 
 pub use ai::{
     AiStore, CliDetection, KeyStatus, ModelList, provider_from_slug, provider_slug,
-    reasoning_from_slug,
+    reasoning_from_slug, short_model_label,
 };
 pub use appearance::{AppearanceSettings, Density, glass_supported};
 pub use assistant::AssistantSettings;

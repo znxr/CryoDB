@@ -73,6 +73,7 @@ impl ConnectScreen {
     fn render_driver_grid(&self, cx: &mut Context<Self>) -> AnyElement {
         let tiles: Vec<AnyElement> = DriverKind::ALL
             .into_iter()
+            .filter(|driver| session::db::is_supported(*driver))
             .map(|driver| self.render_driver_tile(driver, cx))
             .collect();
         div()

@@ -24,6 +24,14 @@ pub fn init(cx: &mut App) {
         workspace.register_action(|_, action: &actions::workspace::GenerateData, window, cx| {
             ops::generate_data(action.clone(), window, cx);
         });
+        workspace.register_action(|_, _: &actions::workspace::OpenDemo, window, cx| {
+            if let Some(connection) = ops::load_demo(cx) {
+                window.dispatch_action(
+                    Box::new(actions::workspace::ActivateConnection { connection }),
+                    cx,
+                );
+            }
+        });
         workspace.register_action(|_, _: &actions::workspace::ImportConnections, _, cx| {
             ops::import_connections(None, cx);
         });

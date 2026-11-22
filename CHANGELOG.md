@@ -42,6 +42,7 @@ the commit log.
 - SQL notebooks: notes and queries in one tab, each query with its result, saved automatically and exported as Markdown.
 - Import a CSV, TSV, JSON or Excel file into a new or existing table, with a preview, from the explorer or the command palette.
 - Glass appearance on Omarchy.
+- "Try the demo" in the welcome window, and "Open the demo database" in the command palette, open a sample shop database in SQLite to explore Cryo without a server.
 - `cryo` command-line tool: run SQL and scripts, list databases, schemas, tables and views, describe a table, explain, search objects by name, sizes, server info and health checks, schema as SQL, Markdown, HTML or JSON, dump and restore SQL databases, lint, validate and format SQL files, and manage saved connections. It uses the connections and passwords you saved in the app.
 - Output is a table in a terminal and compact JSON when another program reads it, with stable exit codes, so scripts and AI agents can rely on it. `--read-only` makes the database itself refuse writes.
 - `cryo context` prints a schema summary sized for an AI model, `cryo ask` asks Cryo AI for a query (and `--run` runs it), and `cryo guide` explains the tool to an AI agent.

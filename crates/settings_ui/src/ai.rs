@@ -425,9 +425,10 @@ fn model_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
     let label = if current.is_empty() {
         SharedString::from(t("Choose a model"))
     } else {
-        current.clone()
+        SharedString::from(settings::short_model_label(&current, 36))
     };
     let select = Select::new("ai-model", label)
+        .when(!current.is_empty(), |select| select.tooltip(current.clone()))
         .icon(IconName::Brain)
         .size(ButtonSize::Compact)
         .placeholder(current.is_empty())

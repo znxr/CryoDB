@@ -1933,5 +1933,8 @@
  "The system keyring is not available, so imported passwords are kept only until Cryo closes.": "システムのキーリングが使えないため、インポートしたパスワードは Cryo を閉じるまでしか保持されません。",
  "1 older history entry": "古い履歴 1 件",
  "1 history entry without a saved connection": "保存済みの接続がない履歴 1 件",
- "1 connection to a database Cryo does not support": "Cryo が対応していないデータベースへの接続 1 件"
+ "1 connection to a database Cryo does not support": "Cryo が対応していないデータベースへの接続 1 件",
+ "Try the demo": "デモを試す",
+ "A sample shop database in SQLite, created on this computer. Nothing to install or set up.": "SQLite のショップのサンプルデータベースを、このコンピューター上に作成します。インストールや設定は不要です。",
+ "Open the demo database": "デモ用データベースを開く"
 }

@@ -1933,5 +1933,8 @@
  "The system keyring is not available, so imported passwords are kept only until Cryo closes.": "El llavero del sistema no está disponible, así que las contraseñas importadas solo se guardan hasta que cierres Cryo.",
  "1 older history entry": "1 entrada antigua del historial",
  "1 history entry without a saved connection": "1 entrada del historial sin conexión guardada",
- "1 connection to a database Cryo does not support": "1 conexión a una base de datos que Cryo no admite"
+ "1 connection to a database Cryo does not support": "1 conexión a una base de datos que Cryo no admite",
+ "Try the demo": "Probar la demo",
+ "A sample shop database in SQLite, created on this computer. Nothing to install or set up.": "Una base de datos de ejemplo de una tienda en SQLite, creada en este equipo. No hay nada que instalar ni configurar.",
+ "Open the demo database": "Abrir la base de datos de demostración"
 }

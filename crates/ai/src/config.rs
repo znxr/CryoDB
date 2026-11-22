@@ -77,9 +77,14 @@ impl Provider {
 
     pub const fn suggested_models(self) -> &'static [&'static str] {
         match self {
-            Self::Anthropic => &["claude-sonnet-4-5", "claude-opus-4-1", "claude-haiku-4-5"],
-            Self::OpenAi => &["gpt-5", "gpt-5-mini", "gpt-4.1"],
-            Self::OpenRouter => &["anthropic/claude-sonnet-4.5", "openai/gpt-5"],
+            Self::Anthropic => &[
+                "claude-opus-5-5",
+                "claude-sonnet-5-5",
+                "claude-haiku-5-5",
+                "claude-fable-5-2",
+            ],
+            Self::OpenAi => &["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna"],
+            Self::OpenRouter => &["anthropic/claude-opus-5.5", "openai/gpt-6.2-sol"],
             Self::Groq => &["openai/gpt-oss-120b", "llama-3.3-70b-versatile"],
             Self::Ollama => &["qwen3", "llama3.1", "gpt-oss"],
             Self::LmStudio | Self::Vllm | Self::Custom | Self::LocalCli => &[],

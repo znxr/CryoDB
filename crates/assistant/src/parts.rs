@@ -3,7 +3,7 @@ use std::rc::Rc;
 use actions::{
     assistant::ToggleAssistantFullscreen,
     query::RunQuery,
-    workspace::{InsertSql, OpenSettings, OpenSql},
+    workspace::{InsertSql, OpenAiSettings, OpenSql},
 };
 use domain::{ConnectionId, QueryLanguage, ToolOutput, ToolStatus};
 use gpui::{Action, Stateful, WeakEntity};
@@ -191,7 +191,7 @@ fn error_card(error: &ErrorPart, ix: usize, pcx: &PartCx, cx: &App) -> impl Into
             .icon(IconName::Settings)
             .style(ButtonStyle::Outlined)
             .size(ButtonSize::Compact)
-            .on_click(|_, window, cx| window.dispatch_action(OpenSettings.boxed_clone(), cx))
+            .on_click(|_, window, cx| window.dispatch_action(OpenAiSettings.boxed_clone(), cx))
             .into_any_element(),
         ErrorKind::Retry => Button::new(part_id("error-retry", pcx, ix), t("Retry"))
             .icon(IconName::RotateCcw)
