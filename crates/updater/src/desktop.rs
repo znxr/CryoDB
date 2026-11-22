@@ -63,17 +63,23 @@ pub fn integrate(appimage: &Path, icon: &[u8]) -> std::io::Result<bool> {
 fn integrate_into(data: &Path, appimage: &Path, icon: &[u8]) -> std::io::Result<bool> {
     let desktop = data.join("applications").join(format!("{APP_ID}.desktop"));
     let wanted = entry(appimage);
-    match std::fs::read_to_string(&desktop) {
-        Ok(current) if current == wanted => return Ok(false),
-        Ok(current) if !current.contains(MARKER) => return Ok(false),
-        _ => {}
+    let current = std::fs::read_to_string(&desktop).ok();
+    if current.as_deref().is_some_and(|text| !text.contains(MARKER)) {
+        return Ok(false);
     }
     let icon_path = data
         .join("icons/hicolor/256x256/apps")
         .join(format!("{APP_ID}.png"));
+    let mut changed = false;
     if std::fs::read(&icon_path).ok().as_deref() != Some(icon) {
         std::fs::create_dir_all(icon_path.parent().unwrap_or(data))?;
-        std::fs::write(&icon_path, icon)?;
+        let staged = icon_path.with_extension("png.new");
+        std::fs::write(&staged, icon)?;
+        std::fs::rename(&staged, &icon_path)?;
+        changed = true;
+    }
+    if current.as_deref() == Some(wanted.as_str()) {
+        return Ok(changed);
     }
     std::fs::create_dir_all(desktop.parent().unwrap_or(data))?;
     let staged = desktop.with_extension("desktop.new");
@@ -113,6 +119,19 @@ mod tests {
             std::fs::read(data.join("icons/hicolor/256x256/apps/dev.cryo.Cryo.png")).unwrap(),
             b"png"
         );
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn a_new_icon_replaces_the_old_one() {
+        let data = scratch("icon");
+        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"old").unwrap());
+        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"new").unwrap());
+        assert_eq!(
+            std::fs::read(data.join("icons/hicolor/256x256/apps/dev.cryo.Cryo.png")).unwrap(),
+            b"new"
+        );
+        assert!(!integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"new").unwrap());
         std::fs::remove_dir_all(&data).unwrap();
     }
 

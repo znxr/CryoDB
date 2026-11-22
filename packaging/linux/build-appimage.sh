@@ -29,14 +29,9 @@ install -m 755 "$CLI" "$APPDIR/usr/bin/cryo-cli"
 install -Dm644 packaging/linux/dev.cryo.Cryo.desktop "$APPDIR/usr/share/applications/dev.cryo.Cryo.desktop"
 cp packaging/linux/dev.cryo.Cryo.desktop "$APPDIR/dev.cryo.Cryo.desktop"
 
-for size in 16 24 32 48 64 128 256; do
-  dir="$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps"
-  mkdir -p "$dir"
-  if [ "$size" = 256 ]; then
-    cp "$ICON" "$dir/dev.cryo.Cryo.png"
-  else
-    magick "$ICON" -resize "${size}x${size}" "$dir/dev.cryo.Cryo.png"
-  fi
+for size in 16 24 32 48 64 128 256 512; do
+  install -Dm644 "assets/linux/hicolor/${size}x${size}/apps/dev.cryo.Cryo.png" \
+    "$APPDIR/usr/share/icons/hicolor/${size}x${size}/apps/dev.cryo.Cryo.png"
 done
 cp "$ICON" "$APPDIR/dev.cryo.Cryo.png"
 cp "$ICON" "$APPDIR/.DirIcon"

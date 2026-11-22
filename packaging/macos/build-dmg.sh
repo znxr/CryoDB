@@ -7,7 +7,8 @@ VERSION="${1:-$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)}"
 ARCH="$(uname -m)"
 BINARY="target/release/cryo"
 CLI="target/release/cryo-cli"
-ICON="assets/linux/dev.cryo.Cryo.png"
+ICON="packaging/macos/Cryo-legacy.png"
+ICON_COMPOSER="packaging/macos/Cryo.icon"
 WORK="target/macos"
 APP="$WORK/Cryo.app"
 STAGE="$WORK/dmg"
@@ -34,6 +35,26 @@ for size in 16 32 128 256 512; do
 done
 iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Cryo.icns"
 
+ICON_NAME_KEY=""
+if ACTOOL="$(xcrun --find actool 2>/dev/null)" \
+  && "$ACTOOL" "$ICON_COMPOSER" \
+    --compile "$APP/Contents/Resources" \
+    --output-format human-readable-text --notices --warnings --errors \
+    --output-partial-info-plist "$WORK/icon-partial.plist" \
+    --app-icon Cryo --include-all-app-icons \
+    --enable-on-demand-resources NO \
+    --development-region en \
+    --target-device mac \
+    --minimum-deployment-target 12.0 \
+    --platform macosx \
+  && [ -f "$APP/Contents/Resources/Assets.car" ]; then
+  iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/Cryo.icns"
+  ICON_NAME_KEY="<key>CFBundleIconName</key><string>Cryo</string>"
+else
+  rm -f "$APP/Contents/Resources/Assets.car"
+  echo "no actool from Xcode 26: Cryo.app gets only the classic icon" >&2
+fi
+
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -44,6 +65,7 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleIdentifier</key><string>dev.cryo.Cryo</string>
   <key>CFBundleExecutable</key><string>cryo</string>
   <key>CFBundleIconFile</key><string>Cryo</string>
+  ${ICON_NAME_KEY}
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>${VERSION}</string>
   <key>CFBundleVersion</key><string>${VERSION}</string>
