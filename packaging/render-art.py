@@ -6,7 +6,7 @@ import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LOGO = "data:image/png;base64," + base64.b64encode(
-    (ROOT / "assets/linux/dev.cryo.Cryo.png").read_bytes()
+    (ROOT / "assets/images/logo.png").read_bytes()
 ).decode()
 FONT = "Geist, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif"
 
