@@ -5,7 +5,7 @@ on:
     tags:
       - "v0.6.0"
     branches:
-      - "release-rehearsal/**"
+      - "bridge-rehearsal/**"
   workflow_dispatch:
 
 permissions:

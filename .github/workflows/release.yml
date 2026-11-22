@@ -71,6 +71,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release
+          cache-on-failure: true
 
       - name: Build
         run: cargo build --release -p cryo -p cli --locked
@@ -111,6 +112,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release
+          cache-on-failure: true
 
       - name: Build
         run: cargo build --release -p cryo -p cli --locked
@@ -140,7 +142,7 @@ jobs:
     name: Windows installer
     needs: guard
     runs-on: windows-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     env:
       VCPKG_ROOT: C:\vcpkg
       VCPKGRS_TRIPLET: x64-windows-static-md
@@ -148,6 +150,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Check the installer script
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP iss-check
+          New-Item -ItemType Directory -Force -Path "$root\packaging", "$root\assets\windows", "$root\target\release" | Out-Null
+          Copy-Item -Recurse packaging\windows "$root\packaging\windows"
+          Copy-Item assets\windows\cryo.ico "$root\assets\windows\"
+          Set-Content "$root\target\release\cryo.exe" "placeholder"
+          Set-Content "$root\target\release\cryo-cli.exe" "placeholder"
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" /Q "$root\packaging\windows\cryo.iss"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Install Rust
         shell: bash
@@ -158,6 +172,7 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: release
+          cache-on-failure: true
 
       - name: Install OpenSSL
         run: vcpkg install openssl:x64-windows-static-md

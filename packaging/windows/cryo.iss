@@ -32,8 +32,6 @@ WizardImageStretch=no
 Compression=lzma2/max
 SolidCompression=yes
 ChangesEnvironment=yes
-CloseApplications=yes
-RestartApplications=no
 ShowLanguageDialog=auto
 
 [Languages]

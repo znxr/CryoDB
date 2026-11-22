@@ -162,8 +162,9 @@ CryoDB's data the same way. Covered here:
 
 Both live in `.github/workflows/` and move to znxr/cryodb with the code. Both sign
 with `CRYODB_UPDATE_KEY` from the `release` environment, and only a tag can
-publish. A push to a `release-rehearsal/**` branch runs everything with a
-throwaway key and uploads the result as a workflow artifact instead.
+publish. A push to a `release-rehearsal/**` branch (release.yml) or a
+`bridge-rehearsal/**` branch (bridge.yml) runs everything with a throwaway key
+and uploads the result as a workflow artifact instead.
 
 - **`release.yml`** (tags `v1.*` and later):
   - builds the AppImage on Ubuntu 22.04, the disk image on macOS 26 (so the
