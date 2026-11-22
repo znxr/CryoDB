@@ -281,7 +281,7 @@ repository until the owner allows the final migration.
 - [x] Caddy: `cryo.znxr.dev` block on the VPS (backup, validate, reload); until launch it answers 302 to cryodb.znxr.dev; /var/www/cryo-site created
 - [ ] Launch day: rsync the site to /var/www/cryo-site, swap the 302 for a file server that also serves cryo.json (no-store), send cryodb.znxr.dev pages to cryo.znxr.dev except latest.json and cryo.json, then the legacy feed stages (owner's go)
 - [x] README as a finished product: what Cryo does, screenshots of a sample shop database (GUI, chart, diagram, TUI), install on Linux, macOS and Windows, the `cryo` command, MCP for agents, Cryo AI, build from source; the trailer and a Cryo AI screenshot go in once there is a model that answers well (the local ones here do not)
-- [x] English motion trailer, 60 s 1080p (dist/trailer): engines orbiting into the logo, query and results, chart, diagram, Cryo AI through Claude Code, the cryo command, the TUI with its splash, MCP, outro; no Oracle
+- [x] English motion trailer, 61 s 1080p with an original synthesized soundtrack and synced SFX (dist/trailer): engines orbiting into the logo, in-app camera moves over query and results, chart, diagram, Cryo AI through Claude Code, the cryo command, the TUI with its splash, MCP typing, animated outro; no Oracle
 - [ ] Embed the trailer in the README (GitHub only plays videos uploaded as user attachments)
 - [ ] Wiki with Linux, macOS and Windows guides (after publishing)
 
