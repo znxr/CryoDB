@@ -94,6 +94,8 @@ its result, and export as Markdown.
 
 ## Cryo AI
 
+![Cryo AI answering a question about the sample shop database with Claude Code](docs/images/assistant.png)
+
 Ask about your data in plain words. Cryo AI reads the schema, writes the SQL, runs
 read-only queries on its own and stops to ask before anything that would change
 data. It can also open tables, diagrams and other tools for you, save queries and
