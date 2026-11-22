@@ -18,6 +18,7 @@ concurrency:
 env:
   BRIDGE_VERSION: "0.6.0"
   PROTOCOL: "1"
+  CRYODB_050_COMMIT: 6865b3aa2fd51efecef3e04c9a50716d2871668b
 
 jobs:
   build:
@@ -55,6 +56,7 @@ jobs:
       - name: Bridge source
         shell: bash
         run: |
+          [ "$(git -C cryodb-src rev-parse 'v0.5.0^{commit}')" = "$CRYODB_050_COMMIT" ]
           packaging/bridge/prepare.sh cryodb-src ../bridge-src
           grep -q 'b7622eb12096f9dbe29f1311f5c0012cf44be88e09647d87db7a053ecbccbd5f' ../bridge-src/src/update/mod.rs
 
@@ -190,13 +192,17 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
+      - name: Build the signer
+        run: |
+          [ "$(git -C cryodb-src rev-parse 'v0.5.0^{commit}')" = "$CRYODB_050_COMMIT" ]
+          cargo build --release --locked -p updater --bin cryo-release
+
       - name: Sign and check against the key in CryoDB 0.5.0
         env:
           UPDATE_KEY: ${{ secrets.CRYODB_UPDATE_KEY }}
         run: |
           set -euo pipefail
           [ -n "$UPDATE_KEY" ] || { echo "::error::CRYODB_UPDATE_KEY is not set"; exit 1; }
-          cargo build --release --locked -p updater --bin cryo-release
           umask 077
           printf 'private %s\n' "$UPDATE_KEY" > update.key
           PUBKEY=$(sed -n '/const UPDATE_PUBKEY/,+1p' cryodb-src/src/update/mod.rs | grep -oE '[0-9a-f]{64}' | head -1)

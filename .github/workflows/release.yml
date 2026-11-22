@@ -33,6 +33,7 @@ jobs:
           set -euo pipefail
           VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           LOCK=$(awk '/^name = "cryo"$/{getline; sub(/version = "/,""); sub(/"$/,""); print; exit}' Cargo.lock)
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::unexpected version '$VERSION'"; exit 1; }
           [ "$VERSION" = "$LOCK" ] || { echo "::error::Cargo.lock has cryo $LOCK, Cargo.toml has $VERSION"; exit 1; }
           grep -qE "^## \[$VERSION\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no '## [$VERSION]' section"; exit 1; }
           PUBLISH=false
@@ -266,6 +267,9 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
 
+      - name: Build the signer
+        run: cargo build --release --locked -p updater --bin cryo-release
+
       - name: Sign cryo.json
         env:
           UPDATE_KEY: ${{ secrets.CRYODB_UPDATE_KEY }}
@@ -273,7 +277,6 @@ jobs:
         run: |
           set -euo pipefail
           [ -n "$UPDATE_KEY" ] || { echo "::error::CRYODB_UPDATE_KEY is not set"; exit 1; }
-          cargo build --release --locked -p updater --bin cryo-release
           SIGNER=target/release/cryo-release
           umask 077
           printf 'private %s\n' "$UPDATE_KEY" > update.key
