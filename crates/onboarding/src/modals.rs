@@ -1,7 +1,10 @@
 use actions::workspace::NewConnection;
 use domain::NotificationLevel;
-use gpui::{DismissEvent, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Task, img};
+use gpui::{
+    DismissEvent, EventEmitter, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, Task, img,
+};
 use session::Session;
+use session::storage::CryoDbSource;
 use settings::{Density, Settings};
 use ui::{SegmentedControl, prelude::*};
 
@@ -48,27 +51,63 @@ impl Welcome {
         cx.emit(DismissEvent);
     }
 
-    fn import(&mut self, cx: &mut Context<Self>) {
+    fn import(&mut self, source: Option<CryoDbSource>, cx: &mut Context<Self>) {
         if self.importing {
             return;
         }
         self.importing = true;
         cx.notify();
-        let task = Session::global(cx).update(cx, |session, cx| session.import_from_cryodb(cx));
+        let task =
+            Session::global(cx).update(cx, |session, cx| session.import_from_cryodb(source, cx));
         self.task = Some(cx.spawn(async move |this, cx| {
             let result = task.await;
             this.update(cx, |this, cx| {
                 this.importing = false;
                 this.imported = Some(match result {
-                    Ok(report) => ui::tf(
-                        "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}",
-                        &[
-                            &report.connections_added,
-                            &report.saved_queries_added,
-                            &report.history_added,
-                        ],
-                    )
-                    .into(),
+                    Ok(report) => {
+                        let summary = ui::tf(
+                            "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}",
+                            &[
+                                &report.connections_added,
+                                &report.saved_queries_added,
+                                &report.history_added,
+                            ],
+                        );
+                        let mut left_out = Vec::new();
+                        if report.history_beyond_cap > 0 {
+                            left_out.push(if report.history_beyond_cap == 1 {
+                                t("1 older history entry").to_string()
+                            } else {
+                                ui::tf("{} older history entries", &[&report.history_beyond_cap])
+                            });
+                        }
+                        if report.history_unmatched > 0 {
+                            left_out.push(if report.history_unmatched == 1 {
+                                t("1 history entry without a saved connection").to_string()
+                            } else {
+                                ui::tf("{} history entries without a saved connection", &[&report.history_unmatched])
+                            });
+                        }
+                        if report.unsupported_connections > 0 {
+                            left_out.push(if report.unsupported_connections == 1 {
+                                t("1 connection to a database Cryo does not support").to_string()
+                            } else {
+                                ui::tf("{} connections to databases Cryo does not support", &[&report.unsupported_connections])
+                            });
+                        }
+                        let mut text = format!("{summary}.");
+                        if !left_out.is_empty() {
+                            text.push('\n');
+                            text.push_str(&ui::tf("Not imported: {}.", &[&left_out.join(" · ")]));
+                        }
+                        if report.keyring_unavailable {
+                            text.push('\n');
+                            text.push_str(t(
+                                "The system keyring is not available, so imported passwords are kept only until Cryo closes.",
+                            ));
+                        }
+                        text.into()
+                    }
                     Err(error) => {
                         session::notify(
                             cx,
@@ -80,6 +119,37 @@ impl Welcome {
                     }
                 });
                 cx.notify();
+            })
+            .ok();
+        }));
+    }
+
+    fn pick_folder(&mut self, cx: &mut Context<Self>) {
+        if self.importing {
+            return;
+        }
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(t("Import").into()),
+        });
+        self.task = Some(cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = paths.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            this.update(cx, |this, cx| match CryoDbSource::in_folder(&path) {
+                Some(source) => this.import(Some(source), cx),
+                None => {
+                    this.imported = Some(
+                        t("That folder has no CryoDB settings. Pick the folder that holds favorites.toml or settings.toml.")
+                            .into(),
+                    );
+                    cx.notify();
+                }
             })
             .ok();
         }));
@@ -164,6 +234,7 @@ impl Welcome {
             Step::Start => {
                 let cryodb = session::Session::cryodb_source().is_some();
                 v_flex()
+                    .w_full()
                     .gap_3()
                     .child(Label::new(t("Get started")).size(LabelSize::Large).medium())
                     .child(start_card(
@@ -177,21 +248,40 @@ impl Welcome {
                         }),
                         cx,
                     ))
-                    .when(cryodb, |this| {
-                        this.child(start_card(
-                            "welcome-import",
-                            IconName::Download,
-                            if self.importing {
-                                t("Importing from CryoDB…")
-                            } else {
-                                t("Import from CryoDB")
-                            },
-                            self.imported.clone().unwrap_or_else(|| {
+                    .child(start_card(
+                        "welcome-import",
+                        IconName::Download,
+                        if self.importing {
+                            t("Importing from CryoDB…")
+                        } else {
+                            t("Import from CryoDB")
+                        },
+                        self.imported.clone().unwrap_or_else(|| {
+                            if cryodb {
                                 t("Bring your CryoDB connections, saved queries and history. Nothing in CryoDB changes.").into()
-                            }),
-                            cx.listener(|this, _, _, cx| this.import(cx)),
-                            cx,
-                        ))
+                            } else {
+                                t("Pick the folder where CryoDB kept its settings. Nothing in CryoDB changes.").into()
+                            }
+                        }),
+                        cx.listener(move |this, _, _, cx| {
+                            if cryodb {
+                                this.import(None, cx);
+                            } else {
+                                this.pick_folder(cx);
+                            }
+                        }),
+                        cx,
+                    ))
+                    .when(cryodb, |this| {
+                        this.child(
+                            h_flex().justify_end().child(
+                                Button::new("welcome-import-folder", t("Import from another folder…"))
+                                    .size(ButtonSize::Compact)
+                                    .icon(IconName::FolderOpen)
+                                    .disabled(self.importing)
+                                    .on_click(cx.listener(|this, _, _, cx| this.pick_folder(cx))),
+                            ),
+                        )
                     })
                     .into_any_element()
             }
@@ -287,7 +377,7 @@ impl Render for Welcome {
             .bg(colors.elevated)
             .shadow_lg()
             .overflow_hidden()
-            .child(div().px_6().pt_6().pb_4().child(body))
+            .child(div().w_full().px_6().pt_6().pb_4().child(body))
             .child(
                 h_flex()
                     .px_6()

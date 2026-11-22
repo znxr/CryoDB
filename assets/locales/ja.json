@@ -1922,5 +1922,16 @@
  "Check for updates": "アップデートを確認",
  "Updates": "アップデート",
  "Check for updates when Cryo starts": "Cryo の起動時にアップデートを確認",
- "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}": "CryoDB から取り込みました。接続: {} · 保存したクエリ: {} · 履歴: {}"
+ "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}": "CryoDB から取り込みました。接続: {} · 保存したクエリ: {} · 履歴: {}",
+ "That folder has no CryoDB settings. Pick the folder that holds favorites.toml or settings.toml.": "このフォルダーには CryoDB の設定がありません。favorites.toml または settings.toml があるフォルダーを選んでください。",
+ "Pick the folder where CryoDB kept its settings. Nothing in CryoDB changes.": "CryoDB が設定を保存していたフォルダーを選んでください。CryoDB 側は何も変わりません。",
+ "Import from another folder…": "別のフォルダーからインポート…",
+ "{} older history entries": "古い履歴 {} 件",
+ "{} history entries without a saved connection": "保存済みの接続がない履歴 {} 件",
+ "{} connections to databases Cryo does not support": "Cryo が対応していないデータベースへの接続 {} 件",
+ "Not imported: {}.": "インポートされなかった項目: {}。",
+ "The system keyring is not available, so imported passwords are kept only until Cryo closes.": "システムのキーリングが使えないため、インポートしたパスワードは Cryo を閉じるまでしか保持されません。",
+ "1 older history entry": "古い履歴 1 件",
+ "1 history entry without a saved connection": "保存済みの接続がない履歴 1 件",
+ "1 connection to a database Cryo does not support": "Cryo が対応していないデータベースへの接続 1 件"
 }

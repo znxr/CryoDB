@@ -21,6 +21,7 @@ the commit log.
 - Cryo updates itself. It checks for a new version when it starts (you can turn that off in Settings › About), downloads it, checks its signature and checksum, and restarts into it. If the new version does not open its window, the previous one is put back.
 - Run as an AppImage, Cryo adds itself to the applications menu.
 - Importing from CryoDB first keeps a private copy of CryoDB's folder inside Cryo's own folder.
+- If CryoDB kept its settings somewhere else, the welcome window lets you pick that folder. The import says what it left out, such as history older than the latest 5,000 entries or connections to databases Cryo does not support. The copy it keeps of CryoDB's folder is capped at 256 MB.
 
 ### Fixed
 

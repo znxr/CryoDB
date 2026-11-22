@@ -1922,5 +1922,16 @@
  "Check for updates": "Buscar actualizaciones",
  "Updates": "Actualizaciones",
  "Check for updates when Cryo starts": "Buscar actualizaciones al abrir Cryo",
- "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}": "Importado desde CryoDB. Conexiones: {} · Consultas guardadas: {} · Historial: {}"
+ "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}": "Importado desde CryoDB. Conexiones: {} · Consultas guardadas: {} · Historial: {}",
+ "That folder has no CryoDB settings. Pick the folder that holds favorites.toml or settings.toml.": "Esa carpeta no tiene ajustes de CryoDB. Elige la carpeta que contiene favorites.toml o settings.toml.",
+ "Pick the folder where CryoDB kept its settings. Nothing in CryoDB changes.": "Elige la carpeta donde CryoDB guardaba sus ajustes. Nada cambia en CryoDB.",
+ "Import from another folder…": "Importar desde otra carpeta…",
+ "{} older history entries": "{} entradas antiguas del historial",
+ "{} history entries without a saved connection": "{} entradas del historial sin conexión guardada",
+ "{} connections to databases Cryo does not support": "{} conexiones a bases de datos que Cryo no admite",
+ "Not imported: {}.": "No importado: {}.",
+ "The system keyring is not available, so imported passwords are kept only until Cryo closes.": "El llavero del sistema no está disponible, así que las contraseñas importadas solo se guardan hasta que cierres Cryo.",
+ "1 older history entry": "1 entrada antigua del historial",
+ "1 history entry without a saved connection": "1 entrada del historial sin conexión guardada",
+ "1 connection to a database Cryo does not support": "1 conexión a una base de datos que Cryo no admite"
 }

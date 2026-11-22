@@ -25,10 +25,14 @@ impl CryoDbSource {
     pub fn locate() -> Option<Self> {
         candidate_dirs(|key| std::env::var_os(key), windows_temp())
             .into_iter()
-            .find(|dir| {
-                dir.join(legacy::CONNECTIONS_FILE).is_file()
-                    || dir.join(legacy::SETTINGS_FILE).is_file()
-            })
+            .find(|dir| has_data(dir))
+            .map(Self::at)
+    }
+
+    pub fn in_folder(dir: &Path) -> Option<Self> {
+        [dir.to_path_buf(), dir.join("cryodb"), dir.join("cryosql")]
+            .into_iter()
+            .find(|dir| has_data(dir))
             .map(Self::at)
     }
 
@@ -39,6 +43,10 @@ impl CryoDbSource {
     pub fn path(&self) -> &Path {
         &self.dir
     }
+}
+
+fn has_data(dir: &Path) -> bool {
+    dir.join(legacy::CONNECTIONS_FILE).is_file() || dir.join(legacy::SETTINGS_FILE).is_file()
 }
 
 fn windows_temp() -> Option<PathBuf> {
@@ -104,6 +112,8 @@ pub struct CryoDbSnapshot {
     pub saved_queries: Vec<String>,
     pub ai: ImportedAi,
     pub history: Vec<ImportedHistory>,
+    pub history_beyond_cap: usize,
+    pub unsupported_connections: usize,
     pub issues: Vec<String>,
 }
 
@@ -140,6 +150,24 @@ mod tests {
                 PathBuf::from("/xdg/cryosql"),
                 PathBuf::from("/home/me/.config/cryosql"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_picked_folder_may_be_the_data_folder_or_its_parent() {
+        let temp = crate::test_support::TempDir::new();
+        let root = temp.path().to_path_buf();
+        let data = root.join("cryodb");
+        std::fs::create_dir_all(&data).unwrap();
+        assert_eq!(CryoDbSource::in_folder(&root), None);
+        std::fs::write(data.join(legacy::SETTINGS_FILE), "").unwrap();
+        assert_eq!(
+            CryoDbSource::in_folder(&root),
+            Some(CryoDbSource::at(&data))
+        );
+        assert_eq!(
+            CryoDbSource::in_folder(&data),
+            Some(CryoDbSource::at(&data))
         );
     }
 

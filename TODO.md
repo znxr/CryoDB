@@ -260,7 +260,7 @@ repository until the owner allows the final migration.
 - [x] Passwords: CryoDB 0.4.0 and 0.5.0 keep them in plain text in `favorites.toml` and `settings.toml` (their `keyring` has no platform backend); the importer moves them into the system keychain
 - [x] Importer finds Windows data in `%TEMP%\cryodb`
 - [x] Copy CryoDB's folder into Cryo's data folder before importing
-- [ ] Pick another CryoDB folder; report skipped items
+- [x] Pick another CryoDB folder from the welcome window; what was left out (history beyond the cap, history without a connection, unsupported databases, no keyring) summed up in one translated line
 - [x] Bridge source: CryoDB 0.6.0 = v0.5.0 + `packaging/bridge/cryodb-0.6.0.patch` (`prepare.sh`), installs Cryo next to CryoDB from `cryo.json`
 - [x] Bridge built and checked: the real CryoDB 0.5.0 and 0.4.0 AppImages verify a test-signed feed, install the bridge, the bridge installs Cryo next to CryoDB and opens it, Cryo imports and connects (local feeds, throwaway key, virtual display)
 - [x] Bridge on macOS: the released CryoDB 0.5.0 and 0.4.0 replace themselves with the bridge in /Applications, the bridge installs Cryo.app next to them (valid ad-hoc signature, no quarantine), Cryo imports and updates itself; no App Management denials in the system log

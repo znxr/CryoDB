@@ -1098,23 +1098,25 @@ impl Session {
 
     pub fn import_from_cryodb(
         &mut self,
+        source: Option<CryoDbSource>,
         cx: &mut Context<Self>,
     ) -> Task<Result<CryoDbImportReport, SessionError>> {
-        let Some(source) = Self::cryodb_source() else {
+        let Some(source) = source.or_else(Self::cryodb_source) else {
             return Task::ready(Err(SessionError::Unsupported(String::from(t(
                 "No CryoDB configuration was found on this computer.",
             )))));
         };
         let storage = self.storage.clone();
+        let source_dir = source.path().to_path_buf();
         let import = cx.background_spawn(async move {
             let backup = storage.backup_cryodb(&source);
             let snapshot = storage.read_cryodb(&source);
             let mut report = storage.import_cryodb(&snapshot)?;
             match backup {
                 Ok(path) => report.backup = Some(path),
-                Err(error) => report
-                    .issues
-                    .push(format!("A copy of CryoDB's folder could not be kept: {error}")),
+                Err(error) => report.issues.push(format!(
+                    "A copy of CryoDB's folder could not be kept: {error}"
+                )),
             }
             Ok::<_, storage::StorageError>(report)
         });
@@ -1132,8 +1134,11 @@ impl Session {
                     None,
                     ConsoleLevel::Info,
                     format!(
-                        "Imported from CryoDB: {} connections, {} saved queries, {} history entries",
-                        report.connections_added, report.saved_queries_added, report.history_added
+                        "Imported from CryoDB at {}: {} connections, {} saved queries, {} history entries",
+                        source_dir.display(),
+                        report.connections_added,
+                        report.saved_queries_added,
+                        report.history_added
                     ),
                     None,
                     cx,
@@ -1149,6 +1154,31 @@ impl Session {
                 }
                 for issue in &report.issues {
                     this.log(None, ConsoleLevel::Warning, issue.clone(), None, cx);
+                }
+                if report.history_beyond_cap > 0 {
+                    this.log(
+                        None,
+                        ConsoleLevel::Warning,
+                        format!(
+                            "Left out {} older CryoDB history entries; Cryo imports the latest {}",
+                            report.history_beyond_cap,
+                            storage::DEFAULT_HISTORY_CAP
+                        ),
+                        None,
+                        cx,
+                    );
+                }
+                if report.history_unmatched > 0 {
+                    this.log(
+                        None,
+                        ConsoleLevel::Warning,
+                        format!(
+                            "Left out {} CryoDB history entries whose connection is not in CryoDB's favorites",
+                            report.history_unmatched
+                        ),
+                        None,
+                        cx,
+                    );
                 }
             })
             .map_err(|_| SessionError::Closed)?;

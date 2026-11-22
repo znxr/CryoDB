@@ -17,6 +17,7 @@ const IMPORTS_VERSION: u32 = 1;
 pub const CRYODB_FOLDER: &str = "Imported from CryoDB";
 const BACKUP_DIR: &str = "cryodb-backup";
 const BACKUP_DEPTH: usize = 4;
+const BACKUP_LIMIT: u64 = 256 * 1024 * 1024;
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -33,6 +34,10 @@ pub struct CryoDbImportReport {
     pub saved_queries_added: usize,
     pub ai_providers_added: usize,
     pub history_added: usize,
+    pub history_beyond_cap: usize,
+    pub history_unmatched: usize,
+    pub unsupported_connections: usize,
+    pub keyring_unavailable: bool,
     pub backup: Option<PathBuf>,
     pub issues: Vec<String>,
 }
@@ -81,7 +86,7 @@ fn without_secrets(path: &Path, bytes: Vec<u8>) -> Option<Vec<u8>> {
     toml::to_string(&value).ok().map(String::into_bytes)
 }
 
-fn copy_tree(from: &Path, to: &Path, depth: usize) -> Result<(), StorageError> {
+fn copy_tree(from: &Path, to: &Path, depth: usize, budget: &mut u64) -> Result<(), StorageError> {
     private_dir(to).map_err(|error| StorageError::io(to, error))?;
     let entries = std::fs::read_dir(from).map_err(|error| StorageError::io(from, error))?;
     for entry in entries.flatten() {
@@ -90,9 +95,17 @@ fn copy_tree(from: &Path, to: &Path, depth: usize) -> Result<(), StorageError> {
         };
         let target = to.join(entry.file_name());
         if kind.is_dir() && depth > 0 {
-            copy_tree(&entry.path(), &target, depth - 1)?;
+            copy_tree(&entry.path(), &target, depth - 1, budget)?;
         } else if kind.is_file() {
-            let bytes = std::fs::read(entry.path()).map_err(|error| StorageError::io(entry.path(), error))?;
+            let size = entry.metadata().map(|meta| meta.len()).unwrap_or(u64::MAX);
+            *budget = budget.checked_sub(size).ok_or_else(|| {
+                StorageError::io(
+                    from,
+                    std::io::Error::other("the folder is larger than a CryoDB folder can be"),
+                )
+            })?;
+            let bytes = std::fs::read(entry.path())
+                .map_err(|error| StorageError::io(entry.path(), error))?;
             let Some(bytes) = without_secrets(&entry.path(), bytes) else {
                 continue;
             };
@@ -112,9 +125,16 @@ impl Storage {
         let mut attempt = 1;
         while target.exists() {
             attempt += 1;
-            target = self.dir().join(BACKUP_DIR).join(format!("{stamp}-{attempt}"));
+            target = self
+                .dir()
+                .join(BACKUP_DIR)
+                .join(format!("{stamp}-{attempt}"));
         }
-        copy_tree(source.path(), &target, BACKUP_DEPTH)?;
+        let mut budget = BACKUP_LIMIT;
+        if let Err(error) = copy_tree(source.path(), &target, BACKUP_DEPTH, &mut budget) {
+            let _ = std::fs::remove_dir_all(&target);
+            return Err(error);
+        }
         Ok(target)
     }
 
@@ -129,6 +149,7 @@ impl Storage {
         let now = now_unix();
         let mut report = CryoDbImportReport {
             issues: snapshot.issues.clone(),
+            unsupported_connections: snapshot.unsupported_connections,
             ..CryoDbImportReport::default()
         };
 
@@ -163,13 +184,19 @@ impl Storage {
 
         for (id, password) in fresh {
             match self.set_secret(&SecretKey::Connection(id), Some(password)) {
-                Ok(Some(SecretLocation::Session { reason })) => report.issues.push(format!(
-                    "password for connection {id} is only kept for this session: {reason}"
-                )),
+                Ok(Some(SecretLocation::Session { reason })) => {
+                    report.keyring_unavailable = true;
+                    report.issues.push(format!(
+                        "password for connection {id} is only kept for this session: {reason}"
+                    ));
+                }
                 Ok(_) => report.passwords_stored += 1,
-                Err(error) => report.issues.push(format!(
-                    "password for connection {id} was not stored: {error}"
-                )),
+                Err(error) => {
+                    report.keyring_unavailable = true;
+                    report.issues.push(format!(
+                        "password for connection {id} was not stored: {error}"
+                    ));
+                }
             }
         }
 
@@ -224,13 +251,17 @@ impl Storage {
         })?;
         for (provider, key) in keys {
             if let Err(error) = self.set_ai_api_key(provider, Some(key)) {
+                report.keyring_unavailable = true;
                 report
                     .issues
                     .push(format!("API key for {provider} was not stored: {error}"));
             }
         }
 
-        report.history_added = self.import_cryodb_history(snapshot, &label_ids, now)?;
+        let (added, unmatched) = self.import_cryodb_history(snapshot, &label_ids, now)?;
+        report.history_added = added;
+        report.history_beyond_cap = snapshot.history_beyond_cap;
+        report.history_unmatched = unmatched;
         Ok(report)
     }
 
@@ -239,15 +270,19 @@ impl Storage {
         snapshot: &CryoDbSnapshot,
         label_ids: &HashMap<String, u32>,
         now: i64,
-    ) -> Result<usize, StorageError> {
+    ) -> Result<(usize, usize), StorageError> {
         let markers = self
             .load_doc::<ImportMarkers>(IMPORTS_FILE, IMPORTS_VERSION, decode_serde)
             .value;
         let through = markers.cryodb_history_through;
-        let batch: Vec<NewHistoryEntry> = snapshot
+        let pending: Vec<_> = snapshot
             .history
             .iter()
             .filter(|entry| through.is_none_or(|through| entry.started_at > through))
+            .collect();
+        let pending_count = pending.len();
+        let batch: Vec<NewHistoryEntry> = pending
+            .into_iter()
             .filter_map(|entry| {
                 let connection_id = *label_ids.get(&entry.connection_label.to_lowercase())?;
                 Some(NewHistoryEntry {
@@ -262,6 +297,7 @@ impl Storage {
                 })
             })
             .collect();
+        let unmatched = pending_count - batch.len();
         let latest = snapshot
             .history
             .iter()
@@ -277,7 +313,7 @@ impl Storage {
                 cryodb_history_through: latest,
             },
         )?;
-        Ok(added)
+        Ok((added, unmatched))
     }
 }
 
@@ -354,6 +390,10 @@ mod tests {
             Some("sk-legacy")
         );
         assert_eq!(snapshot.history.len(), 3);
+        assert_eq!(snapshot.history_beyond_cap, 0);
+        let capped = crate::cryodb::read_snapshot(&source, storage.secret_backend(), 2);
+        assert_eq!(capped.history.len(), 2);
+        assert_eq!(capped.history_beyond_cap, 1);
         assert!(
             snapshot
                 .issues
@@ -375,6 +415,10 @@ mod tests {
         assert_eq!(report.saved_queries_added, 2);
         assert_eq!(report.ai_providers_added, 1);
         assert_eq!(report.history_added, 2);
+        assert_eq!(report.history_beyond_cap, 0);
+        assert_eq!(report.history_unmatched, 1);
+        assert_eq!(report.unsupported_connections, 1);
+        assert!(!report.keyring_unavailable);
 
         let book = storage.load_connections().value;
         let local = book
@@ -439,6 +483,24 @@ mod tests {
             std::fs::read_to_string(source.file("favorites.toml")).unwrap(),
             FAVORITES
         );
+    }
+
+    #[test]
+    fn backup_stops_at_its_size_budget() {
+        let dir = TempDir::new();
+        let source = fixture_source(dir.path());
+        let target = dir.path().join("copy");
+        let mut budget = 16;
+        assert!(copy_tree(source.path(), &target, BACKUP_DEPTH, &mut budget).is_err());
+        let mut budget = BACKUP_LIMIT;
+        copy_tree(
+            source.path(),
+            &dir.path().join("full"),
+            BACKUP_DEPTH,
+            &mut budget,
+        )
+        .unwrap();
+        assert!(budget < BACKUP_LIMIT);
     }
 
     #[test]

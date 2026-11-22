@@ -1922,5 +1922,16 @@
  "Check for updates": "Проверить обновления",
  "Updates": "Обновления",
  "Check for updates when Cryo starts": "Проверять обновления при запуске Cryo",
- "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}": "Импортировано из CryoDB. Подключения: {} · Сохранённые запросы: {} · История: {}"
+ "Imported from CryoDB. Connections: {} · Saved queries: {} · History: {}": "Импортировано из CryoDB. Подключения: {} · Сохранённые запросы: {} · История: {}",
+ "That folder has no CryoDB settings. Pick the folder that holds favorites.toml or settings.toml.": "В этой папке нет настроек CryoDB. Выберите папку с favorites.toml или settings.toml.",
+ "Pick the folder where CryoDB kept its settings. Nothing in CryoDB changes.": "Выберите папку, где CryoDB хранил настройки. В CryoDB ничего не изменится.",
+ "Import from another folder…": "Импорт из другой папки…",
+ "{} older history entries": "Старых записей истории: {}",
+ "{} history entries without a saved connection": "Записей истории без сохранённого подключения: {}",
+ "{} connections to databases Cryo does not support": "Подключений к неподдерживаемым базам данных: {}",
+ "Not imported: {}.": "Не импортировано: {}.",
+ "The system keyring is not available, so imported passwords are kept only until Cryo closes.": "Системное хранилище ключей недоступно, поэтому импортированные пароли хранятся только до закрытия Cryo.",
+ "1 older history entry": "Старых записей истории: 1",
+ "1 history entry without a saved connection": "Записей истории без сохранённого подключения: 1",
+ "1 connection to a database Cryo does not support": "Подключений к неподдерживаемым базам данных: 1"
 }

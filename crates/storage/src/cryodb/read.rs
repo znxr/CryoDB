@@ -120,6 +120,7 @@ fn read_connections(
     let mut merged: Vec<(LegacyConnection, ImportedConnection)> = Vec::new();
     let mut by_key: HashMap<String, usize> = HashMap::new();
     let mut skipped = 0;
+    let mut unsupported = std::collections::HashSet::new();
     for (value, origin) in origins {
         let Ok(legacy) = value.try_into::<LegacyConnection>() else {
             skipped += 1;
@@ -131,6 +132,9 @@ fn read_connections(
             continue;
         }
         let Some(connection) = convert::connection(&legacy) else {
+            if unsupported.insert(legacy.profile_label()) {
+                snapshot.unsupported_connections += 1;
+            }
             snapshot.issues.push(format!(
                 "skipped CryoDB connection \"{}\": unsupported driver \"{}\"",
                 legacy.profile_label(),
@@ -338,6 +342,7 @@ fn read_history(source: &CryoDbSource, limit: usize, snapshot: &mut CryoDbSnapsh
         }
         if tail.len() == limit {
             tail.pop_front();
+            snapshot.history_beyond_cap += 1;
         }
         tail.push_back(ImportedHistory {
             connection_label: record.connection,
