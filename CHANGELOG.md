@@ -48,7 +48,7 @@ the commit log.
 - `cryo context` prints a schema summary sized for an AI model, `cryo ask` asks Cryo AI for a query (and `--run` runs it), and `cryo guide` explains the tool to an AI agent.
 - `cryo mcp` lets AI agents such as Claude Code, Codex or Cursor use your Cryo connections over MCP without ever seeing a password.
 - `cryo shell`: an interactive SQL prompt with completion, highlighting, history and backslash commands.
-- `cryo tui`: a full-screen terminal interface with the connection list, a schema explorer, a query editor, result tabs and Cryo AI.
+- `cryo tui`: a full-screen terminal interface with the connection list, a schema explorer, a query editor, result tabs and Cryo AI. In a terminal large enough for it, it opens with the Cryo logo for a moment.
 - Queries run from the command line show up in the app's history.
 - Settings › About can install the `cryo` command for your terminal; the Windows installer offers to add it to PATH.
 - Cryo updates itself. It checks for a new version when it starts (you can turn that off in Settings › About), downloads it, checks its signature and checksum, and restarts into it. If the new version does not open its window, the previous one is put back.

@@ -1,6 +1,7 @@
 mod app;
 mod keys;
 mod render;
+mod splash;
 mod state;
 
 use std::{
@@ -19,6 +20,7 @@ use storage::Storage;
 use crate::{args::TargetArgs, error::CliError, output::Printer};
 
 const FRAME: Duration = Duration::from_millis(80);
+const SPLASH: Duration = Duration::from_millis(1200);
 
 fn restore() {
     let _ = disable_raw_mode();
@@ -65,6 +67,7 @@ pub fn run(target: &TargetArgs, storage: Storage, printer: &Printer) -> Result<(
 fn run_loop(app: &mut state::App) -> Result<(), CliError> {
     let mut terminal = Terminal::new(CrosstermBackend::new(io::stdout()))
         .map_err(|error| CliError::general(error.to_string()))?;
+    show_splash(&mut terminal)?;
     let mut last = Instant::now();
     while !app.quit {
         while let Ok(event) = app.rx.try_recv() {
@@ -83,6 +86,27 @@ fn run_loop(app: &mut state::App) -> Result<(), CliError> {
         if last.elapsed() >= FRAME {
             app.tick = app.tick.wrapping_add(1);
             last = Instant::now();
+        }
+    }
+    Ok(())
+}
+
+fn show_splash(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) -> Result<(), CliError> {
+    let failed = |error: io::Error| CliError::general(error.to_string());
+    let size = terminal.size().map_err(failed)?;
+    let Some(art) = splash::art_for(size.width, size.height) else {
+        return Ok(());
+    };
+    terminal
+        .draw(|frame| splash::draw(frame, &art))
+        .map_err(failed)?;
+    let until = Instant::now() + SPLASH;
+    while let Some(left) = until.checked_duration_since(Instant::now()) {
+        if event::poll(left).map_err(failed)?
+            && let TermEvent::Key(key) = event::read().map_err(failed)?
+            && key.kind != KeyEventKind::Release
+        {
+            break;
         }
     }
     Ok(())
