@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use actions::workspace::OpenAiSettings;
-use gpui::{Action, img};
+use gpui::Action;
 use session::Session;
 use settings::{AiStore, Settings};
 use ui::{EmptyState, prelude::*};
@@ -263,11 +263,7 @@ impl AssistantPanel {
                     .pt_8()
                     .pb(self.composer_height.get() + px(16.))
                     .gap_4()
-                    .child(img("images/logo.png").size(rems_from_px(if zoomed {
-                        72.
-                    } else {
-                        60.
-                    })))
+                    .child(ui::logo(if zoomed { 72 } else { 60 }))
                     .child(
                         v_flex()
                             .items_center()

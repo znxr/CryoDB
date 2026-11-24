@@ -577,9 +577,5 @@ impl Workspace {
 }
 
 fn img_logo() -> impl IntoElement {
-    gpui::img("images/logo.png")
-        .size(rems_from_px(56.))
-        .mb_2()
-        .rounded_lg()
-        .opacity(0.9)
+    ui::logo(56).mb_2().rounded_lg().opacity(0.9)
 }

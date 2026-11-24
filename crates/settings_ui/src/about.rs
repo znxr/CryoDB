@@ -1,5 +1,5 @@
 use engine::command_line::{self, CommandState};
-use gpui::{ClipboardItem, img};
+use gpui::ClipboardItem;
 use settings::Settings;
 use ui::{KeyValueRow, Switch, Tag, prelude::*};
 
@@ -236,7 +236,7 @@ pub(crate) fn render(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div
 
     let identity = h_flex()
         .gap_4()
-        .child(img("images/logo.png").size(rems_from_px(64.)).flex_none())
+        .child(ui::logo(64).flex_none())
         .child(
             v_flex()
                 .flex_1()

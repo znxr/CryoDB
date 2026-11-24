@@ -1,7 +1,7 @@
 use actions::workspace::{NewConnection, OpenDemo};
 use domain::NotificationLevel;
 use gpui::{
-    DismissEvent, EventEmitter, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, Task, img,
+    DismissEvent, EventEmitter, FocusHandle, Focusable, KeyDownEvent, PathPromptOptions, Task,
 };
 use session::Session;
 use session::storage::CryoDbSource;
@@ -161,7 +161,7 @@ impl Welcome {
                 .items_center()
                 .gap_3()
                 .py_6()
-                .child(img("images/logo.png").size(rems_from_px(84.)))
+                .child(ui::logo(84))
                 .child(Label::new(t("Welcome to Cryo")).size(LabelSize::Large).medium())
                 .child(
                     div()
@@ -523,7 +523,7 @@ impl Render for WhatsNew {
                     .pt_5()
                     .pb_3()
                     .gap_3()
-                    .child(img("images/logo.png").size(rems_from_px(36.)))
+                    .child(ui::logo(36))
                     .child(
                         v_flex()
                             .child(

@@ -2,7 +2,7 @@ use actions::{
     assistant::ToggleAssistant,
     workspace::{OpenSettings, ToggleCommandPalette, ToggleLeftDock},
 };
-use gpui::{Action, Decorations, MouseButton, WindowControlArea, img};
+use gpui::{Action, Decorations, MouseButton, WindowControlArea};
 use settings::Settings;
 use ui::prelude::*;
 
@@ -16,12 +16,7 @@ impl Workspace {
     fn render_brand(&self) -> impl IntoElement + use<> {
         h_flex()
             .gap_2()
-            .child(
-                img("images/logo.png")
-                    .size(rems_from_px(22.))
-                    .flex_none()
-                    .rounded_md(),
-            )
+            .child(ui::logo(22).flex_none().rounded_md())
             .child(Label::new(t("Cryo")).semibold())
     }
 
