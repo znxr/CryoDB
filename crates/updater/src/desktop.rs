@@ -50,42 +50,81 @@ fn entry(appimage: &Path) -> String {
     )
 }
 
-pub fn integrate(appimage: &Path, icon: &[u8]) -> std::io::Result<bool> {
+pub fn integrate(appimage: &Path, icons: &[(u32, &[u8])]) -> std::io::Result<bool> {
     let Some(data) = data_home() else {
         return Ok(false);
     };
     if !crate::trust::trusted(appimage) {
         return Ok(false);
     }
-    integrate_into(&data, appimage, icon)
+    integrate_into(&data, appimage, icons)
 }
 
-fn integrate_into(data: &Path, appimage: &Path, icon: &[u8]) -> std::io::Result<bool> {
+fn exec_target(text: &str) -> Option<String> {
+    let value = text
+        .lines()
+        .find_map(|line| line.strip_prefix("Exec="))?
+        .trim_start();
+    if let Some(rest) = value.strip_prefix('"') {
+        let mut out = String::new();
+        let mut chars = rest.chars();
+        while let Some(ch) = chars.next() {
+            match ch {
+                '"' => return Some(out),
+                '\\' => out.push(chars.next()?),
+                _ => out.push(ch),
+            }
+        }
+        None
+    } else {
+        value.split_whitespace().next().map(str::to_owned)
+    }
+}
+
+fn owned(text: &str, appimage: &Path) -> bool {
+    text.contains(MARKER)
+        || (text.lines().any(|line| line == format!("Icon={APP_ID}"))
+            && exec_target(text).as_deref() == Some(&*appimage.to_string_lossy()))
+}
+
+fn replace(path: &Path, bytes: &[u8]) -> std::io::Result<bool> {
+    if std::fs::read(path).ok().as_deref() == Some(bytes) {
+        return Ok(false);
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut staged = path.as_os_str().to_owned();
+    staged.push(".new");
+    std::fs::write(&staged, bytes)?;
+    std::fs::rename(&staged, path)?;
+    Ok(true)
+}
+
+fn integrate_into(data: &Path, appimage: &Path, icons: &[(u32, &[u8])]) -> std::io::Result<bool> {
     let desktop = data.join("applications").join(format!("{APP_ID}.desktop"));
     let wanted = entry(appimage);
     let current = std::fs::read_to_string(&desktop).ok();
-    if current.as_deref().is_some_and(|text| !text.contains(MARKER)) {
+    if current
+        .as_deref()
+        .is_some_and(|text| !owned(text, appimage))
+    {
         return Ok(false);
     }
-    let icon_path = data
-        .join("icons/hicolor/256x256/apps")
-        .join(format!("{APP_ID}.png"));
-    let mut changed = false;
-    if std::fs::read(&icon_path).ok().as_deref() != Some(icon) {
-        std::fs::create_dir_all(icon_path.parent().unwrap_or(data))?;
-        let staged = icon_path.with_extension("png.new");
-        std::fs::write(&staged, icon)?;
-        std::fs::rename(&staged, &icon_path)?;
-        changed = true;
+    let theme = data.join("icons/hicolor");
+    let mut icons_changed = false;
+    for (size, bytes) in icons {
+        let path = theme
+            .join(format!("{size}x{size}/apps"))
+            .join(format!("{APP_ID}.png"));
+        icons_changed |= replace(&path, bytes)?;
     }
-    if current.as_deref() == Some(wanted.as_str()) {
-        return Ok(changed);
+    if icons_changed && let Ok(dir) = std::fs::File::open(&theme) {
+        let _ = dir.set_modified(std::time::SystemTime::now());
     }
-    std::fs::create_dir_all(desktop.parent().unwrap_or(data))?;
-    let staged = desktop.with_extension("desktop.new");
-    std::fs::write(&staged, wanted)?;
-    std::fs::rename(&staged, &desktop)?;
-    Ok(true)
+    let entry_changed =
+        current.as_deref() != Some(wanted.as_str()) && replace(&desktop, wanted.as_bytes())?;
+    Ok(icons_changed || entry_changed)
 }
 
 #[cfg(test)]
@@ -110,10 +149,15 @@ mod tests {
     #[test]
     fn writes_the_entry_once_and_follows_a_moved_appimage() {
         let data = scratch("moved");
-        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"png").unwrap());
-        assert!(!integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"png").unwrap());
-        assert!(integrate_into(&data, Path::new("/other/Cryo.AppImage"), b"png").unwrap());
-        let text = std::fs::read_to_string(data.join("applications/dev.cryo.Cryo.desktop")).unwrap();
+        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), &[(256, b"png")]).unwrap());
+        assert!(
+            !integrate_into(&data, Path::new("/apps/Cryo.AppImage"), &[(256, b"png")]).unwrap()
+        );
+        assert!(
+            integrate_into(&data, Path::new("/other/Cryo.AppImage"), &[(256, b"png")]).unwrap()
+        );
+        let text =
+            std::fs::read_to_string(data.join("applications/dev.cryo.Cryo.desktop")).unwrap();
         assert!(text.contains("Exec=\"/other/Cryo.AppImage\" %U"));
         assert_eq!(
             std::fs::read(data.join("icons/hicolor/256x256/apps/dev.cryo.Cryo.png")).unwrap(),
@@ -125,13 +169,15 @@ mod tests {
     #[test]
     fn a_new_icon_replaces_the_old_one() {
         let data = scratch("icon");
-        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"old").unwrap());
-        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"new").unwrap());
+        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), &[(256, b"old")]).unwrap());
+        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), &[(256, b"new")]).unwrap());
         assert_eq!(
             std::fs::read(data.join("icons/hicolor/256x256/apps/dev.cryo.Cryo.png")).unwrap(),
             b"new"
         );
-        assert!(!integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"new").unwrap());
+        assert!(
+            !integrate_into(&data, Path::new("/apps/Cryo.AppImage"), &[(256, b"new")]).unwrap()
+        );
         std::fs::remove_dir_all(&data).unwrap();
     }
 
@@ -141,11 +187,58 @@ mod tests {
         let desktop = data.join("applications/dev.cryo.Cryo.desktop");
         std::fs::create_dir_all(desktop.parent().unwrap()).unwrap();
         std::fs::write(&desktop, "[Desktop Entry]\nExec=cryo\n").unwrap();
-        assert!(!integrate_into(&data, Path::new("/apps/Cryo.AppImage"), b"png").unwrap());
+        assert!(
+            !integrate_into(&data, Path::new("/apps/Cryo.AppImage"), &[(256, b"png")]).unwrap()
+        );
         assert_eq!(
             std::fs::read_to_string(&desktop).unwrap(),
             "[Desktop Entry]\nExec=cryo\n"
         );
         std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn every_icon_size_is_written() {
+        let data = scratch("sizes");
+        let icons: [(u32, &[u8]); 2] = [(16, b"small"), (256, b"big")];
+        assert!(integrate_into(&data, Path::new("/apps/Cryo.AppImage"), &icons).unwrap());
+        assert_eq!(
+            std::fs::read(data.join("icons/hicolor/16x16/apps/dev.cryo.Cryo.png")).unwrap(),
+            b"small"
+        );
+        assert_eq!(
+            std::fs::read(data.join("icons/hicolor/256x256/apps/dev.cryo.Cryo.png")).unwrap(),
+            b"big"
+        );
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn an_entry_from_an_older_cryo_for_the_same_appimage_is_taken_over() {
+        let data = scratch("legacy");
+        let desktop = data.join("applications/dev.cryo.Cryo.desktop");
+        std::fs::create_dir_all(desktop.parent().unwrap()).unwrap();
+        std::fs::write(
+            &desktop,
+            "[Desktop Entry]\nName=Cryo\nExec=/apps/Cryo %U\nIcon=dev.cryo.Cryo\n",
+        )
+        .unwrap();
+        assert!(!integrate_into(&data, Path::new("/elsewhere/Cryo"), &[(256, b"png")]).unwrap());
+        assert!(integrate_into(&data, Path::new("/apps/Cryo"), &[(256, b"png")]).unwrap());
+        assert!(std::fs::read_to_string(&desktop).unwrap().contains(MARKER));
+        std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn exec_targets_are_read_quoted_or_bare() {
+        assert_eq!(
+            exec_target("Exec=\"/a b/it\\$x\" %U\n").as_deref(),
+            Some("/a b/it$x")
+        );
+        assert_eq!(
+            exec_target("Exec=/apps/Cryo %U").as_deref(),
+            Some("/apps/Cryo")
+        );
+        assert_eq!(exec_target("Name=Cryo"), None);
     }
 }

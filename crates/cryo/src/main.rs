@@ -29,8 +29,7 @@ fn main() {
         && let Some(appimage) = updater::install::appimage()
     {
         std::thread::spawn(move || {
-            let icon = include_bytes!("../../../assets/linux/dev.cryo.Cryo.png");
-            if let Err(error) = updater::desktop::integrate(&appimage, icon) {
+            if let Err(error) = updater::desktop::integrate(&appimage, &linux_icons()) {
                 eprintln!("cryo: could not add Cryo to the applications menu: {error}");
             }
         });
@@ -85,4 +84,32 @@ fn main() {
         window::open_main_window(connection, ready, cx);
         cx.activate(true);
     });
+}
+
+fn linux_icons() -> [(u32, &'static [u8]); 8] {
+    macro_rules! icon {
+        ($size:literal) => {
+            (
+                $size,
+                include_bytes!(concat!(
+                    "../../../assets/linux/hicolor/",
+                    stringify!($size),
+                    "x",
+                    stringify!($size),
+                    "/apps/dev.cryo.Cryo.png"
+                ))
+                .as_slice(),
+            )
+        };
+    }
+    [
+        icon!(16),
+        icon!(24),
+        icon!(32),
+        icon!(48),
+        icon!(64),
+        icon!(128),
+        icon!(256),
+        icon!(512),
+    ]
 }
