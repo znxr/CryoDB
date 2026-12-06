@@ -27,7 +27,8 @@ mod tests {
         for size in LOGO_SIZES {
             for appearance in [Appearance::Dark, Appearance::Light] {
                 let path = root.join(logo_path(size, appearance));
-                let bytes = std::fs::read(&path).unwrap_or_else(|_| panic!("missing {}", path.display()));
+                let bytes =
+                    std::fs::read(&path).unwrap_or_else(|_| panic!("missing {}", path.display()));
                 let width = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
                 assert_eq!(width, size * 2, "{} is not drawn at 2x", path.display());
             }
