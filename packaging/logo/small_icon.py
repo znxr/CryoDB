@@ -3,18 +3,28 @@ import sys
 from PIL import Image, ImageFilter
 
 from small_master import DATABASE, SHEETS, crop, downscale
+from tonal import STRONG, tonal_sheets
 
 
-def simplified(size, strength=1.0):
+def simplified(size, strength=1.0, light=False):
     sheets = Image.open(SHEETS).convert("RGBA")
     width = int(round(1024 / size * strength)) | 1
     if width >= 3:
         rgb = sheets.convert("RGB").filter(ImageFilter.MaxFilter(width)).filter(ImageFilter.MinFilter(width))
-        smooth = Image.merge("RGBA", (*rgb.split(), sheets.getchannel("A")))
-    else:
-        smooth = sheets
+        sheets = Image.merge("RGBA", (*rgb.split(), sheets.getchannel("A")))
+    if light:
+        sheets = tonal_sheets(sheets, STRONG)
     out = Image.open(DATABASE).convert("RGBA")
-    out.alpha_composite(smooth)
+    out.alpha_composite(sheets)
+    return crop(out)
+
+
+def original(light=False):
+    sheets = Image.open(SHEETS).convert("RGBA")
+    if light:
+        sheets = tonal_sheets(sheets)
+    out = Image.open(DATABASE).convert("RGBA")
+    out.alpha_composite(sheets)
     return crop(out)
 
 

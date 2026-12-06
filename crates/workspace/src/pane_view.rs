@@ -538,7 +538,7 @@ impl Workspace {
                 v_flex()
                     .items_center()
                     .gap_1()
-                    .child(img_logo())
+                    .child(img_logo(cx))
                     .child(
                         Label::new(t("No open tabs"))
                             .size(LabelSize::Large)
@@ -576,6 +576,6 @@ impl Workspace {
     }
 }
 
-fn img_logo() -> impl IntoElement {
-    ui::logo(56).mb_2().rounded_lg().opacity(0.9)
+fn img_logo(cx: &App) -> impl IntoElement {
+    ui::logo(56, cx).mb_2().rounded_lg().opacity(0.9)
 }

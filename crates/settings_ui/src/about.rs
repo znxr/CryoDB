@@ -236,7 +236,7 @@ pub(crate) fn render(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div
 
     let identity = h_flex()
         .gap_4()
-        .child(ui::logo(64).flex_none())
+        .child(ui::logo(64, cx).flex_none())
         .child(
             v_flex()
                 .flex_1()

@@ -161,7 +161,7 @@ impl Welcome {
                 .items_center()
                 .gap_3()
                 .py_6()
-                .child(ui::logo(84))
+                .child(ui::logo(84, cx))
                 .child(Label::new(t("Welcome to Cryo")).size(LabelSize::Large).medium())
                 .child(
                     div()
@@ -523,7 +523,7 @@ impl Render for WhatsNew {
                     .pt_5()
                     .pb_3()
                     .gap_3()
-                    .child(ui::logo(36))
+                    .child(ui::logo(36, cx))
                     .child(
                         v_flex()
                             .child(

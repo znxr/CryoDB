@@ -13,10 +13,10 @@ use crate::{
 };
 
 impl Workspace {
-    fn render_brand(&self) -> impl IntoElement + use<> {
+    fn render_brand(&self, cx: &App) -> impl IntoElement + use<> {
         h_flex()
             .gap_2()
-            .child(ui::logo(22).flex_none().rounded_md())
+            .child(ui::logo(22, cx).flex_none().rounded_md())
             .child(Label::new(t("Cryo")).semibold())
     }
 
@@ -197,7 +197,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .gap_3()
-                    .child(self.render_brand()),
+                    .child(self.render_brand(cx)),
             )
             .child(self.render_search(gated, cx))
             .child(
