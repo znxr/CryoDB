@@ -110,13 +110,21 @@ jobs:
         working-directory: ../bridge-src
         run: packaging/macos/build.sh "${{ matrix.target }}" "$BRIDGE_VERSION" arm64
 
+      - name: Collect the bridge artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bridge-dist
+          cp ../bridge-src/dist/cryodb-* bridge-dist/
+          ls -l bridge-dist
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bridge-${{ matrix.label }}
           path: |
-            ${{ github.workspace }}/../bridge-src/dist/cryodb-linux-x64.AppImage
-            ${{ github.workspace }}/../bridge-src/dist/cryodb-windows-x64.zip
-            ${{ github.workspace }}/../bridge-src/dist/cryodb-macos-arm64.tar.gz
+            bridge-dist/cryodb-linux-x64.AppImage
+            bridge-dist/cryodb-windows-x64.zip
+            bridge-dist/cryodb-macos-arm64.tar.gz
           if-no-files-found: error
           retention-days: 3
 
