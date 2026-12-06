@@ -1,4 +1,5 @@
 use domain::Value;
+use engine::sql_text::redact_secrets;
 use serde_json::json;
 use storage::{HistoryFilter, HistoryStatus, Storage};
 
@@ -67,6 +68,24 @@ pub fn run(
             },
         );
     }
+    let entries: Vec<_> = entries
+        .into_iter()
+        .map(|mut entry| {
+            entry.statement = redact_secrets(&entry.statement);
+            entry.error = entry.error.as_deref().map(redact_secrets);
+            entry
+        })
+        .filter(|entry| {
+            filter.text.as_deref().is_none_or(|text| {
+                let needle = text.trim().to_lowercase();
+                entry.statement.to_lowercase().contains(&needle)
+                    || entry
+                        .error
+                        .as_deref()
+                        .is_some_and(|error| error.to_lowercase().contains(&needle))
+            })
+        })
+        .collect();
     let connection_name = |id: u32| {
         connections
             .iter()

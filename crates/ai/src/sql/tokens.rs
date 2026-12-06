@@ -38,6 +38,27 @@ fn is_identifier_char(ch: char) -> bool {
 }
 
 pub(crate) fn tokenize(input: &str) -> Vec<Token> {
+    scan(input, false)
+}
+
+pub(crate) fn tokenize_mysql(input: &str) -> Vec<Token> {
+    scan(input, true)
+}
+
+fn starts_line_comment(chars: &[char], index: usize, mysql: bool) -> bool {
+    match chars[index] {
+        '#' => mysql,
+        '-' if chars.get(index + 1) == Some(&'-') => {
+            !mysql
+                || chars
+                    .get(index + 2)
+                    .is_none_or(|after| after.is_whitespace() || after.is_control())
+        }
+        _ => false,
+    }
+}
+
+fn scan(input: &str, mysql: bool) -> Vec<Token> {
     let chars = input.chars().collect::<Vec<_>>();
     let mut tokens = Vec::new();
     let mut index = 0usize;
@@ -46,7 +67,7 @@ pub(crate) fn tokenize(input: &str) -> Vec<Token> {
         let next = chars.get(index + 1).copied();
         if ch.is_whitespace() {
             index += 1;
-        } else if ch == '-' && next == Some('-') {
+        } else if starts_line_comment(&chars, index, mysql) {
             while index < chars.len() && chars[index] != '\n' {
                 index += 1;
             }
@@ -58,8 +79,8 @@ pub(crate) fn tokenize(input: &str) -> Vec<Token> {
                 index += 1;
             }
             index = (index + 2).min(chars.len());
-        } else if ch == '\'' {
-            index = skip_string(&chars, index + 1);
+        } else if ch == '\'' || (mysql && ch == '"') {
+            index = skip_string(&chars, index + 1, ch);
             tokens.push(Token::Literal);
         } else if ch == '$'
             && let Some(end) = dollar_quote_end(&chars, index)
@@ -93,12 +114,12 @@ pub(crate) fn tokenize(input: &str) -> Vec<Token> {
     tokens
 }
 
-fn skip_string(chars: &[char], mut index: usize) -> usize {
+fn skip_string(chars: &[char], mut index: usize, quote: char) -> usize {
     while index < chars.len() {
         match chars[index] {
             '\\' => index += 2,
-            '\'' if chars.get(index + 1) == Some(&'\'') => index += 2,
-            '\'' => return index + 1,
+            ch if ch == quote && chars.get(index + 1) == Some(&quote) => index += 2,
+            ch if ch == quote => return index + 1,
             _ => index += 1,
         }
     }

@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use super::tokens::{Token, statements, tokenize};
+use super::tokens::{Token, statements, tokenize, tokenize_mysql};
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -79,10 +79,21 @@ const MUTATING_PRAGMAS: [&str; 5] = [
 ];
 
 pub fn classify_sql(sql: &str) -> SqlClassification {
-    let tokens = tokenize(sql);
+    let plain = classify_tokens(&tokenize(sql));
+    if !sql.contains(['#', '-', '"']) {
+        return plain;
+    }
+    let mysql = classify_tokens(&tokenize_mysql(sql));
+    SqlClassification {
+        kind: plain.kind.max(mysql.kind),
+        statements: plain.statements.max(mysql.statements),
+    }
+}
+
+fn classify_tokens(tokens: &[Token]) -> SqlClassification {
     let mut kind = StatementKind::Read;
     let mut count = 0usize;
-    for statement in statements(&tokens) {
+    for statement in statements(tokens) {
         count += 1;
         kind = kind.max(classify_statement(statement));
     }
@@ -335,6 +346,9 @@ mod tests {
             "SELECT U&\"dbl\\0069nk_exec\"('dbname=x', 'DELETE FROM t')",
             "SELECT u&'\\0041'",
             "SELECT '\\'; ATTACH DATABASE '/tmp/other.db' AS o; --'",
+            "SELECT * FROM users #'\nINTO #\nOUTFILE '/var/lib/mysql-files/x' -- '",
+            "SELECT 1 --1 INTO OUTFILE '/tmp/x'",
+            "SELECT \"a\\\"\" INTO OUTFILE '/tmp/x' -- \"",
         ] {
             assert!(!is_read_only_sql(sql), "{sql}");
         }

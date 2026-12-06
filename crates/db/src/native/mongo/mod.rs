@@ -111,6 +111,11 @@ pub(crate) fn connection_uri(params: &ConnectParams) -> Result<String, DbError> 
             query.push(String::from("tlsAllowInvalidCertificates=true"));
         }
         SslMode::VerifyCa => {
+            if params.ssl_ca.is_none() {
+                return Err(DbError::InvalidConfig(String::from(
+                    "verify-ca needs a CA certificate file. Use verify-full to trust the public certificate authorities instead.",
+                )));
+            }
             query.push(String::from("tls=true"));
             query.push(String::from("tlsAllowInvalidHostnames=true"));
         }
@@ -1270,6 +1275,23 @@ mod tests {
         assert_eq!(
             connection_uri(&params).expect("uri"),
             "mongodb://mongo.internal:27017/?tls=true&tlsCertificateKeyFile=%2Fcerts%2Fclient.pem&authMechanism=MONGODB-X509&authSource=%24external"
+        );
+    }
+
+    #[test]
+    fn verify_ca_needs_a_ca_file() {
+        let mut params = ConnectParams::new(DriverKind::MongoDb);
+        params.host = String::from("mongo.internal");
+        params.application_name = None;
+        params.ssl_mode = SslMode::VerifyCa;
+        assert!(matches!(
+            connection_uri(&params),
+            Err(DbError::InvalidConfig(_))
+        ));
+        params.ssl_ca = Some(std::path::PathBuf::from("/certs/ca.pem"));
+        assert_eq!(
+            connection_uri(&params).expect("uri"),
+            "mongodb://mongo.internal:27017/?tls=true&tlsAllowInvalidHostnames=true&tlsCAFile=%2Fcerts%2Fca.pem"
         );
     }
 

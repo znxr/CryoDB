@@ -373,18 +373,14 @@ fn glued_lowercase(tokens: &[SqlToken]) -> String {
 }
 
 pub(crate) fn clickhouse_reaches_outside(sql: &str) -> bool {
-    const CALLS: [&str; 22] = [
-        "file",
+    const CALLS: [&str; 21] = [
         "url",
+        "urlcluster",
         "remote",
         "remotesecure",
         "cluster",
         "clusterallreplicas",
-        "s3",
-        "s3cluster",
         "gcs",
-        "hdfs",
-        "azureblobstorage",
         "mysql",
         "postgresql",
         "mongodb",
@@ -393,9 +389,23 @@ pub(crate) fn clickhouse_reaches_outside(sql: &str) -> bool {
         "jdbc",
         "odbc",
         "executable",
-        "deltalake",
+        "arrowflight",
+        "ytsaurus",
+        "bigquery",
+        "elasticsearch",
+        "oss",
+        "cosn",
+    ];
+    const FAMILIES: [&str; 9] = [
+        "file",
+        "s3",
+        "hdfs",
+        "azure",
         "iceberg",
+        "deltalake",
         "hudi",
+        "paimon",
+        "hive",
     ];
     let tokens = sql_tokens(&sql.replace('`', "\""));
     let lower = glued_lowercase(&tokens);
@@ -408,7 +418,9 @@ pub(crate) fn clickhouse_reaches_outside(sql: &str) -> bool {
             SqlToken::Double(name) => name.to_ascii_lowercase(),
             _ => return false,
         };
-        pair[1] == SqlToken::Punct('(') && CALLS.contains(&name.as_str())
+        pair[1] == SqlToken::Punct('(')
+            && (CALLS.contains(&name.as_str())
+                || FAMILIES.iter().any(|family| name.starts_with(family)))
     })
 }
 
@@ -1494,6 +1506,21 @@ mod tests {
         ));
         assert!(!clickhouse_reaches_outside(
             "SELECT domain(page_url) FROM hits"
+        ));
+        for sql in [
+            "SELECT * FROM urlCluster('default', 'http://x/', CSV)",
+            "SELECT * FROM fileCluster('default', '/etc/passwd')",
+            "SELECT * FROM icebergS3('http://x/t/', NOSIGN)",
+            "SELECT * FROM deltaLakeAzure('http://x/', 'c', 'p')",
+            "SELECT * FROM hdfsCluster('c', 'hdfs://x/f', 'TSV')",
+            "SELECT * FROM azureBlobStorageCluster('c', 'http://x', 'b', 'p')",
+            "SELECT * FROM paimonS3('http://x/')",
+            "SELECT * FROM arrowFlight('x:9000', 'd')",
+        ] {
+            assert!(clickhouse_reaches_outside(sql), "{sql}");
+        }
+        assert!(!clickhouse_reaches_outside(
+            "SELECT URLHierarchy(page) FROM hits"
         ));
     }
 }

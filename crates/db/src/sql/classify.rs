@@ -105,14 +105,73 @@ fn without_comments(query: &str) -> String {
     }
 }
 
+fn without_mysql_comments(query: &str) -> String {
+    let chars: Vec<char> = query.chars().collect();
+    let mut out = String::with_capacity(query.len());
+    let mut index = 0;
+    while index < chars.len() {
+        let ch = chars[index];
+        let next = chars.get(index + 1).copied();
+        let dash_comment = ch == '-'
+            && next == Some('-')
+            && chars
+                .get(index + 2)
+                .is_none_or(|after| after.is_whitespace() || after.is_control());
+        if ch == '#' || dash_comment {
+            while index < chars.len() && chars[index] != '\n' {
+                index += 1;
+            }
+            out.push(' ');
+        } else if ch == '/' && next == Some('*') {
+            index += 2;
+            while index < chars.len()
+                && !(chars[index] == '*' && chars.get(index + 1) == Some(&'/'))
+            {
+                index += 1;
+            }
+            index = (index + 2).min(chars.len());
+            out.push(' ');
+        } else if matches!(ch, '\'' | '"' | '`') {
+            out.push(ch);
+            index += 1;
+            while index < chars.len() {
+                let inner = chars[index];
+                out.push(inner);
+                index += 1;
+                if inner == '\\' && ch != '`' {
+                    if let Some(&escaped) = chars.get(index) {
+                        out.push(escaped);
+                        index += 1;
+                    }
+                } else if inner == ch {
+                    if chars.get(index) == Some(&ch) {
+                        out.push(ch);
+                        index += 1;
+                    } else {
+                        break;
+                    }
+                }
+            }
+        } else {
+            out.push(ch);
+            index += 1;
+        }
+    }
+    out
+}
+
 pub fn read_only_blocked_term(query: &str) -> Option<&'static str> {
     let normalized = normalized_words(query);
-    let stripped = normalized_words(&without_comments(query));
-    let glued: String = stripped.split(' ').collect();
+    let readings = [
+        normalized_words(&without_comments(query)),
+        normalized_words(&without_mysql_comments(query)),
+    ];
     BLOCKED_TERMS.iter().copied().find(|term| {
         normalized.contains(term)
-            || stripped.contains(term)
-            || glued.contains(&term.replace(' ', ""))
+            || readings.iter().any(|stripped| {
+                let glued: String = stripped.split(' ').collect();
+                stripped.contains(term) || glued.contains(&term.replace(' ', ""))
+            })
     })
 }
 
@@ -250,6 +309,9 @@ mod tests {
         for query in [
             "SELECT 'x' INTO/**/OUTFILE '/tmp/x'",
             "SELECT 'x' INTO -- note\n OUTFILE '/tmp/x'",
+            "SELECT * FROM users #'\nINTO #\nOUTFILE '/var/lib/mysql-files/x' -- '",
+            "SELECT 1 --1 INTO #\nOUTFILE '/tmp/x'",
+            "SELECT \"a\\\"#\" INTO #\nDUMPFILE '/tmp/x'",
             "SELECT pg_read_file('/etc/passwd')",
             "SELECT pg_ls_dir('.')",
             "SELECT db/**/link('a', 'b')",

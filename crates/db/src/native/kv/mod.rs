@@ -286,6 +286,11 @@ fn build_client(
     db: i64,
     authenticate: bool,
 ) -> Result<redis::Client, DbError> {
+    if params.ssl_mode == SslMode::VerifyCa && params.ssl_ca.is_none() {
+        return Err(DbError::InvalidConfig(String::from(
+            "verify-ca needs a CA certificate file. Use verify-full to trust the public certificate authorities instead.",
+        )));
+    }
     let addr = match params.ssl_mode {
         SslMode::Disable | SslMode::Prefer => ConnectionAddr::Tcp(host, port),
         mode => ConnectionAddr::TcpTls {
@@ -1478,6 +1483,17 @@ impl Driver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn verify_ca_without_a_ca_file_is_refused() {
+        let mut params = ConnectParams::new(DriverKind::Redis);
+        params.host = String::from("cache.internal");
+        params.ssl_mode = SslMode::VerifyCa;
+        let refused = build_client(&params, String::from("cache.internal"), 6379, 0, false);
+        assert!(matches!(refused, Err(DbError::InvalidConfig(_))));
+        params.ssl_mode = SslMode::VerifyFull;
+        assert!(build_client(&params, String::from("cache.internal"), 6379, 0, false).is_ok());
+    }
 
     #[test]
     fn database_names_accept_both_spellings() {
