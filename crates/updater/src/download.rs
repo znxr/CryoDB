@@ -11,10 +11,7 @@ fn allowed(url: &reqwest::Url) -> bool {
         "https" => true,
         "http" => {
             std::env::var_os("CRYO_UPDATE_MANIFEST_URL").is_some()
-                && matches!(
-                    url.host_str(),
-                    Some("127.0.0.1" | "localhost" | "[::1]")
-                )
+                && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"))
         }
         _ => false,
     }

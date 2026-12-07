@@ -27,8 +27,8 @@ const LICENSES: &[(&str, &str, &str)] = &[
 
 pub(crate) fn matches(query: &str) -> bool {
     [
-        "about", "version", "license", "cryo", "gpui", "build", "command", "terminal", "cli", "mcp",
-        "update",
+        "about", "version", "license", "cryo", "gpui", "build", "command", "terminal", "cli",
+        "mcp", "update",
     ]
     .iter()
     .any(|keyword| keyword.contains(query) || query.contains(keyword))
@@ -220,36 +220,31 @@ fn update_block(cx: &mut Context<SettingsItem>) -> Div {
     if let Some(error) = failure {
         block = block.child(small(error, colors.danger));
     }
-    block
-        .child(h_flex().child(action))
-        .child(
-            Switch::new("update-on-start", on_start)
-                .label(t("Check for updates when Cryo starts"))
-                .on_click(|_, _, cx| {
-                    Settings::update(cx, |s| s.updates.check_on_start = !s.updates.check_on_start)
-                }),
-        )
+    block.child(h_flex().child(action)).child(
+        Switch::new("update-on-start", on_start)
+            .label(t("Check for updates when Cryo starts"))
+            .on_click(|_, _, cx| {
+                Settings::update(cx, |s| s.updates.check_on_start = !s.updates.check_on_start)
+            }),
+    )
 }
 
 pub(crate) fn render(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div {
     let colors = cx.theme().colors;
 
-    let identity = h_flex()
-        .gap_4()
-        .child(ui::logo(64, cx).flex_none())
-        .child(
-            v_flex()
-                .flex_1()
-                .min_w_0()
-                .gap_1()
-                .child(Label::new(t("Cryo")).size(LabelSize::Title).semibold())
-                .child(
-                    div()
-                        .text_size(LabelSize::Small.px())
-                        .text_color(colors.text_muted)
-                        .child(t("Multi-driver database client.")),
-                ),
-        );
+    let identity = h_flex().gap_4().child(ui::logo(64, cx).flex_none()).child(
+        v_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_1()
+            .child(Label::new(t("Cryo")).size(LabelSize::Title).semibold())
+            .child(
+                div()
+                    .text_size(LabelSize::Small.px())
+                    .text_color(colors.text_muted)
+                    .child(t("Multi-driver database client.")),
+            ),
+    );
 
     let details = v_flex()
         .p_3()

@@ -609,20 +609,31 @@ mod tests {
 
     #[test]
     fn a_local_server_switches_from_a_missing_suggestion_to_an_installed_model() {
-        let installed: Vec<SharedString> = vec![
-            "deepseek-v4.1-flash:cloud".into(),
-            "ministral-3:3b".into(),
-        ];
+        let installed: Vec<SharedString> =
+            vec!["deepseek-v4.1-flash:cloud".into(), "ministral-3:3b".into()];
         assert_eq!(
-            installed_default(Provider::Ollama, "qwen3", &installed).as_ref().map(|model| model.as_ref()),
+            installed_default(Provider::Ollama, "qwen3", &installed)
+                .as_ref()
+                .map(|model| model.as_ref()),
             Some("ministral-3:3b")
         );
-        assert_eq!(installed_default(Provider::Ollama, "ministral-3:3b", &installed), None);
-        assert_eq!(installed_default(Provider::Ollama, "my-own-model", &installed), None);
-        assert_eq!(installed_default(Provider::Anthropic, "claude-opus-5-5", &installed), None);
+        assert_eq!(
+            installed_default(Provider::Ollama, "ministral-3:3b", &installed),
+            None
+        );
+        assert_eq!(
+            installed_default(Provider::Ollama, "my-own-model", &installed),
+            None
+        );
+        assert_eq!(
+            installed_default(Provider::Anthropic, "claude-opus-5-5", &installed),
+            None
+        );
         let only_cloud: Vec<SharedString> = vec!["minimax-m3.1-flash:cloud".into()];
         assert_eq!(
-            installed_default(Provider::Ollama, "", &only_cloud).as_ref().map(|model| model.as_ref()),
+            installed_default(Provider::Ollama, "", &only_cloud)
+                .as_ref()
+                .map(|model| model.as_ref()),
             Some("minimax-m3.1-flash:cloud")
         );
     }

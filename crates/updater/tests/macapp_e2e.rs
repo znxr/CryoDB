@@ -63,7 +63,11 @@ fn a_real_app_bundle_updates_itself_and_rolls_back_a_broken_one() {
     assert_eq!(stamp(&bundle), "new\n");
     assert!(leftovers(&dir).is_empty());
 
-    let error = update(&bundle, &artifact(&base, &served.join("Cryo-broken.tar.gz"))).unwrap_err();
+    let error = update(
+        &bundle,
+        &artifact(&base, &served.join("Cryo-broken.tar.gz")),
+    )
+    .unwrap_err();
     assert!(error.contains("put back"), "{error}");
     assert_eq!(stamp(&bundle), "new\n");
     assert!(bundle.join("Contents/MacOS/cryo").is_file());

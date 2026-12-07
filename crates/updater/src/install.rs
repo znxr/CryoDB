@@ -139,8 +139,7 @@ fn remove(path: &Path) -> std::io::Result<()> {
 }
 
 fn swap(target: &Path, fresh: &Path, previous: &Path) -> Result<(), String> {
-    std::fs::rename(target, previous)
-        .map_err(|error| format!("{}: {error}", target.display()))?;
+    std::fs::rename(target, previous).map_err(|error| format!("{}: {error}", target.display()))?;
     if let Err(error) = std::fs::rename(fresh, target) {
         let _ = std::fs::rename(previous, target);
         return Err(format!("{}: {error}", target.display()));
@@ -240,9 +239,7 @@ impl Prepared {
 impl Staged {
     fn start(&self) -> Result<Child, String> {
         let mut command = Command::new(&self.launch);
-        command
-            .arg(READY_FLAG)
-            .arg(self.prepared.dir.join(READY));
+        command.arg(READY_FLAG).arg(self.prepared.dir.join(READY));
         for key in ["APPDIR", "APPIMAGE", "ARGV0", "OWD"] {
             command.env_remove(key);
         }
@@ -393,7 +390,10 @@ mod tests {
     #[test]
     fn a_version_that_opens_its_window_replaces_the_old_one() {
         let base = scratch("ok");
-        let staged = staged(&base, "#!/bin/sh\n[ \"$1\" = --update-ready ] && : > \"$2\"\nsleep 5\n");
+        let staged = staged(
+            &base,
+            "#!/bin/sh\n[ \"$1\" = --update-ready ] && : > \"$2\"\nsleep 5\n",
+        );
         staged.launch(Duration::from_secs(10)).unwrap();
         assert!(
             std::fs::read_to_string(base.join("Cryo.AppImage"))

@@ -34,10 +34,12 @@ fn same(a: &Path, b: &Path) -> bool {
 }
 
 pub fn open(connection: Option<u32>) -> Result<(), CliError> {
-    let app = updater::install::appimage().or_else(app_binary).ok_or_else(|| {
-        CliError::not_found("Could not find the Cryo app next to this command.")
-            .with_hint("Open Cryo from your applications menu.")
-    })?;
+    let app = updater::install::appimage()
+        .or_else(app_binary)
+        .ok_or_else(|| {
+            CliError::not_found("Could not find the Cryo app next to this command.")
+                .with_hint("Open Cryo from your applications menu.")
+        })?;
     let mut command = Command::new(&app);
     if let Some(id) = connection {
         command.arg(CONNECTION_FLAG).arg(id.to_string());

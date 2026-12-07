@@ -191,7 +191,10 @@ mod tests {
             evaluate(&newer, &key, "1.0.1", Some("cryo-linux-x64")),
             Ok(Check::UpToDate)
         );
-        assert_eq!(evaluate(&newer, &key, "1.0.0", None), Ok(Check::Unsupported));
+        assert_eq!(
+            evaluate(&newer, &key, "1.0.0", None),
+            Ok(Check::Unsupported)
+        );
         assert!(evaluate(&signed("1.0.1", 2), &key, "1.0.0", Some("cryo-linux-x64")).is_err());
         assert!(evaluate(&newer, PUBLIC_KEY, "1.0.0", Some("cryo-linux-x64")).is_err());
     }

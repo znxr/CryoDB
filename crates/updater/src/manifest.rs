@@ -160,7 +160,8 @@ mod tests {
 
     #[test]
     fn verifies_the_published_cryodb_manifest() {
-        let manifest: Manifest = serde_json::from_str(include_str!("../tests/cryodb-0.5.0.json")).unwrap();
+        let manifest: Manifest =
+            serde_json::from_str(include_str!("../tests/cryodb-0.5.0.json")).unwrap();
         manifest.verify(crate::feed::PUBLIC_KEY).unwrap();
     }
 }

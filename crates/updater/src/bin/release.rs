@@ -95,7 +95,8 @@ fn pubkey(args: &[String]) -> Result<(), String> {
 }
 
 fn digest(path: &Path) -> Result<(String, u64), String> {
-    let mut file = std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
+    let mut file =
+        std::fs::File::open(path).map_err(|error| format!("{}: {error}", path.display()))?;
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 1 << 20];
     let mut size = 0u64;
@@ -126,7 +127,9 @@ fn sign(args: &[String]) -> Result<(), String> {
     let flags = parse(args)?;
     let base = flags.get("base-url")?.trim_end_matches('/').to_string();
     if flags.artifacts.is_empty() {
-        return Err(String::from("at least one --artifact KIND=PATH is required"));
+        return Err(String::from(
+            "at least one --artifact KIND=PATH is required",
+        ));
     }
     let mut artifacts = BTreeMap::new();
     for spec in &flags.artifacts {
@@ -160,7 +163,11 @@ fn sign(args: &[String]) -> Result<(), String> {
         signature: String::new(),
     };
     manifest.sign(&read_seed(flags.get("key")?)?)?;
-    let out = flags.values.get("out").map(String::as_str).unwrap_or("cryo.json");
+    let out = flags
+        .values
+        .get("out")
+        .map(String::as_str)
+        .unwrap_or("cryo.json");
     let json = serde_json::to_string_pretty(&manifest).map_err(|error| error.to_string())?;
     std::fs::write(out, json + "\n").map_err(|error| format!("{out}: {error}"))?;
     println!("wrote {out}, version {}", manifest.version);
@@ -177,7 +184,8 @@ fn verify(args: &[String]) -> Result<(), String> {
         .last()
         .ok_or("verify needs a manifest path")?;
     let text = std::fs::read_to_string(path).map_err(|error| format!("{path}: {error}"))?;
-    let manifest: Manifest = serde_json::from_str(&text).map_err(|error| format!("{path}: {error}"))?;
+    let manifest: Manifest =
+        serde_json::from_str(&text).map_err(|error| format!("{path}: {error}"))?;
     manifest.verify(flags.get("pubkey")?)?;
     println!(
         "OK: {path} version {} protocol {}",

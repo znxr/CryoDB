@@ -1242,11 +1242,7 @@ impl SchemaDiagram {
                 } else {
                     (fx, tx + BOX_W)
                 };
-                let direction = if rightward || looped {
-                    1.
-                } else {
-                    -1.
-                };
+                let direction = if rightward || looped { 1. } else { -1. };
                 let active = hovered == Some(edge.from) || hovered == Some(edge.to);
                 (
                     to_screen(sx, fy + from.row_y(edge.from_row)),
