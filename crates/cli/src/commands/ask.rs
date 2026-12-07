@@ -53,6 +53,13 @@ pub fn run(
         }
         return printer.line(sql.trim_end());
     }
+    if !target.read_only && !args.yes && !ai::is_read_only_sql(&sql) {
+        return Err(CliError::usage(format!(
+            "Cryo AI wrote SQL that can change data, so it was not run:\n{}",
+            sql.trim_end()
+        ))
+        .with_hint("Review it, then add --yes to run it, or use --read-only."));
+    }
     if !printer.is_structured() {
         printer.note(&sql);
     }

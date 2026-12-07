@@ -394,6 +394,12 @@ pub struct AskArgs {
     pub question: Vec<String>,
     #[arg(long, help = "Run the SQL and print the results")]
     pub run: bool,
+    #[arg(
+        long,
+        requires = "run",
+        help = "With --run, also run SQL that changes data or schema"
+    )]
+    pub yes: bool,
 }
 
 #[derive(Args, Debug)]

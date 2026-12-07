@@ -1943,5 +1943,6 @@
  "Do the connections you rely on work in Cryo? CryoDB goes to the Trash, where you can still restore it.": "As conexões que você usa funcionam no Cryo? O CryoDB vai para a lixeira, de onde ainda pode ser restaurado.",
  "CryoDB is in the Trash. Its data folder was kept.": "O CryoDB está na lixeira. A pasta de dados dele foi mantida.",
  "CryoDB is no longer at that location, so nothing was moved.": "O CryoDB não está mais nesse local, então nada foi movido.",
- "CryoDB could not be moved to the Trash: {}": "Não foi possível mover o CryoDB para a lixeira: {}"
+ "CryoDB could not be moved to the Trash: {}": "Não foi possível mover o CryoDB para a lixeira: {}",
+ "Cryo is in a folder that other users can change. Move it to your own Applications folder, then install the command.": "O Cryo está em uma pasta que outros usuários podem alterar. Mova-o para sua própria pasta de aplicativos e depois instale o comando."
 }

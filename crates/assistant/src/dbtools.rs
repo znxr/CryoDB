@@ -245,6 +245,16 @@ pub(crate) async fn connected(
     resolve(argument, env, cx)
 }
 
+const OUTSIDE: &str = "This statement reads a file, a URL or another server. Cryo AI doesn't run those by itself; put it in the editor with open_in_editor and let the user run it.";
+
+fn reaches_outside(driver: DriverKind, sql: &str) -> bool {
+    match driver {
+        DriverKind::DuckDb => duck_reaches_outside(sql),
+        DriverKind::ClickHouse => clickhouse_reaches_outside(sql),
+        _ => false,
+    }
+}
+
 pub(crate) async fn execute(
     target: &Target,
     sql: String,
@@ -254,15 +264,8 @@ pub(crate) async fn execute(
     env: &ToolEnv,
     cx: &mut AsyncApp,
 ) -> Result<Vec<StatementOutcome>, String> {
-    let outside = match target.driver {
-        DriverKind::DuckDb => duck_reaches_outside(&sql),
-        DriverKind::ClickHouse => clickhouse_reaches_outside(&sql),
-        _ => false,
-    };
-    if read_only && outside {
-        return Err(String::from(
-            "This statement reads a file, a URL or another server. Cryo AI doesn't run those by itself; put it in the editor with open_in_editor and let the user run it.",
-        ));
+    if read_only && reaches_outside(target.driver, &sql) {
+        return Err(String::from(OUTSIDE));
     }
     let session = session(cx)?;
     let options = ExecuteOptions {
@@ -1267,6 +1270,9 @@ async fn explain_query(
     cx: &mut AsyncApp,
 ) -> Result<ToolRun, String> {
     let target = connected(args.connection.as_deref(), env, cx).await?;
+    if reaches_outside(target.driver, &args.sql) {
+        return Err(String::from(OUTSIDE));
+    }
     if args.analyze
         && let Some(sql) = analyze_sql(target.driver, &args.sql)
     {

@@ -1943,5 +1943,6 @@
  "Do the connections you rely on work in Cryo? CryoDB goes to the Trash, where you can still restore it.": "Нужные вам подключения работают в Cryo? CryoDB будет перемещён в корзину, откуда его ещё можно восстановить.",
  "CryoDB is in the Trash. Its data folder was kept.": "CryoDB в корзине. Папка с его данными сохранена.",
  "CryoDB is no longer at that location, so nothing was moved.": "CryoDB больше нет по этому пути, поэтому ничего не перемещено.",
- "CryoDB could not be moved to the Trash: {}": "Не удалось переместить CryoDB в корзину: {}"
+ "CryoDB could not be moved to the Trash: {}": "Не удалось переместить CryoDB в корзину: {}",
+ "Cryo is in a folder that other users can change. Move it to your own Applications folder, then install the command.": "Cryo находится в папке, которую могут изменять другие пользователи. Переместите его в свою папку приложений, затем установите команду."
 }

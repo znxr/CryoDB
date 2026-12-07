@@ -286,6 +286,28 @@ fn mysql_option_file(target: &ToolTarget) -> Result<String, DbError> {
     Ok(file)
 }
 
+pub fn private_output(path: &Path) -> Result<(), DbError> {
+    let path = absolute(path)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let file = options
+        .open(path)
+        .map_err(|error| DbError::InvalidConfig(format!("{}: {error}", path.display())))?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))
+            .map_err(|error| DbError::InvalidConfig(format!("{}: {error}", path.display())))?;
+    }
+    drop(file);
+    Ok(())
+}
+
 pub fn dump_command(
     target: &ToolTarget,
     program: PathBuf,
@@ -711,6 +733,23 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn backup_files_are_private_even_when_replaced() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("cryo-private-output-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("shop.dump");
+        std::fs::write(&path, "old").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        private_output(&path).unwrap();
+        let meta = std::fs::metadata(&path).unwrap();
+        assert_eq!(meta.permissions().mode() & 0o777, 0o600);
+        assert_eq!(meta.len(), 0);
+        assert!(private_output(Path::new("relative.dump")).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

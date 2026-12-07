@@ -97,6 +97,11 @@ pub fn state() -> CommandState {
 
 #[cfg(not(windows))]
 fn write_command(path: &Path) -> Result<(), String> {
+    if appimage().is_some_and(|appimage| !updater::trust::trusted(&appimage)) {
+        return Err(String::from(
+            "Cryo is in a folder that other users can change. Move it to your own Applications folder, then install the command.",
+        ));
+    }
     let dir = path.parent().ok_or("No folder for the command.")?;
     std::fs::create_dir_all(dir).map_err(|error| format!("{}: {error}", dir.display()))?;
     if path.symlink_metadata().is_ok() {

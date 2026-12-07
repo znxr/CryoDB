@@ -8,7 +8,7 @@ use session::{
         CancelToken, ExecuteOptions,
         tools::{
             DumpFormat, DumpScope, RestoreOptions, dump_command, dump_tools, find_program,
-            restore_command, restore_tools, tool_version,
+            private_output, restore_command, restore_tools, tool_version,
         },
     },
     string_literal,
@@ -337,7 +337,10 @@ impl BackupItem {
                     let task = Session::global(cx).update(cx, |session, cx| {
                         session.run_tool(
                             connection,
-                            move |tool| dump_command(tool, program, format, scope, &target),
+                            move |tool| {
+                                private_output(&target)?;
+                                dump_command(tool, program, format, scope, &target)
+                            },
                             cancel,
                             cx,
                         )

@@ -20,6 +20,19 @@ const BLOCKED_TERMS: &[&str] = &[
     "pg_terminate_backend",
     "pg_cancel_backend",
     "pg_reload_conf",
+    "pg_promote",
+    "pg_wal_replay_",
+    "pg_switch_wal",
+    "pg_create_restore_point",
+    "pg_rotate_logfile",
+    "pg_drop_replication_slot",
+    "pg_create_physical_replication_slot",
+    "pg_create_logical_replication_slot",
+    "pg_copy_physical_replication_slot",
+    "pg_copy_logical_replication_slot",
+    "pg_replication_slot_advance",
+    "pg_logical_slot_get_",
+    "pg_replication_origin_",
     "pg_file_write",
     "set_config",
     "load_file",
@@ -285,6 +298,23 @@ mod tests {
             Some("query_only")
         );
         assert_eq!(read_only_blocked_term("SELECT * FROM users"), None);
+    }
+
+    #[test]
+    fn replication_and_failover_functions_are_blocked() {
+        for query in [
+            "SELECT pg_promote()",
+            "select PG_WAL_REPLAY_PAUSE()",
+            "SELECT pg_drop_replication_slot('s')",
+            "SELECT * FROM pg_logical_slot_get_changes('s', NULL, NULL)",
+            "SELECT pg_switch_wal()",
+        ] {
+            assert!(read_only_blocked_term(query).is_some(), "{query}");
+        }
+        assert_eq!(
+            read_only_blocked_term("SELECT * FROM pg_replication_slots"),
+            None
+        );
     }
 
     #[test]

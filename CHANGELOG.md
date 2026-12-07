@@ -12,6 +12,12 @@ the commit log.
 
 - Settings › About offers to remove CryoDB once Cryo has taken over. It asks first, checks that the app really is CryoDB and moves only the app to the Trash; CryoDB's data folder stays.
 
+### Fixed
+
+- Cryo AI no longer explains DuckDB or ClickHouse queries that read files, URLs or other servers, and read-only runs refuse PostgreSQL failover and replication functions such as pg_promote.
+- `cryo ask --run` asks for `--yes` before running SQL that changes data, unless the connection is read-only.
+- Backups are saved readable only by you, and the `cryo` command is not installed from a copy of Cryo in a folder other users can change.
+
 ## [1.0.0] - 2026-12-07
 
 ### Added

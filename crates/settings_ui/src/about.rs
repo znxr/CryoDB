@@ -87,7 +87,9 @@ impl SettingsItem {
             this.update(cx, |this, cx| {
                 this.command = Some(state);
                 this.command_busy = false;
-                this.command_error = result.err().map(SharedString::from);
+                this.command_error = result
+                    .err()
+                    .map(|error| SharedString::from(ui::translate(&error)));
                 cx.notify();
             })
             .ok();

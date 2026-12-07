@@ -1943,5 +1943,6 @@
  "Do the connections you rely on work in Cryo? CryoDB goes to the Trash, where you can still restore it.": "必要な接続は Cryo で動作していますか？CryoDB はゴミ箱に移動され、そこから復元できます。",
  "CryoDB is in the Trash. Its data folder was kept.": "CryoDB はゴミ箱に移動しました。データフォルダーは残っています。",
  "CryoDB is no longer at that location, so nothing was moved.": "CryoDB はその場所にもうないため、何も移動していません。",
- "CryoDB could not be moved to the Trash: {}": "CryoDB をゴミ箱に移動できませんでした: {}"
+ "CryoDB could not be moved to the Trash: {}": "CryoDB をゴミ箱に移動できませんでした: {}",
+ "Cryo is in a folder that other users can change. Move it to your own Applications folder, then install the command.": "Cryo は他のユーザーが変更できるフォルダーにあります。自分のアプリケーションフォルダーに移動してから、コマンドをインストールしてください。"
 }
