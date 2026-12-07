@@ -6,7 +6,7 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
-## [1.0.0] - 2026-11-22
+## [1.0.0] - 2026-12-07
 
 ### Added
 
