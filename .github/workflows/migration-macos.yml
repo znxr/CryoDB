@@ -1,0 +1,83 @@
+name: CryoDB to Cryo rehearsal (macOS)
+
+on:
+  push:
+    branches:
+      - "rehearsal/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rehearsal-macos
+  cancel-in-progress: true
+
+jobs:
+  rehearse:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: znxr/cryodb
+          ref: v0.5.0
+          path: cryodb-src
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustc --version
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: rehearsal
+          workspaces: |
+            . -> target
+            ../bridge-src -> target
+
+      - name: Build Cryo as 1.0.0
+        run: |
+          sed -i '' 's/^version = "0.1.0"$/version = "1.0.0"/' Cargo.toml
+          cargo build --release -p cryo -p cli -p updater
+          packaging/macos/build-dmg.sh 1.0.0
+
+      - name: Build the CryoDB 0.6.0 bridge
+        run: |
+          packaging/bridge/prepare.sh cryodb-src ../bridge-src
+          cd ../bridge-src
+          cargo build --release --locked --target aarch64-apple-darwin
+          packaging/macos/build.sh aarch64-apple-darwin 0.6.0 arm64
+
+      - name: Download the released CryoDB 0.4.0 and 0.5.0
+        run: |
+          for version in 0.4.0 0.5.0; do
+            mkdir -p "legacy/$version"
+            curl -fsSL -o "legacy/$version/cryodb-macos-arm64.tar.gz" \
+              "https://github.com/znxr/cryodb/releases/download/v$version/cryodb-macos-arm64.tar.gz"
+          done
+          ls -la legacy/*
+
+      - name: Install cliclick
+        run: brew install cliclick
+
+      - name: Rehearse the move
+        env:
+          CRYO_TAR: dist/Cryo-1.0.0-macos-arm64.tar.gz
+          BRIDGE_TAR: ../bridge-src/dist/cryodb-macos-arm64.tar.gz
+          LEGACY: legacy
+        run: packaging/macos/rehearse-migration.sh
+
+      - name: Upload the evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: migration-rehearsal-macos
+          path: dist/rehearsal
+          retention-days: 7

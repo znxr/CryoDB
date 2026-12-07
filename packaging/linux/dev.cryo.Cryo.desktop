@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Cryo
+GenericName=Database client
+Comment=Fast multi-database client with an AI assistant
+Exec=cryo %U
+Icon=dev.cryo.Cryo
+Terminal=false
+Categories=Development;Database;
+Keywords=sql;database;postgres;mysql;mariadb;sqlite;client;
+StartupNotify=true
+StartupWMClass=dev.cryo.Cryo

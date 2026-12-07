@@ -1,0 +1,16 @@
+gpui::actions!(
+    query,
+    [
+        RunQuery,
+        RunAll,
+        CancelQuery,
+        ExplainQuery,
+        FormatQuery,
+        SaveQuery,
+        ToggleResults,
+        ChartResults,
+        SwitchFocus,
+        CommitTransaction,
+        RollbackTransaction,
+    ]
+);

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="660" height="420" viewBox="0 0 660 420">
+  <defs>
+    <linearGradient id="base" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#11131b"/>
+      <stop offset="1" stop-color="#0a0c10"/>
+    </linearGradient>
+    <radialGradient id="glowLeft" cx="170" cy="205" r="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8f72ff" stop-opacity="0.30"/>
+      <stop offset="0.55" stop-color="#6a4cf0" stop-opacity="0.08"/>
+      <stop offset="1" stop-color="#6a4cf0" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="glowRight" cx="490" cy="205" r="190" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#bcabff" stop-opacity="0.12"/>
+      <stop offset="1" stop-color="#bcabff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="arrow" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8f72ff" stop-opacity="0.25"/>
+      <stop offset="1" stop-color="#bcabff"/>
+    </linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="1.2" cy="1.2" r="1.2" fill="#ffffff" fill-opacity="0.035"/>
+    </pattern>
+  </defs>
+  <rect width="660" height="420" fill="url(#base)"/>
+  <rect width="660" height="420" fill="url(#dots)"/>
+  <rect width="660" height="420" fill="url(#glowLeft)"/>
+  <rect width="660" height="420" fill="url(#glowRight)"/>
+  <circle cx="170" cy="212" r="100" fill="none" stroke="#8f72ff" stroke-opacity="0.22" stroke-width="1"/>
+  <circle cx="170" cy="212" r="122" fill="none" stroke="#8f72ff" stroke-opacity="0.08" stroke-width="1"/>
+  <rect x="402" y="117" width="176" height="196" rx="34" fill="#ffffff" fill-opacity="0.025" stroke="#bcabff" stroke-opacity="0.28" stroke-width="1.2" stroke-dasharray="5 7"/>
+  <rect x="122" y="277" width="96" height="23" rx="11.5" fill="#767386" fill-opacity="0.92"/>
+  <rect x="428" y="277" width="124" height="23" rx="11.5" fill="#767386" fill-opacity="0.92"/>
+  <path d="M 276 205 C 306 185, 354 185, 384 205" fill="none" stroke="url(#arrow)" stroke-width="3" stroke-linecap="round"/>
+  <path d="M 371 190 L 386 206 L 365 211" fill="none" stroke="#bcabff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <image xlink:href="../../assets/linux/dev.cryo.Cryo.png" x="28" y="24" width="30" height="30"/>
+  <text x="66" y="45" font-family="Geist, 'Helvetica Neue', Arial, sans-serif" font-size="19" font-weight="600" fill="#f2f3f7" letter-spacing="0.2">Cryo</text>
+  <text x="632" y="44" text-anchor="end" font-family="Geist, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" fill="#8b90a0" letter-spacing="0.6">FAST DATABASE CLIENT</text>
+  <text x="330" y="352" text-anchor="middle" font-family="Geist, 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="500" fill="#e6e7ee">Drag Cryo into Applications</text>
+  <text x="330" y="375" text-anchor="middle" font-family="Geist, 'Helvetica Neue', Arial, sans-serif" font-size="12" fill="#8b90a0">Then open it from Launchpad or Spotlight</text>
+</svg>

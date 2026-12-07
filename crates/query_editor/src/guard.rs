@@ -1,0 +1,511 @@
+use std::ops::Range;
+
+use ai::StatementKind;
+use domain::{Connection, Environment, QueryLanguage};
+use session::db;
+use ui::prelude::*;
+
+use crate::{QueryItem, target::RunScope};
+
+type Check = fn(&str) -> Option<&'static str>;
+
+const SHOWN: usize = 4;
+const PREVIEW_CHARS: usize = 140;
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Risk {
+    pub kind: &'static str,
+    pub statement: String,
+}
+
+pub(crate) struct ConfirmRun {
+    pub scope: RunScope,
+    pub range: Range<usize>,
+    pub sql: String,
+    pub risks: Vec<Risk>,
+    pub production: bool,
+}
+
+fn without_literals(sql: &str) -> String {
+    let mut out = String::with_capacity(sql.len());
+    let mut chars = sql.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' | '"' | '`' => {
+                let quote = c;
+                out.push(' ');
+                for next in chars.by_ref() {
+                    if next == quote {
+                        break;
+                    }
+                }
+            }
+            '-' if chars.peek() == Some(&'-') => {
+                for next in chars.by_ref() {
+                    if next == '\n' {
+                        break;
+                    }
+                }
+                out.push(' ');
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut last = ' ';
+                for next in chars.by_ref() {
+                    if last == '*' && next == '/' {
+                        break;
+                    }
+                    last = next;
+                }
+                out.push(' ');
+            }
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+fn words(sql: &str) -> Vec<String> {
+    without_literals(sql)
+        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+        .filter(|word| !word.is_empty())
+        .map(str::to_ascii_lowercase)
+        .collect()
+}
+
+fn sql_destructive(statement: &str) -> Option<&'static str> {
+    let words = words(statement);
+    let first = words.first()?.as_str();
+    let has = |word: &str| words.iter().any(|w| w == word);
+    match first {
+        "drop" => Some("DROP"),
+        "truncate" => Some("TRUNCATE"),
+        "delete" if !has("where") => Some(t("DELETE without WHERE")),
+        "update" if !has("where") => Some(t("UPDATE without WHERE")),
+        "alter" if has("drop") => Some(t("ALTER … DROP")),
+        "with" if has("delete") && !has("where") => Some(t("DELETE without WHERE")),
+        "with" if has("update") && !has("where") => Some(t("UPDATE without WHERE")),
+        _ => None,
+    }
+}
+
+fn sql_write(statement: &str) -> Option<&'static str> {
+    match ai::classify_sql(statement).kind {
+        StatementKind::Write => Some(t("Changes data")),
+        StatementKind::Schema => Some(t("Changes the schema")),
+        _ => None,
+    }
+}
+
+fn compact(statement: &str) -> String {
+    statement.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn mongo_destructive(statement: &str) -> Option<&'static str> {
+    let code = compact(statement);
+    if code.contains(".dropDatabase(") || code.contains(".drop(") {
+        return Some("DROP");
+    }
+    if ["deleteMany({})", "remove({})", "deleteMany()"]
+        .iter()
+        .any(|call| code.contains(call))
+    {
+        return Some(t("Deletes every document"));
+    }
+    if code.contains("updateMany({},") || code.contains("replaceMany({},") {
+        return Some(t("Updates every document"));
+    }
+    None
+}
+
+const MONGO_WRITES: &[&str] = &[
+    "insert",
+    "update",
+    "replace",
+    "delete",
+    "remove",
+    "drop",
+    "rename",
+    "createIndex",
+    "createCollection",
+    "bulkWrite",
+    "findOneAndUpdate",
+    "findOneAndReplace",
+    "findOneAndDelete",
+    "findAndModify",
+];
+
+fn mongo_write(statement: &str) -> Option<&'static str> {
+    let code = compact(statement);
+    MONGO_WRITES
+        .iter()
+        .any(|method| code.contains(&format!(".{method}")))
+        .then(|| t("Changes data"))
+}
+
+const REDIS_WRITES: &[&str] = &[
+    "SET",
+    "SETEX",
+    "PSETEX",
+    "SETNX",
+    "MSET",
+    "MSETNX",
+    "APPEND",
+    "INCR",
+    "INCRBY",
+    "INCRBYFLOAT",
+    "DECR",
+    "DECRBY",
+    "GETSET",
+    "GETDEL",
+    "GETEX",
+    "DEL",
+    "UNLINK",
+    "EXPIRE",
+    "EXPIREAT",
+    "PEXPIRE",
+    "PEXPIREAT",
+    "PERSIST",
+    "RENAME",
+    "RENAMENX",
+    "MOVE",
+    "COPY",
+    "HSET",
+    "HSETNX",
+    "HMSET",
+    "HDEL",
+    "HINCRBY",
+    "HINCRBYFLOAT",
+    "LPUSH",
+    "RPUSH",
+    "LPUSHX",
+    "RPUSHX",
+    "LPOP",
+    "RPOP",
+    "LSET",
+    "LREM",
+    "LTRIM",
+    "LINSERT",
+    "LMOVE",
+    "BLPOP",
+    "BRPOP",
+    "RPOPLPUSH",
+    "SADD",
+    "SREM",
+    "SPOP",
+    "SMOVE",
+    "SINTERSTORE",
+    "SUNIONSTORE",
+    "SDIFFSTORE",
+    "ZADD",
+    "ZREM",
+    "ZINCRBY",
+    "ZPOPMIN",
+    "ZPOPMAX",
+    "ZREMRANGEBYRANK",
+    "ZREMRANGEBYSCORE",
+    "ZREMRANGEBYLEX",
+    "XADD",
+    "XDEL",
+    "XTRIM",
+    "PFADD",
+    "PFMERGE",
+    "SETBIT",
+    "SETRANGE",
+    "BITOP",
+    "GEOADD",
+    "RESTORE",
+    "FLUSHDB",
+    "FLUSHALL",
+    "SWAPDB",
+    "EVAL",
+    "EVALSHA",
+    "FCALL",
+    "JSON.SET",
+    "JSON.DEL",
+];
+
+fn redis_command(statement: &str) -> String {
+    statement
+        .split_whitespace()
+        .next()
+        .unwrap_or("")
+        .to_ascii_uppercase()
+}
+
+fn redis_destructive(statement: &str) -> Option<&'static str> {
+    match redis_command(statement).as_str() {
+        "FLUSHDB" | "FLUSHALL" => Some(t("Deletes every key")),
+        "DEL" | "UNLINK" => Some(t("Deletes keys")),
+        _ => None,
+    }
+}
+
+fn redis_write(statement: &str) -> Option<&'static str> {
+    REDIS_WRITES
+        .contains(&redis_command(statement).as_str())
+        .then(|| t("Changes data"))
+}
+
+pub(crate) fn risks(
+    language: QueryLanguage,
+    sql: &str,
+    destructive: bool,
+    writes: bool,
+) -> Vec<Risk> {
+    let (check_destructive, check_write): (Check, Check) = match language {
+        QueryLanguage::Sql | QueryLanguage::Cql => (sql_destructive, sql_write),
+        QueryLanguage::MongoQuery => (mongo_destructive, mongo_write),
+        QueryLanguage::RedisCommands => (redis_destructive, redis_write),
+    };
+    db::script_ranges(language, sql)
+        .into_iter()
+        .filter_map(|range| {
+            let statement = sql.get(range)?.trim();
+            if statement.is_empty() {
+                return None;
+            }
+            let kind = destructive
+                .then(|| check_destructive(statement))
+                .flatten()
+                .or_else(|| writes.then(|| check_write(statement)).flatten())?;
+            Some(Risk {
+                kind,
+                statement: statement.split_whitespace().collect::<Vec<_>>().join(" "),
+            })
+        })
+        .collect()
+}
+
+pub(crate) fn needs_confirmation(
+    connection: &Connection,
+    language: QueryLanguage,
+    sql: &str,
+) -> Option<(Vec<Risk>, bool)> {
+    if connection.read_only {
+        return None;
+    }
+    let production = connection.environment == Environment::Production;
+    let destructive = connection.profile.options.confirm_destructive || production;
+    let found = risks(language, sql, destructive, production);
+    (!found.is_empty()).then_some((found, production))
+}
+
+pub fn confirmation_reason(connection: &Connection, sql: &str) -> Option<String> {
+    let (found, production) =
+        needs_confirmation(connection, connection.driver.info().language, sql)?;
+    let first = found.first()?;
+    let mut reason = format!("{}: {}", first.kind, preview(&first.statement));
+    if found.len() > 1 {
+        reason.push_str(&format!(" (+{})", found.len() - 1));
+    }
+    if production {
+        reason.push_str(" · ");
+        reason.push_str(t("Production"));
+    }
+    Some(reason)
+}
+
+fn preview(statement: &str) -> String {
+    if statement.chars().count() <= PREVIEW_CHARS {
+        return statement.to_string();
+    }
+    let cut: String = statement.chars().take(PREVIEW_CHARS).collect();
+    format!("{cut}…")
+}
+
+impl QueryItem {
+    pub(crate) fn cancel_confirm(&mut self, cx: &mut Context<Self>) {
+        if self.confirm_run.take().is_some() {
+            cx.notify();
+        }
+    }
+
+    pub(crate) fn accept_confirm(&mut self, cx: &mut Context<Self>) {
+        let Some(confirm) = self.confirm_run.take() else {
+            return;
+        };
+        let current = self.document.doc.text.get(confirm.range.clone());
+        if current != Some(confirm.sql.as_str()) {
+            cx.notify();
+            return;
+        }
+        self.run_confirmed(confirm.scope, cx);
+    }
+
+    pub(crate) fn render_confirm(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let confirm = self.confirm_run.as_ref()?;
+        let colors = cx.theme().colors;
+        let accent = if confirm.production {
+            colors.danger
+        } else {
+            colors.warning
+        };
+        let name = self
+            .session
+            .read(cx)
+            .connection(self.document.doc.connection)
+            .map(|connection| connection.name.to_string())
+            .unwrap_or_default();
+        let title = if confirm.production {
+            format!("{} · {name}", t("Run on Production?"))
+        } else {
+            format!("{} · {name}", t("Run statements that can't be undone?"))
+        };
+        let detail = if confirm.production {
+            t("This connection is marked Production. Check the statements before running them.")
+        } else {
+            t(
+                "Esc cancels. Turn off \"Confirm destructive statements\" in the connection options to skip this.",
+            )
+        };
+        let hidden = confirm.risks.len().saturating_sub(SHOWN);
+        let rows = confirm.risks.iter().take(SHOWN).map(|risk| {
+            h_flex()
+                .w_full()
+                .gap_2()
+                .min_w_0()
+                .child(
+                    div()
+                        .flex_none()
+                        .px_1()
+                        .rounded_sm()
+                        .bg(accent.opacity(0.14))
+                        .text_size(rems_from_px(11.))
+                        .text_color(accent)
+                        .child(risk.kind),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .flex_1()
+                        .truncate()
+                        .text_size(rems_from_px(12.))
+                        .font_mono(cx)
+                        .text_color(colors.text)
+                        .child(preview(&risk.statement)),
+                )
+        });
+        Some(
+            v_flex()
+                .id("query-confirm-run")
+                .w_full()
+                .flex_none()
+                .px_3()
+                .py_2()
+                .gap_1p5()
+                .bg(accent.opacity(0.06))
+                .border_b_1()
+                .border_color(accent.opacity(0.4))
+                .child(
+                    h_flex()
+                        .w_full()
+                        .gap_2()
+                        .child(
+                            Icon::new(IconName::AlertTriangle)
+                                .size(IconSize::Small)
+                                .color(if confirm.production {
+                                    Color::Danger
+                                } else {
+                                    Color::Warning
+                                }),
+                        )
+                        .child(Label::new(title).size(LabelSize::Small))
+                        .child(div().flex_1())
+                        .child(
+                            Button::new("confirm-run-cancel", t("Cancel"))
+                                .size(ButtonSize::Compact)
+                                .style(ButtonStyle::Ghost)
+                                .on_click(cx.listener(|this, _, _, cx| this.cancel_confirm(cx))),
+                        )
+                        .child(
+                            Button::new("confirm-run-accept", t("Run anyway"))
+                                .size(ButtonSize::Compact)
+                                .style(ButtonStyle::Filled)
+                                .icon(IconName::Play)
+                                .on_click(cx.listener(|this, _, _, cx| this.accept_confirm(cx))),
+                        ),
+                )
+                .children(rows)
+                .when(hidden > 0, |this| {
+                    this.child(
+                        Label::new(format!("+{hidden} {}", t("more")))
+                            .size(LabelSize::XSmall)
+                            .color(Color::Muted),
+                    )
+                })
+                .child(
+                    Label::new(detail)
+                        .size(LabelSize::XSmall)
+                        .color(Color::Muted),
+                )
+                .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kinds(language: QueryLanguage, sql: &str, writes: bool) -> Vec<&'static str> {
+        risks(language, sql, true, writes)
+            .into_iter()
+            .map(|risk| risk.kind)
+            .collect()
+    }
+
+    #[test]
+    fn flags_destructive_sql() {
+        assert_eq!(
+            kinds(QueryLanguage::Sql, "DELETE FROM users; SELECT 1;", false),
+            vec!["DELETE without WHERE"]
+        );
+        assert!(kinds(QueryLanguage::Sql, "DELETE FROM users WHERE id = 1", false).is_empty());
+        assert_eq!(
+            kinds(QueryLanguage::Sql, "update t set note = 'where'", false),
+            vec!["UPDATE without WHERE"]
+        );
+        assert_eq!(
+            kinds(QueryLanguage::Sql, "-- cleanup\nDROP TABLE t", false),
+            vec!["DROP"]
+        );
+        assert!(kinds(QueryLanguage::Sql, "INSERT INTO t VALUES (1)", false).is_empty());
+    }
+
+    #[test]
+    fn flags_every_write_on_production() {
+        assert_eq!(
+            kinds(
+                QueryLanguage::Sql,
+                "INSERT INTO t VALUES (1); SELECT * FROM t; CREATE INDEX i ON t(a)",
+                true
+            ),
+            vec!["Changes data", "Changes the schema"]
+        );
+    }
+
+    #[test]
+    fn flags_mongo_and_redis() {
+        assert_eq!(
+            kinds(QueryLanguage::MongoQuery, "db.users.deleteMany({ })", false),
+            vec!["Deletes every document"]
+        );
+        assert!(
+            kinds(
+                QueryLanguage::MongoQuery,
+                "db.users.deleteMany({ age: 3 })",
+                false
+            )
+            .is_empty()
+        );
+        assert_eq!(
+            kinds(QueryLanguage::RedisCommands, "GET a\nFLUSHDB", false),
+            vec!["Deletes every key"]
+        );
+        assert_eq!(
+            kinds(QueryLanguage::RedisCommands, "hset h a 1", true),
+            vec!["Changes data"]
+        );
+    }
+}

@@ -1,158 +1,200 @@
-# CryoDB
+<p align="center">
+  <img src="assets/images/logo.png" width="96" alt="Cryo logo">
+</p>
 
-CryoDB is a cross-platform database toolkit built with Rust.
+<h1 align="center">Cryo</h1>
 
-It provides multiple interfaces for managing, exploring, and querying databases:
+<p align="center">
+  A fast database client for the desktop and the terminal, with an AI assistant that asks before it changes anything.
+</p>
 
-* GUI (Desktop Application)
-* TUI (Terminal User Interface)
-* CLI (Command Line Interface)
+<p align="center">
+  <a href="https://github.com/znxr/cryodb/releases/latest">Download</a> ·
+  <a href="#the-cryo-command">Command line</a> ·
+  <a href="#ai-agents-over-mcp">MCP</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
 
-All interfaces are powered by a shared core engine, providing a consistent experience across desktop, terminal, and automation workflows.
+![Cryo with a query and its results](docs/images/workspace.png)
 
-https://github.com/user-attachments/assets/ab1c78b3-e296-41f8-907d-4e35154d31a0
+Cryo connects to PostgreSQL, MySQL, MariaDB, SQLite, CockroachDB, SQL Server,
+ClickHouse, DuckDB, MongoDB, Redis, Cassandra and Elasticsearch. It is written in
+Rust on [GPUI](https://gpui.rs), the GPU-drawn UI framework behind the Zed editor,
+so it opens fast and stays smooth with big results.
 
----
-
-## Features
-
-* Cross-platform support
-* Desktop GUI built with iced.rs
-* Terminal-based TUI
-* Powerful CLI for scripting and automation
-* Shared database engine across all frontends
-* Multiple rendering backends
-* Native performance with Rust
-* Modern database management and SQL querying
-
----
-
-## Interfaces
-
-| Interface | Description                                                                      |
-| --------- | -------------------------------------------------------------------------------- |
-| GUI       | Full-featured desktop experience for database administration and query execution |
-| TUI       | Keyboard-driven terminal interface optimized for productivity                    |
-| CLI       | Command-line tooling for automation, scripting, and CI/CD workflows              |
-
----
-
-## Architecture
-
-All CryoDB frontends share the same core engine.
-
-This allows the GUI, TUI, and CLI to use the same:
-
-* Database drivers
-* Connection management
-* Query execution engine
-* Database introspection
-* Configuration system
-
-```text
-CryoDB
-├── GUI
-├── TUI
-├── CLI
-└── Core Engine
-```
-
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the detailed GUI structure and contribution rules.
-
----
-
-## Supported Platforms
-
-| Platform                    | Renderer Feature               |
-| --------------------------- | ------------------------------ |
-| Linux (Wayland + Vulkan)    | `renderer-wgpu-wayland-vulkan` |
-| Linux (Wayland + OpenGL ES) | `renderer-wgpu-wayland-gles`   |
-| Linux (X11)                 | `renderer-wgpu-x11`            |
-| Windows (DirectX 12)        | `renderer-wgpu-windows-dx12`   |
-| macOS (Metal)               | `renderer-wgpu-macos-metal`    |
-
----
+The same connections work in three places: the desktop app, the `cryo` command for
+scripts and AI agents, and a full-screen terminal interface.
 
 ## Download
 
-Installers for Linux, Windows and macOS are on the [Releases](https://github.com/znxr/cryodb/releases) page.
+| System | File |
+|---|---|
+| Linux (x86_64) | `Cryo-<version>-x86_64.AppImage` |
+| macOS 12 or later (Apple silicon) | `Cryo-<version>-macos-arm64.dmg` |
+| Windows 10 or later (x64) | `Cryo-<version>-windows-x64-setup.exe` |
 
----
+Get them from the [latest release](https://github.com/znxr/cryodb/releases/latest).
+Cryo checks for new versions when it starts, verifies each download's signature
+and checksum, and puts the previous version back if the new one fails to open.
+You can turn the check off in Settings › About.
 
-## Running
-
-Run CryoDB using the renderer backend appropriate for your platform:
-
-```bash
-cargo run --release --no-default-features --features <renderer-feature>
-```
-
-Example:
-
-```bash
-cargo run --release --no-default-features --features renderer-wgpu-wayland-vulkan
-```
-
----
-
-## Building
-
-Detailed build instructions can be found in [docs/BUILD.md](docs/BUILD.md).
-
----
-
-## Changelog
-
-Release notes live in [CHANGELOG.md](./CHANGELOG.md). They are compiled into the
-binary, so the app shows them under Settings → About → **What's new**, and
-announces them once after a feature update.
-
----
-
-## Configuration
-
-CryoDB searches for its configuration directory in the following order:
-
-| Priority | Location                   |
-| -------- | -------------------------- |
-| 1        | `CRYODB_CONFIG_DIR`       |
-| 2        | `$XDG_CONFIG_HOME/cryodb` |
-| 3        | `$HOME/.config/cryodb`    |
-
----
-
-## Development
-
-Run a debug build:
+**Linux.** Make the file executable and open it. The first time, Cryo adds itself to
+your applications menu.
 
 ```bash
-cargo run --no-default-features --features <renderer-feature>
+chmod +x Cryo-*-x86_64.AppImage
+./Cryo-*-x86_64.AppImage
 ```
 
-Automatically rebuild and rerun on file changes:
+**macOS.** Open the disk image and drag Cryo into Applications. Cryo is not
+notarized by Apple, so the first time macOS refuses to open it: go to System
+Settings › Privacy & Security, click **Open Anyway** next to Cryo, and confirm.
+
+**Windows.** Run the setup. By default it installs for your user only, without administrator
+rights, and can add the `cryo` command to your PATH. Cryo is not signed, so
+SmartScreen may warn you: click **More info**, then **Run anyway**.
+
+## What it does
+
+**Query.** A SQL editor with highlighting, completion of tables and columns,
+several cursors, find and replace, formatting, and an optional Vim mode. Run one
+statement or a whole script, explain it and read the plan as a tree with the
+costliest step marked. MongoDB, Redis and Cassandra get their own query languages.
+
+**Results.** A spreadsheet-like grid that loads big results page by page from the
+server. Sort and filter on the server, edit cells, insert and delete rows, and save
+everything in one transaction, with undo. Open any cell in full: long text, indented
+JSON, a hex dump or an image. Chart a result as bars, a line, a pie or a pivot table
+without writing SQL. Export to CSV, TSV, JSON, SQL inserts, Markdown or Excel.
+
+![Results charted as bars](docs/images/chart.png)
+
+**Explore.** A tree of databases, schemas, tables, views and routines that keeps
+open connections on top. Table structure with columns, indexes, keys, constraints,
+triggers, DDL and statistics. A schema diagram with automatic layout and SVG
+export. A command palette (`Ctrl+K`) for every command, table, saved query and past
+query.
+
+![Schema diagram of the demo database](docs/images/diagram.png)
+
+**Manage.** Compare a table, or a whole schema, between two connections and get
+the script that makes them match. Copy tables between connections, even between
+different engines. Import CSV, TSV, JSON and Excel files. Back up and restore
+PostgreSQL, MySQL, MariaDB and SQLite. See every session on the server, who blocks
+whom, and cancel a query. Manage PostgreSQL roles and privileges. Generate realistic
+test rows from a table's columns and foreign keys.
+
+**Connect safely.** SSL with certificate checks, SSH tunnels, and a read-only
+switch on every connection that the database itself enforces. On connections
+marked Production, Cryo asks you to check risky statements before they run. Passwords live in your
+system keychain, never in Cryo's files.
+
+**Write notes.** SQL notebooks keep notes and queries in one tab, each query with
+its result, and export as Markdown.
+
+## Cryo AI
+
+![Cryo AI answering a question about the sample shop database with Claude Code](docs/images/assistant.png)
+
+Ask about your data in plain words. Cryo AI reads the schema, writes the SQL, runs
+read-only queries on its own and stops to ask before anything that would change
+data. It can also open tables, diagrams and other tools for you, save queries and
+search your history. Long chats are summarized so the model keeps the thread.
+
+It works with Anthropic, OpenAI, OpenRouter, Groq, Ollama, LM Studio, vLLM, any
+OpenAI-compatible server, and command-line agents you already use, such as Claude
+Code and Codex. With Ollama or LM Studio, nothing leaves your computer.
+
+The SQL editor can also complete as you type (Settings › Editor), and semantic
+search finds rows by meaning with an embeddings model.
+
+## The `cryo` command
+
+Install it from Settings › About (on Windows, the setup offers it). It uses the
+connections and passwords you saved in the app.
 
 ```bash
-cargo watch -x "run --no-default-features --features <renderer-feature>"
+cryo connections
+cryo q -c shop "SELECT status, count(*) FROM orders GROUP BY status"
+cryo describe -c shop orders
+cryo dump -c shop -o shop.sql
+cryo schema -c shop --as markdown > schema.md
+cryo lint migrations/*.sql
 ```
 
----
+In a terminal it prints tables; when another program reads it, it prints compact
+JSON, with stable exit codes. `--read-only` makes the database refuse writes.
+`cryo shell` opens an interactive SQL prompt with completion and history, and
+`cryo tui` opens a full-screen terminal interface with the explorer, an editor,
+result tabs and Cryo AI.
 
-## Technology Stack
+![cryo tui](docs/images/tui.png)
 
-* Rust
-* iced.rs
-* wgpu
+Run `cryo --help` for every command. Shell completion also offers the names of
+your saved connections: add `source <(cryo completion bash)` to `~/.bashrc`, or
+use `zsh`, `fish`, `elvish` or `powershell` in its place.
 
----
+## AI agents over MCP
 
-## Project Status
+`cryo mcp` lets AI agents such as Claude Code, Codex or Cursor list your
+connections, read schemas, describe tables, explain and run queries, and search
+your history. The agent never sees a password.
 
-CryoDB is under active development.
+```bash
+claude mcp add cryo -- cryo mcp
+```
 
-Features, configuration formats, and user interfaces may change between releases.
+For other agents, add Cryo to their MCP settings:
 
----
+```json
+{
+  "mcpServers": {
+    "cryo": { "command": "cryo", "args": ["mcp"] }
+  }
+}
+```
+
+Add `--read-only` to the arguments to keep an agent from writing, or `-c <name>`
+to give it one connection only. `cryo guide` explains the command to an agent, and
+`cryo context -c <name>` prints a schema summary sized for a model.
+
+## Your data
+
+Cryo keeps its settings, history and saved queries in:
+
+| System | Folder |
+|---|---|
+| Linux | `~/.config/cryo` (or `$XDG_CONFIG_HOME/cryo`) |
+| macOS | `~/Library/Application Support/Cryo` |
+| Windows | `%APPDATA%\Cryo` |
+
+Set `CRYO_CONFIG_DIR` to use another folder. Passwords and API keys are stored in
+the system keychain. Query history stays on your computer, and Settings › Privacy
+can clear it.
+
+## Build from source
+
+You need the stable Rust toolchain. On Linux, also the libraries GPUI links
+against; on Debian or Ubuntu:
+
+```bash
+sudo apt install build-essential clang libclang-dev pkg-config libssl-dev libdbus-1-dev \
+  libxkbcommon-dev libxkbcommon-x11-dev libxcb1-dev libx11-xcb-dev libwayland-dev \
+  libvulkan-dev libfontconfig-dev libfreetype-dev libzstd-dev libbrotli-dev
+```
+
+Then:
+
+```bash
+cargo run --release
+cargo run --release -p cli --bin cryo-cli -- --help
+```
+
+The Oracle driver needs Oracle Instant Client and is behind the `oracle` feature.
+The installers are built by `packaging/linux/build-appimage.sh`,
+`packaging/macos/build-dmg.sh` and `packaging/windows/cryo.iss`, and released by
+`.github/workflows/release.yml`.
 
 ## License
 
-See [LICENSE](./LICENSE).
+[MIT](LICENSE)

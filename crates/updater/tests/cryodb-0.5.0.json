@@ -1,0 +1,23 @@
+{
+  "version": "0.5.0",
+  "protocol": 1,
+  "pub_date": "2026-10-11T08:51:42Z",
+  "artifacts": {
+    "linux-x64-appimage": {
+      "url": "https://github.com/znxr/CryoDB/releases/download/v0.5.0/cryodb-linux-x64.AppImage",
+      "sha256": "09358ee6c58c9a4d173e166b3371eb2468dc5cf183f1f8600be990f23789ff48",
+      "size": 23778496
+    },
+    "macos-arm64": {
+      "url": "https://github.com/znxr/CryoDB/releases/download/v0.5.0/cryodb-macos-arm64.tar.gz",
+      "sha256": "3a58fe3dcfa871d4c85aa8e2059d6b9f803f40f55e153c372f69825c72e387c7",
+      "size": 19634215
+    },
+    "windows-x64": {
+      "url": "https://github.com/znxr/CryoDB/releases/download/v0.5.0/cryodb-windows-x64.zip",
+      "sha256": "62f5fdf4dae391f1b28406e35424615a2fb9eea95f1394c397d667114172e0dc",
+      "size": 19129040
+    }
+  },
+  "signature": "518109cd31adaa6ae88bb27c45d7d92d661bd2e450722640ab670da14c9a8c3610eb87a8a8f2a18f178899c1e4f04fa8cc27d80e4329233fb50da7bfa9913200"
+}

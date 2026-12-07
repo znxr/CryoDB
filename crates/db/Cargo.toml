@@ -1,0 +1,41 @@
+[package]
+name = "db"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[features]
+default = ["sqlserver", "clickhouse", "duckdb", "redis", "mongodb", "cassandra", "elasticsearch"]
+sqlserver = ["dep:tiberius", "dep:tokio-util", "tokio/net"]
+clickhouse = ["dep:reqwest"]
+elasticsearch = ["dep:reqwest"]
+duckdb = ["dep:duckdb"]
+redis = ["dep:redis"]
+mongodb = ["dep:mongodb"]
+cassandra = ["dep:scylla", "dep:openssl"]
+oracle = ["dep:oracle"]
+
+[dependencies]
+domain.workspace = true
+i18n.workspace = true
+futures.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tiberius = { workspace = true, optional = true }
+tokio-util = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+duckdb = { workspace = true, optional = true }
+redis = { workspace = true, optional = true }
+mongodb = { workspace = true, optional = true }
+scylla = { workspace = true, optional = true }
+openssl = { workspace = true, optional = true }
+oracle = { workspace = true, optional = true }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+futures.workspace = true
+runtime.workspace = true

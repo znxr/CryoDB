@@ -1,0 +1,11 @@
+[package]
+name = "connection_dialog"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+actions.workspace = true
+auth.workspace = true
+gpui.workspace = true
+workspace.workspace = true
