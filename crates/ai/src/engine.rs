@@ -37,8 +37,8 @@ pub(crate) struct StepContext<'a> {
 }
 
 pub(crate) enum StepFailure {
-    Cancelled(TurnBuilder),
-    Failed(AiError, TurnBuilder),
+    Cancelled(Box<TurnBuilder>),
+    Failed(AiError, Box<TurnBuilder>),
 }
 
 pub(crate) async fn run_step(
@@ -93,42 +93,42 @@ async fn attempt_once(
         .run(tokio::time::timeout(idle, context.transport.send(request)))
         .await;
     let mut stream = match opened {
-        None => return Err(StepFailure::Cancelled(turn)),
-        Some(Err(_)) => return Err(StepFailure::Failed(AiError::Timeout, turn)),
-        Some(Ok(Err(error))) => return Err(StepFailure::Failed(error, turn)),
+        None => return Err(StepFailure::Cancelled(Box::new(turn))),
+        Some(Err(_)) => return Err(StepFailure::Failed(AiError::Timeout, Box::new(turn))),
+        Some(Ok(Err(error))) => return Err(StepFailure::Failed(error, Box::new(turn))),
         Some(Ok(Ok(stream))) => stream,
     };
     let mut parser = parser_for(context.wire);
     loop {
         if context.sink.is_closed() {
-            return Err(StepFailure::Cancelled(turn));
+            return Err(StepFailure::Cancelled(Box::new(turn)));
         }
         let next = context
             .cancel
             .run(tokio::time::timeout(idle, stream.next()))
             .await;
         let events = match next {
-            None => return Err(StepFailure::Cancelled(turn)),
-            Some(Err(_)) => return Err(StepFailure::Failed(AiError::Timeout, turn)),
-            Some(Ok(Some(Err(error)))) => return Err(StepFailure::Failed(error, turn)),
+            None => return Err(StepFailure::Cancelled(Box::new(turn))),
+            Some(Err(_)) => return Err(StepFailure::Failed(AiError::Timeout, Box::new(turn))),
+            Some(Ok(Some(Err(error)))) => return Err(StepFailure::Failed(error, Box::new(turn))),
             Some(Ok(Some(Ok(bytes)))) => match parser.push(&bytes) {
                 Ok(events) => events,
-                Err(error) => return Err(StepFailure::Failed(error, turn)),
+                Err(error) => return Err(StepFailure::Failed(error, Box::new(turn))),
             },
             Some(Ok(None)) => {
                 let events = parser.finish();
                 if let Err(error) = forward(&mut turn, events, context.sink) {
-                    return Err(StepFailure::Failed(error, turn));
+                    return Err(StepFailure::Failed(error, Box::new(turn)));
                 }
                 break;
             }
         };
         if let Err(error) = forward(&mut turn, events, context.sink) {
-            return Err(StepFailure::Failed(error, turn));
+            return Err(StepFailure::Failed(error, Box::new(turn)));
         }
     }
     if !turn.finished() {
-        return Err(StepFailure::Failed(AiError::EmptyResponse, turn));
+        return Err(StepFailure::Failed(AiError::EmptyResponse, Box::new(turn)));
     }
     Ok(turn)
 }

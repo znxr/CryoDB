@@ -29,9 +29,11 @@ impl ParsedVector {
 
 fn floats(bytes: &[u8]) -> Option<Vec<f32>> {
     bytes
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .map(|chunk| {
-            let value = f32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]);
+            let value = f32::from_le_bytes(*chunk);
             value.is_finite().then_some(value)
         })
         .collect()

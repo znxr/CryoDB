@@ -399,8 +399,10 @@ fn vector(bytes: &[u8]) -> Option<String> {
     let dimensions = usize::from(u16::from_be_bytes(bytes.get(..2)?.try_into().ok()?));
     let values = bytes.get(4..4 + dimensions * 4)?;
     let rendered: Vec<String> = values
-        .chunks_exact(4)
-        .map(|chunk| f32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]]).to_string())
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|chunk| f32::from_be_bytes(*chunk).to_string())
         .collect();
     Some(format!("[{}]", rendered.join(",")))
 }
