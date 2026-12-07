@@ -1,8 +1,9 @@
 # CryoDB → Cryo 1.0.0
 
 How people running CryoDB 0.4.0 or 0.5.0 end up on Cryo without losing anything.
-Everything below is built and tested in github.com/znxr/cryo first. Nothing is
-published to github.com/znxr/cryodb until the owner says so.
+Everything below was built and tested in a private repository first, with a
+throwaway key. Nothing was published to github.com/znxr/cryodb until the owner
+said so.
 
 The honest goal: every migration that starts either finishes with the data
 checked, or leaves a CryoDB that still opens and data that is intact.
@@ -187,7 +188,7 @@ and uploads the result as a workflow artifact instead.
 
 ## Release order (with the owner's permission, at the end)
 
-1. Everything below passes in znxr/cryo with a throwaway key.
+1. Everything below passes in the private repository with a throwaway key.
 2. The site moves to Cryo:
    - `cryo.znxr.dev` gets a DNS record;
    - the rebranded site (Cryo name and logo) is served there;
@@ -211,7 +212,8 @@ and uploads the result as a workflow artifact instead.
 
 ## Tests
 
-All of these run in znxr/cryo against local feeds, never against production.
+All of these run in the private repository against local feeds, never against
+production.
 
 1. **Real binaries, real clicks.**
    - The real 0.4.0 and 0.5.0 artifacts are driven through their GUI, using
