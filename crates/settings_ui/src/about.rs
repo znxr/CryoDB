@@ -5,6 +5,8 @@ use ui::{KeyValueRow, Switch, Tag, prelude::*};
 
 use crate::item::SettingsItem;
 use crate::updates::{self, DOWNLOAD_PAGE, Status, Updates, VERSION};
+use session::storage::CryoDbSource;
+use updater::legacy::{LegacyApp, TrashError};
 const GPUI_VERSION: &str = "0.2.2";
 
 const LICENSES: &[(&str, &str, &str)] = &[
@@ -28,7 +30,7 @@ const LICENSES: &[(&str, &str, &str)] = &[
 pub(crate) fn matches(query: &str) -> bool {
     [
         "about", "version", "license", "cryo", "gpui", "build", "command", "terminal", "cli",
-        "mcp", "update",
+        "mcp", "update", "cryodb",
     ]
     .iter()
     .any(|keyword| keyword.contains(query) || query.contains(keyword))
@@ -92,6 +94,142 @@ impl SettingsItem {
         })
         .detach();
     }
+}
+
+#[derive(Default)]
+pub(crate) struct LegacyCryoDb {
+    loaded: bool,
+    app: Option<LegacyApp>,
+    confirming: bool,
+    busy: bool,
+    result: Option<Result<SharedString, SharedString>>,
+}
+
+impl SettingsItem {
+    pub(crate) fn load_legacy(&mut self, cx: &mut Context<Self>) {
+        if self.legacy.loaded {
+            return;
+        }
+        self.legacy.loaded = true;
+        let task =
+            cx.background_spawn(async move { updater::legacy::find(&CryoDbSource::candidates()) });
+        cx.spawn(async move |this, cx| {
+            let app = task.await;
+            this.update(cx, |this, cx| {
+                this.legacy.app = app;
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+
+    fn confirm_legacy(&mut self, confirming: bool, cx: &mut Context<Self>) {
+        self.legacy.confirming = confirming;
+        self.legacy.result = None;
+        cx.notify();
+    }
+
+    fn remove_legacy(&mut self, cx: &mut Context<Self>) {
+        let Some(app) = self.legacy.app.clone() else {
+            return;
+        };
+        if self.legacy.busy {
+            return;
+        }
+        self.legacy.busy = true;
+        cx.notify();
+        let task = cx.background_spawn(async move { app.move_to_trash() });
+        cx.spawn(async move |this, cx| {
+            let result = task.await;
+            this.update(cx, |this, cx| {
+                this.legacy.busy = false;
+                this.legacy.confirming = false;
+                this.legacy.result = Some(match result {
+                    Ok(()) => {
+                        this.legacy.app = None;
+                        Ok(SharedString::from(t(
+                            "CryoDB is in the Trash. Its data folder was kept.",
+                        )))
+                    }
+                    Err(TrashError::Gone) => {
+                        this.legacy.app = None;
+                        Err(SharedString::from(t(
+                            "CryoDB is no longer at that location, so nothing was moved.",
+                        )))
+                    }
+                    Err(TrashError::Failed(error)) => Err(SharedString::from(ui::tf(
+                        "CryoDB could not be moved to the Trash: {}",
+                        &[&error],
+                    ))),
+                });
+                cx.notify();
+            })
+            .ok();
+        })
+        .detach();
+    }
+}
+
+fn legacy_block(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Option<Div> {
+    let colors = cx.theme().colors;
+    let legacy = &item.legacy;
+    let mut block = v_flex().gap_2().child(Label::new(t("CryoDB")).medium());
+    match (&legacy.app, &legacy.result) {
+        (Some(app), _) if legacy.confirming => {
+            block = block
+                .child(small(
+                    t("Do the connections you rely on work in Cryo? CryoDB goes to the Trash, where you can still restore it."),
+                    colors.text_muted,
+                ))
+                .child(
+                    h_flex()
+                        .gap_2()
+                        .child(
+                            Button::new("legacy-remove-confirm", t("Move CryoDB to the Trash"))
+                                .icon(IconName::Trash)
+                                .size(ButtonSize::Compact)
+                                .style(ButtonStyle::Filled)
+                                .disabled(legacy.busy)
+                                .on_click(cx.listener(|this, _, _, cx| this.remove_legacy(cx))),
+                        )
+                        .child(
+                            Button::new("legacy-remove-cancel", t("Cancel"))
+                                .size(ButtonSize::Compact)
+                                .style(ButtonStyle::Outlined)
+                                .disabled(legacy.busy)
+                                .on_click(cx.listener(|this, _, _, cx| this.confirm_legacy(false, cx))),
+                        ),
+                )
+                .child(small(app.path().display().to_string(), colors.text_muted));
+        }
+        (Some(app), result) => {
+            block = block
+                .child(small(
+                    ui::tf(
+                        "CryoDB is still installed at {}. Once your connections work in Cryo, you can remove it. Its data folder stays.",
+                        &[&app.path().display()],
+                    ),
+                    colors.text_muted,
+                ))
+                .child(
+                    h_flex().child(
+                        Button::new("legacy-remove", t("Remove CryoDB"))
+                            .icon(IconName::Trash)
+                            .size(ButtonSize::Compact)
+                            .style(ButtonStyle::Outlined)
+                            .on_click(cx.listener(|this, _, _, cx| this.confirm_legacy(true, cx))),
+                    ),
+                );
+            if let Some(Err(error)) = result {
+                block = block.child(small(error.clone(), colors.danger));
+            }
+        }
+        (None, Some(Ok(done))) => block = block.child(small(done.clone(), colors.text_muted)),
+        (None, Some(Err(error))) => block = block.child(small(error.clone(), colors.danger)),
+        (None, _) => return None,
+    }
+    Some(block)
 }
 
 fn command_block(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div {
@@ -299,6 +437,7 @@ pub(crate) fn render(item: &SettingsItem, cx: &mut Context<SettingsItem>) -> Div
         .child(v_flex().gap_3().child(details).child(copy))
         .child(update_block(cx))
         .child(command_block(item, cx))
+        .children(legacy_block(item, cx))
         .child(licenses)
 }
 

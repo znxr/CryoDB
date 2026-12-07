@@ -6,6 +6,12 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
+## [Unreleased]
+
+### Added
+
+- Settings › About offers to remove CryoDB once Cryo has taken over. It asks first, checks that the app really is CryoDB and moves only the app to the Trash; CryoDB's data folder stays.
+
 ## [1.0.0] - 2026-12-07
 
 ### Added

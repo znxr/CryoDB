@@ -23,10 +23,14 @@ impl CryoDbSource {
     }
 
     pub fn locate() -> Option<Self> {
-        candidate_dirs(|key| std::env::var_os(key), windows_temp())
+        Self::candidates()
             .into_iter()
             .find(|dir| has_data(dir))
             .map(Self::at)
+    }
+
+    pub fn candidates() -> Vec<PathBuf> {
+        candidate_dirs(|key| std::env::var_os(key), windows_temp())
     }
 
     pub fn in_folder(dir: &Path) -> Option<Self> {

@@ -1936,5 +1936,12 @@
  "1 connection to a database Cryo does not support": "Подключений к неподдерживаемым базам данных: 1",
  "Try the demo": "Открыть демо",
  "A sample shop database in SQLite, created on this computer. Nothing to install or set up.": "Пример базы данных магазина в SQLite, создаётся на этом компьютере. Ничего не нужно устанавливать и настраивать.",
- "Open the demo database": "Открыть демонстрационную базу данных"
+ "Open the demo database": "Открыть демонстрационную базу данных",
+ "Remove CryoDB": "Удалить CryoDB",
+ "Move CryoDB to the Trash": "Переместить CryoDB в корзину",
+ "CryoDB is still installed at {}. Once your connections work in Cryo, you can remove it. Its data folder stays.": "CryoDB всё ещё установлен в {}. Когда подключения заработают в Cryo, его можно удалить. Папка с его данными останется.",
+ "Do the connections you rely on work in Cryo? CryoDB goes to the Trash, where you can still restore it.": "Нужные вам подключения работают в Cryo? CryoDB будет перемещён в корзину, откуда его ещё можно восстановить.",
+ "CryoDB is in the Trash. Its data folder was kept.": "CryoDB в корзине. Папка с его данными сохранена.",
+ "CryoDB is no longer at that location, so nothing was moved.": "CryoDB больше нет по этому пути, поэтому ничего не перемещено.",
+ "CryoDB could not be moved to the Trash: {}": "Не удалось переместить CryoDB в корзину: {}"
 }

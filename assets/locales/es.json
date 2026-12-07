@@ -1936,5 +1936,12 @@
  "1 connection to a database Cryo does not support": "1 conexión a una base de datos que Cryo no admite",
  "Try the demo": "Probar la demo",
  "A sample shop database in SQLite, created on this computer. Nothing to install or set up.": "Una base de datos de ejemplo de una tienda en SQLite, creada en este equipo. No hay nada que instalar ni configurar.",
- "Open the demo database": "Abrir la base de datos de demostración"
+ "Open the demo database": "Abrir la base de datos de demostración",
+ "Remove CryoDB": "Eliminar CryoDB",
+ "Move CryoDB to the Trash": "Mover CryoDB a la papelera",
+ "CryoDB is still installed at {}. Once your connections work in Cryo, you can remove it. Its data folder stays.": "CryoDB sigue instalado en {}. Cuando tus conexiones funcionen en Cryo, puedes eliminarlo. Su carpeta de datos se conserva.",
+ "Do the connections you rely on work in Cryo? CryoDB goes to the Trash, where you can still restore it.": "¿Las conexiones que usas funcionan en Cryo? CryoDB irá a la papelera, desde donde aún puedes restaurarlo.",
+ "CryoDB is in the Trash. Its data folder was kept.": "CryoDB está en la papelera. Su carpeta de datos se conservó.",
+ "CryoDB is no longer at that location, so nothing was moved.": "CryoDB ya no está en esa ubicación, así que no se movió nada.",
+ "CryoDB could not be moved to the Trash: {}": "No se pudo mover CryoDB a la papelera: {}"
 }

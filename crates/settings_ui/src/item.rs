@@ -37,6 +37,7 @@ pub struct SettingsItem {
     pub(crate) command: Option<engine::command_line::CommandState>,
     pub(crate) command_busy: bool,
     pub(crate) command_error: Option<SharedString>,
+    pub(crate) legacy: crate::about::LegacyCryoDb,
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -140,6 +141,7 @@ impl SettingsItem {
             command: None,
             command_busy: false,
             command_error: None,
+            legacy: Default::default(),
             focus_handle: cx.focus_handle(),
             _subscriptions: subscriptions,
         }
@@ -603,6 +605,7 @@ impl Render for SettingsItem {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if self.section == Section::About || !self.query.is_empty() {
             self.load_command(cx);
+            self.load_legacy(cx);
         }
         let colors = cx.theme().colors;
         let settings = Settings::get(cx).clone();

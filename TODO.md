@@ -267,7 +267,8 @@ repository until the owner allows the final migration.
 - [x] Bridge built and checked: the real CryoDB 0.5.0 and 0.4.0 AppImages verify a test-signed feed, install the bridge, the bridge installs Cryo next to CryoDB and opens it, Cryo imports and connects (local feeds, throwaway key, virtual display)
 - [x] Bridge on macOS: the released CryoDB 0.5.0 and 0.4.0 replace themselves with the bridge in /Applications, the bridge installs Cryo.app next to them (valid ad-hoc signature, no quarantine), Cryo imports and updates itself; no App Management denials in the system log
 - [x] Bump the workspace to 1.0.0 before the release (the changelog folds the unpublished 0.1.0 into 1.0.0)
-- [ ] Install Cryo next to CryoDB on every OS (no in-place swap); keep CryoDB and its files until the user confirms the connections they rely on work, then offer removal
+- [x] Install Cryo next to CryoDB on every OS (no in-place swap); CryoDB and its files stay (checked on Linux with the released 1.0.0 and the 0.6.0 bridge, 2026-12-07)
+- [x] Settings › About offers "Remove CryoDB" when the bridge recorded it: asks whether the connections work, checks the path really is CryoDB (AppImage header and name, `CryoDB.app` with bundle id `dev.znxr.cryodb`, `cryodb.exe`; never links, never the running program), then moves only the app to the Trash (freedesktop trash with DeletionDate, so file managers can restore it); CryoDB's data folder is never touched. Checked in the GUI on a virtual display: Cancel leaves it, confirm trashes it
 - [x] Bridge plan reviewed (Claude + Codex) and written down in docs/cryodb-to-cryo.md
 - [x] Upgrade tests from the real CryoDB 0.4/0.5 artifacts with a throwaway signing key: Linux locally, macOS in one prepared run; no Windows rehearsal (owner's call, a single Windows user)
 
@@ -292,8 +293,10 @@ repository until the owner allows the final migration.
 - [x] Dependency audit (2026-12-07): url 2.5.9, calamine 0.38.0, sqlx 0.9.1 with libsqlite3-sys 0.40.0 (SQLite CVE); weekly `cargo audit` workflow back
 - [ ] calamine 0.39.0 (RUSTSEC-2026-0628) once two weeks old (2026-12-13), then drop its ignore from audit.yml
 - [ ] curve25519-dalek 5.1 with ed25519-dalek 3 (RUSTSEC-2026-0620 only hits nightly AVX-512 builds, ours are stable) once two weeks old (2026-12-13), then drop its ignore
-- [ ] Launch day: serve /var/www/cryo-site and `cryo.json` (no-store, 302 to `releases/latest/download/cryo.json`) on cryo.znxr.dev, and send cryodb.znxr.dev pages there except latest.json and cryo.json. Drafted and validated as /etc/caddy/Caddyfile.launch; redo the diff against the live Caddyfile that day, because other sites share it. Same day as the 1.0.0 release, so the site never links a release page that still only has CryoDB
-- [ ] Legacy feed stages after the soak: v0.6.0, or back to v0.5.0 to stop (owner's go)
+- [x] Cryo 1.0.0 released (2026-12-07, run 47739717457): cryo.json signed with the CryoDB key and verified
+- [x] Launch Caddyfile applied (backup `Caddyfile.bak-20261207-070935-prelaunch`): cryo.znxr.dev serves the site, `cryo.json` on both hosts answers 302 to `releases/latest/download/cryo.json`, cryodb.znxr.dev pages go to cryo.znxr.dev
+- [x] Legacy feed on v0.6.0 (owner's go, 2026-12-07, backup `Caddyfile.bak-20261207-071035-preflip`): CryoDB 0.5.0 offered the bridge, which installed Cryo next to it
+- [ ] Legacy feed back to v0.5.0 to stop offering the bridge (owner's go)
 - [x] README as a finished product: what Cryo does, screenshots of a sample shop database (GUI, chart, diagram, TUI), install on Linux, macOS and Windows, the `cryo` command, MCP for agents, Cryo AI, build from source; the trailer and a Cryo AI screenshot go in once there is a model that answers well (the local ones here do not)
 - [x] English motion trailer, 61 s 1080p with an original synthesized soundtrack and synced SFX (dist/trailer): engines orbiting into the logo, in-app camera moves over query and results, chart, diagram, Cryo AI through Claude Code, the cryo command, the TUI with its splash, MCP typing, animated outro; no Oracle
 - [ ] Embed the trailer in the README (GitHub only plays videos uploaded as user attachments)

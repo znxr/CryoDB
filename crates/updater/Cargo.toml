@@ -18,6 +18,7 @@ semver.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+trash = { version = "=5.4.0", default-features = false, features = ["freedesktop", "jiff", "coinit_apartmentthreaded"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

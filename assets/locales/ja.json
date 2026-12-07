@@ -1936,5 +1936,12 @@
  "1 connection to a database Cryo does not support": "Cryo が対応していないデータベースへの接続 1 件",
  "Try the demo": "デモを試す",
  "A sample shop database in SQLite, created on this computer. Nothing to install or set up.": "SQLite のショップのサンプルデータベースを、このコンピューター上に作成します。インストールや設定は不要です。",
- "Open the demo database": "デモ用データベースを開く"
+ "Open the demo database": "デモ用データベースを開く",
+ "Remove CryoDB": "CryoDB を削除",
+ "Move CryoDB to the Trash": "CryoDB をゴミ箱に移動",
+ "CryoDB is still installed at {}. Once your connections work in Cryo, you can remove it. Its data folder stays.": "CryoDB はまだ {} にインストールされています。Cryo で接続が動作することを確認したら削除できます。データフォルダーは残ります。",
+ "Do the connections you rely on work in Cryo? CryoDB goes to the Trash, where you can still restore it.": "必要な接続は Cryo で動作していますか？CryoDB はゴミ箱に移動され、そこから復元できます。",
+ "CryoDB is in the Trash. Its data folder was kept.": "CryoDB はゴミ箱に移動しました。データフォルダーは残っています。",
+ "CryoDB is no longer at that location, so nothing was moved.": "CryoDB はその場所にもうないため、何も移動していません。",
+ "CryoDB could not be moved to the Trash: {}": "CryoDB をゴミ箱に移動できませんでした: {}"
 }
