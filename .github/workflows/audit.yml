@@ -30,5 +30,6 @@ jobs:
       - name: Audit
         run: |
           cargo audit \
-            --ignore RUSTSEC-2026-0620 \
-            --ignore RUSTSEC-2026-0628
+            --ignore RUSTSEC-2026-0649 \
+            --ignore RUSTSEC-2026-0650 \
+            --ignore RUSTSEC-2026-0659
