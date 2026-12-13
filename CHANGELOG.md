@@ -6,17 +6,20 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
-## [Unreleased]
+## [1.0.1] - 2026-12-13
 
 ### Added
 
-- Settings › About offers to remove CryoDB once Cryo has taken over. It asks first, checks that the app really is CryoDB and moves only the app to the Trash; CryoDB's data folder stays.
+- Remove CryoDB from Settings › About once you no longer need it. Your data stays.
+
+### Changed
+
+- cryo ask --run now needs --yes to run SQL that changes your data.
 
 ### Fixed
 
-- Cryo AI no longer explains DuckDB or ClickHouse queries that read files, URLs or other servers, and read-only runs refuse PostgreSQL failover and replication functions such as pg_promote.
-- `cryo ask --run` asks for `--yes` before running SQL that changes data, unless the connection is read-only.
-- Backups are saved readable only by you, and the `cryo` command is not installed from a copy of Cryo in a folder other users can change.
+- Importing a damaged spreadsheet no longer crashes.
+- Security improvements.
 
 ## [1.0.0] - 2026-12-07
 
