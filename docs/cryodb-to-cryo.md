@@ -12,8 +12,7 @@ checked, or leaves a CryoDB that still opens and data that is intact.
 
 - 0.4.0 and 0.5.0 ship the same updater (`src/update/mod.rs` is identical).
 - **Where old clients look.** Every installed CryoDB reads
-  `https://cryodb.znxr.dev/latest.json`. Caddy on the site's server, behind
-  Cloudflare, answers with a 302 to
+  `https://cryodb.znxr.dev/latest.json`, which answers with a 302 to
   `https://github.com/znxr/cryodb/releases/latest/download/latest.json`. As things
   stand, the release marked **Latest** in znxr/cryodb is what every user's
   CryoDB reads.
@@ -66,10 +65,6 @@ the release job reads. They are independent: a Cryo release never changes what
 CryoDB users are offered.
 
 The legacy redirect points at fixed release URLs instead of `releases/latest`.
-It is switched in the server's Caddyfile:
-1. Back the file up.
-2. Run `caddy validate`.
-3. Run `systemctl reload caddy`. Never a restart: the server also runs nolby.
 
 The stages:
 
@@ -182,7 +177,7 @@ and uploads the result as a workflow artifact instead.
   - publishes v0.6.0 **without** marking it Latest.
 - The AppImage tool and runtime are pinned and checked by SHA-256
   (`packaging/linux/fetch-appimagetool.sh`), for Cryo and for the bridge.
-- On the VPS, `cryo.znxr.dev/cryo.json` answers 302 to
+- `cryo.znxr.dev/cryo.json` answers 302 to
   `github.com/znxr/cryodb/releases/latest/download/cryo.json`. The legacy
   `latest.json` keeps pointing at fixed release URLs, as the stages below say.
 
