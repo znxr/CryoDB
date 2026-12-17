@@ -81,7 +81,9 @@ pub fn init(cx: &mut App) {
                     .spawn(async move {
                         let size = std::fs::metadata(&path).map_err(|error| error.to_string())?;
                         if size.len() > 1024 * 1024 {
-                            return Err(String::from("The file is too large to be a settings file."));
+                            return Err(String::from(ui::t(
+                                "The file is too large to be a settings file.",
+                            )));
                         }
                         let text = std::fs::read_to_string(&path).map_err(|error| error.to_string())?;
                         settings::import_text(&text)

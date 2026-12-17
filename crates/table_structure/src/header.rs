@@ -106,17 +106,21 @@ impl TableStructureItem {
                     };
                     let keyword = drop_keyword(table_kind);
                     menu.item(
-                        ContextMenuItem::new(format!("Drop {}…", keyword.to_lowercase()))
-                            .icon(IconName::Trash)
-                            .danger()
-                            .action(draft(
-                                connection,
-                                format!("drop-{table}.sql"),
-                                format!(
-                                    "DROP {keyword} {};",
-                                    crate::util::sql_table(driver, &qualified)
-                                ),
-                            )),
+                        ContextMenuItem::new(match table_kind {
+                            TableKind::Table => t("Drop table…"),
+                            TableKind::View => t("Drop view…"),
+                            TableKind::MaterializedView => t("Drop materialized view…"),
+                        })
+                        .icon(IconName::Trash)
+                        .danger()
+                        .action(draft(
+                            connection,
+                            format!("drop-{table}.sql"),
+                            format!(
+                                "DROP {keyword} {};",
+                                crate::util::sql_table(driver, &qualified)
+                            ),
+                        )),
                     )
                 })
             }

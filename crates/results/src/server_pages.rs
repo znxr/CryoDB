@@ -426,7 +426,7 @@ impl ResultsView {
         let weak = cx.entity().downgrade();
         let size_options = PAGE_SIZES.into_iter().map(|size| {
             let view = weak.clone();
-            SelectOption::new(format!("{} / page", thousands(size)))
+            SelectOption::new(ui::tf("{} / page", &[&thousands(size)]))
                 .selected(size == limit)
                 .on_select(move |_, cx| {
                     view.update(cx, |this, cx| {
@@ -495,11 +495,14 @@ impl ResultsView {
                     })),
             )
             .child(
-                Select::new("server-page-size", format!("{} / page", thousands(limit)))
-                    .size(ButtonSize::Compact)
-                    .style(ButtonStyle::Ghost)
-                    .disabled(server.loading)
-                    .options(size_options),
+                Select::new(
+                    "server-page-size",
+                    ui::tf("{} / page", &[&thousands(limit)]),
+                )
+                .size(ButtonSize::Compact)
+                .style(ButtonStyle::Ghost)
+                .disabled(server.loading)
+                .options(size_options),
             )
             .into_any_element();
         (label, controls)

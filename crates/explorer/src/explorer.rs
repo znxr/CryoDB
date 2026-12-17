@@ -475,7 +475,7 @@ impl Explorer {
             return None;
         }
         let label = match self.matches {
-            1 => "1 match".to_string(),
+            1 => t("1 match").to_string(),
             count => tf("{} matches", &[&count]),
         };
         Some(

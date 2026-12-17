@@ -46,10 +46,14 @@ fn preview(outcomes: &[StatementOutcome]) -> Vec<String> {
     }));
     let hidden = result.row_count() - shown;
     if hidden > 0 {
-        lines.push(format!(
-            "… {hidden} more {} (open the query in an editor tab to see all)",
-            if hidden == 1 { "row" } else { "rows" }
-        ));
+        lines.push(if hidden == 1 {
+            ui::t("… 1 more row (open the query in an editor tab to see all)").to_string()
+        } else {
+            ui::tf(
+                "… {} more rows (open the query in an editor tab to see all)",
+                &[&hidden],
+            )
+        });
     }
     lines
 }

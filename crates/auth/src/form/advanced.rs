@@ -11,7 +11,7 @@ pub(crate) fn parameter_count(count: usize) -> SharedString {
     match count {
         0 => SharedString::new_static(t("None")),
         1 => SharedString::new_static(t("1 parameter")),
-        count => format!("{count} parameters").into(),
+        count => ui::tf("{} parameters", &[&count]).into(),
     }
 }
 

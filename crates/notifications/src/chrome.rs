@@ -123,7 +123,7 @@ impl NotificationPopover {
         }
         let colors = cx.theme().colors;
         let label = if muted == 1 {
-            "1 source muted".to_string()
+            t("1 source muted").to_string()
         } else {
             tf("{} sources muted", &[&muted])
         };

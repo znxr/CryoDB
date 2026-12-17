@@ -225,17 +225,19 @@ pub fn export_text(settings: &Settings) -> String {
 
 pub fn import_text(text: &str) -> Result<Settings, String> {
     if text.len() > MAX_IMPORT_BYTES {
-        return Err(String::from("The file is too large to be a settings file."));
+        return Err(String::from(i18n::t(
+            "The file is too large to be a settings file.",
+        )));
     }
     let document: serde_json::Value = serde_json::from_str(text)
-        .map_err(|_| String::from("This file is not a Cryo settings export."))?;
+        .map_err(|_| String::from(i18n::t("This file is not a Cryo settings export.")))?;
     let stored = document
         .get(EXPORT_MARK)
         .and_then(|_| document.get("settings"))
         .cloned()
-        .ok_or_else(|| String::from("This file is not a Cryo settings export."))?;
+        .ok_or_else(|| String::from(i18n::t("This file is not a Cryo settings export.")))?;
     let stored: StoredSettings = serde_json::from_value(stored)
-        .map_err(|error| format!("The settings in this file can't be read: {error}"))?;
+        .map_err(|error| i18n::tf("The settings in this file can't be read: {}", &[&error]))?;
     let mut settings = Settings::from(stored);
     settings.appearance.clamp_font_sizes();
     Ok(settings)

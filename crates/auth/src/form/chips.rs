@@ -135,7 +135,7 @@ impl ConnectScreen {
     fn general_chips(&self, out: &mut Vec<Summary>) {
         let form = &self.form;
         if form.group.as_ref() != drivers::GROUPS[0] {
-            out.push(Summary::new(Section::General, form.group.clone()));
+            out.push(Summary::new(Section::General, ui::translate(&form.group)));
         }
         if let Some(color) = form.color.color() {
             out.push(

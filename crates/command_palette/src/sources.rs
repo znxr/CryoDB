@@ -276,12 +276,12 @@ fn tables(query: &str, cx: &App) -> Vec<PaletteEntry> {
 
 fn kind_label(kind: ObjectKind) -> &'static str {
     match kind {
-        ObjectKind::Table => "table",
-        ObjectKind::View => "view",
-        ObjectKind::MaterializedView => "mat. view",
-        ObjectKind::Collection => "collection",
-        ObjectKind::Key => "key",
-        _ => "object",
+        ObjectKind::Table => t("table"),
+        ObjectKind::View => t("view"),
+        ObjectKind::MaterializedView => t("mat. view"),
+        ObjectKind::Collection => t("collection"),
+        ObjectKind::Key => t("key"),
+        _ => t("object"),
     }
 }
 
@@ -399,7 +399,9 @@ fn history_entry(
 ) -> PaletteEntry {
     let (icon, color) = execution_status_icon(entry.status);
     let outcome = match (entry.status, entry.rows) {
-        (ExecutionStatus::Success, Some(rows)) => format!("{rows} rows · {} ms", entry.duration_ms),
+        (ExecutionStatus::Success, Some(rows)) => {
+            tf("{} rows · {} ms", &[&rows, &entry.duration_ms])
+        }
         (ExecutionStatus::Success, None) => format!("{} ms", entry.duration_ms),
         (status, _) => status.label().to_string(),
     };

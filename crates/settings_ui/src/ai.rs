@@ -358,8 +358,9 @@ fn key_row(
             colors.text_placeholder,
         ),
         KeyStatus::SessionOnly(reason) => (
-            SharedString::from(format!(
-                "The keyring is unavailable, so the key is kept until Cryo quits ({reason})"
+            SharedString::from(ui::tf(
+                "The keyring is unavailable, so the key is kept until Cryo quits ({})",
+                &[&reason],
             )),
             colors.warning,
         ),
@@ -368,7 +369,7 @@ fn key_row(
             colors.danger,
         ),
         KeyStatus::Missing if required => (
-            SharedString::from(format!("{} needs a key", state.provider())),
+            SharedString::from(ui::tf("{} needs a key", &[&state.provider()])),
             colors.warning,
         ),
         KeyStatus::Missing => (
@@ -462,7 +463,7 @@ fn model_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> SettingRow {
     };
     let detail = match &models {
         ModelList::Loaded(list) => Some((
-            SharedString::from(format!("{} models available", list.len())),
+            SharedString::from(ui::tf("{} models available", &[&list.len()])),
             colors.text_placeholder,
         )),
         ModelList::Failed(_) => Some((
@@ -589,7 +590,7 @@ fn agent_row(store: &Entity<AiStore>, state: &AiStore) -> SettingRow {
         .options(agents.into_iter().map(|agent| {
             let store = store.clone();
             let tools = if agent.supports_tools() {
-                " · runs queries"
+                t(" · runs queries")
             } else {
                 ""
             };
@@ -624,10 +625,9 @@ fn cli_status_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
             colors.text_muted,
         ),
         (CliDetection::Done(_), None) => (
-            SharedString::from(format!(
+            SharedString::from(ui::tf(
                 "{} (`{}`) was not found on this computer",
-                agent.label(),
-                agent.binary()
+                &[&agent.label(), &agent.binary()],
             )),
             colors.warning,
         ),
@@ -635,17 +635,17 @@ fn cli_status_row(store: &Entity<AiStore>, state: &AiStore, cx: &App) -> Setting
             let version = probe
                 .version
                 .clone()
-                .unwrap_or_else(|| String::from("installed"));
+                .unwrap_or_else(|| String::from(t("installed")));
             match probe.signed_in {
                 Some(false) => (
-                    SharedString::from(format!(
-                        "{version} · not signed in, run `{}` in a terminal",
-                        agent.login_hint()
+                    SharedString::from(ui::tf(
+                        "{} · not signed in, run `{}` in a terminal",
+                        &[&version, &agent.login_hint()],
                     )),
                     colors.warning,
                 ),
                 Some(true) => (
-                    SharedString::from(format!("{version} · signed in")),
+                    SharedString::from(ui::tf("{} · signed in", &[&version])),
                     colors.success,
                 ),
                 None => (SharedString::from(version), colors.success),

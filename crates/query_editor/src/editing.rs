@@ -47,6 +47,7 @@ impl QueryItem {
     }
 
     pub(crate) fn cursor_moved(&mut self, cx: &mut Context<Self>) {
+        self.marked = None;
         self.confirm_run = None;
         self.history.moved(&self.document);
         self.pristine = false;
@@ -57,6 +58,7 @@ impl QueryItem {
     }
 
     pub(crate) fn edited(&mut self, cx: &mut Context<Self>) {
+        self.marked = None;
         self.history.record(&self.document);
         self.pristine = false;
         self.confirm_run = None;
@@ -266,6 +268,7 @@ impl QueryItem {
             );
             let key = match keystroke.key_char.as_deref() {
                 Some(typed) if !named && !modifiers.control => typed.to_string(),
+                None if keystroke.key == "space" && !modifiers.control => String::from(" "),
                 _ => keystroke.key.clone(),
             };
             let insert_arrows = self.vim.mode == crate::vim::VimMode::Insert && key != "escape";
@@ -368,17 +371,7 @@ impl QueryItem {
                 self.document.each_caret(|doc| doc.backspace());
                 self.edited(cx);
             }
-            _ => {
-                let printable = keystroke
-                    .key_char
-                    .as_deref()
-                    .filter(|text| !text.chars().any(char::is_control));
-                let Some(text) = printable else {
-                    return;
-                };
-                self.document.each_caret(|doc| doc.insert(text));
-                self.edited(cx);
-            }
+            _ => return,
         }
         cx.stop_propagation();
     }

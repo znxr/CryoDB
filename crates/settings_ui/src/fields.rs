@@ -80,8 +80,9 @@ impl Field {
             }
             Field::NullDisplay => {
                 if text.is_empty() || text.chars().count() > MAX_NULL_DISPLAY_CHARS {
-                    return Err(format!(
-                        "NULL display must be between 1 and {MAX_NULL_DISPLAY_CHARS} characters."
+                    return Err(ui::tf(
+                        "NULL display must be between 1 and {} characters.",
+                        &[&MAX_NULL_DISPLAY_CHARS],
                     ));
                 }
                 settings.results.null_display = SharedString::from(text.to_string());
@@ -106,11 +107,9 @@ fn number(field: Field, text: &str, range: RangeInclusive<u32>) -> Result<u32, S
         .ok()
         .filter(|value| range.contains(value))
         .ok_or_else(|| {
-            format!(
+            ui::tf(
                 "{} must be a whole number between {} and {}.",
-                field.label(),
-                range.start(),
-                range.end()
+                &[&field.label(), &range.start(), &range.end()],
             )
         })
 }

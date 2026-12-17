@@ -416,9 +416,9 @@ impl TableCompareItem {
                     View::Schema => {
                         let change = &report.schema[ix];
                         let (badge, color) = match (&change.source, &change.target) {
-                            (Some(_), None) => ("only source", Color::Success),
-                            (None, Some(_)) => ("only target", Color::Danger),
-                            _ => ("differs", Color::Warning),
+                            (Some(_), None) => (t("only source"), Color::Success),
+                            (None, Some(_)) => (t("only target"), Color::Danger),
+                            _ => (t("differs"), Color::Warning),
                         };
                         row.child(
                             div()

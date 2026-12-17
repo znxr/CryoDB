@@ -396,9 +396,9 @@ impl SavedQueriesPanel {
                     ))
                     .into_any_element();
             }
-            let description = format!(
-                "Nothing matches \u{201c}{}\u{201d} in names, descriptions or tags.",
-                self.needle
+            let description = tf(
+                "Nothing matches “{}” in names, descriptions or tags.",
+                &[&self.needle],
             );
             return div()
                 .flex_1()
@@ -466,10 +466,9 @@ impl SavedQueriesPanel {
     fn render_footer(&self, cx: &App) -> impl IntoElement + use<> {
         let queries = self.store.read(cx).queries();
         let text = if self.needle.is_empty() {
-            format!(
-                "{} queries \u{b7} {} folders",
-                queries.len(),
-                self.folders.len()
+            tf(
+                "{} queries · {} folders",
+                &[&queries.len(), &self.folders.len()],
             )
         } else {
             tf("{} of {} queries", &[&self.matched, &queries.len()])

@@ -107,7 +107,7 @@ pub(crate) fn duration_text(ms: u32) -> String {
 pub(crate) fn rows_text(rows: Option<u64>) -> String {
     match rows {
         None => "\u{2014}".into(),
-        Some(1) => "1 row".into(),
+        Some(1) => t("1 row").into(),
         Some(rows) => {
             let digits = rows.to_string();
             let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);

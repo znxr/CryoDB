@@ -8,6 +8,7 @@ mod execution;
 mod find;
 mod guard;
 mod history;
+mod input;
 mod query_item;
 mod result_edits;
 mod semantic;

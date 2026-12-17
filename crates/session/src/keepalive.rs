@@ -105,7 +105,7 @@ impl Session {
         self.log(
             Some(id),
             ConsoleLevel::Warning,
-            format!("Lost the connection: {error}"),
+            i18n::tf("Lost the connection: {}", &[&error]),
             None,
             cx,
         );

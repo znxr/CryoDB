@@ -40,7 +40,7 @@ fn stat(label: &'static str, value: String, color: Color) -> impl IntoElement {
     v_flex()
         .gap_0p5()
         .child(
-            Label::new(label)
+            Label::new(t(label))
                 .size(LabelSize::XSmall)
                 .color(Color::Placeholder),
         )
@@ -132,7 +132,7 @@ fn render_nodes(nodes: &[PlanNode], cx: &App) -> Vec<AnyElement> {
                                     .truncate(),
                             ),
                         )
-                        .child(figure("rows", node.rows, ""))
+                        .child(figure(t("rows"), node.rows, ""))
                         .child(figure("cost", node.cost, ""))
                         .child(figure("", node.actual_ms, " ms"))
                         .child(

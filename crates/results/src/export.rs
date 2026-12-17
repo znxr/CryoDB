@@ -108,7 +108,7 @@ fn report(cx: &mut App, written: io::Result<PathBuf>, rows: Option<usize>) {
         Ok(path) => {
             let target = display_path(&path);
             let body = match rows {
-                Some(rows) => format!("{} rows written to {target}", thousands(rows)),
+                Some(rows) => ui::tf("{} rows written to {}", &[&thousands(rows), &target]),
                 None => ui::tf("Written to {}", &[&target]),
             };
             session::notify(cx, NotificationLevel::Success, t("Export finished"), body);

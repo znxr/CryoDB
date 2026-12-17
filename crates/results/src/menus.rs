@@ -50,7 +50,7 @@ fn copy_formats(menu: ContextMenu, view: &View, row: usize) -> ContextMenu {
 fn read_only_item(label: &'static str, icon: IconName) -> ContextMenuItem {
     ContextMenuItem::new(label)
         .icon(icon)
-        .detail(READ_ONLY)
+        .detail(t(READ_ONLY))
         .disabled(true)
 }
 
@@ -316,9 +316,9 @@ pub(crate) fn row_menu(
         });
         let data_row = entity.read(cx).data_row(row);
         let menu = menu
-            .header(format!(
+            .header(ui::tf(
                 "Row {}",
-                thousands(entity.read(cx).absolute_row(data_row) + 1)
+                &[&thousands(entity.read(cx).absolute_row(data_row) + 1)],
             ))
             .entry(
                 t("Copy row"),
@@ -449,7 +449,7 @@ pub(crate) fn corner_menu(
             .item(
                 ContextMenuItem::new(t("Show all columns"))
                     .icon(IconName::Eye)
-                    .detail(format!("{hidden} hidden"))
+                    .detail(ui::tf("{} hidden", &[&hidden]))
                     .disabled(hidden == 0)
                     .on_click(act(&view, |this, cx| this.show_all_columns(cx))),
             )

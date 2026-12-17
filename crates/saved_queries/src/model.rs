@@ -34,7 +34,7 @@ impl Sort {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Name => "Name",
+            Self::Name => t("Name"),
             Self::Updated => t("Updated"),
         }
     }

@@ -198,15 +198,17 @@ impl TableStructureItem {
                     }),
             )
             .child(
-                Label::new(format!(
+                Label::new(ui::tf(
                     "{} foreign keys to {} tables",
-                    structure.foreign_keys.len(),
-                    structure
-                        .foreign_keys
-                        .iter()
-                        .map(|fk| fk.references_table.as_ref())
-                        .collect::<std::collections::BTreeSet<_>>()
-                        .len()
+                    &[
+                        &structure.foreign_keys.len(),
+                        &structure
+                            .foreign_keys
+                            .iter()
+                            .map(|fk| fk.references_table.as_ref())
+                            .collect::<std::collections::BTreeSet<_>>()
+                            .len(),
+                    ],
                 ))
                 .size(LabelSize::Small)
                 .color(Color::Muted),

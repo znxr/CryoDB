@@ -483,7 +483,7 @@ fn add_context_menu(menu: ContextMenu, panel: WeakEntity<AssistantPanel>, cx: &A
     let schema_label = connection_name
         .as_ref()
         .map_or(SharedString::from(t("Schema")), |name| {
-            SharedString::from(format!("{name} schema"))
+            SharedString::from(ui::tf("{} schema", &[name]))
         });
     let attach = panel.clone();
     let menu = menu

@@ -43,12 +43,12 @@ pub(crate) fn select(
             .detail(t("Not available"))
             .selected(true)
     });
-    Select::new(id, current.clone())
+    Select::new(id, ui::translate(&current))
         .icon(icon)
         .size(ButtonSize::Compact)
         .options(missing.into_iter().chain(options.iter().map(|option| {
             let option = *option;
-            SelectOption::new(option)
+            SelectOption::new(t(option))
                 .selected(current.as_ref() == option)
                 .on_select(move |_, cx| {
                     Settings::update(cx, |settings| {

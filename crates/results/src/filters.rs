@@ -95,10 +95,10 @@ impl FilterChip {
             return shown.into();
         }
         if !self.op.takes_value() {
-            return format!("{} {}", self.name, self.op.symbol()).into();
+            return format!("{} {}", self.name, t(self.op.symbol())).into();
         }
         let shown: String = self.text().chars().take(28).collect();
-        format!("{} {} {}", self.name, self.op.symbol(), quoted(&shown)).into()
+        format!("{} {} {}", self.name, t(self.op.symbol()), quoted(&shown)).into()
     }
 }
 

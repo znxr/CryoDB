@@ -65,10 +65,9 @@ fn load_connections(storage: &Storage, issues: &mut Vec<String>) -> Vec<Connecti
         .filter_map(|stored| match profile_from_stored(stored) {
             Some(profile) => Some(Connection::from_profile(ConnectionId(stored.id), profile)),
             None => {
-                issues.push(format!(
+                issues.push(i18n::tf(
                     "Skipped the connection “{}” because Cryo does not know the driver “{}”.",
-                    stored.display_label(),
-                    stored.driver
+                    &[&stored.display_label(), &stored.driver],
                 ));
                 None
             }
@@ -220,8 +219,9 @@ impl Session {
                     cx,
                     ConsoleLevel::Warning,
                     CONSOLE_SOURCE,
-                    format!(
-                        "The system keyring is unavailable, so the password is only kept until Cryo quits: {reason}"
+                    i18n::tf(
+                        "The system keyring is unavailable, so the password is only kept until Cryo quits: {}",
+                        &[&reason],
                     ),
                     None,
                 );
@@ -315,7 +315,7 @@ impl Session {
     ) -> Option<ConnectionId> {
         let source = self.connection(id)?;
         let mut profile = (*source.profile).clone();
-        profile.name = format!("{} (copy)", source.name);
+        profile.name = i18n::tf("{} (copy)", &[&source.name]);
         profile.favorite = false;
         profile.last_used = None;
         let password = (!demo::is_demo_id(id))
@@ -333,7 +333,7 @@ impl Session {
                     cx,
                     ConsoleLevel::Error,
                     CONSOLE_SOURCE,
-                    format!("Could not duplicate the connection: {error}"),
+                    i18n::tf("Could not duplicate the connection: {}", &[&error]),
                     None,
                 );
                 None

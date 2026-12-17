@@ -55,9 +55,9 @@ pub fn open_storage() -> (Storage, Option<String>) {
             let _ = storage.ensure_dir();
             (
                 storage,
-                Some(format!(
-                    "Cryo could not open its settings folder ({error}). Changes are kept in {} for now.",
-                    dir.display()
+                Some(i18n::tf(
+                    "Cryo could not open its settings folder ({}). Changes are kept in {} for now.",
+                    &[&error, &dir.display()],
                 )),
             )
         }
@@ -91,7 +91,7 @@ pub fn init(storage: Storage, startup_issues: Vec<String>, cx: &mut App) {
             cx,
             NotificationLevel::Warning,
             t("System keyring unavailable"),
-            format!("Passwords are only kept until Cryo quits. {reason}"),
+            i18n::tf("Passwords are only kept until Cryo quits. {}", &[&reason]),
         );
     }
 }

@@ -138,7 +138,7 @@ pub(crate) fn pivot(
     let mut series_index: HashMap<Arc<str>, usize> = HashMap::new();
     let mut series_names: Vec<Arc<str>> = Vec::new();
     let mut cells: Vec<Vec<Cell>> = Vec::new();
-    let other: Arc<str> = Arc::from("Other");
+    let other: Arc<str> = Arc::from(ui::t("Other"));
     for row in rows {
         let counted = spec.aggregate == Aggregate::Count;
         let value = match number(&result.value(row, spec.value)) {

@@ -1,15 +1,21 @@
-use std::{cell::Cell, ops::Range, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    ops::Range,
+    rc::Rc,
+};
 
 use actions::editor::{
     AddCursorAbove, AddCursorBelow, Copy, Cut, Find, FindNext, FindPrevious, Paste, Redo, Replace,
     SelectAll, SelectAllOccurrences, SelectNextOccurrence, Undo,
 };
 use gpui::{
-    Bounds, DispatchPhase, FocusHandle, Hitbox, HitboxBehavior, MouseButton, MouseDownEvent,
-    MouseMoveEvent, MouseUpEvent, Point, ScrollHandle, WeakEntity, canvas, font,
+    Bounds, DispatchPhase, ElementInputHandler, FocusHandle, Hitbox, HitboxBehavior, MouseButton,
+    MouseDownEvent, MouseMoveEvent, MouseUpEvent, Point, ScrollHandle, ShapedLine, TextRun,
+    WeakEntity, canvas, font, point,
 };
 use syntax::{HighlightedLine, styled_line};
 use ui::prelude::*;
+use unicode_width::UnicodeWidthChar;
 
 use crate::{
     QueryItem,
@@ -58,7 +64,11 @@ pub(crate) struct CodeView {
     active_line: bool,
     block_cursor: bool,
     wrap: Option<WrapState>,
+    geometry: GeometryCell,
+    marked: Option<Span>,
 }
+
+pub(crate) type GeometryCell = Rc<RefCell<Option<Geometry>>>;
 
 #[derive(Clone, Default)]
 pub(crate) struct WrapState {
@@ -69,22 +79,33 @@ pub(crate) struct WrapState {
 pub(crate) fn chunks(text: &str, cols: usize) -> Vec<(usize, usize)> {
     let chars: Vec<char> = text.chars().collect();
     let length = chars.len();
-    if cols == 0 || length <= cols {
+    if cols == 0 {
         return vec![(0, length)];
     }
     let mut parts = Vec::new();
     let mut start = 0;
-    while length - start > cols {
-        let limit = start + cols;
-        let end = (start + cols / 2..limit)
+    loop {
+        let mut limit = start;
+        let mut used = 0;
+        while limit < length {
+            used += chars[limit].width().unwrap_or(1);
+            if used > cols {
+                break;
+            }
+            limit += 1;
+        }
+        let limit = limit.max(start + 1).min(length);
+        if limit == length {
+            parts.push((start, length));
+            return parts;
+        }
+        let end = (start + (limit - start) / 2..limit)
             .rev()
             .find(|ix| chars[*ix].is_whitespace())
             .map_or(limit, |ix| ix + 1);
         parts.push((start, end));
         start = end;
     }
-    parts.push((start, length));
-    parts
 }
 
 pub(crate) fn visual_row(lines: &[HighlightedLine], cols: usize, cursor: Cursor) -> usize {
@@ -130,17 +151,61 @@ fn chunk_line(line: &HighlightedLine, from: usize, to: usize) -> HighlightedLine
     }
 }
 
+fn x_at(char_width: Pixels, shaped: Option<&ShapedLine>, column: usize) -> Pixels {
+    match shaped {
+        Some(shaped) => shaped.x_for_index(byte_at(&shaped.text, column)),
+        None => char_width * column as f32,
+    }
+}
+
+fn column_at(char_width: Pixels, shaped: Option<&ShapedLine>, x: Pixels) -> usize {
+    match shaped {
+        Some(shaped) => {
+            let mut index = shaped.closest_index_for_x(x).min(shaped.text.len());
+            while !shaped.text.is_char_boundary(index) {
+                index -= 1;
+            }
+            shaped.text[..index].chars().count()
+        }
+        None => (x / char_width).round() as usize,
+    }
+}
+
+type Row = (usize, usize, usize, Option<ShapedLine>);
+
 #[derive(Clone)]
-struct Geometry {
+pub(crate) struct Geometry {
     bounds: Bounds<Pixels>,
     gutter: Pixels,
     char_width: Pixels,
     line_height: Pixels,
-    rows: Rc<Vec<(usize, usize, usize)>>,
+    rows: Rc<Vec<Row>>,
 }
 
 impl Geometry {
-    fn locate(&self, point: Point<Pixels>, scroll: &ScrollHandle) -> Cursor {
+    pub(crate) fn origin_of(&self, at: Cursor, scroll: &ScrollHandle) -> Option<Point<Pixels>> {
+        let (row, (_, start, _, shaped)) = self
+            .rows
+            .iter()
+            .enumerate()
+            .rev()
+            .find(|(_, (line, start, _, _))| *line == at.line && *start <= at.column)?;
+        let offset = scroll.offset();
+        Some(point(
+            self.bounds.origin.x
+                + offset.x
+                + self.gutter
+                + TEXT_INSET
+                + x_at(self.char_width, shaped.as_ref(), at.column - start),
+            self.bounds.origin.y + offset.y + TOP_PADDING + self.line_height * row as f32,
+        ))
+    }
+
+    pub(crate) fn line_height(&self) -> Pixels {
+        self.line_height
+    }
+
+    pub(crate) fn locate(&self, point: Point<Pixels>, scroll: &ScrollHandle) -> Cursor {
         let offset = scroll.offset();
         let y = point.y - self.bounds.origin.y - offset.y - TOP_PADDING;
         let x = point.x - self.bounds.origin.x - offset.x - self.gutter - TEXT_INSET;
@@ -149,21 +214,20 @@ impl Geometry {
         } else {
             (y / self.line_height).floor() as usize
         };
-        let column = if x <= px(0.) {
-            0
-        } else {
-            (x / self.char_width).round() as usize
-        };
+        let x = x.max(px(0.));
         match self.rows.get(row).or(self.rows.last()) {
-            Some((line, start, end)) if row < self.rows.len() => Cursor {
+            Some((line, start, end, shaped)) if row < self.rows.len() => Cursor {
                 line: *line,
-                column: (start + column).min(*end),
+                column: (start + column_at(self.char_width, shaped.as_ref(), x)).min(*end),
             },
-            Some((line, _, end)) => Cursor {
+            Some((line, _, end, shaped)) => Cursor {
                 line: *line + row.saturating_sub(self.rows.len() - 1),
-                column: column.max(*end),
+                column: column_at(self.char_width, shaped.as_ref(), x).max(*end),
             },
-            None => Cursor { line: row, column },
+            None => Cursor {
+                line: row,
+                column: column_at(self.char_width, None, x),
+            },
         }
     }
 }
@@ -189,6 +253,7 @@ fn mouse_layer(
     scroll: ScrollHandle,
     layout: Geometry,
     wrap: Option<WrapState>,
+    cell: GeometryCell,
 ) -> impl IntoElement {
     canvas(
         |bounds, window, _| (bounds, window.insert_hitbox(bounds, HitboxBehavior::Normal)),
@@ -203,6 +268,10 @@ fn mouse_layer(
                 });
             }
             let geometry = Geometry { bounds, ..layout };
+            cell.replace(Some(geometry.clone()));
+            if let Some(entity) = item.upgrade() {
+                window.handle_input(&focus, ElementInputHandler::new(bounds, entity), cx);
+            }
             window.on_mouse_event({
                 let item = item.clone();
                 let scroll = scroll.clone();
@@ -284,7 +353,19 @@ impl CodeView {
             active_line: true,
             block_cursor: false,
             wrap: None,
+            geometry: Default::default(),
+            marked: None,
         }
+    }
+
+    pub fn geometry(mut self, geometry: GeometryCell) -> Self {
+        self.geometry = geometry;
+        self
+    }
+
+    pub fn marked(mut self, marked: Option<Span>) -> Self {
+        self.marked = marked;
+        self
     }
 
     pub fn wrap(mut self, wrap: Option<WrapState>) -> Self {
@@ -423,13 +504,29 @@ impl RenderOnce for CodeView {
         let syntax = theme.syntax;
         let mono_size = theme.fonts.mono_size;
         let line_height = theme.fonts.mono_line_height();
-        let font_id = window
-            .text_system()
-            .resolve_font(&font(theme.fonts.mono.clone()));
+        let mono = font(theme.fonts.mono.clone());
+        let font_id = window.text_system().resolve_font(&mono);
         let char_width = window
             .text_system()
             .em_advance(font_id, mono_size)
             .unwrap_or(mono_size * 0.6);
+        let shape = |text: &str| {
+            (!text.is_ascii()).then(|| {
+                window.text_system().shape_line(
+                    SharedString::from(text.to_string()),
+                    mono_size,
+                    &[TextRun {
+                        len: text.len(),
+                        font: mono.clone(),
+                        color: colors.text,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    }],
+                    None,
+                )
+            })
+        };
         let cursor = self.cursor;
         let focused = self.focus.is_focused(window);
         let cursor_color = if focused {
@@ -461,10 +558,10 @@ impl RenderOnce for CodeView {
         if let Some(wrap) = self.wrap.as_ref() {
             wrap.cols.set(cols.unwrap_or(0));
         }
-        let mut row_map: Vec<(usize, usize, usize)> = Vec::with_capacity(self.lines.len());
+        let mut row_map: Vec<Row> = Vec::with_capacity(self.lines.len());
         let mut cursor_row = cursor.line;
         let mut cursor_start = 0usize;
-        let mut pieces: Vec<(usize, usize, usize, bool)> = Vec::with_capacity(self.lines.len());
+        let mut pieces = Vec::with_capacity(self.lines.len());
         for (ix, line) in self.lines.iter().enumerate() {
             let parts = chunks(&line.text, cols.unwrap_or(0));
             let count = parts.len();
@@ -474,11 +571,22 @@ impl RenderOnce for CodeView {
                     cursor_row = row_map.len();
                     cursor_start = from;
                 }
-                row_map.push((ix, from, to));
-                pieces.push((ix, from, to, last));
+                let shaped = shape(&line.text[byte_at(&line.text, from)..byte_at(&line.text, to)]);
+                row_map.push((ix, from, to, shaped.clone()));
+                pieces.push((ix, from, to, last, shaped));
             }
         }
-        let column_offset = char_width * cursor.column.saturating_sub(cursor_start) as f32;
+        let cursor_shape = row_map.get(cursor_row).and_then(|row| row.3.clone());
+        let cursor_column = cursor.column.saturating_sub(cursor_start);
+        let column_offset = x_at(char_width, cursor_shape.as_ref(), cursor_column);
+        let cursor_width = match cursor_shape.as_ref() {
+            Some(shaped) if cursor_column < shaped.text.chars().count() => {
+                x_at(char_width, Some(shaped), cursor_column + 1) - column_offset
+            }
+            _ => char_width,
+        };
+        let marked = self.marked;
+        let text_color = colors.text;
         let extra_carets = self.carets;
         let matches = self.matches;
         let current_match = self.current_match;
@@ -493,7 +601,9 @@ impl RenderOnce for CodeView {
         let rows = pieces
             .into_iter()
             .enumerate()
-            .map(|(row, (ix, from, to, last))| {
+            .map(|(row, (ix, from, to, last, shaped))| {
+                let x =
+                    |column: usize| x_at(char_width, shaped.as_ref(), column.saturating_sub(from));
                 let line = &self.lines[ix];
                 let first = from == 0;
                 let active = ix == cursor.line;
@@ -517,8 +627,8 @@ impl RenderOnce for CodeView {
                             div()
                                 .absolute()
                                 .top_0()
-                                .left(char_width * (a - from) as f32)
-                                .w(char_width * b.saturating_sub(a) as f32 + extra)
+                                .left(x(a))
+                                .w(x(b.max(a)) - x(a) + extra)
                                 .h(line_height)
                                 .bg(color)
                         })
@@ -538,6 +648,19 @@ impl RenderOnce for CodeView {
                     })
                     .collect::<Vec<_>>();
                 let highlight = band(selection, colors.selection);
+                let composing = selected_columns(marked, ix, length).and_then(|(start, end, _)| {
+                    let a = start.max(from);
+                    let b = end.min(to);
+                    (a < b).then(|| {
+                        div()
+                            .absolute()
+                            .bottom(px(1.))
+                            .left(x(a))
+                            .w(x(b) - x(a))
+                            .h(px(1.))
+                            .bg(text_color)
+                    })
+                });
                 let extra_bands = extra_carets
                     .iter()
                     .filter_map(|caret| band(caret.selection(), colors.selection))
@@ -550,7 +673,7 @@ impl RenderOnce for CodeView {
                         div()
                             .absolute()
                             .top(px(2.))
-                            .left(char_width * at.column.saturating_sub(from) as f32)
+                            .left(x(at.column))
                             .w(px(2.))
                             .h(line_height * 0.8)
                             .bg(cursor_color)
@@ -592,6 +715,7 @@ impl RenderOnce for CodeView {
                                 .children(highlight)
                                 .children(extra_bands)
                                 .child(text)
+                                .children(composing)
                                 .children(extra_cursors)
                                 .when(cursor_here, |this| {
                                     this.child(
@@ -599,7 +723,7 @@ impl RenderOnce for CodeView {
                                             .absolute()
                                             .top(px(2.))
                                             .left(column_offset)
-                                            .w(if block_cursor { char_width } else { px(2.) })
+                                            .w(if block_cursor { cursor_width } else { px(2.) })
                                             .h(line_height * 0.8)
                                             .bg(if block_cursor {
                                                 cursor_color.opacity(0.45)
@@ -721,6 +845,7 @@ impl RenderOnce for CodeView {
                     rows: Rc::new(row_map),
                 },
                 self.wrap.clone(),
+                self.geometry.clone(),
             ))
             .child(
                 div()
@@ -761,6 +886,18 @@ mod tests {
             chunks("SELECT name, email FROM users", 12),
             vec![(0, 7), (7, 19), (19, 29)]
         );
+    }
+
+    #[test]
+    fn wide_characters_take_two_columns_when_wrapping() {
+        assert_eq!(chunks("中文字段", 8), vec![(0, 4)]);
+        assert_eq!(chunks("中文字段名", 8), vec![(0, 4), (4, 5)]);
+        assert_eq!(
+            chunks("SELECT 名称 FROM 表", 10),
+            vec![(0, 7), (7, 15), (15, 16)]
+        );
+        assert_eq!(chunks("中", 1), vec![(0, 1)]);
+        assert_eq!(chunks("中文", 1), vec![(0, 1), (1, 2)]);
     }
 
     #[test]

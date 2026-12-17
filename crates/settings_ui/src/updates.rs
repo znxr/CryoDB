@@ -79,7 +79,7 @@ pub(crate) fn check(announce: bool, cx: &mut App) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         let result = task
             .await
-            .unwrap_or_else(|_| Err(String::from("The update check was cancelled.")));
+            .unwrap_or_else(|_| Err(String::from(t("The update check was cancelled."))));
         cx.update(|cx| finish_check(result, announce, cx)).ok();
     })
     .detach();
@@ -138,7 +138,7 @@ pub(crate) fn install(cx: &mut App) {
     cx.spawn(async move |cx: &mut AsyncApp| {
         let downloaded = task
             .await
-            .unwrap_or_else(|_| Err(String::from("The download was cancelled.")));
+            .unwrap_or_else(|_| Err(String::from(t("The download was cancelled."))));
         let (prepared, target) = match downloaded {
             Ok(done) => done,
             Err(error) => {

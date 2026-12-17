@@ -90,9 +90,9 @@ fn outcome_messages(outcomes: &[StatementOutcome]) -> Vec<ResultMessage> {
                 if rows.is_truncated() {
                     messages.push(ResultMessage::new(
                         MessageLevel::Warning,
-                        format!(
+                        tf(
                             "Showing the first {} only. The connection's row limit stopped the fetch.",
-                            rows_label(count)
+                            &[&rows_label(count)],
                         ),
                     ));
                 }

@@ -54,7 +54,7 @@ const SEEDS: &[Seed] = &[
         "09:12:01.102",
         ConsoleLevel::Info,
         APP,
-        "Cryo 1.0.1 started · workspace \"default\" · 8 connections",
+        "Cryo 1.0.2 started · workspace \"default\" · 8 connections",
     ),
     line(
         "09:12:01.140",

@@ -50,9 +50,9 @@ pub(crate) fn ends_transaction(statement: &str) -> bool {
 }
 
 fn unsupported_reason(driver: DriverKind) -> String {
-    format!(
+    ui::tf(
         "{} runs every statement on its own. Manual transactions are not available.",
-        driver.name()
+        &[&driver.name()],
     )
 }
 
@@ -291,9 +291,9 @@ impl QueryItem {
                 cx,
                 NotificationLevel::Warning,
                 t("Transaction rolled back"),
-                format!(
-                    "{title} · {}. Uncommitted changes were rolled back.",
-                    reason.detail()
+                ui::tf(
+                    "{} · {}. Uncommitted changes were rolled back.",
+                    &[&title, &reason.detail()],
                 ),
             );
         }
@@ -310,9 +310,9 @@ impl QueryItem {
                 cx,
                 NotificationLevel::Warning,
                 t("Transaction rolled back"),
-                format!(
+                ui::tf(
                     "{} was closed with an open transaction. Uncommitted changes were rolled back.",
-                    self.document.doc.title
+                    &[&self.document.doc.title],
                 ),
             );
         }

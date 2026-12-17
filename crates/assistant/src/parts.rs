@@ -278,7 +278,7 @@ fn code_card(code: &CodePart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
                         insert_into_editor(connection, insert.clone(), zoomed, window, cx)
                     },
                 )
-                .entry(OPEN_IN_EDITOR, Some(OPEN_ICON), move |window, cx| {
+                .entry(t(OPEN_IN_EDITOR), Some(OPEN_ICON), move |window, cx| {
                     open_sql(connection, open.clone(), false, zoomed, window, cx)
                 });
             if runnable {
@@ -696,7 +696,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
             match menu_sql.clone() {
                 Some(sql) => {
                     menu.separator()
-                        .entry(OPEN_IN_EDITOR, Some(OPEN_ICON), move |window, cx| {
+                        .entry(t(OPEN_IN_EDITOR), Some(OPEN_ICON), move |window, cx| {
                             open_sql(connection, sql.clone(), false, zoomed, window, cx)
                         })
                 }
@@ -711,7 +711,7 @@ fn tool_card(tool: &ToolPart, ix: usize, pcx: &PartCx, cx: &App) -> impl IntoEle
 fn approval_text(tool: &str) -> &'static str {
     match tool {
         "create_index" => t("Creates an index on the table. Approve to run it."),
-        "explain_query" => "EXPLAIN ANALYZE executes the statement. Approve to run it.",
+        "explain_query" => t("EXPLAIN ANALYZE executes the statement. Approve to run it."),
         _ => t("Changes the database. Review the SQL, then approve to run it."),
     }
 }
@@ -796,7 +796,7 @@ fn mini_grid(table: Rc<TableView>, ix: usize, pcx: &PartCx, cx: &App) -> impl In
                     let tsv = delimited(&menu_table.columns, &menu_table.rows, false);
                     let csv = delimited(&menu_table.columns, &menu_table.rows, true);
                     let header = menu_table.columns.join(", ");
-                    menu.header(format!("{} rows", menu_table.rows.len()))
+                    menu.header(ui::tf("{} rows", &[&menu_table.rows.len()]))
                         .entry(t("Copy as TSV"), Some(IconName::Copy), move |_, cx| {
                             copy(tsv.clone(), cx)
                         })
@@ -813,7 +813,7 @@ fn mini_grid(table: Rc<TableView>, ix: usize, pcx: &PartCx, cx: &App) -> impl In
         )
         .when(hidden > 0, |this| {
             this.child(
-                Label::new(format!("{hidden} more rows"))
+                Label::new(ui::tf("{} more rows", &[&hidden]))
                     .size(LabelSize::XSmall)
                     .color(Color::Placeholder),
             )

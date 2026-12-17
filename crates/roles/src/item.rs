@@ -46,7 +46,7 @@ impl Field {
     fn placeholder(self) -> &'static str {
         match self {
             Field::Name => "role_name",
-            Field::Limit => "-1 for no limit",
+            Field::Limit => t("-1 for no limit"),
             Field::ValidUntil => t("Never expires"),
             Field::Password => t("Leave empty to keep the current password"),
             Field::MemberOf => "readers, writers",

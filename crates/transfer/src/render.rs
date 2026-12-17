@@ -460,11 +460,13 @@ impl TransferItem {
             .gap_2()
             .child(
                 Label::new(format!(
-                    "{} of {} statements{}",
-                    thousands(done as u64),
-                    thousands(total as u64),
+                    "{}{}",
+                    ui::tf(
+                        "{} of {} statements",
+                        &[&thousands(done as u64), &thousands(total as u64)],
+                    ),
                     if failed > 0 {
-                        format!(" · {failed} failed")
+                        ui::tf(" · {} failed", &[&failed])
                     } else {
                         String::new()
                     }

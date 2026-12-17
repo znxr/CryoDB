@@ -730,7 +730,7 @@ impl SchemaDiagram {
             .read(cx)
             .connection(self.connection)
             .map(|connection| connection.driver)
-            .ok_or_else(|| String::from("The connection is gone."))?;
+            .ok_or_else(|| String::from(t("The connection is gone")))?;
         changes_sql(driver, &self.edit.pending)
     }
 

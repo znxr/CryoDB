@@ -28,7 +28,7 @@ pub(crate) enum Group {
 impl Group {
     pub(crate) fn title(self) -> &'static str {
         match self {
-            Group::New => "New",
+            Group::New => t("New"),
             Group::Earlier => t("Earlier"),
         }
     }

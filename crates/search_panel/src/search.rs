@@ -570,7 +570,7 @@ impl SearchPanel {
                 )
                 .child(
                     div().flex_1().min_w_0().child(
-                        Label::new(tip.text)
+                        Label::new(t(tip.text))
                             .size(LabelSize::Small)
                             .color(Color::Muted)
                             .truncate(),
@@ -615,9 +615,9 @@ impl SearchPanel {
             return self.render_empty(cx);
         }
         if self.rows.is_empty() {
-            let description = format!(
-                "Nothing matches \u{201c}{}\u{201d} in the selected scopes.",
-                self.filters.query
+            let description = ui::tf(
+                "Nothing matches “{}” in the selected scopes.",
+                &[&self.filters.query],
             );
             return div()
                 .flex_1()
@@ -645,11 +645,17 @@ impl SearchPanel {
             return None;
         }
         let text = format!(
-            "{} {} in {} {}",
-            self.total,
-            if self.total == 1 { "result" } else { "results" },
-            self.groups,
-            if self.groups == 1 { "group" } else { "groups" }
+            "{} {}",
+            if self.total == 1 {
+                t("1 result").to_string()
+            } else {
+                ui::tf("{} results", &[&self.total])
+            },
+            if self.groups == 1 {
+                t("in 1 group").to_string()
+            } else {
+                ui::tf("in {} groups", &[&self.groups])
+            }
         );
         Some(
             h_flex()

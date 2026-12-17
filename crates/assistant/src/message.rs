@@ -14,14 +14,13 @@ fn usage(message: &Message) -> Option<(SharedString, SharedString)> {
         .usage
         .filter(|usage| usage.input + usage.output > 0)?;
     Some((
-        SharedString::from(format!(
+        SharedString::from(ui::tf(
             "{} tokens",
-            format_tokens(usage.input + usage.output)
+            &[&format_tokens(usage.input + usage.output)],
         )),
-        SharedString::from(format!(
+        SharedString::from(ui::tf(
             "{} input · {} output",
-            format_tokens(usage.input),
-            format_tokens(usage.output)
+            &[&format_tokens(usage.input), &format_tokens(usage.output)],
         )),
     ))
 }
@@ -39,11 +38,11 @@ fn working_label(message: &Message) -> SharedString {
 
 fn summary(message: &Message) -> Option<SharedString> {
     let (count, total) = message.tool_summary()?;
-    let noun = if count == 1 { "tool" } else { "tools" };
-    Some(SharedString::from(format!(
-        "Used {count} {noun} · {}",
-        format_duration(total)
-    )))
+    Some(SharedString::from(if count == 1 {
+        ui::tf("Used 1 tool · {}", &[&format_duration(total)])
+    } else {
+        ui::tf("Used {} tools · {}", &[&count, &format_duration(total)])
+    }))
 }
 
 impl AssistantPanel {

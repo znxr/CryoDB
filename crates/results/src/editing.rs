@@ -364,10 +364,9 @@ fn build_source(
     structure: &TableStructure,
 ) -> Editing {
     if structure.kind != TableKind::Table {
-        return Editing::ReadOnly(SharedString::from(format!(
+        return Editing::ReadOnly(SharedString::from(ui::tf(
             "{} is a {}. Edit the rows of its base table instead.",
-            structure.name,
-            structure.kind.label().to_ascii_lowercase()
+            &[&structure.name, &t(structure.kind.label()).to_lowercase()],
         )));
     }
     let columns = result.columns();
@@ -377,9 +376,9 @@ fn build_source(
         .filter(|column| column.primary_key)
         .collect();
     if keys.is_empty() {
-        return Editing::ReadOnly(SharedString::from(format!(
+        return Editing::ReadOnly(SharedString::from(ui::tf(
             "{} has no primary key, so edited rows cannot be matched safely.",
-            structure.name
+            &[&structure.name],
         )));
     }
     let mut key = Vec::with_capacity(keys.len());
@@ -387,9 +386,9 @@ fn build_source(
         match find_column(columns, &column.name) {
             Some(index) => key.push(index),
             None => {
-                return Editing::ReadOnly(SharedString::from(format!(
+                return Editing::ReadOnly(SharedString::from(ui::tf(
                     "Include the primary key column {} in the SELECT to edit rows.",
-                    column.name
+                    &[&column.name],
                 )));
             }
         }
@@ -513,9 +512,9 @@ impl ResultsView {
         };
         let driver = connection.driver;
         if !supports_editing(driver) {
-            return Resolved::Done(Editing::ReadOnly(SharedString::from(format!(
+            return Resolved::Done(Editing::ReadOnly(SharedString::from(ui::tf(
                 "{} results are read-only.",
-                driver.name()
+                &[&driver.name()],
             ))));
         }
         let read_only = connection.read_only;
@@ -606,9 +605,9 @@ impl ResultsView {
                     let fetched = fetch.await;
                     this.update(cx, |this, cx| {
                         let stored = fetched.map(Arc::new).map_err(|error| {
-                            SharedString::from(format!(
-                                "Could not read the structure of {}: {error}",
-                                table.table
+                            SharedString::from(ui::tf(
+                                "Could not read the structure of {}: {}",
+                                &[&table.table, &error],
                             ))
                         });
                         let mut references = References::default();
@@ -702,7 +701,7 @@ impl ResultsView {
             session::notify(
                 cx,
                 NotificationLevel::Info,
-                format!("{} cannot be edited", column.name),
+                ui::tf("{} cannot be edited", &[&column.name]),
                 ui::tf("It is not a column of {}.", &[&source.label]),
             );
             return;
@@ -945,8 +944,8 @@ impl ResultsView {
             session::notify(
                 cx,
                 NotificationLevel::Warning,
-                "NULL is not allowed",
-                format!("{} cannot be NULL.", names.join(", ")),
+                t("NULL is not allowed"),
+                ui::tf("{} cannot be NULL.", &[&names.join(", ")]),
             );
         }
         cx.notify();
@@ -1407,22 +1406,25 @@ impl ResultsView {
 
         let mut parts = Vec::new();
         if updated > 0 {
-            parts.push(format!("{} updated", rows_label(updated)));
+            parts.push(ui::tf("{} updated", &[&rows_label(updated)]));
         }
         if inserted > 0 {
-            parts.push(format!("{} inserted", rows_label(inserted)));
+            parts.push(ui::tf("{} inserted", &[&rows_label(inserted)]));
         }
         if deleted > 0 {
-            parts.push(format!("{} deleted", rows_label(deleted)));
+            parts.push(ui::tf("{} deleted", &[&rows_label(deleted)]));
         }
-        let mut body = format!(
+        let mut body = ui::tf(
             "{} · {} in {} ms.",
-            source.label,
-            parts.join(", "),
-            applied.elapsed.as_millis()
+            &[
+                &source.label,
+                &parts.join(", "),
+                &applied.elapsed.as_millis(),
+            ],
         );
         if in_transaction {
-            body.push_str(" Commit the transaction to make them permanent.");
+            body.push(' ');
+            body.push_str(t("Commit the transaction to make them permanent."));
         }
         session::notify(
             cx,
@@ -1439,14 +1441,16 @@ impl ResultsView {
                 cx,
                 NotificationLevel::Warning,
                 t("Some rows were not found"),
-                format!(
-                    "{} matched no rows. They may have been changed or deleted since the query ran.",
-                    if missed == 1 {
-                        String::from("1 change")
-                    } else {
-                        format!("{missed} changes")
-                    }
-                ),
+                if missed == 1 {
+                    String::from(t(
+                        "1 change matched no rows. It may have been changed or deleted since the query ran.",
+                    ))
+                } else {
+                    ui::tf(
+                        "{} changes matched no rows. They may have been changed or deleted since the query ran.",
+                        &[&missed],
+                    )
+                },
             );
         }
         let mut messages: Vec<ResultMessage> = statements
@@ -1455,7 +1459,7 @@ impl ResultsView {
             .collect();
         messages.push(ResultMessage::new(
             MessageLevel::Success,
-            format!("{} saved", parts.join(", ")),
+            ui::tf("{} saved", &[&parts.join(", ")]),
         ));
         self.set_messages(messages, cx);
         if reload {
@@ -1651,9 +1655,9 @@ impl ResultsView {
                 Some((
                     IconName::Pencil,
                     SharedString::from(if count == 1 {
-                        String::from("1 unsaved change")
+                        String::from(t("1 unsaved change"))
                     } else {
-                        format!("{} unsaved changes", thousands(count))
+                        ui::tf("{} unsaved changes", &[&thousands(count)])
                     }),
                     Color::Warning,
                 ))

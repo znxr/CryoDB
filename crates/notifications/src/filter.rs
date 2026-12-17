@@ -15,8 +15,8 @@ impl Filter {
 
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Filter::All => "All",
-            Filter::Unread => "Unread",
+            Filter::All => t("All"),
+            Filter::Unread => t("Unread"),
             Filter::Errors => t("Errors"),
         }
     }

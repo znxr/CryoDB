@@ -300,9 +300,9 @@ impl Session {
             return Task::ready(Err(SessionError::UnknownConnection(id)));
         };
         if connection.demo || connection.profile.is_file_based() {
-            return Task::ready(Err(SessionError::Unsupported(String::from(
+            return Task::ready(Err(SessionError::Unsupported(String::from(t(
                 "This connection is a file, so there is no server to back up with a tool.",
-            ))));
+            )))));
         }
         let profile = connection.profile.clone();
         let mut plan = match self.plan(&profile, profile.read_only, false, cx) {
@@ -439,7 +439,7 @@ impl Session {
                 self.log(
                     Some(id),
                     ConsoleLevel::Error,
-                    format!("Could not connect: {error}"),
+                    i18n::tf("Could not connect: {}", &[&error]),
                     None,
                     cx,
                 );
@@ -464,7 +464,7 @@ impl Session {
         self.log(
             Some(id),
             ConsoleLevel::Info,
-            format!("Connecting to {endpoint}…"),
+            i18n::tf("Connecting to {}…", &[&endpoint]),
             None,
             cx,
         );
@@ -533,11 +533,11 @@ impl Session {
                 cx.emit(SessionEvent::StatusChanged(id));
                 cx.emit(SessionEvent::CatalogLoaded(id));
                 self.touch_last_used(id, cx);
-                let mode = if read_only { " (read-only)" } else { "" };
+                let mode = if read_only { t(" (read-only)") } else { "" };
                 self.log(
                     Some(id),
                     ConsoleLevel::Info,
-                    format!("Connected to {endpoint} · {version}{mode}"),
+                    i18n::tf("Connected to {} · {}{}", &[&endpoint, &version, &mode]),
                     Some(elapsed),
                     cx,
                 );
@@ -548,7 +548,10 @@ impl Session {
                     self.log(
                         Some(id),
                         ConsoleLevel::Warning,
-                        format!("Connected, but the schema could not be loaded: {error}"),
+                        i18n::tf(
+                            "Connected, but the schema could not be loaded: {}",
+                            &[&error],
+                        ),
                         None,
                         cx,
                     );
@@ -572,7 +575,7 @@ impl Session {
                 self.log(
                     Some(id),
                     ConsoleLevel::Error,
-                    format!("Could not connect: {error}"),
+                    i18n::tf("Could not connect: {}", &[&error]),
                     None,
                     cx,
                 );
@@ -688,7 +691,7 @@ impl Session {
                     this.log(
                         Some(id),
                         ConsoleLevel::Error,
-                        format!("Could not refresh the schema: {error}"),
+                        i18n::tf("Could not refresh the schema: {}", &[&error]),
                         None,
                         cx,
                     );
@@ -790,9 +793,9 @@ impl Session {
             return self.refresh_catalog(id, cx);
         }
         if !reconnects_per_database(driver) {
-            return Task::ready(Err(SessionError::Unsupported(format!(
+            return Task::ready(Err(SessionError::Unsupported(i18n::tf(
                 "{} connections cannot switch databases.",
-                driver.name()
+                &[&driver.name()],
             ))));
         }
         let profile = connection.profile.clone();
@@ -941,7 +944,10 @@ impl Session {
                     this.log(
                         Some(id),
                         ConsoleLevel::Warning,
-                        format!("Stopped after the {secs} s query timeout set on this connection"),
+                        i18n::tf(
+                            "Stopped after the {} s query timeout set on this connection",
+                            &[&secs],
+                        ),
                         None,
                         cx,
                     );
@@ -998,9 +1004,11 @@ impl Session {
                                 (Some(rows), _) => {
                                     let count = domain::ResultSet::row_count(rows.as_ref());
                                     let more = if rows.is_truncated() { "+" } else { "" };
-                                    format!("{count}{more} rows")
+                                    i18n::tf("{} rows", &[&format!("{count}{more}")])
                                 }
-                                (None, Some(affected)) => format!("{affected} rows affected"),
+                                (None, Some(affected)) => {
+                                    i18n::tf("{} rows affected", &[&affected])
+                                }
                                 (None, None) => String::from("OK"),
                             };
                             self.log(Some(id), ConsoleLevel::Debug, summary, None, cx);
@@ -1077,11 +1085,14 @@ impl Session {
                 this.log(
                     None,
                     ConsoleLevel::Info,
-                    format!(
-                        "Imported from {apps}: {} connections added, {} already there, {} skipped",
-                        report.added,
-                        report.existing,
-                        report.skipped.len()
+                    i18n::tf(
+                        "Imported from {}: {} connections added, {} already there, {} skipped",
+                        &[
+                            &apps,
+                            &report.added,
+                            &report.existing,
+                            &report.skipped.len(),
+                        ],
                     ),
                     None,
                     cx,
@@ -1114,8 +1125,9 @@ impl Session {
             let mut report = storage.import_cryodb(&snapshot)?;
             match backup {
                 Ok(path) => report.backup = Some(path),
-                Err(error) => report.issues.push(format!(
-                    "A copy of CryoDB's folder could not be kept: {error}"
+                Err(error) => report.issues.push(i18n::tf(
+                    "A copy of CryoDB's folder could not be kept: {}",
+                    &[&error],
                 )),
             }
             Ok::<_, storage::StorageError>(report)
@@ -1133,12 +1145,14 @@ impl Session {
                 this.log(
                     None,
                     ConsoleLevel::Info,
-                    format!(
+                    i18n::tf(
                         "Imported from CryoDB at {}: {} connections, {} saved queries, {} history entries",
-                        source_dir.display(),
-                        report.connections_added,
-                        report.saved_queries_added,
-                        report.history_added
+                        &[
+                            &source_dir.display(),
+                            &report.connections_added,
+                            &report.saved_queries_added,
+                            &report.history_added,
+                        ],
                     ),
                     None,
                     cx,
@@ -1147,7 +1161,7 @@ impl Session {
                     this.log(
                         None,
                         ConsoleLevel::Info,
-                        format!("A copy of CryoDB's folder is kept at {}", path.display()),
+                        i18n::tf("A copy of CryoDB's folder is kept at {}", &[&path.display()]),
                         None,
                         cx,
                     );
@@ -1159,10 +1173,9 @@ impl Session {
                     this.log(
                         None,
                         ConsoleLevel::Warning,
-                        format!(
+                        i18n::tf(
                             "Left out {} older CryoDB history entries; Cryo imports the latest {}",
-                            report.history_beyond_cap,
-                            storage::DEFAULT_HISTORY_CAP
+                            &[&report.history_beyond_cap, &storage::DEFAULT_HISTORY_CAP],
                         ),
                         None,
                         cx,
@@ -1172,9 +1185,9 @@ impl Session {
                     this.log(
                         None,
                         ConsoleLevel::Warning,
-                        format!(
+                        i18n::tf(
                             "Left out {} CryoDB history entries whose connection is not in CryoDB's favorites",
-                            report.history_unmatched
+                            &[&report.history_unmatched],
                         ),
                         None,
                         cx,

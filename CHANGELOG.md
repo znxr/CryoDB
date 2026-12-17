@@ -6,6 +6,18 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
+## [1.0.2] - 2026-12-17
+
+### Added
+
+- Cryo in Simplified Chinese. Pick it in Settings › Appearance › Language.
+
+### Fixed
+
+- On Windows, the space bar now types a space in the SQL editor.
+- Chinese, Japanese and Korean keyboards work in the SQL editor.
+- Search filters, sorting, counters and several messages that were still in English are now translated.
+
 ## [1.0.1] - 2026-12-13
 
 ### Added

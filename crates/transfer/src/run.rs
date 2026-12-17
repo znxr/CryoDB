@@ -239,7 +239,7 @@ async fn copy_table(
             prepared = true;
             if !exists {
                 if !plan.create {
-                    return Err(format!("{} doesn't exist on the target", row.name));
+                    return Err(ui::tf("{} doesn't exist on the target", &[&row.name]));
                 }
                 let sql = create_table_sql(
                     source_driver,
@@ -319,13 +319,13 @@ pub(crate) async fn run_copy(
         Session::global(cx).update(cx, |session, cx| session.refresh_catalog(plan.target, cx))
     })
     .ok();
-    let summary = format!("{copied} rows copied");
+    let summary = ui::tf("{} rows copied", &[&copied]);
     set_phase(
         &this,
         if failed == 0 {
             Phase::Done(summary.into())
         } else {
-            Phase::Failed(format!("{summary} · {failed} failed").into())
+            Phase::Failed(format!("{summary}{}", ui::tf(" · {} failed", &[&failed])).into())
         },
         cx,
     );
@@ -429,7 +429,7 @@ pub(crate) async fn run_export(
     set_phase(
         &this,
         match result {
-            Ok(rows) => Phase::Done(format!("{rows} rows written to {path}").into()),
+            Ok(rows) => Phase::Done(ui::tf("{} rows written to {}", &[&rows, &path]).into()),
             Err(error) => Phase::Failed(error.into()),
         },
         cx,
@@ -593,10 +593,14 @@ pub(crate) async fn run_import(
                 .into(),
             ),
             Ok((total, failed, first, _)) => Phase::Failed(
-                format!(
-                    "{} of {total} statements ran · {failed} failed · {}",
-                    total - failed,
-                    first.unwrap_or_default()
+                ui::tf(
+                    "{} of {} statements ran · {} failed · {}",
+                    &[
+                        &(total - failed),
+                        &total,
+                        &failed,
+                        &first.unwrap_or_default(),
+                    ],
                 )
                 .into(),
             ),

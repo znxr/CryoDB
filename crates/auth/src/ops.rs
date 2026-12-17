@@ -127,10 +127,9 @@ impl ConnectScreen {
                     Ok(test) => TestResult {
                         ok: true,
                         title: t("Connection OK").into(),
-                        detail: format!(
+                        detail: ui::tf(
                             "{} · {} ms round trip",
-                            test.version,
-                            test.latency.as_millis()
+                            &[&test.version, &test.latency.as_millis()],
                         )
                         .into(),
                     },

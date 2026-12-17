@@ -130,15 +130,17 @@ impl QueryItem {
             cx,
             NotificationLevel::Warning,
             t("Unsaved changes in the results"),
-            format!(
-                "{} · Save or discard {} before running again.",
-                self.document.doc.title,
-                if count == 1 {
-                    String::from("the edited cell")
-                } else {
-                    format!("the {count} changes")
-                }
-            ),
+            if count == 1 {
+                ui::tf(
+                    "{} · Save or discard the edited cell before running again.",
+                    &[&self.document.doc.title],
+                )
+            } else {
+                ui::tf(
+                    "{} · Save or discard the {} changes before running again.",
+                    &[&self.document.doc.title, &count],
+                )
+            },
         );
         self.results_open = true;
         cx.notify();

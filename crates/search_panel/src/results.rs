@@ -31,10 +31,10 @@ impl Scope {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Tables => "Tables",
-            Self::Views => "Views",
-            Self::Columns => "Columns",
-            Self::Functions => "Functions",
+            Self::Tables => t("Tables"),
+            Self::Views => t("Views"),
+            Self::Columns => t("Columns"),
+            Self::Functions => t("Functions"),
             Self::Saved => t("Saved queries"),
         }
     }

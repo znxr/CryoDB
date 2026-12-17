@@ -38,9 +38,9 @@ pub(crate) fn save_to_saved(row: &EntryRow, cx: &mut App) {
         id: 0,
         folder: Arc::from(session::DEFAULT_SAVED_FOLDER),
         name: Arc::from(name.as_str()),
-        description: Arc::from(format!(
-            "Saved from history \u{b7} {} at {}",
-            row.connection_name, row.entry.time
+        description: Arc::from(tf(
+            "Saved from history · {} at {}",
+            &[&row.connection_name, &row.entry.time],
         )),
         statement: row.entry.statement.clone(),
         connection: Some(row.entry.connection),
@@ -56,7 +56,10 @@ pub(crate) fn save_to_saved(row: &EntryRow, cx: &mut App) {
         cx,
         NotificationLevel::Success,
         t("Query saved"),
-        format!("{name} · Saved queries › {}", session::DEFAULT_SAVED_FOLDER),
+        tf(
+            "{} · Saved queries › {}",
+            &[&name, &t(session::DEFAULT_SAVED_FOLDER)],
+        ),
     );
 }
 

@@ -312,10 +312,9 @@ impl ConsoleItem {
                     }),
             )
             .child(
-                Label::new(format!(
+                Label::new(ui::tf(
                     "{} of {} lines",
-                    self.visible.len(),
-                    self.processed
+                    &[&self.visible.len(), &self.processed],
                 ))
                 .size(LabelSize::XSmall)
                 .color(Color::Muted),

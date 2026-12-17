@@ -72,7 +72,7 @@ pub(crate) fn chart_for(pivot: &Pivot, view: ChartView, title: &str) -> (Chart, 
             if slices.len() > PIE_SLICES {
                 let rest: f64 = slices[PIE_SLICES - 1..].iter().map(|slice| slice.1).sum();
                 slices.truncate(PIE_SLICES - 1);
-                slices.push((Arc::from("Other"), rest));
+                slices.push((Arc::from(t("Other")), rest));
             }
             labels = slices.iter().map(|slice| slice.0.clone()).collect();
             first.values = slices.iter().map(|slice| slice.1).collect();

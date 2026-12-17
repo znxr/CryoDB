@@ -91,7 +91,7 @@ impl Render for FilterEditor {
             .filter(|_| !sql)
             .enumerate()
             .map(|(ix, op)| {
-                Button::new(("filter-op", ix), op.symbol())
+                Button::new(("filter-op", ix), t(op.symbol()))
                     .size(ButtonSize::Compact)
                     .style(ButtonStyle::Ghost)
                     .selected(op == self.op)

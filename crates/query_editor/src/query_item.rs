@@ -30,6 +30,8 @@ pub struct QueryItem {
     pub(crate) pending_run: Option<RunScope>,
     pub(crate) confirm_run: Option<crate::guard::ConfirmRun>,
     pub(crate) wrap: crate::code_view::WrapState,
+    pub(crate) geometry: crate::code_view::GeometryCell,
+    pub(crate) marked: Option<std::ops::Range<usize>>,
     pub(crate) last_failure: Option<crate::ai_fix::FailedRun>,
     pub(crate) fix: Option<crate::ai_fix::FixState>,
     pub(crate) pristine: bool,
@@ -111,6 +113,8 @@ impl QueryItem {
             pending_run: None,
             confirm_run: None,
             wrap: Default::default(),
+            geometry: Default::default(),
+            marked: None,
             last_failure: None,
             fix: None,
             pristine: false,
@@ -243,7 +247,10 @@ impl QueryItem {
                 cx,
                 NotificationLevel::Success,
                 t("Query saved"),
-                format!("{name} · Saved queries › {}", session::DEFAULT_SAVED_FOLDER),
+                ui::tf(
+                    "{} · Saved queries › {}",
+                    &[&name, &t(session::DEFAULT_SAVED_FOLDER)],
+                ),
             );
         }
     }
@@ -321,9 +328,9 @@ impl Item for QueryItem {
                 } else {
                     t("Running…")
                 };
-                Some(ItemState::busy(label).detail(format!(
+                Some(ItemState::busy(label).detail(ui::tf(
                     "Running for {}.",
-                    duration_label(running.elapsed())
+                    &[&duration_label(running.elapsed())],
                 )))
             } else if self.document.doc.dirty {
                 Some(ItemState::unsaved(t("Unsaved changes")).detail(t("Press Ctrl S to save.")))

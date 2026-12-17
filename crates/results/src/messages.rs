@@ -15,12 +15,14 @@ impl ResultsView {
             ResultMessage::new(MessageLevel::Statement, result.statement().to_owned()),
             ResultMessage::new(
                 MessageLevel::Success,
-                format!(
-                    "{} {} returned in {} ms",
-                    thousands(rows),
-                    if rows == 1 { "row" } else { "rows" },
-                    result.elapsed().as_millis()
-                ),
+                if rows == 1 {
+                    ui::tf("1 row returned in {} ms", &[&result.elapsed().as_millis()])
+                } else {
+                    ui::tf(
+                        "{} rows returned in {} ms",
+                        &[&thousands(rows), &result.elapsed().as_millis()],
+                    )
+                },
             ),
         ];
         self.render_message_list(&messages, cx)

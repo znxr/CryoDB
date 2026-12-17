@@ -82,7 +82,7 @@ impl Session {
                         this.log(
                             Some(id),
                             ConsoleLevel::Debug,
-                            format!("{total} rows affected"),
+                            i18n::tf("{} rows affected", &[&total]),
                             Some(elapsed),
                             cx,
                         );

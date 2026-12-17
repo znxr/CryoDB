@@ -38,8 +38,8 @@ impl SortMode {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Catalog => "Catalog order",
-            Self::Name => "Name",
+            Self::Catalog => t("Catalog order"),
+            Self::Name => t("Name"),
             Self::Type => t("Type"),
         }
     }

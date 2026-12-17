@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "actions"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "domain",
  "gpui",
@@ -12,7 +12,7 @@ dependencies = [
 
 [[package]]
 name = "activity"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -65,7 +65,7 @@ dependencies = [
 
 [[package]]
 name = "ai"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "futures",
  "reqwest",
@@ -469,7 +469,7 @@ dependencies = [
 
 [[package]]
 name = "assets"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "gpui",
  "rust-embed",
@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "assistant"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "ai",
@@ -796,7 +796,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 
 [[package]]
 name = "auth"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -861,7 +861,7 @@ dependencies = [
 
 [[package]]
 name = "backup"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -1415,7 +1415,7 @@ checksum = "1c133bc6a41be0d194c306b5506d15e6feeea7b1d6604bd3f8310dfb2ca96486"
 
 [[package]]
 name = "cli"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ai",
  "chrono",
@@ -1581,7 +1581,7 @@ dependencies = [
 
 [[package]]
 name = "command_palette"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -1608,7 +1608,7 @@ dependencies = [
 
 [[package]]
 name = "compare"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -1653,7 +1653,7 @@ checksum = "510ca239cf13b7f8d16a2b48f263de7b4f8c566f0af58d901031473c76afb1e3"
 
 [[package]]
 name = "connection_dialog"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "auth",
@@ -1663,7 +1663,7 @@ dependencies = [
 
 [[package]]
 name = "console"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -2006,7 +2006,7 @@ checksum = "460fbee9c2c2f33933d720630a6a0bac33ba7053db5344fac858d4b8952d77d5"
 
 [[package]]
 name = "cryo"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "activity",
@@ -2232,7 +2232,7 @@ checksum = "be1e0bca6c3637f992fc1cc7cbc52a78c1ef6db076dbf1059c4323d6a2048376"
 
 [[package]]
 name = "db"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "chrono",
  "domain",
@@ -2461,14 +2461,14 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "i18n",
 ]
 
 [[package]]
 name = "domain_ui"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "domain",
  "gpui",
@@ -2609,7 +2609,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "engine"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ai",
  "calamine",
@@ -2757,7 +2757,7 @@ dependencies = [
 
 [[package]]
 name = "explorer"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -3815,7 +3815,7 @@ dependencies = [
 
 [[package]]
 name = "history_panel"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -3984,7 +3984,7 @@ dependencies = [
 
 [[package]]
 name = "i18n"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "serde_json",
 ]
@@ -5229,7 +5229,7 @@ checksum = "0676bb32a98c1a483ce53e500a81ad9c3d5b3f7c920c28c24e9cb0980d0b5bc8"
 
 [[package]]
 name = "notebook"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -5244,7 +5244,7 @@ dependencies = [
 
 [[package]]
 name = "notifications"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -5549,7 +5549,7 @@ dependencies = [
 
 [[package]]
 name = "onboarding"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -6086,7 +6086,7 @@ dependencies = [
 
 [[package]]
 name = "query_editor"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "ai",
@@ -6101,6 +6101,7 @@ dependencies = [
  "syntax",
  "theme",
  "ui",
+ "unicode-width 0.2.0",
  "workspace",
 ]
 
@@ -6599,7 +6600,7 @@ checksum = "1e061d1b48cb8d38042de4ae0a7a6401009d6143dc80d2e2d6f31f0bdd6470c7"
 
 [[package]]
 name = "results"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "ai",
@@ -6654,7 +6655,7 @@ dependencies = [
 
 [[package]]
 name = "roles"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -6693,7 +6694,7 @@ dependencies = [
 
 [[package]]
 name = "runtime"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "futures",
  "tokio",
@@ -6936,7 +6937,7 @@ dependencies = [
 
 [[package]]
 name = "saved_queries"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -6958,7 +6959,7 @@ dependencies = [
 
 [[package]]
 name = "schema_diagram"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -7117,7 +7118,7 @@ checksum = "1c107b6f4780854c8b126e228ea8869f4d7b71260f962fefb57b996b8959ba6b"
 
 [[package]]
 name = "search_panel"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -7357,7 +7358,7 @@ dependencies = [
 
 [[package]]
 name = "session"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "calamine",
  "chrono",
@@ -7377,7 +7378,7 @@ dependencies = [
 
 [[package]]
 name = "settings"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ai",
  "engine",
@@ -7391,7 +7392,7 @@ dependencies = [
 
 [[package]]
 name = "settings_ui"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "ai",
@@ -7877,7 +7878,7 @@ checksum = "a2eb9349b6444b326872e140eb1cf5e7c522154d69e7a0ffb0fb81c06b37543f"
 
 [[package]]
 name = "storage"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "chrono",
  "keyring",
@@ -8128,7 +8129,7 @@ dependencies = [
 
 [[package]]
 name = "syntax"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "engine",
  "gpui",
@@ -8193,7 +8194,7 @@ dependencies = [
 
 [[package]]
 name = "table_structure"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -8299,7 +8300,7 @@ dependencies = [
 
 [[package]]
 name = "theme"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "gpui",
 ]
@@ -8751,7 +8752,7 @@ dependencies = [
 
 [[package]]
 name = "transfer"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",
@@ -8875,7 +8876,7 @@ dependencies = [
 
 [[package]]
 name = "ui"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "gpui",
@@ -9002,7 +9003,7 @@ checksum = "8ecb6da28b8a351d773b68d5825ac39017e680750f980f3a1a85cd8dd28a47c1"
 
 [[package]]
 name = "updater"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "ed25519-dalek",
  "futures",
@@ -10099,7 +10100,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "workspace"
-version = "1.0.1"
+version = "1.0.2"
 dependencies = [
  "actions",
  "domain",

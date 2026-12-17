@@ -85,13 +85,15 @@ pub(crate) fn summarize(
     if count == 0 {
         return Summary::counts(counts);
     }
-    let text = format!(
+    let text = ui::tf(
         "Count {} · Sum {} · Avg {} · Min {} · Max {}",
-        thousands(count),
-        format::number(sum),
-        format::number(sum / count as f64),
-        format::number(min),
-        format::number(max)
+        &[
+            &thousands(count),
+            &format::number(sum),
+            &format::number(sum / count as f64),
+            &format::number(min),
+            &format::number(max),
+        ],
     );
     Summary {
         text: text.into(),

@@ -63,7 +63,7 @@ impl ConnectScreen {
             .tooltip(ui::Tooltip::text(format!(
                 "{} · {} · {}",
                 driver.name(),
-                driver.family().label(),
+                t(driver.family().label()),
                 driver.info().language.label()
             )))
             .on_click(cx.listener(move |this, _, window, cx| this.set_driver(driver, window, cx)))

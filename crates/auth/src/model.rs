@@ -127,9 +127,9 @@ impl AuthMethod {
 
     pub(crate) fn short(self) -> &'static str {
         match self {
-            Self::Password => "Password",
-            Self::NoAuth => "No auth",
-            Self::CloudToken => "IAM token",
+            Self::Password => t("Password"),
+            Self::NoAuth => t("No auth"),
+            Self::CloudToken => t("IAM token"),
             Self::Kerberos => "Kerberos",
             Self::Windows => t("Windows"),
             Self::Ldap => "LDAP",
@@ -168,9 +168,9 @@ impl AuthMethod {
             Self::Ldap => Some(t(
                 "LDAP sends the password to the server as is, so Cryo only connects over SSL/TLS.",
             )),
-            Self::NoAuth => {
-                Some("Cryo connects without credentials. Only use this on trusted networks.")
-            }
+            Self::NoAuth => Some(t(
+                "Cryo connects without credentials. Only use this on trusted networks.",
+            )),
             Self::CloudToken => Some(t(
                 "Tokens travel only over SSL/TLS. With a token command Cryo asks your cloud CLI for a fresh token on every connect.",
             )),

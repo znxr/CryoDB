@@ -13,7 +13,7 @@ pub struct Language {
     source: &'static str,
 }
 
-pub const LANGUAGES: [Language; 5] = [
+pub const LANGUAGES: [Language; 6] = [
     Language {
         code: "en",
         name: "English",
@@ -38,6 +38,11 @@ pub const LANGUAGES: [Language; 5] = [
         code: "ja",
         name: "日本語",
         source: include_str!("../../../assets/locales/ja.json"),
+    },
+    Language {
+        code: "zh",
+        name: "简体中文",
+        source: include_str!("../../../assets/locales/zh.json"),
     },
 ];
 

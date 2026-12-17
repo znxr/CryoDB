@@ -106,7 +106,7 @@ fn render_png(svg: &str) -> Result<Vec<u8>, String> {
     let width = (size.width() * scale).ceil() as u32;
     let height = (size.height() * scale).ceil() as u32;
     let mut pixmap = resvg::tiny_skia::Pixmap::new(width.max(1), height.max(1))
-        .ok_or_else(|| String::from("The diagram is too large to export as PNG."))?;
+        .ok_or_else(|| String::from(t("The diagram is too large to export as PNG.")))?;
     resvg::render(
         &tree,
         resvg::tiny_skia::Transform::from_scale(scale, scale),

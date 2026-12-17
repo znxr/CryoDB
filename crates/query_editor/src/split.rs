@@ -184,7 +184,14 @@ impl QueryItem {
         .wrap(editor.word_wrap.then(|| self.wrap.clone()))
         .block_cursor(editor.vim_mode && self.vim.block_cursor())
         .line_numbers(editor.line_numbers)
-        .active_line(editor.highlight_active_line);
+        .active_line(editor.highlight_active_line)
+        .geometry(self.geometry.clone())
+        .marked(self.marked.clone().map(|range| {
+            (
+                self.document.cursor_at(range.start),
+                self.document.cursor_at(range.end),
+            )
+        }));
         v_flex()
             .id("query-code")
             .flex_1()

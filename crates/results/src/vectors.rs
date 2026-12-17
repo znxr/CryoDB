@@ -457,7 +457,7 @@ impl Render for VectorInspector {
             v_flex()
                 .gap_0p5()
                 .child(
-                    Label::new(label)
+                    Label::new(t(label))
                         .size(LabelSize::XSmall)
                         .color(Color::Muted),
                 )
@@ -478,7 +478,10 @@ impl Render for VectorInspector {
             }))
             .child(
                 Popover::new()
-                    .title(format!("{} · {} dimensions", self.name, self.values.len()))
+                    .title(ui::tf(
+                        "{} · {} dimensions",
+                        &[&self.name, &self.values.len()],
+                    ))
                     .width(px(420.))
                     .child(
                         v_flex()
@@ -642,7 +645,7 @@ impl SemanticSearch {
             return;
         }
         let Some(store) = settings::AiStore::global(cx) else {
-            self.error = Some("Cryo AI is not set up".into());
+            self.error = Some(t("Cryo AI is not set up").into());
             cx.notify();
             return;
         };
@@ -660,16 +663,16 @@ impl SemanticSearch {
         self.task = Some(cx.spawn_in(window, async move |this, cx| {
             let result: Result<Vec<f32>, String> = match embedding.await {
                 Ok(result) => result.map_err(|error| error.to_string()),
-                Err(_) => Err(String::from("The embedding request was cancelled")),
+                Err(_) => Err(String::from(t("The embedding request was cancelled"))),
             };
             this.update_in(cx, |this, window, cx| {
                 this.busy = false;
                 let values = match result {
                     Ok(values) if expected > 0 && values.len() != expected => {
                         this.error = Some(
-                            format!(
-                                "The model returns {} dimensions but this column has {expected}. Pick an embedding model that matches in Settings › Cryo AI.",
-                                values.len()
+                            ui::tf(
+                                "The model returns {} dimensions but this column has {}. Pick an embedding model that matches in Settings › Cryo AI.",
+                                &[&values.len(), &expected],
                             )
                             .into(),
                         );
@@ -688,7 +691,7 @@ impl SemanticSearch {
                     .upgrade()
                     .and_then(|view| view.read(cx).similar_statement(column, &values, cx));
                 let Some((sql, connection)) = target else {
-                    this.error = Some("This result has no table to search".into());
+                    this.error = Some(t("This result has no table to search").into());
                     cx.notify();
                     return;
                 };
@@ -784,8 +787,9 @@ impl Render for SemanticSearch {
                                         Label::new(match &self.error {
                                             Some(error) => error.clone(),
                                             None if self.busy => t("Embedding the text…").into(),
-                                            None => SharedString::from(format!(
-                                                "Enter to search · {model}"
+                                            None => SharedString::from(ui::tf(
+                                                "Enter to search · {}",
+                                                &[&model],
                                             )),
                                         })
                                         .size(LabelSize::XSmall)
