@@ -130,6 +130,18 @@ jobs:
           target/macos/Cryo.app/Contents/MacOS/cryo-cli version | grep -q "${{ needs.guard.outputs.version }}"
           tar -tzf dist/Cryo-*-macos-arm64.tar.gz | grep -q '^Cryo.app/Contents/MacOS/cryo$'
 
+      - name: Open Cryo without Homebrew
+        run: |
+          set -euo pipefail
+          sudo mv /opt/homebrew /opt/homebrew.hidden
+          trap 'sudo mv /opt/homebrew.hidden /opt/homebrew' EXIT
+          target/macos/Cryo.app/Contents/MacOS/cryo-cli version
+          target/macos/Cryo.app/Contents/MacOS/cryo &
+          APP_PID=$!
+          sleep 15
+          kill -0 "$APP_PID"
+          kill "$APP_PID"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-macos

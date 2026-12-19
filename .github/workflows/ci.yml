@@ -109,3 +109,7 @@ jobs:
 
       - name: Build
         run: cargo build -p cryo -p cli --locked
+
+      - name: Only macOS libraries
+        if: ${{ runner.os == 'macOS' }}
+        run: packaging/macos/check-libraries.sh target/debug/cryo target/debug/cryo-cli

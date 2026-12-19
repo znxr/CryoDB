@@ -330,6 +330,9 @@ impl Driver {
                 context.set_verify(SslVerifyMode::PEER);
                 match &params.ssl_ca {
                     Some(ca) => context.set_ca_file(ca).map_err(tls_error)?,
+                    None if cfg!(target_os = "macos") => context
+                        .set_ca_file("/etc/ssl/cert.pem")
+                        .map_err(tls_error)?,
                     None => context.set_default_verify_paths().map_err(tls_error)?,
                 }
             } else {

@@ -25,6 +25,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$STAGE/.background" di
 
 install -m 755 "$BINARY" "$APP/Contents/MacOS/cryo"
 install -m 755 "$CLI" "$APP/Contents/MacOS/cryo-cli"
+packaging/macos/check-libraries.sh "$APP/Contents/MacOS/cryo" "$APP/Contents/MacOS/cryo-cli"
 
 ICONSET="$WORK/Cryo.iconset"
 mkdir -p "$ICONSET"

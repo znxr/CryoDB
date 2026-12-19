@@ -36,6 +36,9 @@ oracle = { workspace = true, optional = true }
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+openssl = { workspace = true, optional = true, features = ["vendored"] }
+
 [dev-dependencies]
 futures.workspace = true
 runtime.workspace = true

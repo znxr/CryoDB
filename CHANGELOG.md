@@ -6,6 +6,12 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
+## [1.0.3] - 2026-12-19
+
+### Fixed
+
+- Cryo now opens on Macs where it closed right after launch.
+
 ## [1.0.2] - 2026-12-17
 
 ### Added
