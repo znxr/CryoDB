@@ -24,8 +24,9 @@ events() {
   sleep 1.5
 }
 app="(first application process whose unix id is $APP_PID)"
-press() { events "key code $1${2:+ using {$2}}"; }
-keys() { events "keystroke \"$1\"${2:+ using {$2}}"; }
+using() { [ -z "${1:-}" ] || printf ' using {%s}' "$1"; }
+press() { events "key code $1$(using "${2:-}")"; }
+keys() { events "keystroke \"$1\"$(using "${2:-}")"; }
 shot() { screencapture -x "$OUT/$1.png"; echo "saved $1"; }
 
 events "set frontmost of $app to true"
