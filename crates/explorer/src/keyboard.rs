@@ -71,7 +71,7 @@ impl Explorer {
         let Some((ix, row)) = self.current(cx) else {
             return;
         };
-        if row.expanded && self.expanded.contains(&row.key) {
+        if row.expanded {
             self.set_expanded(&row, false, cx);
             return;
         }

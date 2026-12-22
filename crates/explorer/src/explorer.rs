@@ -56,6 +56,7 @@ impl Explorer {
         let subscribe_filter = cx.subscribe(&filter, |this, input, event, cx| match event {
             TextInputEvent::Changed => {
                 this.options.query = input.read(cx).text().trim().to_lowercase();
+                this.options.collapsed.clear();
                 this.rebuild(cx);
             }
             TextInputEvent::Submitted => this.open_first_match(cx),
@@ -108,14 +109,22 @@ impl Explorer {
                 self.use_database(connection, row.label.to_string(), cx);
             }
             self.expanded.insert(row.key);
+            self.options.collapsed.remove(&row.key);
         } else {
             self.expanded.remove(&row.key);
+            self.options.collapsed.insert(row.key);
         }
         self.rebuild(cx);
     }
 
     pub(crate) fn collapse_all(&mut self, cx: &mut Context<Self>) {
         self.expanded.clear();
+        self.options.collapsed.extend(
+            self.rows
+                .iter()
+                .filter(|row| row.expandable)
+                .map(|row| row.key),
+        );
         self.rebuild(cx);
     }
 

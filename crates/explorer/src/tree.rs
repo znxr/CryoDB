@@ -47,6 +47,7 @@ impl SortMode {
 
 pub(crate) struct TreeOptions {
     pub query: String,
+    pub collapsed: HashSet<NodeKey>,
     pub show_system: bool,
     pub show_counts: bool,
     pub sort: SortMode,
@@ -56,6 +57,7 @@ impl Default for TreeOptions {
     fn default() -> Self {
         Self {
             query: String::new(),
+            collapsed: HashSet::new(),
             show_system: false,
             show_counts: true,
             sort: SortMode::Catalog,
@@ -195,7 +197,8 @@ impl Walker<'_> {
                 continue;
             }
             let key = NodeKey::Object(self.connection, object.id);
-            let expanded = child_match || self.expanded.contains(&key);
+            let expanded = (child_match && !self.options.collapsed.contains(&key))
+                || self.expanded.contains(&key);
             let label = SharedString::from(&object.name);
             let hide_detail = !self.options.show_counts
                 && matches!(
@@ -323,7 +326,8 @@ pub(crate) fn flatten(
             }
         }
         let key = NodeKey::Connection(connection.id);
-        let is_expanded = child_match || expanded.contains(&key);
+        let is_expanded =
+            (child_match && !options.collapsed.contains(&key)) || expanded.contains(&key);
         walker.rows.push(Row {
             key,
             depth: base,
@@ -348,7 +352,7 @@ pub(crate) fn flatten(
             rows.remove(index);
         } else {
             rows[index].detail = Some(SharedString::from(hidden.to_string()));
-            if filtering {
+            if filtering && !options.collapsed.contains(&NodeKey::Others) {
                 rows[index].expanded = true;
             }
         }
@@ -469,5 +473,35 @@ mod tests {
         let none_open = [connection(1, "prod", idle), connection(3, "logs", idle)];
         let rows = flatten(&none_open, &HashSet::new(), &options);
         assert_eq!(labels(&rows), [(0, "prod".into()), (0, "logs".into())]);
+    }
+
+    #[test]
+    fn filtered_nodes_can_be_collapsed() {
+        let object = |id, kind, name: &str, children| SchemaObject {
+            id: ObjectId(id),
+            kind,
+            name: name.into(),
+            detail: None,
+            children,
+        };
+        let mut local = connection(1, "local", ConnectionStatus::Connected);
+        local.objects = vec![object(
+            1,
+            ObjectKind::Table,
+            "users",
+            vec![object(2, ObjectKind::Column, "user_id", Vec::new())],
+        )];
+        let mut filter = TreeOptions {
+            query: String::from("user"),
+            ..TreeOptions::default()
+        };
+        let all = [local];
+        assert_eq!(flatten(&all, &HashSet::new(), &filter).len(), 3);
+        filter
+            .collapsed
+            .insert(NodeKey::Object(ConnectionId(1), ObjectId(1)));
+        let rows = flatten(&all, &HashSet::new(), &filter);
+        assert_eq!(labels(&rows), [(0, "local".into()), (1, "users".into())]);
+        assert!(!rows[1].expanded);
     }
 }
