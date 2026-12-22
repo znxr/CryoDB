@@ -6,6 +6,21 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
+## [1.0.5] - 2026-12-23
+
+### Added
+
+- Check for Updates… in the Cryo menu on macOS.
+
+### Changed
+
+- The title bar shows just the Cryo icon.
+
+### Fixed
+
+- On macOS, Option and Command with the arrow keys and Delete now move, select and delete by word or by line in the SQL editor, like in other Mac apps.
+- Tables and other items in the Connections panel can be collapsed while a filter is on.
+
 ## [1.0.4] - 2026-12-22
 
 ### Added
