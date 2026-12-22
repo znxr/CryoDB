@@ -13,11 +13,20 @@ use crate::{
 };
 
 impl Workspace {
-    fn render_brand(&self, cx: &App) -> impl IntoElement + use<> {
+    fn render_brand(&self, lights: bool, cx: &App) -> impl IntoElement + use<> {
         h_flex()
             .gap_2()
-            .child(ui::logo(22, cx).flex_none().rounded_md())
-            .child(Label::new(t("Cryo")).semibold())
+            .when(lights, |this| {
+                this.child(
+                    div()
+                        .flex_none()
+                        .mr_1()
+                        .w(px(1.))
+                        .h(rems_from_px(16.))
+                        .bg(cx.theme().colors.border_variant),
+                )
+            })
+            .child(ui::logo(22, cx).flex_none())
     }
 
     fn render_search(&self, gated: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
@@ -167,7 +176,8 @@ impl Workspace {
         let colors = cx.theme().colors;
         let gated = self.is_gated();
         let caption_buttons = CaptionButtons::for_window(window);
-        let leading = if cfg!(target_os = "macos") && !window.is_fullscreen() {
+        let lights = cfg!(target_os = "macos") && !window.is_fullscreen();
+        let leading = if lights {
             TRAFFIC_LIGHT_PADDING
         } else {
             TITLE_BAR_PADDING
@@ -197,7 +207,7 @@ impl Workspace {
                     .flex_1()
                     .min_w_0()
                     .gap_3()
-                    .child(self.render_brand(cx)),
+                    .child(self.render_brand(lights, cx)),
             )
             .child(self.render_search(gated, cx))
             .child(
