@@ -6,6 +6,12 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
+## [1.0.4] - 2026-12-22
+
+### Added
+
+- New System theme that follows your computer's light or dark mode, with a theme of your choice for each. Pick it in Settings › Appearance › Theme.
+
 ## [1.0.3] - 2026-12-19
 
 ### Fixed
