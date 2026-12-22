@@ -17,9 +17,9 @@ pub use item::SettingsItem;
 
 use actions::{
     menu::Cancel,
-    workspace::{OpenAiSettings, OpenSettings},
+    workspace::{CheckForUpdates, OpenAbout, OpenAiSettings, OpenSettings},
 };
-use gpui::{App, KeyBinding, SharedString};
+use gpui::{App, Context, KeyBinding, SharedString, Window};
 use workspace::Workspace;
 
 pub fn init(cx: &mut App) {
@@ -111,14 +111,14 @@ pub fn init(cx: &mut App) {
             .detach();
         });
         workspace.register_action(|workspace, _: &OpenAiSettings, window, cx| {
-            workspace.exit_zoom();
-            let item = workspace.open_or_activate(
-                SharedString::from(SettingsItem::KEY),
-                window,
-                cx,
-                SettingsItem::new,
-            );
-            item.update(cx, |item, cx| item.select(section::Section::Assistant, window, cx));
+            open_section(workspace, section::Section::Assistant, window, cx);
+        });
+        workspace.register_action(|workspace, _: &OpenAbout, window, cx| {
+            open_section(workspace, section::Section::About, window, cx);
+        });
+        workspace.register_action(|workspace, _: &CheckForUpdates, window, cx| {
+            open_section(workspace, section::Section::About, window, cx);
+            updates::check(true, cx);
         });
         workspace.register_action(|workspace, _: &OpenSettings, window, cx| {
             workspace.exit_zoom();
@@ -131,4 +131,20 @@ pub fn init(cx: &mut App) {
         });
     })
     .detach();
+}
+
+fn open_section(
+    workspace: &mut Workspace,
+    section: section::Section,
+    window: &mut Window,
+    cx: &mut Context<Workspace>,
+) {
+    workspace.exit_zoom();
+    let item = workspace.open_or_activate(
+        SharedString::from(SettingsItem::KEY),
+        window,
+        cx,
+        SettingsItem::new,
+    );
+    item.update(cx, |item, cx| item.select(section, window, cx));
 }

@@ -34,6 +34,8 @@ actions!(
         ImportSettings,
         OpenDemo,
         OpenAiSettings,
+        OpenAbout,
+        CheckForUpdates,
     ]
 );
 

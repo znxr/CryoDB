@@ -73,6 +73,8 @@ fn main() {
 
         keymap::init(cx);
         settings_ui::keymap::apply_saved(cx);
+        #[cfg(target_os = "macos")]
+        menus(cx);
 
         cx.on_window_closed(|cx| {
             if cx.windows().is_empty() {
@@ -84,6 +86,24 @@ fn main() {
         window::open_main_window(connection, ready, cx);
         cx.activate(true);
     });
+}
+
+#[cfg(target_os = "macos")]
+fn menus(cx: &mut gpui::App) {
+    use actions::workspace::{CheckForUpdates, OpenAbout, OpenSettings, Quit};
+    use gpui::{Menu, MenuItem};
+    use ui::t;
+    cx.set_menus(vec![Menu {
+        name: "Cryo".into(),
+        items: vec![
+            MenuItem::action(t("About Cryo"), OpenAbout),
+            MenuItem::action(t("Check for Updates…"), CheckForUpdates),
+            MenuItem::separator(),
+            MenuItem::action(t("Settings…"), OpenSettings),
+            MenuItem::separator(),
+            MenuItem::action(t("Quit Cryo"), Quit),
+        ],
+    }]);
 }
 
 fn linux_icons() -> [(u32, &'static [u8]); 8] {

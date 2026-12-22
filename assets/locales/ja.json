@@ -2089,5 +2089,7 @@
  "Light theme": "ライトテーマ",
  "Dark theme": "ダークテーマ",
  "Used while the system is in light mode.": "システムがライトモードのときに使います。",
- "Used while the system is in dark mode.": "システムがダークモードのときに使います。"
+ "Used while the system is in dark mode.": "システムがダークモードのときに使います。",
+ "Check for Updates…": "アップデートを確認…",
+ "Settings…": "設定…"
 }

@@ -2089,5 +2089,7 @@
  "Light theme": "Светлая тема",
  "Dark theme": "Тёмная тема",
  "Used while the system is in light mode.": "Используется, когда в системе включён светлый режим.",
- "Used while the system is in dark mode.": "Используется, когда в системе включён тёмный режим."
+ "Used while the system is in dark mode.": "Используется, когда в системе включён тёмный режим.",
+ "Check for Updates…": "Проверить обновления…",
+ "Settings…": "Настройки…"
 }
