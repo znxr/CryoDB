@@ -8,7 +8,7 @@ pub(crate) fn daylight() -> Theme {
     let accent = Accent::default();
     let tokens = AccentTokens::derive(accent, appearance);
     Theme {
-        name: "Daylight".into(),
+        name: crate::DEFAULT_LIGHT_THEME.into(),
         appearance,
         accent,
         colors: ThemeColors {

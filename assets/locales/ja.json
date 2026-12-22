@@ -2085,5 +2085,9 @@
  "Document": "ドキュメント",
  "Key-value": "キーバリュー",
  "Wide-column": "ワイドカラム",
- "EXPLAIN ANALYZE executes the statement. Approve to run it.": "EXPLAIN ANALYZE はステートメントを実行します。実行するには承認してください。"
+ "EXPLAIN ANALYZE executes the statement. Approve to run it.": "EXPLAIN ANALYZE はステートメントを実行します。実行するには承認してください。",
+ "Light theme": "ライトテーマ",
+ "Dark theme": "ダークテーマ",
+ "Used while the system is in light mode.": "システムがライトモードのときに使います。",
+ "Used while the system is in dark mode.": "システムがダークモードのときに使います。"
 }

@@ -2085,5 +2085,9 @@
  "Document": "Documentos",
  "Key-value": "Chave-valor",
  "Wide-column": "Colunas largas",
- "EXPLAIN ANALYZE executes the statement. Approve to run it.": "EXPLAIN ANALYZE executa a instrução. Aprove para executá-la."
+ "EXPLAIN ANALYZE executes the statement. Approve to run it.": "EXPLAIN ANALYZE executa a instrução. Aprove para executá-la.",
+ "Light theme": "Tema claro",
+ "Dark theme": "Tema escuro",
+ "Used while the system is in light mode.": "Usado enquanto o sistema está no modo claro.",
+ "Used while the system is in dark mode.": "Usado enquanto o sistema está no modo escuro."
 }

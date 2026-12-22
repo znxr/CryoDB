@@ -28,6 +28,7 @@ use storage::{LoadIssue, Storage};
 
 pub fn init(cx: &mut App) {
     cx.set_global(Settings::default());
+    Settings::init_system_appearance(cx);
     Settings::apply_appearance(cx);
 }
 
@@ -36,6 +37,7 @@ pub fn init_with_storage(storage: Storage, cx: &mut App) -> Option<LoadIssue> {
     cx.set_global(settings);
     cx.set_global(persist::SettingsStorage(storage.clone()));
     AiStore::init(storage, cx);
+    Settings::init_system_appearance(cx);
     Settings::apply_appearance(cx);
     issue
 }

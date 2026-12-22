@@ -2085,5 +2085,9 @@
  "Document": "Документная",
  "Key-value": "Ключ-значение",
  "Wide-column": "Широкие столбцы",
- "EXPLAIN ANALYZE executes the statement. Approve to run it.": "EXPLAIN ANALYZE выполняет инструкцию. Подтвердите, чтобы запустить её."
+ "EXPLAIN ANALYZE executes the statement. Approve to run it.": "EXPLAIN ANALYZE выполняет инструкцию. Подтвердите, чтобы запустить её.",
+ "Light theme": "Светлая тема",
+ "Dark theme": "Тёмная тема",
+ "Used while the system is in light mode.": "Используется, когда в системе включён светлый режим.",
+ "Used while the system is in dark mode.": "Используется, когда в системе включён тёмный режим."
 }

@@ -50,6 +50,8 @@ impl From<&Settings> for StoredSettings {
         Self {
             appearance: AppearanceSection {
                 theme: appearance.theme.to_string(),
+                light_theme: appearance.light_theme.to_string(),
+                dark_theme: appearance.dark_theme.to_string(),
                 accent: accent_slug(appearance.accent),
                 ui_font_size: appearance.ui_font_size,
                 mono_font_size: appearance.mono_font_size,
@@ -119,6 +121,8 @@ impl From<StoredSettings> for Settings {
         let mut settings = Settings {
             appearance: AppearanceSettings {
                 theme: SharedString::from(appearance.theme),
+                light_theme: non_empty_or(appearance.light_theme, defaults.appearance.light_theme),
+                dark_theme: non_empty_or(appearance.dark_theme, defaults.appearance.dark_theme),
                 accent: accent_from_slug(&appearance.accent),
                 ui_font_size: finite_or(appearance.ui_font_size, defaults.appearance.ui_font_size),
                 mono_font_size: finite_or(

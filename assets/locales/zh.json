@@ -2085,5 +2085,9 @@
  "Document": "文档型",
  "Key-value": "键值型",
  "Wide-column": "宽列型",
- "EXPLAIN ANALYZE executes the statement. Approve to run it.": "EXPLAIN ANALYZE 会执行该语句。批准后才会运行。"
+ "EXPLAIN ANALYZE executes the statement. Approve to run it.": "EXPLAIN ANALYZE 会执行该语句。批准后才会运行。",
+ "Light theme": "浅色主题",
+ "Dark theme": "深色主题",
+ "Used while the system is in light mode.": "系统处于浅色模式时使用。",
+ "Used while the system is in dark mode.": "系统处于深色模式时使用。"
 }

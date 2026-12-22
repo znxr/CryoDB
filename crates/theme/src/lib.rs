@@ -26,6 +26,8 @@ pub use syntax::SyntaxColors;
 use gpui::{App, Global, Hsla, SharedString, rgb, rgba};
 
 pub const DEFAULT_THEME: &str = "Midnight";
+pub const DEFAULT_LIGHT_THEME: &str = "Daylight";
+pub const SYSTEM_THEME: &str = "System";
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Appearance {

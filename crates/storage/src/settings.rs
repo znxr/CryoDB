@@ -35,6 +35,8 @@ pub struct StoredSettings {
 #[serde(default)]
 pub struct AppearanceSection {
     pub theme: String,
+    pub light_theme: String,
+    pub dark_theme: String,
     pub accent: String,
     pub ui_font_size: f32,
     pub mono_font_size: f32,
@@ -49,6 +51,8 @@ impl Default for AppearanceSection {
     fn default() -> Self {
         Self {
             theme: "Midnight".into(),
+            light_theme: "Daylight".into(),
+            dark_theme: "Midnight".into(),
             accent: "violet".into(),
             ui_font_size: 13.0,
             mono_font_size: 13.0,

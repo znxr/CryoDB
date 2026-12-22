@@ -18,6 +18,9 @@ const DENSITIES: &[(&str, Density)] = &[
 pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
     let appearance = &settings.appearance;
     let mut rows = base_rows(settings, cx);
+    if appearance.follows_system() {
+        rows.splice(2..2, system_theme_rows(cx));
+    }
     if settings::glass_supported() {
         rows.push(
             SettingRow::new(
@@ -155,18 +158,90 @@ pub fn theme_cards(current: &SharedString, cx: &App) -> Div {
     h_flex()
         .flex_wrap()
         .gap_3()
-        .children(theme::themes(cx).into_iter().enumerate().map(|(ix, meta)| {
+        .children(themes(cx).into_iter().enumerate().map(|(ix, meta)| {
             let selected = meta.name == *current;
             theme_card(ix, meta, selected, cx)
         }))
 }
 
+fn system_theme_rows(cx: &App) -> Vec<SettingRow> {
+    vec![
+        SettingRow::new(
+            "appearance.light_theme",
+            t("Light theme"),
+            t("Used while the system is in light mode."),
+            theme_select("light-theme", Appearance::Light, cx),
+        )
+        .reset(|s| s.appearance.light_theme = AppearanceSettings::default().light_theme),
+        SettingRow::new(
+            "appearance.dark_theme",
+            t("Dark theme"),
+            t("Used while the system is in dark mode."),
+            theme_select("dark-theme", Appearance::Dark, cx),
+        )
+        .reset(|s| s.appearance.dark_theme = AppearanceSettings::default().dark_theme),
+    ]
+}
+
+fn theme_select(id: &'static str, kind: Appearance, cx: &App) -> Select {
+    let appearance = &Settings::get(cx).appearance;
+    let current = match kind {
+        Appearance::Light => appearance.light_theme.clone(),
+        Appearance::Dark => appearance.dark_theme.clone(),
+    };
+    Select::new(id, current.clone())
+        .size(ButtonSize::Compact)
+        .options(
+            theme::themes(cx)
+                .into_iter()
+                .filter(|meta| meta.appearance == kind)
+                .map(|meta| {
+                    let name = meta.name;
+                    SelectOption::new(name.clone())
+                        .selected(name == current)
+                        .on_select(move |_, cx| {
+                            let name = name.clone();
+                            Settings::update(cx, |s| match kind {
+                                Appearance::Light => s.appearance.light_theme = name,
+                                Appearance::Dark => s.appearance.dark_theme = name,
+                            })
+                        })
+                }),
+        )
+}
+
+fn themes(cx: &App) -> Vec<ThemeMeta> {
+    let mut themes = theme::themes(cx);
+    let system = Settings::get(cx)
+        .appearance
+        .system_theme(Settings::system_appearance(cx));
+    if let Some(meta) = themes
+        .iter()
+        .find(|meta| meta.name == *system)
+        .or(themes.first())
+        .cloned()
+    {
+        themes.push(ThemeMeta {
+            name: theme::SYSTEM_THEME.into(),
+            ..meta
+        });
+    }
+    themes
+}
+
 fn theme_card(ix: usize, meta: ThemeMeta, selected: bool, cx: &App) -> Stateful<Div> {
     let colors = &cx.theme().colors;
     let name = meta.name.clone();
-    let appearance = match meta.appearance {
-        Appearance::Dark => t("Dark"),
-        Appearance::Light => t("Light"),
+    let system = name == theme::SYSTEM_THEME;
+    let title: SharedString = if system {
+        t("System").into()
+    } else {
+        meta.name.clone()
+    };
+    let appearance: SharedString = match meta.appearance {
+        _ if system => format!("{} / {}", t("Light"), t("Dark")).into(),
+        Appearance::Dark => t("Dark").into(),
+        Appearance::Light => t("Light").into(),
     };
     v_flex()
         .id(("theme-card", ix))
@@ -188,13 +263,11 @@ fn theme_card(ix: usize, meta: ThemeMeta, selected: bool, cx: &App) -> Stateful<
                 .pb_1()
                 .justify_between()
                 .child(
-                    v_flex()
-                        .child(Label::new(meta.name.clone()).medium())
-                        .child(
-                            Label::new(appearance)
-                                .size(LabelSize::XSmall)
-                                .color(Color::Muted),
-                        ),
+                    v_flex().child(Label::new(title).medium()).child(
+                        Label::new(appearance)
+                            .size(LabelSize::XSmall)
+                            .color(Color::Muted),
+                    ),
                 )
                 .when(selected, |this| {
                     this.child(

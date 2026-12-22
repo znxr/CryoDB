@@ -45,6 +45,13 @@ pub fn open_main_window(connection: Option<u32>, ready: Option<PathBuf>, cx: &mu
     let opened = cx.open_window(options, |window, cx| {
         window.set_window_title(TITLE);
         ui::apply_ui_scale(window, cx);
+        if !cfg!(target_os = "linux") {
+            window
+                .observe_window_appearance(|window, cx| {
+                    settings::Settings::system_appearance_changed(window.appearance(), cx)
+                })
+                .detach();
+        }
         let workspace = cx.new(|cx| Workspace::new(window, cx));
         window.focus(&workspace.focus_handle(cx));
         workspace
