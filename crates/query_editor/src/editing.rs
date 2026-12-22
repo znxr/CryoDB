@@ -295,15 +295,44 @@ impl QueryItem {
                 }
             }
         }
-        if (modifiers.control || modifiers.platform) && !modifiers.alt && !modifiers.function {
+        let mac = cfg!(target_os = "macos");
+        let word = if mac {
+            modifiers.alt && !modifiers.platform && !modifiers.control
+        } else {
+            (modifiers.control || modifiers.platform) && !modifiers.alt
+        };
+        if word && !modifiers.function {
             match keystroke.key.as_str() {
                 "home" => self.move_and_refresh(extend, |doc| doc.move_document_start(), cx),
                 "end" => self.move_and_refresh(extend, |doc| doc.move_document_end(), cx),
                 "left" => self.move_and_refresh(extend, |doc| doc.move_words(false), cx),
                 "right" if !extend && self.accept_ghost_word(cx) => {}
                 "right" => self.move_and_refresh(extend, |doc| doc.move_words(true), cx),
-                _ => {}
+                "backspace" => self.delete_to(|doc| doc.move_words(false), cx),
+                "delete" => self.delete_to(|doc| doc.move_words(true), cx),
+                _ => return,
             }
+            cx.stop_propagation();
+            return;
+        }
+        if mac && (modifiers.platform || modifiers.control) && !modifiers.alt && !modifiers.function
+        {
+            let command = modifiers.platform;
+            match keystroke.key.as_str() {
+                "left" if command => self.move_and_refresh(extend, |doc| doc.move_home(), cx),
+                "a" if !command => self.move_and_refresh(extend, |doc| doc.move_home(), cx),
+                "right" if command => self.move_and_refresh(extend, |doc| doc.move_end(), cx),
+                "e" if !command => self.move_and_refresh(extend, |doc| doc.move_end(), cx),
+                "up" if command => {
+                    self.move_and_refresh(extend, |doc| doc.move_document_start(), cx)
+                }
+                "down" if command => {
+                    self.move_and_refresh(extend, |doc| doc.move_document_end(), cx)
+                }
+                "backspace" if command => self.delete_to(|doc| doc.move_home(), cx),
+                _ => return,
+            }
+            cx.stop_propagation();
             return;
         }
         if modifiers.alt || modifiers.function {
@@ -406,6 +435,18 @@ impl QueryItem {
             movement(doc);
         });
         self.cursor_moved(cx);
+    }
+
+    fn delete_to(&mut self, movement: impl Fn(&mut OpenDocument), cx: &mut Context<Self>) {
+        self.document.each_caret(|doc| {
+            if !doc.has_selection() {
+                doc.clear_selection();
+                doc.begin_selection();
+                movement(doc);
+            }
+            doc.delete_selection();
+        });
+        self.edited(cx);
     }
 
     pub(crate) fn pick_completion(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
