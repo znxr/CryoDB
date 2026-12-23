@@ -16,6 +16,7 @@ the commit log.
 ### Changed
 
 - The title bar shows just the Cryo icon.
+- The timer on the Run button keeps a steady width and only shows up when a query takes more than a second.
 
 ### Fixed
 

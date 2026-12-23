@@ -177,6 +177,8 @@ impl QueryItem {
         if let Some(running) = self.running.as_ref() {
             let label = if running.is_cancelling() {
                 String::from(t("Cancelling…"))
+            } else if running.elapsed().as_secs() < 1 {
+                String::from(t("Running…"))
             } else {
                 tf("Running… {}", &[&duration_label(running.elapsed())])
             };
@@ -189,6 +191,13 @@ impl QueryItem {
                 .bg(colors.accent_muted)
                 .border_1()
                 .border_color(colors.accent)
+                .font(gpui::Font {
+                    features: gpui::FontFeatures(std::sync::Arc::new(vec![(
+                        String::from("tnum"),
+                        1,
+                    )])),
+                    ..gpui::font(cx.theme().fonts.ui.clone())
+                })
                 .child(
                     Spinner::new()
                         .id("toolbar-run-spinner")
