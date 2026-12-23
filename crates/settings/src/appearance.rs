@@ -83,6 +83,6 @@ pub fn glass_supported() -> bool {
             || std::env::var_os("HOME")
                 .map(std::path::PathBuf::from)
                 .is_some_and(|home| home.join(".local/share/omarchy").is_dir());
-        hyprland && omarchy
+        cfg!(target_os = "macos") || (hyprland && omarchy)
     })
 }

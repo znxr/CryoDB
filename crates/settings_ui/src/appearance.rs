@@ -26,7 +26,7 @@ pub(crate) fn rows(settings: &Settings, cx: &App) -> Vec<SettingRow> {
             SettingRow::new(
                 "appearance.glass",
                 t("Glass"),
-                t("Let Omarchy's blur show through the window background. Text stays sharp."),
+                t("Show the desktop through the window background, blurred. Text stays sharp."),
                 switch("glass", appearance.glass, |s| {
                     s.appearance.glass = !s.appearance.glass
                 }),

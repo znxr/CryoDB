@@ -106,7 +106,9 @@ impl Render for Workspace {
         ui::apply_ui_scale(window, cx);
         let glass = cx.theme().glass.is_some();
         if self.glass_applied != Some(glass) {
-            window.set_background_appearance(if glass {
+            window.set_background_appearance(if glass && cfg!(target_os = "macos") {
+                gpui::WindowBackgroundAppearance::Blurred
+            } else if glass {
                 gpui::WindowBackgroundAppearance::Transparent
             } else {
                 gpui::WindowBackgroundAppearance::Opaque

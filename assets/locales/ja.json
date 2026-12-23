@@ -474,7 +474,7 @@
  "Leave empty to use the one found on your PATH. Press Enter to save a custom path.": "空欄にすると、PATH 上で見つかったものを使用します。Enter でカスタムパスを保存します。",
  "Leave empty to use the provider's default endpoint. Point it at a proxy or a self-hosted server.": "空欄にすると、プロバイダーのデフォルトのエンドポイントを使用します。プロキシやセルフホストのサーバーを指定することもできます。",
  "Let Cryo AI inspect schemas and run read-only queries on the active connection.": "Cryo AI がアクティブな接続でスキーマを調べ、読み取り専用クエリを実行できるようにします。",
- "Let Omarchy's blur show through the window background. Text stays sharp.": "ウィンドウの背景に Omarchy のぼかしを透過させます。テキストは鮮明なままです。",
+ "Show the desktop through the window background, blurred. Text stays sharp.": "ウィンドウの背景越しにぼかしたデスクトップを表示します。テキストは鮮明なままです。",
  "Let models that support it reason before answering. Uses more tokens and time.": "対応するモデルで、回答前に推論を行わせます。トークンと時間を多く消費します。",
  "Light": "ライト",
  "Line numbers": "行番号",

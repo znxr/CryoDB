@@ -474,7 +474,7 @@
  "Leave empty to use the one found on your PATH. Press Enter to save a custom path.": "Déjalo vacío para usar el que se encuentre en tu PATH. Presiona Enter para guardar una ruta personalizada.",
  "Leave empty to use the provider's default endpoint. Point it at a proxy or a self-hosted server.": "Déjalo vacío para usar el endpoint predeterminado del proveedor. Apúntalo a un proxy o a un servidor propio.",
  "Let Cryo AI inspect schemas and run read-only queries on the active connection.": "Permite que Cryo AI inspeccione esquemas y ejecute consultas de solo lectura en la conexión activa.",
- "Let Omarchy's blur show through the window background. Text stays sharp.": "Deja que el desenfoque de Omarchy se vea a través del fondo de la ventana. El texto sigue nítido.",
+ "Show the desktop through the window background, blurred. Text stays sharp.": "Muestra el escritorio desenfocado a través del fondo de la ventana. El texto sigue nítido.",
  "Let models that support it reason before answering. Uses more tokens and time.": "Permite que los modelos compatibles razonen antes de responder. Usa más tokens y tiempo.",
  "Light": "Claro",
  "Line numbers": "Números de línea",

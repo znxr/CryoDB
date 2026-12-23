@@ -474,7 +474,7 @@
  "Leave empty to use the one found on your PATH. Press Enter to save a custom path.": "留空则使用 PATH 中找到的程序。按 Enter 保存自定义路径。",
  "Leave empty to use the provider's default endpoint. Point it at a proxy or a self-hosted server.": "留空则使用提供商的默认端点。也可以指向代理或自托管服务器。",
  "Let Cryo AI inspect schemas and run read-only queries on the active connection.": "允许 Cryo AI 查看模式并在当前连接上运行只读查询。",
- "Let Omarchy's blur show through the window background. Text stays sharp.": "让 Omarchy 的模糊效果透过窗口背景显示。文字保持清晰。",
+ "Show the desktop through the window background, blurred. Text stays sharp.": "透过窗口背景显示模糊的桌面。文字保持清晰。",
  "Let models that support it reason before answering. Uses more tokens and time.": "让支持推理的模型在回答前先思考。会消耗更多 token 和时间。",
  "Light": "浅色",
  "Line numbers": "行号",

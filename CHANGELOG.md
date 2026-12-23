@@ -10,6 +10,7 @@ the commit log.
 
 ### Added
 
+- Glass mode on macOS: the desktop shows through Cryo's window, blurred. Turn it on in Settings › Appearance.
 - Check for Updates… in the Cryo menu on macOS.
 
 ### Changed
