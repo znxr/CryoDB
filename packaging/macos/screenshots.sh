@@ -50,7 +50,13 @@ if args[1] == "scroll" {
     exit(0)
 }
 
-let image = CGDisplayCreateImage(CGMainDisplayID())!
+let capture = Process()
+capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+capture.arguments = ["-x", NSTemporaryDirectory() + "ui.png"]
+try capture.run()
+capture.waitUntilExit()
+let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: NSTemporaryDirectory() + "ui.png") as CFURL, nil)!
+let image = CGImageSourceCreateImageAtIndex(source, 0, nil)!
 let request = VNRecognizeTextRequest()
 request.recognitionLevel = .accurate
 try VNImageRequestHandler(cgImage: image).perform([request])
@@ -67,7 +73,7 @@ for observation in request.results ?? [] {
 print("not found: \(args[2])")
 exit(1)
 SWIFT
-swiftc -O "$OUT/ui.swift" -o "$OUT/ui"
+swiftc -O "$OUT/ui.swift" -o "$OUT/ui" || true
 
 events "set frontmost of $app to true"
 press 36
@@ -100,7 +106,7 @@ shot 8-cryo-menu
 events "click menu item 2 of menu 1 of menu bar item 2 of menu bar 1 of $app"
 sleep 6
 shot 9-check-for-updates
-"$OUT/ui" scroll 800 500 10
+"$OUT/ui" scroll 800 500 10 || true
 sleep 1
 "$OUT/ui" tap "Install the cryo command" || true
 sleep 4
