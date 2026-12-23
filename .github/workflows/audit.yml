@@ -28,8 +28,4 @@ jobs:
         run: cargo install cargo-audit --locked
 
       - name: Audit
-        run: |
-          cargo audit \
-            --ignore RUSTSEC-2026-0649 \
-            --ignore RUSTSEC-2026-0650 \
-            --ignore RUSTSEC-2026-0659
+        run: cargo audit

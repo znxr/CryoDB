@@ -20,6 +20,7 @@ the commit log.
 
 - On macOS, Option and Command with the arrow keys and Delete now move, select and delete by word or by line in the SQL editor, like in other Mac apps.
 - Tables and other items in the Connections panel can be collapsed while a filter is on.
+- Security improvements.
 
 ## [1.0.4] - 2026-12-22
 
