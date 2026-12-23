@@ -118,6 +118,11 @@ done
 kill -0 "$APP_PID"
 kill "$APP_PID"
 wait "$APP_PID" 2>/dev/null || true
+picture=$(find "/System/Library/Desktop Pictures" -maxdepth 1 \( -name '*.heic' -o -name '*.jpg' -o -name '*.png' \) | head -1)
+echo "wallpaper $picture"
+events "tell every desktop to set picture to \"$picture\"" || true
+sleep 3
+shot 10b-wallpaper
 printf '{"version": 1, "appearance": {"glass": true}}\n' > "$CRYO_CONFIG_DIR/settings.json"
 "$MACOS/cryo" --connection=1 >> "$OUT/cryo.log" 2>&1 &
 APP_PID=$!
