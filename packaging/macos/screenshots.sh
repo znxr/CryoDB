@@ -29,6 +29,46 @@ press() { events "key code $1$(using "${2:-}")"; }
 keys() { events "keystroke \"$1\"$(using "${2:-}")"; }
 shot() { screencapture -x "$OUT/$1.png"; echo "saved $1"; }
 
+cat > "$OUT/ui.swift" <<'SWIFT'
+import AppKit
+import Vision
+
+let args = CommandLine.arguments
+let screen = CGDisplayBounds(CGMainDisplayID())
+
+func post(_ event: CGEvent?) {
+    event?.post(tap: .cghidEventTap)
+    usleep(100_000)
+}
+
+if args[1] == "scroll" {
+    let point = CGPoint(x: Double(args[2])!, y: Double(args[3])!)
+    post(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
+    for _ in 0..<Int(args[4])! {
+        post(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: -5, wheel2: 0, wheel3: 0))
+    }
+    exit(0)
+}
+
+let image = CGDisplayCreateImage(CGMainDisplayID())!
+let request = VNRecognizeTextRequest()
+request.recognitionLevel = .accurate
+try VNImageRequestHandler(cgImage: image).perform([request])
+for observation in request.results ?? [] {
+    guard observation.topCandidates(1).first?.string == args[2] else { continue }
+    let box = observation.boundingBox
+    let point = CGPoint(x: box.midX * screen.width, y: (1 - box.midY) * screen.height)
+    post(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
+    post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
+    post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
+    print("clicked \(args[2]) at \(Int(point.x)),\(Int(point.y))")
+    exit(0)
+}
+print("not found: \(args[2])")
+exit(1)
+SWIFT
+swiftc -O "$OUT/ui.swift" -o "$OUT/ui"
+
 events "set frontmost of $app to true"
 press 36
 sleep 5
@@ -60,4 +100,25 @@ shot 8-cryo-menu
 events "click menu item 2 of menu 1 of menu bar item 2 of menu bar 1 of $app"
 sleep 6
 shot 9-check-for-updates
+"$OUT/ui" scroll 800 500 10
+sleep 1
+"$OUT/ui" tap "Install the cryo command" || true
+sleep 4
+shot 10-command-installed
+ls -ld /usr/local/bin /usr/local/bin/cryo "$HOME/.local/bin/cryo" 2>&1 || true
+for cryo in /usr/local/bin/cryo "$HOME/.local/bin/cryo"; do
+  if [ -e "$cryo" ]; then "$cryo" --version; fi
+done
+kill -0 "$APP_PID"
+kill "$APP_PID"
+wait "$APP_PID" 2>/dev/null || true
+printf '{"version": 1, "appearance": {"glass": true}}\n' > "$CRYO_CONFIG_DIR/settings.json"
+"$MACOS/cryo" --connection=1 >> "$OUT/cryo.log" 2>&1 &
+APP_PID=$!
+sleep 20
+app="(first application process whose unix id is $APP_PID)"
+events "set frontmost of $app to true"
+press 36
+sleep 5
+shot 11-glass
 kill -0 "$APP_PID"
