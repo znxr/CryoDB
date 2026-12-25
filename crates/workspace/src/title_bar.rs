@@ -160,6 +160,7 @@ impl Workspace {
                     .left_0()
                     .right_0()
                     .bottom_0()
+                    .occlude()
                     .window_control_area(WindowControlArea::Drag),
             );
         }
