@@ -157,6 +157,26 @@ fn editor(editor: &EditorSettings, inputs: &[Entity<TextInput>]) -> Vec<SettingR
             }),
         )
         .reset(|s| s.editor.vim_mode = EditorSettings::default().vim_mode),
+        SettingRow::new(
+            "editor.query_parameters",
+            t("Query parameters"),
+            t("Ask for a value when a query has names like :id."),
+            switch("query-parameters", editor.query_parameters, |s| {
+                s.editor.query_parameters = !s.editor.query_parameters
+            }),
+        )
+        .reset(|s| s.editor.query_parameters = EditorSettings::default().query_parameters),
+        SettingRow::new(
+            "editor.notify_long_queries",
+            t("Notify when a long query ends"),
+            t("Show a system notification when a query takes more than 10 seconds and Cryo is in the background."),
+            switch("notify-long-queries", editor.notify_long_queries, |s| {
+                s.editor.notify_long_queries = !s.editor.notify_long_queries
+            }),
+        )
+        .reset(|s| {
+            s.editor.notify_long_queries = EditorSettings::default().notify_long_queries
+        }),
     ]
 }
 

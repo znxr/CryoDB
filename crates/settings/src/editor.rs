@@ -13,6 +13,8 @@ pub struct EditorSettings {
     pub cli_completions: bool,
     pub uppercase_keywords: bool,
     pub vim_mode: bool,
+    pub query_parameters: bool,
+    pub notify_long_queries: bool,
 }
 
 impl Default for EditorSettings {
@@ -29,6 +31,8 @@ impl Default for EditorSettings {
             cli_completions: false,
             uppercase_keywords: true,
             vim_mode: false,
+            query_parameters: true,
+            notify_long_queries: true,
         }
     }
 }

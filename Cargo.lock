@@ -6100,6 +6100,7 @@ version = "1.0.5"
 dependencies = [
  "actions",
  "ai",
+ "ashpd 0.11.1",
  "domain",
  "domain_ui",
  "engine",
@@ -6112,6 +6113,7 @@ dependencies = [
  "theme",
  "ui",
  "unicode-width 0.2.0",
+ "windows 0.61.3",
  "workspace",
 ]
 
@@ -10118,6 +10120,8 @@ dependencies = [
  "domain",
  "domain_ui",
  "gpui",
+ "objc2",
+ "raw-window-handle",
  "serde_json",
  "session",
  "settings",

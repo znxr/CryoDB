@@ -49,6 +49,7 @@ impl QueryItem {
     pub(crate) fn cursor_moved(&mut self, cx: &mut Context<Self>) {
         self.marked = None;
         self.confirm_run = None;
+        self.params = None;
         self.history.moved(&self.document);
         self.pristine = false;
         self.clear_ghost();
@@ -62,6 +63,8 @@ impl QueryItem {
         self.history.record(&self.document);
         self.pristine = false;
         self.confirm_run = None;
+        self.params = None;
+        self.error_range = None;
         self.refresh_completion(cx);
         self.refresh_find(false, cx);
         if self.document.has_extra() {
@@ -207,6 +210,8 @@ impl QueryItem {
     fn restored(&mut self, cx: &mut Context<Self>) {
         self.pristine = false;
         self.confirm_run = None;
+        self.params = None;
+        self.error_range = None;
         self.completion = None;
         self.clear_ghost();
         self.refresh_find(false, cx);
@@ -254,6 +259,10 @@ impl QueryItem {
         let extend = modifiers.shift;
         if keystroke.key == "escape" && self.confirm_run.is_some() {
             self.cancel_confirm(cx);
+            return;
+        }
+        if keystroke.key == "escape" && self.params.is_some() {
+            self.cancel_params(cx);
             return;
         }
         if crate::editor_settings(cx).vim_mode

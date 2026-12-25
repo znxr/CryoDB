@@ -2091,5 +2091,11 @@
  "Used while the system is in light mode.": "システムがライトモードのときに使います。",
  "Used while the system is in dark mode.": "システムがダークモードのときに使います。",
  "Check for Updates…": "アップデートを確認…",
- "Settings…": "設定…"
+ "Settings…": "設定…",
+ "Query finished": "クエリが完了しました",
+ "Query parameters": "クエリパラメーター",
+ "Ask for a value when a query has names like :id.": "クエリに :id のような名前があるとき、値の入力を求めます。",
+ "Notify when a long query ends": "長いクエリの完了を通知",
+ "Show a system notification when a query takes more than 10 seconds and Cryo is in the background.": "クエリに 10 秒以上かかり、Cryo がバックグラウンドにあるとき、システム通知を表示します。",
+ "Text is quoted for you. Numbers, true, false and null go in as they are; write '123' to send a number as text.": "テキストは自動で引用符で囲まれます。数値、true、false、null はそのまま渡されます。数値をテキストとして渡すには '123' と入力します。"
 }

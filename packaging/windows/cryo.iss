@@ -65,6 +65,9 @@ Source: "..\..\target\release\cryo-cli.exe"; DestDir: "{app}\bin"; DestName: "cr
 Name: "{autoprograms}\Cryo"; Filename: "{app}\cryo.exe"
 Name: "{autodesktop}\Cryo"; Filename: "{app}\cryo.exe"; Tasks: desktopicon
 
+[Registry]
+Root: HKCU; Subkey: "Software\Classes\AppUserModelId\dev.cryo.Cryo"; ValueType: string; ValueName: "DisplayName"; ValueData: "Cryo"; Flags: uninsdeletekey
+
 [Run]
 Filename: "{app}\cryo.exe"; Description: "{cm:LaunchProgram,Cryo}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\cryo.exe"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate

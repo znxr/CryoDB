@@ -2091,5 +2091,11 @@
  "Used while the system is in light mode.": "系统处于浅色模式时使用。",
  "Used while the system is in dark mode.": "系统处于深色模式时使用。",
  "Check for Updates…": "检查更新…",
- "Settings…": "设置…"
+ "Settings…": "设置…",
+ "Query finished": "查询已完成",
+ "Query parameters": "查询参数",
+ "Ask for a value when a query has names like :id.": "当查询包含 :id 这样的名称时，询问其值。",
+ "Notify when a long query ends": "长查询结束时通知",
+ "Show a system notification when a query takes more than 10 seconds and Cryo is in the background.": "当查询超过 10 秒且 Cryo 处于后台时，显示系统通知。",
+ "Text is quoted for you. Numbers, true, false and null go in as they are; write '123' to send a number as text.": "文本会自动加引号。数字、true、false 和 null 按原样传入；要将数字作为文本传入，请输入 '123'。"
 }

@@ -180,6 +180,12 @@ impl QueryItem {
         .matches(matches, current_match)
         .ghost(self.ghost_text())
         .flash(self.flash.clone())
+        .error(self.error_range.as_ref().map(|range| {
+            (
+                self.document.cursor_at(range.start),
+                self.document.cursor_at(range.end),
+            )
+        }))
         .completion(self.completion.as_ref().map(CompletionView::new))
         .wrap(editor.word_wrap.then(|| self.wrap.clone()))
         .block_cursor(editor.vim_mode && self.vim.block_cursor())

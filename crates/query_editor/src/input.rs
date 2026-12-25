@@ -140,6 +140,8 @@ impl EntityInputHandler for QueryItem {
         }
         self.pristine = false;
         self.confirm_run = None;
+        self.params = None;
+        self.error_range = None;
         self.completion = None;
         self.clear_ghost();
         self.scroll_to_cursor();

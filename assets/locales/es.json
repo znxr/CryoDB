@@ -2091,5 +2091,11 @@
  "Used while the system is in light mode.": "Se usa mientras el sistema está en modo claro.",
  "Used while the system is in dark mode.": "Se usa mientras el sistema está en modo oscuro.",
  "Check for Updates…": "Buscar actualizaciones…",
- "Settings…": "Configuración…"
+ "Settings…": "Configuración…",
+ "Query finished": "Consulta terminada",
+ "Query parameters": "Parámetros de consulta",
+ "Ask for a value when a query has names like :id.": "Pide un valor cuando la consulta tiene nombres como :id.",
+ "Notify when a long query ends": "Avisar cuando termina una consulta larga",
+ "Show a system notification when a query takes more than 10 seconds and Cryo is in the background.": "Muestra una notificación del sistema cuando una consulta tarda más de 10 segundos y Cryo está en segundo plano.",
+ "Text is quoted for you. Numbers, true, false and null go in as they are; write '123' to send a number as text.": "El texto se pone entre comillas solo. Los números, true, false y null van tal cual; escribe '123' para enviar un número como texto."
 }

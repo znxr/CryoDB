@@ -5,7 +5,7 @@ use domain::{Connection, Environment, QueryLanguage};
 use session::db;
 use ui::prelude::*;
 
-use crate::{QueryItem, target::RunScope};
+use crate::{QueryItem, execution::RunStage, target::RunScope};
 
 type Check = fn(&str) -> Option<&'static str>;
 
@@ -330,7 +330,7 @@ impl QueryItem {
             cx.notify();
             return;
         }
-        self.run_confirmed(confirm.scope, cx);
+        self.start_run(confirm.scope, RunStage::Confirmed, cx);
     }
 
     pub(crate) fn render_confirm(&self, cx: &mut Context<Self>) -> Option<AnyElement> {

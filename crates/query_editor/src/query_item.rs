@@ -29,6 +29,10 @@ pub struct QueryItem {
     pub(crate) running: Option<Running>,
     pub(crate) pending_run: Option<RunScope>,
     pub(crate) confirm_run: Option<crate::guard::ConfirmRun>,
+    pub(crate) params: Option<crate::params::ParamPrompt>,
+    pub(crate) param_values: std::collections::HashMap<String, String>,
+    pub(crate) pending_focus: Option<FocusHandle>,
+    pub(crate) error_range: Option<std::ops::Range<usize>>,
     pub(crate) wrap: crate::code_view::WrapState,
     pub(crate) geometry: crate::code_view::GeometryCell,
     pub(crate) marked: Option<std::ops::Range<usize>>,
@@ -112,6 +116,10 @@ impl QueryItem {
             running: None,
             pending_run: None,
             confirm_run: None,
+            params: None,
+            param_values: Default::default(),
+            pending_focus: None,
+            error_range: None,
             wrap: Default::default(),
             geometry: Default::default(),
             marked: None,
@@ -193,6 +201,8 @@ impl QueryItem {
                 .update(cx, |results, cx| results.set_connection(None, cx));
             self.pending_run = None;
             self.confirm_run = None;
+            self.params = None;
+            self.error_range = None;
             self.databases = None;
             self.refresh_databases(cx);
             self.refresh_completion(cx);
@@ -348,6 +358,10 @@ impl Render for QueryItem {
         let toolbar = self.render_toolbar(cx);
         let split = self.render_split(window, cx);
         let confirm = self.render_confirm(cx);
+        let params = self.render_params(cx);
+        if let Some(focus) = self.pending_focus.take() {
+            window.defer(cx, move |window, _| window.focus(&focus));
+        }
         let fix = self.render_fix(cx);
         v_flex()
             .key_context("QueryItem")
@@ -359,6 +373,7 @@ impl Render for QueryItem {
             .size_full()
             .bg(colors.editor)
             .child(toolbar)
+            .children(params)
             .children(confirm)
             .children(fix)
             .child(split)

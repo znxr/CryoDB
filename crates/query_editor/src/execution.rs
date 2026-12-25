@@ -17,12 +17,21 @@ use ui::prelude::*;
 
 use crate::{
     QueryItem,
+    params::Bound,
     target::{RunScope, RunTarget, TargetKind, run_target, statement_count},
     transaction::{EndReason, Executed},
 };
 
 const TICK: Duration = Duration::from_millis(100);
 const FLASH: Duration = Duration::from_millis(450);
+const LONG_QUERY: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Debug)]
+pub(crate) enum RunStage {
+    Asked,
+    Filled,
+    Confirmed,
+}
 
 pub(crate) struct Running {
     _task: Task<()>,
@@ -131,6 +140,55 @@ fn warning_count(outcomes: &[StatementOutcome]) -> usize {
         .count()
 }
 
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_'
+}
+
+fn error_span(
+    text: &str,
+    statement: &Range<usize>,
+    position: Option<usize>,
+    message: &str,
+) -> Option<Range<usize>> {
+    if let Some(position) = position {
+        let mut start = position.min(text.len());
+        while !text.is_char_boundary(start) {
+            start -= 1;
+        }
+        if text[start..]
+            .trim_start_matches([';', ' ', '\n'])
+            .is_empty()
+        {
+            let end = text[..start].trim_end_matches([';', ' ', '\n']).len();
+            let word = text[..end].trim_end_matches(is_word).len();
+            let start = word.min(end - text[..end].chars().next_back().map_or(0, char::len_utf8));
+            return (start < end).then_some(start..end);
+        }
+        let rest = &text[start..];
+        let word = rest.len() - rest.trim_start_matches(is_word).len();
+        let length = word.max(rest.chars().next().map_or(0, char::len_utf8));
+        return Some(start..start + length);
+    }
+    let body = text.get(statement.clone())?;
+    let quoted = message
+        .split(['\'', '"', '`'])
+        .skip(1)
+        .step_by(2)
+        .chain(message.rsplit(": ").next())
+        .filter_map(|name| name.rsplit('.').next())
+        .filter(|name| !name.is_empty() && name.chars().all(is_word));
+    for name in quoted {
+        let mut found = body.match_indices(name).filter(|(index, _)| {
+            !body[..*index].ends_with(is_word) && !body[index + name.len()..].starts_with(is_word)
+        });
+        if let (Some((index, _)), None) = (found.next(), found.next()) {
+            let start = statement.start + index;
+            return Some(start..start + name.len());
+        }
+    }
+    None
+}
+
 impl QueryItem {
     pub fn is_running(&self) -> bool {
         self.running.is_some()
@@ -176,15 +234,16 @@ impl QueryItem {
     }
 
     fn run_scope(&mut self, scope: RunScope, cx: &mut Context<Self>) {
-        self.start_run(scope, false, cx);
+        if self.params.is_some() {
+            self.submit_params(cx);
+            return;
+        }
+        self.start_run(scope, RunStage::Asked, cx);
     }
 
-    pub(crate) fn run_confirmed(&mut self, scope: RunScope, cx: &mut Context<Self>) {
-        self.start_run(scope, true, cx);
-    }
-
-    fn start_run(&mut self, scope: RunScope, confirmed: bool, cx: &mut Context<Self>) {
+    pub(crate) fn start_run(&mut self, scope: RunScope, stage: RunStage, cx: &mut Context<Self>) {
         self.confirm_run = None;
+        self.error_range = None;
         self.fix = None;
         self.last_failure = None;
         if self.running.is_some() || self.transaction_busy.is_some() {
@@ -196,7 +255,7 @@ impl QueryItem {
         if self.blocked_by_changes(cx) {
             return;
         }
-        if !confirmed
+        if stage == RunStage::Asked
             && crate::editor_settings(cx).format_on_run
             && !self.document.has_selection()
             && self.can_format(cx)
@@ -220,22 +279,25 @@ impl QueryItem {
             return;
         }
         let options = ExecuteOptions::default().with_row_limit(Some(row_limit(connection)));
-        let sql = self.document.doc.text[target.range.clone()].to_string();
-        if !confirmed
+        let connection = connection.clone();
+        let Some(bound) = self.bind_params(target.range.clone(), stage, scope, false, cx) else {
+            return;
+        };
+        let sql = bound.sql.clone();
+        if stage < RunStage::Confirmed
             && let Some((risks, production)) =
-                crate::guard::needs_confirmation(connection, language, &sql)
+                crate::guard::needs_confirmation(&connection, language, &sql)
         {
             self.confirm_run = Some(crate::guard::ConfirmRun {
                 scope,
+                sql: self.document.doc.text[target.range.clone()].to_string(),
                 range: target.range,
-                sql,
                 risks,
                 production,
             });
             cx.notify();
             return;
         }
-        let base = target.range.start;
         let cancel = CancelToken::new();
         let execute = if self.manual_transactions(cx) {
             self.execute_in_transaction(id, sql, options, cancel.clone(), cx)
@@ -250,7 +312,7 @@ impl QueryItem {
         };
         let task = cx.spawn(async move |this, cx| {
             let executed = execute.await;
-            this.update(cx, |item, cx| item.finish_run(executed, base, cx))
+            this.update(cx, |item, cx| item.finish_run(executed, &bound, cx))
                 .ok();
         });
         let ticker = cx.spawn(async move |this, cx| {
@@ -286,7 +348,7 @@ impl QueryItem {
         }));
     }
 
-    fn finish_run(&mut self, executed: Executed, base: usize, cx: &mut Context<Self>) {
+    fn finish_run(&mut self, executed: Executed, bound: &Bound, cx: &mut Context<Self>) {
         let Some(running) = self.running.take() else {
             return;
         };
@@ -294,9 +356,26 @@ impl QueryItem {
         if let Ok(outcomes) = &executed.result {
             self.track_transaction(outcomes);
         }
+        let failed = match &executed.result {
+            Ok(outcomes) => outcomes.iter().any(|outcome| !outcome.is_ok()),
+            Err(_) => true,
+        };
+        if wall >= LONG_QUERY
+            && !running.is_cancelling()
+            && cx.active_window().is_none()
+            && crate::editor_settings(cx).notify_long_queries
+        {
+            let title = if failed {
+                t("Query failed")
+            } else {
+                t("Query finished")
+            };
+            let body = format!("{} · {}", self.document.doc.title, duration_label(wall));
+            crate::desktop::notify(title.to_string(), body, cx);
+        }
         match executed.result {
-            Ok(outcomes) => self.show_outcomes(&outcomes, wall, base, cx),
-            Err(error) => self.show_error(&error, wall, base, cx),
+            Ok(outcomes) => self.show_outcomes(&outcomes, wall, bound, cx),
+            Err(error) => self.show_error(&error, wall, bound, cx),
         }
         if executed.detached {
             self.end_transaction(EndReason::Reset, cx);
@@ -334,7 +413,7 @@ impl QueryItem {
         &mut self,
         outcomes: &[StatementOutcome],
         wall: Duration,
-        base: usize,
+        bound: &Bound,
         cx: &mut Context<Self>,
     ) {
         let messages = outcome_messages(outcomes);
@@ -342,8 +421,23 @@ impl QueryItem {
             match failed.error() {
                 Some(error) if error.is_cancelled() => self.show_cancelled(wall, cx),
                 Some(error) => {
-                    let offset = error.position().unwrap_or(failed.span.start);
-                    let range = base + failed.span.start..base + failed.span.end;
+                    let range = bound.document_offset(failed.span.start)
+                        ..bound.document_offset(failed.span.end);
+                    let position = error
+                        .position()
+                        .map(|position| bound.document_offset(position));
+                    self.error_range = error_span(
+                        &self.document.doc.text,
+                        &range,
+                        position,
+                        &error.to_string(),
+                    );
+                    let offset = self
+                        .error_range
+                        .as_ref()
+                        .map(|range| range.start)
+                        .or(position)
+                        .unwrap_or(range.start);
                     self.last_failure = self.document.doc.text.get(range.clone()).map(|sql| {
                         crate::ai_fix::FailedRun {
                             range,
@@ -351,7 +445,7 @@ impl QueryItem {
                             error: error.to_string(),
                         }
                     });
-                    self.show_failure(error.to_string(), Some(base + offset), cx);
+                    self.show_failure(error.to_string(), Some(offset), cx);
                     self.offer_fix(cx);
                 }
                 None => {}
@@ -412,7 +506,7 @@ impl QueryItem {
         &mut self,
         error: &SessionError,
         wall: Duration,
-        base: usize,
+        bound: &Bound,
         cx: &mut Context<Self>,
     ) {
         if error.is_cancelled() {
@@ -425,7 +519,11 @@ impl QueryItem {
             self.show_not_connected(Some(error.to_string()), cx);
             return;
         }
-        let offset = error.position().map(|position| base + position);
+        let offset = error
+            .position()
+            .map(|position| bound.document_offset(position));
+        let text = &self.document.doc.text;
+        self.error_range = error_span(text, &(0..text.len()), offset, "");
         self.show_failure(error.to_string(), offset, cx);
         let message = ResultMessage::new(MessageLevel::Error, error.to_string());
         self.results
@@ -653,14 +751,55 @@ impl QueryItem {
     }
 
     pub fn explain(&mut self, cx: &mut Context<Self>) {
+        self.params = None;
+        self.explain_stage(RunStage::Asked, cx);
+    }
+
+    pub(crate) fn explain_stage(&mut self, stage: RunStage, cx: &mut Context<Self>) {
         let Some(target) = self.run_target(RunScope::Current, cx) else {
             return;
         };
         let connection = self.document.doc.connection;
-        let sql = self.document.doc.text[target.range].to_string();
+        let Some(bound) = self.bind_params(target.range, stage, RunScope::Current, true, cx) else {
+            return;
+        };
         self.results
-            .update(cx, |results, cx| results.explain(connection, sql, cx));
+            .update(cx, |results, cx| results.explain(connection, bound.sql, cx));
         self.results_open = true;
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn span(text: &str, position: Option<usize>, message: &str) -> Option<String> {
+        error_span(text, &(0..text.len()), position, message).map(|range| text[range].to_string())
+    }
+
+    #[test]
+    fn underlines_the_token_at_the_position() {
+        let sql = "SELECT * FORM users;";
+        assert_eq!(span(sql, Some(9), "").as_deref(), Some("FORM"));
+        assert_eq!(span("SELECT 1 +;", Some(10), "").as_deref(), Some("+"));
+        assert_eq!(span("SELECT a FROM", Some(13), "").as_deref(), Some("FROM"));
+        assert_eq!(span("SELECT ñandú", Some(8), "").as_deref(), Some("ñandú"));
+        assert_eq!(span("", Some(4), ""), None);
+    }
+
+    #[test]
+    fn finds_the_name_in_the_message_only_when_it_is_unique() {
+        let sql = "SELECT nme FROM users WHERE id = 1";
+        assert_eq!(
+            span(sql, None, "no such column: nme").as_deref(),
+            Some("nme")
+        );
+        assert_eq!(
+            span(sql, None, "Unknown column 'u.nme' in 'field list'").as_deref(),
+            Some("nme")
+        );
+        assert_eq!(span("SELECT a FROM a", None, "no such table: a"), None);
+        assert_eq!(span(sql, None, "UNIQUE constraint failed"), None);
     }
 }

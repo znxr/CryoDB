@@ -73,6 +73,8 @@ impl From<&Settings> for StoredSettings {
                 cli_completions: editor.cli_completions,
                 uppercase_keywords: editor.uppercase_keywords,
                 vim_mode: editor.vim_mode,
+                query_parameters: editor.query_parameters,
+                notify_long_queries: editor.notify_long_queries,
             },
             results: ResultsSection {
                 page_size: results.page_size,
@@ -155,6 +157,8 @@ impl From<StoredSettings> for Settings {
                 cli_completions: editor.cli_completions,
                 uppercase_keywords: editor.uppercase_keywords,
                 vim_mode: editor.vim_mode,
+                query_parameters: editor.query_parameters,
+                notify_long_queries: editor.notify_long_queries,
             },
             results: ResultsSettings {
                 page_size: if results.page_size == 0 {

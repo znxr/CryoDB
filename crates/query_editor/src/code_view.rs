@@ -11,7 +11,7 @@ use actions::editor::{
 use gpui::{
     Bounds, DispatchPhase, ElementInputHandler, FocusHandle, Hitbox, HitboxBehavior, MouseButton,
     MouseDownEvent, MouseMoveEvent, MouseUpEvent, Point, ScrollHandle, ShapedLine, TextRun,
-    WeakEntity, canvas, font, point,
+    UnderlineStyle, WeakEntity, canvas, font, point,
 };
 use syntax::{HighlightedLine, styled_line};
 use ui::prelude::*;
@@ -58,6 +58,7 @@ pub(crate) struct CodeView {
     matches: Rc<[Span]>,
     current_match: Option<usize>,
     flash: Option<Range<usize>>,
+    error: Option<Span>,
     completion: Option<CompletionView>,
     ghost: Option<SharedString>,
     line_numbers: bool,
@@ -347,6 +348,7 @@ impl CodeView {
             matches: Rc::from([]),
             current_match: None,
             flash: None,
+            error: None,
             completion: None,
             ghost: None,
             line_numbers: true,
@@ -411,6 +413,11 @@ impl CodeView {
 
     pub fn flash(mut self, flash: Option<Range<usize>>) -> Self {
         self.flash = flash;
+        self
+    }
+
+    pub fn error(mut self, error: Option<Span>) -> Self {
+        self.error = error;
         self
     }
 
@@ -587,6 +594,8 @@ impl RenderOnce for CodeView {
         };
         let marked = self.marked;
         let text_color = colors.text;
+        let error = self.error;
+        let danger = colors.danger;
         let extra_carets = self.carets;
         let matches = self.matches;
         let current_match = self.current_match;
@@ -661,6 +670,31 @@ impl RenderOnce for CodeView {
                             .bg(text_color)
                     })
                 });
+                let failed = selected_columns(error, ix, length).and_then(|(start, end, _)| {
+                    let a = start.max(from);
+                    let b = end.min(to);
+                    (a < b).then(|| {
+                        canvas(
+                            |_, _, _| (),
+                            move |bounds, _, window, _| {
+                                window.paint_underline(
+                                    bounds.origin,
+                                    bounds.size.width,
+                                    &UnderlineStyle {
+                                        thickness: px(1.),
+                                        color: Some(danger),
+                                        wavy: true,
+                                    },
+                                );
+                            },
+                        )
+                        .absolute()
+                        .bottom(px(0.))
+                        .left(x(a))
+                        .w(x(b) - x(a))
+                        .h(px(4.))
+                    })
+                });
                 let extra_bands = extra_carets
                     .iter()
                     .filter_map(|caret| band(caret.selection(), colors.selection))
@@ -716,6 +750,7 @@ impl RenderOnce for CodeView {
                                 .children(extra_bands)
                                 .child(text)
                                 .children(composing)
+                                .children(failed)
                                 .children(extra_cursors)
                                 .when(cursor_here, |this| {
                                     this.child(

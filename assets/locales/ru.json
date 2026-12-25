@@ -2091,5 +2091,11 @@
  "Used while the system is in light mode.": "Используется, когда в системе включён светлый режим.",
  "Used while the system is in dark mode.": "Используется, когда в системе включён тёмный режим.",
  "Check for Updates…": "Проверить обновления…",
- "Settings…": "Настройки…"
+ "Settings…": "Настройки…",
+ "Query finished": "Запрос завершён",
+ "Query parameters": "Параметры запроса",
+ "Ask for a value when a query has names like :id.": "Запрашивать значение, если в запросе есть имена вида :id.",
+ "Notify when a long query ends": "Уведомлять о завершении долгого запроса",
+ "Show a system notification when a query takes more than 10 seconds and Cryo is in the background.": "Показывать системное уведомление, если запрос выполняется дольше 10 секунд, а Cryo работает в фоне.",
+ "Text is quoted for you. Numbers, true, false and null go in as they are; write '123' to send a number as text.": "Текст заключается в кавычки автоматически. Числа, true, false и null передаются как есть; чтобы передать число как текст, введите '123'."
 }
