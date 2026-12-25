@@ -2,7 +2,7 @@ use actions::{
     assistant::ToggleAssistant,
     workspace::{OpenSettings, ToggleCommandPalette, ToggleLeftDock},
 };
-use gpui::{Action, Decorations, MouseButton, WindowControlArea};
+use gpui::{Action, DispatchPhase, MouseButton, MouseMoveEvent, WindowControlArea, canvas};
 use settings::Settings;
 use ui::prelude::*;
 
@@ -11,6 +11,32 @@ use crate::{
     caption_buttons::CaptionButtons,
     layout::{CAPTION_RESIZE_INSET, TITLE_BAR_PADDING, TRAFFIC_LIGHT_PADDING, title_bar_height},
 };
+
+#[cfg(not(target_os = "macos"))]
+fn move_window(window: &Window) {
+    window.start_window_move();
+}
+
+#[cfg(target_os = "macos")]
+fn move_window(window: &Window) {
+    use objc2::{class, msg_send, runtime::AnyObject};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let Ok(handle) = HasWindowHandle::window_handle(window) else {
+        return;
+    };
+    let RawWindowHandle::AppKit(handle) = handle.as_raw() else {
+        return;
+    };
+    let view = handle.ns_view.as_ptr().cast::<AnyObject>();
+    unsafe {
+        let native: *mut AnyObject = msg_send![view, window];
+        let app: *mut AnyObject = msg_send![class!(NSApplication), sharedApplication];
+        let event: *mut AnyObject = msg_send![app, currentEvent];
+        if !native.is_null() && !event.is_null() {
+            let _: () = msg_send![native, performWindowDragWithEvent: event];
+        }
+    }
+}
 
 impl Workspace {
     fn render_brand(&self, lights: bool, cx: &App) -> impl IntoElement + use<> {
@@ -114,7 +140,7 @@ impl Workspace {
             })
     }
 
-    fn with_window_drag(
+    pub(crate) fn with_window_drag(
         &self,
         bar: Stateful<Div>,
         window: &Window,
@@ -138,34 +164,45 @@ impl Workspace {
             );
         }
         if cfg!(target_os = "macos") {
-            return bar.on_click(|event, window, _| {
+            return self.with_move(bar, cx).on_click(|event, window, _| {
                 if event.click_count() == 2 {
                     window.titlebar_double_click();
                 }
             });
         }
-        if !matches!(window.window_decorations(), Decorations::Client { .. }) {
-            return bar;
-        }
-        bar.on_mouse_down(
-            MouseButton::Left,
-            cx.listener(|this, _, _, _| this.title_bar_should_move = true),
-        )
-        .on_mouse_up(
-            MouseButton::Left,
-            cx.listener(|this, _, _, _| this.title_bar_should_move = false),
-        )
-        .on_mouse_move(cx.listener(|this, _, window, _| {
-            if this.title_bar_should_move {
-                this.title_bar_should_move = false;
-                window.start_window_move();
-            }
-        }))
-        .on_click(|event, window, _| {
+        self.with_move(bar, cx).on_click(|event, window, _| {
             if event.click_count() == 2 {
                 window.zoom_window();
             }
         })
+    }
+
+    fn with_move(&self, bar: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let workspace = cx.weak_entity();
+        bar.on_mouse_down(
+            MouseButton::Left,
+            cx.listener(|this, _, _, _| this.title_bar_should_move = true),
+        )
+        .child(
+            canvas(
+                |_, _, _| (),
+                move |_, _, window, _| {
+                    window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
+                        let started = phase == DispatchPhase::Capture
+                            && workspace
+                                .update(cx, |this, _| {
+                                    std::mem::take(&mut this.title_bar_should_move)
+                                })
+                                .unwrap_or(false);
+                        if started && event.dragging() {
+                            move_window(window);
+                        }
+                    });
+                },
+            )
+            .absolute()
+            .size_0(),
+        )
     }
 
     pub(crate) fn render_title_bar(

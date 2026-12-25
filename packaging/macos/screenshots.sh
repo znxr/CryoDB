@@ -50,6 +50,19 @@ if args[1] == "scroll" {
     exit(0)
 }
 
+if args[1] == "drag" {
+    var point = CGPoint(x: Double(args[2])!, y: Double(args[3])!)
+    post(CGEvent(mouseEventSource: nil, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left))
+    post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: point, mouseButton: .left))
+    for _ in 0..<10 {
+        point.x += 4
+        point.y += 4
+        post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged, mouseCursorPosition: point, mouseButton: .left))
+    }
+    post(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: point, mouseButton: .left))
+    exit(0)
+}
+
 let capture = Process()
 capture.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
 capture.arguments = ["-x", NSTemporaryDirectory() + "ui.png"]
@@ -79,6 +92,12 @@ events "set frontmost of $app to true"
 press 36
 sleep 5
 shot 1-title-bar
+for offset in 10 36; do
+  before=$(events "get position of window 1 of $app")
+  "$OUT/ui" drag $((${before%%,*} + 250)) $((${before##*, } + offset)) || true
+  sleep 1
+  echo "title bar drag at $offset: $before moved to $(events "get position of window 1 of $app")"
+done
 keys e "command down, shift down"
 keys user
 sleep 2

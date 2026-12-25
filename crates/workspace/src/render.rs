@@ -127,7 +127,7 @@ impl Render for Workspace {
         let body = self.render_body(window, cx);
         let status_bar = (show_status_bar && !gated).then(|| self.render_status_bar(cx));
         let floating = self.render_floating_views(cx);
-        let modal = self.render_modal_layer(cx);
+        let modal = self.render_modal_layer(window, cx);
 
         let shell = root
             .relative()

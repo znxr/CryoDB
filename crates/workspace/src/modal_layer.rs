@@ -1,8 +1,10 @@
 use actions::menu::Cancel;
-use gpui::{AnyView, DismissEvent, FocusHandle, Focusable, MouseButton, Subscription};
+use gpui::{
+    AnyView, DismissEvent, FocusHandle, Focusable, MouseButton, MouseDownEvent, Subscription,
+};
 use ui::{ManagedView, prelude::*};
 
-use crate::Workspace;
+use crate::{Workspace, layout::title_bar_height};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum ModalPlacement {
@@ -88,9 +90,22 @@ impl Workspace {
         self.modal.is_some()
     }
 
-    pub(crate) fn render_modal_layer(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    pub(crate) fn render_modal_layer(
+        &self,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
         let modal = self.modal.as_ref()?;
         let colors = cx.theme().colors;
+        let title_bar = title_bar_height(cx);
+        let drag_strip = div()
+            .id("modal-title-strip")
+            .absolute()
+            .top_0()
+            .left_0()
+            .w_full()
+            .h(title_bar);
+        let drag_strip = self.with_window_drag(drag_strip, window, cx);
         Some(
             div()
                 .id("modal-layer")
@@ -112,10 +127,13 @@ impl Workspace {
                 }))
                 .on_mouse_down(
                     MouseButton::Left,
-                    cx.listener(|this, _, window, cx| {
-                        this.hide_modal(window, cx);
+                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                        if event.position.y > title_bar.to_pixels(window.rem_size()) {
+                            this.hide_modal(window, cx);
+                        }
                     }),
                 )
+                .child(drag_strip)
                 .child(
                     div()
                         .flex()
