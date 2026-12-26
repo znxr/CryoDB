@@ -2,7 +2,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::sql::is_read_only_sql;
+use crate::sql::{is_read_only_sql, is_single_statement};
 use crate::tool::ToolSpec;
 
 pub const SAMPLE_ROWS_DEFAULT: u32 = 10;
@@ -601,7 +601,9 @@ impl DatabaseToolCall {
         match self {
             Self::WriteQuery(_) | Self::CreateIndex(_) | Self::ImportFile(_) => true,
             Self::RunQuery(args) => !args.read_only || !is_read_only_sql(&args.sql),
-            Self::ExplainQuery(args) => args.analyze && !is_read_only_sql(&args.sql),
+            Self::ExplainQuery(args) => {
+                (args.analyze && !is_read_only_sql(&args.sql)) || !is_single_statement(&args.sql)
+            }
             Self::ExportResults(ExportResultsArgs { sql, .. })
             | Self::ShowChart(ShowChartArgs { sql, .. }) => !is_read_only_sql(sql),
             _ => false,
@@ -731,6 +733,18 @@ mod tests {
             "explain_query",
             &json!({"sql": "UPDATE t SET a = 1"})
         ));
+        for sql in [
+            r"SELECT '\'; DROP TABLE customers; --'",
+            "SELECT 1; DROP TABLE customers",
+            "SELECT 1 /* /* */ ' */; COMMIT; DROP TABLE customers; --'",
+        ] {
+            for tool in ["explain_query", "run_query"] {
+                assert!(
+                    database_tool_requires_approval(tool, &json!({ "sql": sql })),
+                    "{tool}: {sql}"
+                );
+            }
+        }
         assert!(!database_tool_requires_approval("list_tables", &json!({})));
     }
 

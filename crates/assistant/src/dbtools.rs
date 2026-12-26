@@ -334,8 +334,8 @@ fn sql_tokens(sql: &str) -> Vec<SqlToken> {
             at += 2;
         } else if ch == '\'' {
             tokens.push(SqlToken::Single(quoted(&mut at, '\'')));
-        } else if ch == '"' {
-            tokens.push(SqlToken::Double(quoted(&mut at, '"')));
+        } else if ch == '"' || ch == '`' {
+            tokens.push(SqlToken::Double(quoted(&mut at, ch)));
         } else if ch == '$' {
             tokens.push(SqlToken::Dollar);
             at += 1;
@@ -410,8 +410,17 @@ pub(crate) fn clickhouse_reaches_outside(sql: &str) -> bool {
         "paimon",
         "hive",
     ];
-    let tokens = sql_tokens(&sql.replace('`', "\""));
+    let tokens = sql_tokens(sql);
     let lower = glued_lowercase(&tokens);
+    if ["\\'", "\\\"", "\\`", "‘", "’", "“", "”"]
+        .iter()
+        .any(|mark| sql.contains(mark))
+        || tokens
+            .iter()
+            .any(|token| matches!(token, SqlToken::Dollar | SqlToken::Punct('#')))
+    {
+        return true;
+    }
     if lower.contains("outfile") || lower.contains("infile") {
         return true;
     }
@@ -428,7 +437,7 @@ pub(crate) fn clickhouse_reaches_outside(sql: &str) -> bool {
 }
 
 pub(crate) fn duck_reaches_outside(sql: &str) -> bool {
-    const CALLS: [&str; 12] = [
+    const CALLS: [&str; 17] = [
         "read_",
         "glob(",
         "sniff_csv",
@@ -441,6 +450,11 @@ pub(crate) fn duck_reaches_outside(sql: &str) -> bool {
         "mysql_",
         "getenv",
         "httpfs",
+        "query(",
+        "query_table(",
+        "st_read",
+        "json_execute_serialized_sql",
+        "from_substrait",
     ];
     const PATHS: [&str; 10] = [
         "'/", "'~", "'./", "'../", "'http", "'s3:", "'gs:", "'az:", "'file:", "'hf:",
@@ -1487,6 +1501,17 @@ mod tests {
     }
 
     #[test]
+    fn duckdb_functions_that_run_text_are_refused() {
+        for sql in [
+            r#"SELECT * FROM query('FROM "/home/u/.docker/config.json"')"#,
+            "SELECT * FROM query_table (['a'])",
+            "SELECT * FROM \"query\"('SELECT 1')",
+        ] {
+            assert!(duck_reaches_outside(sql), "{sql}");
+        }
+    }
+
+    #[test]
     fn clickhouse_table_functions_that_leave_the_server_are_refused() {
         assert!(clickhouse_reaches_outside(
             "SELECT * FROM url('http://x/', CSV)"
@@ -1522,6 +1547,10 @@ mod tests {
             "SELECT * FROM azureBlobStorageCluster('c', 'http://x', 'b', 'p')",
             "SELECT * FROM paimonS3('http://x/')",
             "SELECT * FROM arrowFlight('x:9000', 'd')",
+            "SELECT 1 AS `\"`, * FROM url('http://x', CSV, 'a String')",
+            r#"SELECT 1 AS "\"", * FROM url('http://x', CSV, 'a String')"#,
+            "SELECT 1 # '\n, * FROM url('http://x', CSV, 'a String') --'",
+            "SELECT $a$'$a$, * FROM url('http://x', CSV, 'a String') --'",
         ] {
             assert!(clickhouse_reaches_outside(sql), "{sql}");
         }

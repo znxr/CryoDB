@@ -109,9 +109,22 @@ fn classify_tokens(tokens: &[Token]) -> SqlClassification {
 
 const OPAQUE_SQL: [&str; 5] = ["/*!", "/*m!", "u&\"", "u&'", "\\'"];
 
+fn has_nested_comment(sql: &str) -> bool {
+    sql.match_indices("/*").any(|(index, _)| {
+        let inside = &sql[index + 2..];
+        inside
+            .find("/*")
+            .is_some_and(|open| inside.find("*/").is_none_or(|close| open < close))
+    })
+}
+
+pub fn is_single_statement(sql: &str) -> bool {
+    !hides_statements(sql) && classify_sql(sql).statements <= 1
+}
+
 pub fn hides_statements(sql: &str) -> bool {
     let lower = sql.to_ascii_lowercase();
-    OPAQUE_SQL.iter().any(|mark| lower.contains(mark))
+    OPAQUE_SQL.iter().any(|mark| lower.contains(mark)) || has_nested_comment(sql)
 }
 
 pub fn is_read_only_sql(sql: &str) -> bool {
