@@ -6,6 +6,21 @@ This file is compiled into the app and shown in the "What's new" window after an
 update, so every release needs a section. Write for people using Cryo, not for
 the commit log.
 
+## [1.1.0] - 2026-12-26
+
+### Added
+
+- Query parameters: write a name like :id in a query and Cryo asks for its value when you run it. You can turn this off in Settings › Editor.
+- A system notification when a query that took more than 10 seconds ends and Cryo is in the background. You can turn this off in Settings › Editor.
+- When a query fails, the part with the error is underlined in the editor.
+
+### Fixed
+
+- The window can be dragged from anywhere on the title bar.
+- Pasting a rediss:// address now turns TLS on.
+- Connections imported from DBeaver, DataGrip and TablePlus keep their TLS settings.
+- Security improvements.
+
 ## [1.0.5] - 2026-12-23
 
 ### Added
