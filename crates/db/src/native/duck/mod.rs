@@ -113,7 +113,7 @@ fn read_only_check(text: &str) -> Option<DbError> {
             .chain(&["select", "with"])
             .any(|word| first_word(explained) == *word);
     if !reads
-        || sql::has_nested_comment(text)
+        || sql::has_nested_comment(KIND, text)
         || (text.contains(';') && parsed_statements(text).is_none_or(|count| count > 1))
     {
         return Some(DbError::ReadOnlyStatement);
@@ -138,6 +138,9 @@ fn explained(text: &str) -> &str {
                 "select" | "with" | "from" | "values"
             )
             && let Some(end) = options.find(')')
+            && options[..end]
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c.is_whitespace() || matches!(c, '_' | ','))
         {
             rest = sql::strip_leading_comments(&options[end + 1..]);
         } else {

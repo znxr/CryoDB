@@ -1,4 +1,4 @@
-use super::split::strip_leading_comments;
+use super::split::{has_lone_return, strip_leading_comments};
 
 const ROW_KEYWORDS: &[&str] = &[
     "select", "show", "describe", "desc", "with", "explain", "pragma", "values", "table",
@@ -174,6 +174,9 @@ fn without_mysql_comments(query: &str) -> String {
 }
 
 pub fn read_only_blocked_term(query: &str) -> Option<&'static str> {
+    if has_lone_return(query) {
+        return Some("carriage return");
+    }
     let normalized = normalized_words(query);
     let readings = [
         normalized_words(&without_comments(query)),
@@ -298,6 +301,8 @@ mod tests {
             Some("query_only")
         );
         assert_eq!(read_only_blocked_term("SELECT * FROM users"), None);
+        assert_eq!(read_only_blocked_term("-- a\r\nSELECT 1"), None);
+        assert!(read_only_blocked_term("--\rCOPY(SELECT 1) TO 'x' /*\nSELECT 1 */").is_some());
     }
 
     #[test]

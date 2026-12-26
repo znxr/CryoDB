@@ -82,11 +82,80 @@ struct Scanner<'a> {
     bytes: &'a [u8],
     index: usize,
     backslash: bool,
+    brackets: bool,
+    nested: bool,
+    quoted_backslash: bool,
+    hash_comments: bool,
 }
 
-impl Scanner<'_> {
+impl<'a> Scanner<'a> {
+    fn new(input: &'a str, driver: Option<DriverKind>) -> Self {
+        Self {
+            input,
+            bytes: input.as_bytes(),
+            index: 0,
+            backslash: driver.is_none_or(backslash_escapes),
+            brackets: matches!(driver, Some(DriverKind::SqlServer | DriverKind::Sqlite)),
+            quoted_backslash: driver.is_some_and(backslash_escapes),
+            hash_comments: matches!(driver, Some(DriverKind::MySql | DriverKind::MariaDb)),
+            nested: matches!(
+                driver,
+                Some(
+                    DriverKind::Postgres
+                        | DriverKind::CockroachDb
+                        | DriverKind::DuckDb
+                        | DriverKind::SqlServer
+                )
+            ),
+        }
+    }
+
+    fn at_block_comment(&self) -> bool {
+        self.bytes[self.index..].starts_with(b"/*")
+    }
+
+    fn skip_comment(&mut self) -> bool {
+        let rest = &self.bytes[self.index..];
+        if rest.starts_with(b"--") || self.hash_comments && rest.starts_with(b"#") {
+            self.skip_line_comment();
+        } else if self.at_block_comment() {
+            self.skip_block_comment();
+        } else {
+            return false;
+        }
+        true
+    }
+
+    fn only_comments(mut self) -> bool {
+        while self.index < self.bytes.len() {
+            if self.bytes[self.index].is_ascii_whitespace() {
+                self.index += 1;
+            } else if !self.skip_comment() {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn skip_token(&mut self) -> bool {
+        if self.skip_comment() {
+            return true;
+        }
+        match self.bytes[self.index] {
+            b'\'' => self.skip_string(),
+            quote @ (b'"' | b'`') => self.skip_quoted(quote),
+            b'[' if self.brackets => self.skip_quoted(b']'),
+            b'$' if !self.input[..self.index]
+                .ends_with(|c: char| is_identifier_char(c) || !c.is_ascii()) =>
+            {
+                self.skip_dollar_quote()
+            }
+            _ => return false,
+        }
+        true
+    }
+
     fn skip_line_comment(&mut self) {
-        self.index += 2;
         while self.index < self.bytes.len() && self.bytes[self.index] != b'\n' {
             self.index += 1;
         }
@@ -94,12 +163,19 @@ impl Scanner<'_> {
 
     fn skip_block_comment(&mut self) {
         self.index += 2;
-        while self.index + 1 < self.bytes.len()
-            && !(self.bytes[self.index] == b'*' && self.bytes[self.index + 1] == b'/')
-        {
-            self.index += 1;
+        let mut depth = 1;
+        while self.index < self.bytes.len() && depth > 0 {
+            let rest = &self.bytes[self.index..];
+            if rest.starts_with(b"*/") {
+                depth -= 1;
+                self.index += 2;
+            } else if self.nested && rest.starts_with(b"/*") {
+                depth += 1;
+                self.index += 2;
+            } else {
+                self.index += 1;
+            }
         }
-        self.index = (self.index + 2).min(self.bytes.len());
     }
 
     fn escape_prefix(&self) -> bool {
@@ -126,6 +202,10 @@ impl Scanner<'_> {
     fn skip_quoted(&mut self, quote: u8) {
         self.index += 1;
         while self.index < self.bytes.len() {
+            if self.quoted_backslash && quote == b'"' && self.bytes[self.index] == b'\\' {
+                self.index = (self.index + 2).min(self.bytes.len());
+                continue;
+            }
             if self.bytes[self.index] == quote {
                 if self.bytes.get(self.index + 1) == Some(&quote) {
                     self.index += 2;
@@ -163,9 +243,37 @@ impl Scanner<'_> {
     }
 }
 
-fn push_range(input: &str, start: usize, end: usize, ranges: &mut Vec<Range<usize>>) {
+fn opens_block(before: &str) -> bool {
+    const PLAIN: &[&str] = &[
+        "select", "with", "insert", "update", "delete", "from", "values", "explain", "merge",
+        "replace",
+    ];
+    const ROUTINES: &[&str] = &[
+        "procedure",
+        "proc",
+        "function",
+        "trigger",
+        "event",
+        "package",
+    ];
+    let first = next_word(before);
+    if matches!(first.as_str(), "create" | "alter") {
+        return before
+            .split(|c: char| !is_identifier_char(c))
+            .any(|word| ROUTINES.iter().any(|name| word.eq_ignore_ascii_case(name)));
+    }
+    !PLAIN.contains(&first.as_str())
+}
+
+fn push_range(
+    input: &str,
+    driver: Option<DriverKind>,
+    start: usize,
+    end: usize,
+    ranges: &mut Vec<Range<usize>>,
+) {
     let raw = &input[start..end];
-    if strip_leading_comments(raw).is_empty() {
+    if Scanner::new(raw, driver).only_comments() {
         return;
     }
     let leading = raw.len() - raw.trim_start().len();
@@ -191,13 +299,45 @@ fn delimiter_directive(input: &str, index: usize) -> Option<(usize, &str)> {
     Some((line_end, token))
 }
 
-pub fn has_nested_comment(input: &str) -> bool {
-    input.match_indices("/*").any(|(index, _)| {
-        let inside = &input[index + 2..];
-        inside
-            .find("/*")
-            .is_some_and(|open| inside.find("*/").is_none_or(|close| open < close))
-    })
+pub fn has_nested_comment(driver: DriverKind, input: &str) -> bool {
+    let mut scanner = Scanner::new(input, Some(driver));
+    while scanner.index < scanner.bytes.len() {
+        if scanner.at_block_comment() {
+            let inside = &input[scanner.index + 2..];
+            if inside
+                .find("/*")
+                .is_some_and(|open| inside.find("*/").is_none_or(|close| open < close))
+            {
+                return true;
+            }
+        }
+        if !scanner.skip_token() {
+            scanner.index += 1;
+        }
+    }
+    false
+}
+
+pub fn keywords_only(driver: DriverKind, input: &str) -> String {
+    let mut scanner = Scanner::new(input, Some(driver));
+    let mut out = String::with_capacity(input.len());
+    let mut copied = 0;
+    while scanner.index < scanner.bytes.len() {
+        let start = scanner.index;
+        if scanner.skip_token() {
+            out.push_str(&input[copied..start]);
+            out.push(' ');
+            copied = scanner.index;
+        } else {
+            scanner.index += 1;
+        }
+    }
+    out.push_str(&input[copied..]);
+    out
+}
+
+pub fn has_lone_return(input: &str) -> bool {
+    input.replace("\r\n", "").contains('\r')
 }
 
 pub const fn backslash_escapes(driver: DriverKind) -> bool {
@@ -208,16 +348,11 @@ pub const fn backslash_escapes(driver: DriverKind) -> bool {
 }
 
 pub fn statement_ranges(input: &str) -> Vec<Range<usize>> {
-    ranges(input, true)
+    ranges(input, None)
 }
 
-fn ranges(input: &str, backslash: bool) -> Vec<Range<usize>> {
-    let mut scanner = Scanner {
-        input,
-        bytes: input.as_bytes(),
-        index: 0,
-        backslash,
-    };
+fn ranges(input: &str, driver: Option<DriverKind>) -> Vec<Range<usize>> {
+    let mut scanner = Scanner::new(input, driver);
     let mut ranges = Vec::new();
     let mut start = 0;
     let mut depth = 0usize;
@@ -228,7 +363,7 @@ fn ranges(input: &str, backslash: bool) -> Vec<Range<usize>> {
         if let Some(custom) = delimiter
             && scanner.bytes[index..].starts_with(custom.as_bytes())
         {
-            push_range(input, start, index, &mut ranges);
+            push_range(input, driver, start, index, &mut ranges);
             scanner.index = index + custom.len();
             start = scanner.index;
             continue;
@@ -243,15 +378,15 @@ fn ranges(input: &str, backslash: bool) -> Vec<Range<usize>> {
             start = line_end;
             continue;
         }
+        if scanner.skip_token() {
+            continue;
+        }
         let custom = delimiter.is_some();
         match scanner.bytes[index] {
-            b'-' if scanner.bytes.get(index + 1) == Some(&b'-') => scanner.skip_line_comment(),
-            b'/' if scanner.bytes.get(index + 1) == Some(&b'*') => scanner.skip_block_comment(),
-            b'\'' => scanner.skip_string(),
-            quote @ (b'"' | b'`') => scanner.skip_quoted(quote),
-            b'$' => scanner.skip_dollar_quote(),
             b'b' | b'B' if !custom && keyword_at(scanner.input, index, "begin") => {
-                if !TRANSACTION_WORDS.contains(&next_word(&scanner.input[index + 5..]).as_str()) {
+                if !TRANSACTION_WORDS.contains(&next_word(&scanner.input[index + 5..]).as_str())
+                    && opens_block(&input[start..index])
+                {
                     depth += 1;
                 }
                 scanner.index += 5;
@@ -265,7 +400,7 @@ fn ranges(input: &str, backslash: bool) -> Vec<Range<usize>> {
                 scanner.index += 3;
             }
             b';' if !custom && depth == 0 => {
-                push_range(input, start, index + 1, &mut ranges);
+                push_range(input, driver, start, index + 1, &mut ranges);
                 start = index + 1;
                 scanner.index += 1;
             }
@@ -274,7 +409,7 @@ fn ranges(input: &str, backslash: bool) -> Vec<Range<usize>> {
     }
 
     if start < input.len() {
-        push_range(input, start, input.len(), &mut ranges);
+        push_range(input, driver, start, input.len(), &mut ranges);
     }
     ranges
 }
@@ -284,7 +419,7 @@ pub fn split_statements(input: &str) -> Vec<Statement<'_>> {
 }
 
 pub fn split_statements_for(driver: DriverKind, input: &str) -> Vec<Statement<'_>> {
-    statements(input, ranges(input, backslash_escapes(driver)))
+    statements(input, ranges(input, Some(driver)))
 }
 
 fn statements(input: &str, spans: Vec<Range<usize>>) -> Vec<Statement<'_>> {
@@ -401,12 +536,48 @@ mod tests {
 
     #[test]
     fn nested_comments_are_noticed() {
-        assert!(has_nested_comment(
-            "SELECT 1 /* /* */ ' */; DROP TABLE t; --'"
-        ));
-        assert!(has_nested_comment("SELECT 2*/* x /* */ 1"));
-        assert!(has_nested_comment("/*/ /* */"));
-        assert!(!has_nested_comment("/* a */ SELECT 1 /* b */"));
+        let nested = |sql: &str| has_nested_comment(DriverKind::DuckDb, sql);
+        assert!(nested("SELECT 1 /* /* */ ' */; DROP TABLE t; --'"));
+        assert!(nested("SELECT 2*/* x /* */ 1"));
+        assert!(nested("/*/ /* */"));
+        assert!(!nested("/* a */ SELECT 1 /* b */"));
+        assert!(!nested("SELECT * FROM 'data/*/*.parquet'"));
+        assert!(nested("SELECT '\\' /* /* */ ' */, 2 --'"));
+    }
+
+    #[test]
+    fn brackets_and_dollars_in_names_hide_nothing() {
+        let count = |driver, sql: &str| split_statements_for(driver, sql).len();
+        let sql = "SELECT 1 AS [a'b]; DELETE FROM t; --'";
+        assert_eq!(count(DriverKind::Sqlite, sql), 2);
+        assert_eq!(count(DriverKind::SqlServer, sql), 2);
+        assert_eq!(count(DriverKind::DuckDb, "SELECT [1, 2]; SELECT 2"), 2);
+        for sql in [
+            "SELECT 1 AS a$b$; DELETE FROM t; --$b$",
+            "SELECT 1 AS é$$; DELETE FROM t; --$$",
+            "SELECT 1 /* /* */ ' */; DELETE FROM t; --'",
+        ] {
+            assert_eq!(count(DriverKind::DuckDb, sql), 2, "{sql}");
+        }
+        assert_eq!(count(DriverKind::MySql, "SELECT 1 /* /* */; SELECT 2"), 2);
+        assert_eq!(count(DriverKind::MySql, "# don't\nSELECT 1; SELECT 2"), 2);
+        assert_eq!(count(DriverKind::SqlServer, "/* /* */ -- */ SELECT 1"), 1);
+        assert_eq!(count(DriverKind::Postgres, "SELECT 1; /* /* */ */"), 1);
+    }
+
+    #[test]
+    fn a_column_called_begin_does_not_open_a_block() {
+        for sql in [
+            "SELECT * FROM e ORDER BY begin DESC; DELETE FROM e",
+            "CREATE TABLE e (begin TEXT); DELETE FROM e",
+        ] {
+            assert_eq!(texts(sql).len(), 2, "{sql}");
+        }
+        assert_eq!(
+            texts("# note\nCREATE PROCEDURE p() BEGIN SELECT 1; END; SELECT 2").len(),
+            2
+        );
+        assert_eq!(texts("DECLARE x INT; SELECT 1").len(), 2);
     }
 
     #[test]

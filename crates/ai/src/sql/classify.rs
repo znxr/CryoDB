@@ -124,7 +124,9 @@ pub fn is_single_statement(sql: &str) -> bool {
 
 pub fn hides_statements(sql: &str) -> bool {
     let lower = sql.to_ascii_lowercase();
-    OPAQUE_SQL.iter().any(|mark| lower.contains(mark)) || has_nested_comment(sql)
+    OPAQUE_SQL.iter().any(|mark| lower.contains(mark))
+        || has_nested_comment(sql)
+        || sql.replace("\r\n", "").contains('\r')
 }
 
 pub fn is_read_only_sql(sql: &str) -> bool {
@@ -362,9 +364,11 @@ mod tests {
             "SELECT * FROM users #'\nINTO #\nOUTFILE '/var/lib/mysql-files/x' -- '",
             "SELECT 1 --1 INTO OUTFILE '/tmp/x'",
             "SELECT \"a\\\"\" INTO OUTFILE '/tmp/x' -- \"",
+            "--\rCOPY(SELECT 1) TO '/tmp/x' /*\nSELECT 1 */",
         ] {
             assert!(!is_read_only_sql(sql), "{sql}");
         }
+        assert!(is_read_only_sql("-- note\r\nSELECT 1\r\n"));
         assert!(is_read_only_sql(
             "SELECT 1 /* note */ FROM t WHERE a = 'it''s'"
         ));

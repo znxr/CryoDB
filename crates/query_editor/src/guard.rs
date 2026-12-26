@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use ai::StatementKind;
-use domain::{Connection, Environment, QueryLanguage};
+use domain::{Connection, DriverKind, Environment, QueryLanguage};
 use session::db;
 use ui::prelude::*;
 
@@ -26,48 +26,8 @@ pub(crate) struct ConfirmRun {
     pub production: bool,
 }
 
-fn without_literals(sql: &str) -> String {
-    let mut out = String::with_capacity(sql.len());
-    let mut chars = sql.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '\'' | '"' | '`' => {
-                let quote = c;
-                out.push(' ');
-                for next in chars.by_ref() {
-                    if next == quote {
-                        break;
-                    }
-                }
-            }
-            '-' if chars.peek() == Some(&'-') => {
-                for next in chars.by_ref() {
-                    if next == '\n' {
-                        break;
-                    }
-                }
-                out.push(' ');
-            }
-            '/' if chars.peek() == Some(&'*') => {
-                chars.next();
-                let mut last = ' ';
-                for next in chars.by_ref() {
-                    if last == '*' && next == '/' {
-                        break;
-                    }
-                    last = next;
-                }
-                out.push(' ');
-            }
-            _ => out.push(c),
-        }
-    }
-    out
-}
-
 fn words(sql: &str) -> Vec<String> {
-    without_literals(sql)
-        .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+    sql.split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
         .filter(|word| !word.is_empty())
         .map(str::to_ascii_lowercase)
         .collect()
@@ -87,6 +47,91 @@ fn sql_destructive(statement: &str) -> Option<&'static str> {
         "with" if has("update") && !has("where") => Some(t("UPDATE without WHERE")),
         _ => None,
     }
+}
+
+fn outside_parentheses(code: &str) -> String {
+    let mut depth = 0usize;
+    code.chars()
+        .filter_map(|c| {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth = depth.saturating_sub(1);
+                    return Some(' ');
+                }
+                _ => {}
+            }
+            (depth == 0).then_some(c)
+        })
+        .collect()
+}
+
+fn batch_destructive(batch: &str) -> Option<&'static str> {
+    const STARTS: &[&str] = &[
+        "select", "insert", "update", "delete", "merge", "drop", "truncate", "alter", "create",
+        "exec", "execute", "declare", "begin", "end", "if", "while", "print",
+    ];
+    let words = words(&outside_parentheses(batch));
+    if words.first().is_some_and(|word| word == "create")
+        && words
+            .iter()
+            .take(4)
+            .any(|word| ["proc", "procedure", "function", "trigger", "view"].contains(&&**word))
+    {
+        return None;
+    }
+    let from = |start: usize| {
+        let length = words[start + 1..]
+            .iter()
+            .position(|word| STARTS.contains(&&**word))
+            .unwrap_or(words.len() - start - 1);
+        words[start..=start + length].join(" ")
+    };
+    sql_destructive(batch).or_else(|| {
+        (0..words.len())
+            .filter(|index| {
+                let before = index.checked_sub(1).map_or("", |before| &words[before]);
+                matches!(
+                    words[*index].as_str(),
+                    "drop" | "truncate" | "delete" | "update"
+                ) && !matches!(before, "on" | "then" | "grant" | "deny" | "revoke")
+            })
+            .find_map(|index| sql_destructive(&from(index)))
+    })
+}
+
+fn batch_write(batch: &str) -> Option<&'static str> {
+    const WRITES: &[&str] = &[
+        "insert", "update", "delete", "merge", "drop", "truncate", "alter", "create", "exec",
+        "execute", "into",
+    ];
+    sql_write(batch).or_else(|| {
+        words(batch)
+            .iter()
+            .any(|word| WRITES.contains(&&**word))
+            .then(|| t("Changes data"))
+    })
+}
+
+fn open_version_comments(statement: &str) -> String {
+    let mut out = String::with_capacity(statement.len());
+    let mut rest = statement;
+    while let Some(at) = rest.find("/*") {
+        let inside = &rest[at + 2..];
+        let Some(code) = ["!", "M!", "m!"]
+            .iter()
+            .find_map(|mark| inside.strip_prefix(mark))
+        else {
+            out.push_str(&rest[..at + 2]);
+            rest = inside;
+            continue;
+        };
+        out.push_str(&rest[..at]);
+        out.push(' ');
+        rest = code.trim_start_matches(|c: char| c.is_ascii_digit());
+    }
+    out.push_str(rest);
+    out
 }
 
 fn sql_write(statement: &str) -> Option<&'static str> {
@@ -248,28 +293,46 @@ fn redis_write(statement: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn risks(
+    driver: DriverKind,
     language: QueryLanguage,
     sql: &str,
     destructive: bool,
     writes: bool,
 ) -> Vec<Risk> {
     let (check_destructive, check_write): (Check, Check) = match language {
+        QueryLanguage::Sql if driver == DriverKind::SqlServer => (batch_destructive, batch_write),
         QueryLanguage::Sql | QueryLanguage::Cql => (sql_destructive, sql_write),
         QueryLanguage::MongoQuery => (mongo_destructive, mongo_write),
         QueryLanguage::RedisCommands => (redis_destructive, redis_write),
     };
+    let sql_like = matches!(language, QueryLanguage::Sql | QueryLanguage::Cql);
     let check = |text: &str| -> Vec<Risk> {
-        db::script_ranges(language, text)
+        let ranges = if sql_like {
+            db::sql::split_statements_for(driver, text)
+                .into_iter()
+                .map(|statement| statement.span)
+                .collect()
+        } else {
+            db::script_ranges(language, text)
+        };
+        ranges
             .into_iter()
             .filter_map(|range| {
                 let statement = text.get(range)?.trim();
                 if statement.is_empty() {
                     return None;
                 }
+                let read = match driver {
+                    _ if !sql_like => statement.to_string(),
+                    DriverKind::MySql | DriverKind::MariaDb => {
+                        db::sql::keywords_only(driver, &open_version_comments(statement))
+                    }
+                    _ => db::sql::keywords_only(driver, statement),
+                };
                 let kind = destructive
-                    .then(|| check_destructive(statement))
+                    .then(|| check_destructive(&read))
                     .flatten()
-                    .or_else(|| writes.then(|| check_write(statement)).flatten())?;
+                    .or_else(|| writes.then(|| check_write(&read)).flatten())?;
                 Some(Risk {
                     kind,
                     statement: statement.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -278,7 +341,7 @@ pub(crate) fn risks(
             .collect()
     };
     let mut found = check(sql);
-    if matches!(language, QueryLanguage::Sql | QueryLanguage::Cql) && sql.contains('\\') {
+    if sql_like && sql.contains('\\') {
         let plain = check(&sql.replace('\\', " "));
         if plain
             .iter()
@@ -301,7 +364,7 @@ pub(crate) fn needs_confirmation(
     }
     let production = connection.environment == Environment::Production;
     let destructive = connection.profile.options.confirm_destructive || production;
-    let found = risks(language, sql, destructive, production);
+    let found = risks(connection.driver, language, sql, destructive, production);
     (!found.is_empty()).then_some((found, production))
 }
 
@@ -466,7 +529,7 @@ mod tests {
     use super::*;
 
     fn kinds(language: QueryLanguage, sql: &str, writes: bool) -> Vec<&'static str> {
-        risks(language, sql, true, writes)
+        risks(DriverKind::Postgres, language, sql, true, writes)
             .into_iter()
             .map(|risk| risk.kind)
             .collect()
@@ -505,6 +568,92 @@ mod tests {
             vec!["DELETE without WHERE"]
         );
         assert!(kinds(QueryLanguage::Sql, r"SELECT 'C:\tmp\'; SELECT 1", true).is_empty());
+        assert_eq!(
+            kinds(
+                QueryLanguage::Sql,
+                r"SELECT E'a\'b', 'C:\'; DELETE FROM t",
+                false
+            ),
+            vec!["DELETE without WHERE"]
+        );
+    }
+
+    #[test]
+    fn shows_the_statement_that_really_runs() {
+        let shown = |driver, sql: &str| {
+            risks(driver, QueryLanguage::Sql, sql, true, false)
+                .into_iter()
+                .map(|risk| risk.statement)
+                .collect::<Vec<_>>()
+        };
+        for driver in [DriverKind::Postgres, DriverKind::Sqlite, DriverKind::DuckDb] {
+            assert_eq!(
+                shown(
+                    driver,
+                    r"SELECT 'C:\'; DELETE FROM users; --' ; DELETE FROM tmp;"
+                ),
+                ["DELETE FROM users;"]
+            );
+        }
+        for sql in [
+            "SELECT 1 /* /* */ ' */; DROP TABLE t; --'",
+            "/* /* */ ' */ DROP TABLE t --'",
+            "SELECT 1 AS é$$; DELETE FROM t; --$$",
+        ] {
+            assert_eq!(shown(DriverKind::DuckDb, sql).len(), 1, "{sql}");
+        }
+        assert_eq!(
+            shown(DriverKind::MySql, r"UPDATE t SET a = 'it\'s where '").len(),
+            1
+        );
+        assert_eq!(
+            shown(
+                DriverKind::MySql,
+                "DELIMITER $$\nDROP TABLE t $$\nDELIMITER ;"
+            ),
+            ["DROP TABLE t"]
+        );
+        for sql in [
+            "# don't run this\nDROP TABLE users;",
+            "DELETE FROM t # where id = 1",
+            r#"UPDATE t SET a = "\" where ""#,
+            "/*!50000 DROP */ TABLE t",
+        ] {
+            assert_eq!(shown(DriverKind::MySql, sql).len(), 1, "{sql}");
+        }
+        assert!(shown(DriverKind::MySql, "/* DROP */ SELECT 1 # DROP").is_empty());
+    }
+
+    #[test]
+    fn sql_server_batches_need_no_semicolons() {
+        let found = |sql: &str, destructive: bool| {
+            risks(
+                DriverKind::SqlServer,
+                QueryLanguage::Sql,
+                sql,
+                destructive,
+                !destructive,
+            )
+            .len()
+        };
+        for sql in [
+            "SELECT 1\nDROP TABLE t",
+            "BEGIN DROP TABLE t END",
+            "DELETE FROM t\nSELECT * FROM u WHERE id = 1",
+            "/* /* */ -- */ DROP TABLE t",
+        ] {
+            assert_eq!(found(sql, true), 1, "{sql}");
+        }
+        for sql in [
+            "UPDATE t SET a = (SELECT 1 FROM u) WHERE id = 1",
+            "ALTER TABLE t ADD CONSTRAINT f FOREIGN KEY (a) REFERENCES u (b) ON DELETE CASCADE",
+            "CREATE PROCEDURE p AS BEGIN DELETE FROM t END",
+            "SELECT [drop], 'drop' FROM t",
+        ] {
+            assert_eq!(found(sql, true), 0, "{sql}");
+        }
+        assert_eq!(found("SELECT 1\nINSERT INTO t VALUES (1)", false), 1);
+        assert_eq!(found("SELECT * FROM t WHERE a = 'insert'", false), 0);
     }
 
     #[test]

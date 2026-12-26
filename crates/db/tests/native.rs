@@ -125,6 +125,14 @@ fn duckdb_files_run_queries_catalog_and_structure() {
                 "EXPLAIN /* /* */ SELECT */ COPY(SELECT 1) TO '{}'",
                 stolen.display()
             ),
+            format!(
+                "EXPLAIN (ANALYZE /*)select*/) COPY(SELECT 1) TO '{}'",
+                stolen.display()
+            ),
+            format!(
+                "--\rCOPY(SELECT 1) TO '{}' /*\nSELECT 1 */",
+                stolen.display()
+            ),
         ] {
             let result = client
                 .execute(&sql, ExecuteOptions::read_only(), CancelToken::new())
@@ -150,6 +158,7 @@ fn duckdb_files_run_queries_catalog_and_structure() {
             "EXPLAIN (FORMAT json) SELECT 1",
             "PIVOT users ON id USING count(*)",
             "FROM users",
+            "SELECT 'data/*/*.parquet'",
             "DESCRIBE users",
             "SUMMARIZE users",
         ] {
