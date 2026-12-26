@@ -150,6 +150,8 @@ impl QueryItem {
     pub(crate) fn select_all(&mut self, cx: &mut Context<Self>) {
         self.document.clear_extra();
         self.document.select_all();
+        self.confirm_run = None;
+        self.params = None;
         self.history.moved(&self.document);
         self.completion = None;
         self.pristine = false;

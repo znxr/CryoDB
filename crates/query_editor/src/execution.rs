@@ -752,6 +752,7 @@ impl QueryItem {
 
     pub fn explain(&mut self, cx: &mut Context<Self>) {
         self.params = None;
+        self.confirm_run = None;
         self.explain_stage(RunStage::Asked, cx);
     }
 

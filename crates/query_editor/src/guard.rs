@@ -258,23 +258,37 @@ pub(crate) fn risks(
         QueryLanguage::MongoQuery => (mongo_destructive, mongo_write),
         QueryLanguage::RedisCommands => (redis_destructive, redis_write),
     };
-    db::script_ranges(language, sql)
-        .into_iter()
-        .filter_map(|range| {
-            let statement = sql.get(range)?.trim();
-            if statement.is_empty() {
-                return None;
-            }
-            let kind = destructive
-                .then(|| check_destructive(statement))
-                .flatten()
-                .or_else(|| writes.then(|| check_write(statement)).flatten())?;
-            Some(Risk {
-                kind,
-                statement: statement.split_whitespace().collect::<Vec<_>>().join(" "),
+    let check = |text: &str| -> Vec<Risk> {
+        db::script_ranges(language, text)
+            .into_iter()
+            .filter_map(|range| {
+                let statement = text.get(range)?.trim();
+                if statement.is_empty() {
+                    return None;
+                }
+                let kind = destructive
+                    .then(|| check_destructive(statement))
+                    .flatten()
+                    .or_else(|| writes.then(|| check_write(statement)).flatten())?;
+                Some(Risk {
+                    kind,
+                    statement: statement.split_whitespace().collect::<Vec<_>>().join(" "),
+                })
             })
-        })
-        .collect()
+            .collect()
+    };
+    let mut found = check(sql);
+    if matches!(language, QueryLanguage::Sql | QueryLanguage::Cql) && sql.contains('\\') {
+        let plain = check(&sql.replace('\\', " "));
+        if plain
+            .iter()
+            .map(|risk| risk.kind)
+            .ne(found.iter().map(|risk| risk.kind))
+        {
+            found.extend(plain);
+        }
+    }
+    found
 }
 
 pub(crate) fn needs_confirmation(
@@ -326,7 +340,10 @@ impl QueryItem {
             return;
         };
         let current = self.document.doc.text.get(confirm.range.clone());
-        if current != Some(confirm.sql.as_str()) {
+        let target = self
+            .run_target(confirm.scope, cx)
+            .map(|target| target.range);
+        if current != Some(confirm.sql.as_str()) || target != Some(confirm.range) {
             cx.notify();
             return;
         }
@@ -471,6 +488,23 @@ mod tests {
             vec!["DROP"]
         );
         assert!(kinds(QueryLanguage::Sql, "INSERT INTO t VALUES (1)", false).is_empty());
+    }
+
+    #[test]
+    fn a_backslash_before_the_closing_quote_hides_nothing() {
+        assert_eq!(
+            kinds(
+                QueryLanguage::Sql,
+                r"SELECT * FROM f WHERE dir = 'C:\tmp\'; DELETE FROM f",
+                false
+            ),
+            vec!["DELETE without WHERE"]
+        );
+        assert_eq!(
+            kinds(QueryLanguage::Sql, r"DELETE FROM f; SELECT 'a\\b'", false),
+            vec!["DELETE without WHERE"]
+        );
+        assert!(kinds(QueryLanguage::Sql, r"SELECT 'C:\tmp\'; SELECT 1", true).is_empty());
     }
 
     #[test]
