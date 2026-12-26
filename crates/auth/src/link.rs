@@ -5,6 +5,7 @@ use crate::{
     connect_screen::ConnectScreen,
     drivers,
     model::{AuthMethod, Field, Method},
+    profile::{ssl_index, ssl_mode_of},
     url::{self, Parsed, UrlParts},
 };
 
@@ -174,19 +175,28 @@ impl ConnectScreen {
             }
         }
         let modes = drivers::ssl_modes(driver);
+        if parsed.tls {
+            self.form.ssl = true;
+        }
         let mut extra = Vec::new();
         for (key, value) in parsed.params {
             match key.as_str() {
-                key if key == drivers::ssl_param(driver) => {
+                key if is_ssl_key(key) => {
                     let lower = value.to_lowercase();
-                    self.form.ssl =
-                        !matches!(lower.as_str(), "disable" | "disabled" | "false" | "off");
+                    self.form.ssl = !matches!(
+                        lower.as_str(),
+                        "disable" | "disabled" | "false" | "off" | "0" | "no"
+                    );
                     if let Some(ix) = modes.iter().position(|mode| {
                         mode.eq_ignore_ascii_case(&value)
                             || mode
                                 .trim_start_matches("Encrypt=")
                                 .eq_ignore_ascii_case(&value)
                     }) {
+                        self.form.ssl_mode = ix;
+                    } else if lower.starts_with("verify")
+                        && let Some(ix) = ssl_index(driver, ssl_mode_of(&lower))
+                    {
                         self.form.ssl_mode = ix;
                     }
                 }
@@ -230,6 +240,13 @@ impl ConnectScreen {
     }
 }
 
+fn is_ssl_key(key: &str) -> bool {
+    matches!(
+        key.to_ascii_lowercase().replace(['-', '_'], "").as_str(),
+        "sslmode" | "ssl" | "tls" | "usessl" | "secure" | "encrypt"
+    )
+}
+
 fn is_password_key(key: &str) -> bool {
     ["password", "pwd", "pass"]
         .iter()
@@ -238,7 +255,17 @@ fn is_password_key(key: &str) -> bool {
 
 #[cfg(test)]
 mod secret_tests {
-    use super::is_password_key;
+    use super::{is_password_key, is_ssl_key};
+
+    #[test]
+    fn every_spelling_of_the_tls_parameter_is_read() {
+        for key in [
+            "sslmode", "ssl-mode", "ssl_mode", "sslMode", "tls", "encrypt",
+        ] {
+            assert!(is_ssl_key(key), "{key}");
+        }
+        assert!(!is_ssl_key("sslrootcert"));
+    }
 
     #[test]
     fn password_query_keys_go_to_the_keyring_field() {

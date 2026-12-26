@@ -42,7 +42,7 @@ fn driver_for(scheme: &str) -> Option<DriverKind> {
         "mariadb" => Some(DriverKind::MariaDb),
         "sqlite" | "sqlite3" | "file" => Some(DriverKind::Sqlite),
         "sqlserver" | "mssql" | "tds" => Some(DriverKind::SqlServer),
-        "clickhouse" | "ch" => Some(DriverKind::ClickHouse),
+        "clickhouse" | "clickhouse+https" | "ch" => Some(DriverKind::ClickHouse),
         "duckdb" => Some(DriverKind::DuckDb),
         "redis" | "rediss" | "valkey" | "valkeys" => Some(DriverKind::Redis),
         "mongodb" | "mongodb+srv" | "mongo" => Some(DriverKind::MongoDb),
@@ -87,7 +87,7 @@ impl ConnectParams {
         let (credentials, host) = authority.rsplit_once('@').unwrap_or(("", authority));
         let mut params = Self::new(driver);
         let scheme = scheme.to_ascii_lowercase();
-        if matches!(scheme.as_str(), "rediss" | "valkeys") {
+        if matches!(scheme.as_str(), "rediss" | "valkeys" | "clickhouse+https") {
             params.ssl_mode = SslMode::Require;
         }
         if scheme == "mongodb+srv" {

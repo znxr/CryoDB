@@ -33,13 +33,7 @@ pub fn profile_from_stored(stored: &StoredConnection) -> Option<ConnectionProfil
         socket: stored.socket.clone(),
         url: stored.url.clone(),
         auth: AuthKind::from_slug(&stored.auth_method).unwrap_or_default(),
-        ssl: SslSettings {
-            mode: SslMode::from_slug(&stored.ssl.mode).unwrap_or_default(),
-            ca: stored.ssl.ca.clone(),
-            cert: stored.ssl.cert.clone(),
-            key: stored.ssl.key.clone(),
-            tls_min: stored.ssl.tls_min.clone(),
-        },
+        ssl: ssl_settings(stored),
         ssh: SshSettings {
             enabled: stored.ssh.enabled,
             host: stored.ssh.host.clone(),
@@ -70,6 +64,39 @@ pub fn profile_from_stored(stored: &StoredConnection) -> Option<ConnectionProfil
         last_used: stored.last_used,
         read_only: stored.read_only,
     })
+}
+
+fn ssl_settings(stored: &StoredConnection) -> SslSettings {
+    let mut ssl = SslSettings {
+        mode: SslMode::from_slug(&stored.ssl.mode).unwrap_or_default(),
+        ca: stored.ssl.ca.clone(),
+        cert: stored.ssl.cert.clone(),
+        key: stored.ssl.key.clone(),
+        tls_min: stored.ssl.tls_min.clone(),
+    };
+    if !stored.url.trim().is_empty()
+        && let Ok(url) = ConnectParams::from_url(&stored.url)
+    {
+        if ssl.mode == SslMode::Prefer
+            && let Some(mode) = SslMode::ALL
+                .into_iter()
+                .find(|mode| db_ssl_mode(*mode) == url.ssl_mode)
+        {
+            ssl.mode = mode;
+        }
+        for (path, from_url) in [
+            (&mut ssl.ca, url.ssl_ca),
+            (&mut ssl.cert, url.ssl_cert),
+            (&mut ssl.key, url.ssl_key),
+        ] {
+            if path.trim().is_empty()
+                && let Some(from_url) = from_url
+            {
+                *path = from_url.display().to_string();
+            }
+        }
+    }
+    ssl
 }
 
 pub fn stored_from_profile(id: ConnectionId, profile: &ConnectionProfile) -> StoredConnection {
@@ -413,6 +440,24 @@ mod tests {
         assert_eq!(profile.ssl.mode, SslMode::VerifyFull);
         assert_eq!(profile.endpoint(), "db.internal:3307");
         assert_eq!(stored_from_profile(ConnectionId(7), &profile), stored);
+    }
+
+    #[test]
+    fn a_saved_url_keeps_its_tls_settings() {
+        let mut stored = StoredConnection::new("prod", storage::drivers::POSTGRES);
+        stored.url =
+            "postgres://app@db.example.com/app?sslmode=verify-full&sslrootcert=/ca.pem".into();
+        let params = |stored: &StoredConnection| {
+            let profile = profile_from_stored(stored).unwrap();
+            connect_params(&profile, false, Duration::from_secs(1)).unwrap()
+        };
+        assert_eq!(params(&stored).ssl_mode, DbSslMode::VerifyFull);
+        assert_eq!(params(&stored).ssl_ca, Some(PathBuf::from("/ca.pem")));
+        stored.ssl.mode = "require".into();
+        assert_eq!(params(&stored).ssl_mode, DbSslMode::Require);
+        let mut cache = StoredConnection::new("cache", storage::drivers::REDIS);
+        cache.url = "rediss://cache.example.com:6380".into();
+        assert_eq!(params(&cache).ssl_mode, DbSslMode::Require);
     }
 
     #[test]

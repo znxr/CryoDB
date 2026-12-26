@@ -29,6 +29,7 @@ pub(crate) struct Parsed {
     pub database: String,
     pub file: String,
     pub params: Vec<(String, String)>,
+    pub tls: bool,
 }
 
 fn encode(value: &str) -> String {
@@ -155,8 +156,9 @@ pub(crate) fn parse(text: &str, current: DriverKind) -> Result<Parsed, &'static 
     let (scheme, rest) = text
         .split_once("://")
         .ok_or(t("Add a scheme, for example postgresql://"))?;
-    let driver = scheme_driver(&scheme.to_lowercase(), current)
-        .ok_or(t("Cryo has no driver for this URL scheme."))?;
+    let scheme = scheme.to_lowercase();
+    let driver =
+        scheme_driver(&scheme, current).ok_or(t("Cryo has no driver for this URL scheme."))?;
     let (rest, query) = rest.split_once('?').unwrap_or((rest, ""));
     let params = query
         .split('&')
@@ -172,6 +174,10 @@ pub(crate) fn parse(text: &str, current: DriverKind) -> Result<Parsed, &'static 
     let mut parsed = Parsed {
         driver: Some(driver),
         params,
+        tls: matches!(
+            scheme.as_str(),
+            "rediss" | "clickhouse+https" | "mongodb+srv"
+        ),
         ..Parsed::default()
     };
     if drivers::is_file(driver) {
@@ -213,5 +219,19 @@ pub(crate) fn example(driver: DriverKind) -> String {
             info.scheme, info.default_database
         ),
         None => format!("{}://{}", info.scheme, drivers::file_placeholder(driver)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn encrypted_schemes_ask_for_tls() {
+        let tls = |url: &str| parse(url, DriverKind::Postgres).unwrap().tls;
+        assert!(tls("rediss://default:secret@cache.example.com:6380"));
+        assert!(tls("clickhouse+https://ch.example.com"));
+        assert!(tls("mongodb+srv://cluster.example.com/app"));
+        assert!(!tls("redis://localhost:6379"));
     }
 }

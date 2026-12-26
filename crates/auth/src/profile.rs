@@ -47,7 +47,7 @@ const fn ssh_auth(kind: SshAuthKind) -> SshAuth {
     }
 }
 
-fn ssl_mode_of(label: &str) -> SslMode {
+pub(crate) fn ssl_mode_of(label: &str) -> SslMode {
     match label.to_ascii_lowercase().replace('_', "-").as_str() {
         "disable" | "disabled" => SslMode::Disable,
         "allow" | "prefer" | "preferred" | "encrypt=optional" => SslMode::Prefer,
@@ -58,7 +58,7 @@ fn ssl_mode_of(label: &str) -> SslMode {
     }
 }
 
-fn ssl_index(driver: domain::DriverKind, mode: SslMode) -> Option<usize> {
+pub(crate) fn ssl_index(driver: domain::DriverKind, mode: SslMode) -> Option<usize> {
     drivers::ssl_modes(driver)
         .iter()
         .position(|label| ssl_mode_of(label) == mode)

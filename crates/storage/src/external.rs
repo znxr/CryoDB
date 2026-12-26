@@ -4,7 +4,7 @@ use serde_json::Value;
 
 use crate::{
     StorageError,
-    connection::{StoredConnection, drivers, environments},
+    connection::{SslConfig, StoredConnection, drivers, environments},
     storage::Storage,
 };
 
@@ -48,6 +48,7 @@ struct Endpoint {
     port: Option<u16>,
     database: String,
     file: String,
+    ssl: SslConfig,
 }
 
 fn driver_for(name: &str) -> Option<&'static str> {
@@ -109,6 +110,52 @@ fn host_port(authority: &str) -> (String, Option<u16>) {
     }
 }
 
+fn ssl_from<'a>(pairs: impl IntoIterator<Item = (&'a str, &'a str)>) -> SslConfig {
+    let mut ssl = SslConfig::default();
+    let (mut mode, mut on, mut verify, mut trust) = (None, false, true, false);
+    for (key, value) in pairs {
+        let lower = value.trim().to_ascii_lowercase().replace('_', "-");
+        let yes = matches!(lower.as_str(), "true" | "1" | "yes");
+        match key
+            .trim()
+            .to_ascii_lowercase()
+            .replace(['-', '_', '.'], "")
+            .as_str()
+        {
+            "sslmode" => {
+                mode = match lower.as_str() {
+                    "require" | "required" => Some("require"),
+                    "verify-ca" => Some("verify-ca"),
+                    "verify-full" | "verify-identity" | "strict" => Some("verify-full"),
+                    _ => None,
+                }
+            }
+            "ssl" | "usessl" | "requiressl" | "tls" | "sslrequire" => on |= yes,
+            "encrypt" => on |= yes || matches!(lower.as_str(), "strict" | "mandatory"),
+            "verifyservercertificate" | "sslverifyserver" => verify = yes,
+            "trustservercertificate" => trust = yes,
+            "sslrootcert" | "sslcacert" => ssl.ca = clean(value),
+            _ => {}
+        }
+    }
+    if let Some(mode) = mode {
+        ssl.mode = mode.to_string();
+    } else if on {
+        ssl.mode = String::from(if verify && !trust {
+            "verify-full"
+        } else {
+            "require"
+        });
+    }
+    ssl
+}
+
+fn url_pairs(url: &str) -> impl Iterator<Item = (&str, &str)> {
+    url.split(['?', ';', '&'])
+        .skip(1)
+        .filter_map(|pair| pair.split_once('='))
+}
+
 fn parse_jdbc(url: &str) -> Option<Endpoint> {
     let rest = url.trim().strip_prefix("jdbc:")?;
     let (scheme, tail) = rest.split_once(':')?;
@@ -119,6 +166,7 @@ fn parse_jdbc(url: &str) -> Option<Endpoint> {
         port,
         database: clean(database),
         file: String::new(),
+        ssl: ssl_from(url_pairs(url)),
     };
     if drivers::is_file_based(driver) {
         let file = tail.split('?').next().unwrap_or(tail);
@@ -131,6 +179,7 @@ fn parse_jdbc(url: &str) -> Option<Endpoint> {
             port: None,
             database: String::new(),
             file: clean(file),
+            ssl: SslConfig::default(),
         });
     }
     if driver == drivers::ORACLE {
@@ -202,6 +251,7 @@ fn finish(mut connection: StoredConnection, endpoint: Endpoint) -> Option<Stored
         connection.host = endpoint.host;
         connection.port = endpoint.port;
         connection.database = endpoint.database;
+        connection.ssl = endpoint.ssl;
     }
     if connection.name.is_empty() {
         connection.name = if connection.host.is_empty() {
@@ -215,6 +265,60 @@ fn finish(mut connection: StoredConnection, endpoint: Endpoint) -> Option<Stored
 
 fn text_of<'a>(value: &'a Value, key: &str) -> &'a str {
     value.get(key).and_then(Value::as_str).unwrap_or_default()
+}
+
+fn dbeaver_ssl(config: &Value) -> SslConfig {
+    let handler = config
+        .get("handlers")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .find(|(id, handler)| {
+            id.contains("ssl") && handler.get("enabled").and_then(Value::as_bool) == Some(true)
+        })
+        .map(|(_, handler)| handler);
+    let properties = [
+        config.get("properties"),
+        handler.and_then(|handler| handler.get("properties")),
+    ];
+    let properties = properties
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_object)
+        .flatten()
+        .map(|(key, value)| {
+            let value = value
+                .as_str()
+                .map_or_else(|| value.to_string(), str::to_string);
+            (key.as_str(), value)
+        })
+        .collect::<Vec<_>>();
+    ssl_from(
+        url_pairs(text_of(config, "url"))
+            .chain(handler.map(|_| ("ssl", "true")))
+            .chain(properties.iter().map(|(key, value)| (*key, value.as_str()))),
+    )
+}
+
+fn datagrip_ssl(block: &str, url: &str) -> SslConfig {
+    let config = element(block, "ssl-config").unwrap_or_default();
+    let on = element(config, "enabled").unwrap_or_default();
+    let mode = element(config, "mode").unwrap_or_default();
+    let ca = element(config, "ca-cert").map(unescape).unwrap_or_default();
+    let properties = block
+        .split("<property ")
+        .skip(1)
+        .filter_map(|tag| {
+            let tag = format!(" {}", tag.split('>').next().unwrap_or_default());
+            Some((attribute(&tag, "name")?, attribute(&tag, "value")?))
+        })
+        .collect::<Vec<_>>();
+    let pairs = properties
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .chain([("ssl", on), ("sslrootcert", ca.as_str())])
+        .chain((on == "true" && !mode.is_empty()).then_some(("sslmode", mode)));
+    ssl_from(url_pairs(url).chain(pairs))
 }
 
 fn parse_dbeaver(text: &str) -> Option<ExternalConnections> {
@@ -277,6 +381,7 @@ fn parse_dbeaver(text: &str) -> Option<ExternalConnections> {
                     } else {
                         database
                     },
+                    ssl: dbeaver_ssl(&config),
                 })
             }
             (None, from_url) => from_url,
@@ -358,7 +463,11 @@ fn parse_datagrip(text: &str) -> Option<ExternalConnections> {
         );
         connection.environment = environment_for(&name).to_string();
         connection.read_only = attribute(&tag, "read-only").as_deref() == Some("true");
-        match parse_jdbc(&url).and_then(|endpoint| finish(connection, endpoint)) {
+        let endpoint = parse_jdbc(&url).map(|endpoint| Endpoint {
+            ssl: datagrip_ssl(block, &url),
+            ..endpoint
+        });
+        match endpoint.and_then(|endpoint| finish(connection, endpoint)) {
             Some(connection) => out.connections.push(connection),
             None => out.skipped.push(if name.is_empty() { url } else { name }),
         }
@@ -439,6 +548,14 @@ fn parse_tableplus(text: &str) -> Option<ExternalConnections> {
             port: get("DatabasePort").parse().ok(),
             database: get("DatabaseName"),
             file: get("DatabasePath"),
+            ssl: ssl_from([(
+                "ssl",
+                if matches!(get("tLSMode").as_str(), "" | "0") {
+                    "false"
+                } else {
+                    "true"
+                },
+            )]),
         };
         match finish(connection, endpoint) {
             Some(connection) => out.connections.push(connection),
@@ -644,6 +761,8 @@ mod tests {
             ("sql.internal", Some(1444))
         );
         assert_eq!(reports.database, "reports");
+        assert_eq!(shop.ssl.mode, "verify-full");
+        assert_eq!(reports.ssl.mode, "verify-full");
         let legacy = &found.connections[2];
         assert_eq!(legacy.driver, drivers::ORACLE);
         assert_eq!(
@@ -651,6 +770,36 @@ mod tests {
             ("ora.internal", Some(1521))
         );
         assert_eq!(legacy.database, "ORCL");
+    }
+
+    #[test]
+    fn tls_settings_come_along() {
+        let mode = |url: &str| parse_jdbc(url).unwrap().ssl.mode;
+        assert_eq!(mode("jdbc:postgresql://h/d"), "prefer");
+        assert_eq!(mode("jdbc:postgresql://h/d?sslmode=verify-ca"), "verify-ca");
+        assert_eq!(
+            mode("jdbc:mysql://h/d?a=1&sslMode=VERIFY_IDENTITY"),
+            "verify-full"
+        );
+        assert_eq!(mode("jdbc:mysql://h/d?useSSL=false"), "prefer");
+        assert_eq!(
+            mode("jdbc:sqlserver://h;encrypt=true;trustServerCertificate=true"),
+            "require"
+        );
+        let handler = serde_json::json!({"handlers": {"postgre_ssl": {
+            "enabled": true,
+            "properties": {"sslMode": "verify-full", "ssl.ca.cert": "/ca.pem"}
+        }}});
+        let ssl = dbeaver_ssl(&handler);
+        assert_eq!(
+            (ssl.mode.as_str(), ssl.ca.as_str()),
+            ("verify-full", "/ca.pem")
+        );
+        let redis = serde_json::json!({"handlers": {"redis_ssl": {"enabled": true}}});
+        assert_eq!(dbeaver_ssl(&redis).mode, "verify-full");
+        let block = "<ssl-config><ca-cert>/c.pem</ca-cert><enabled>true</enabled><mode>REQUIRE</mode></ssl-config>";
+        let ssl = datagrip_ssl(block, "jdbc:postgresql://h/d");
+        assert_eq!((ssl.mode.as_str(), ssl.ca.as_str()), ("require", "/c.pem"));
     }
 
     #[test]
