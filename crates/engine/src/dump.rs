@@ -1,6 +1,9 @@
 use domain::DriverKind;
 
-use crate::{db::sql::split_statements, edits::string_literal};
+use crate::{
+    db::sql::{backslash_escapes, split_statements_for},
+    edits::string_literal,
+};
 
 const COPY_BATCH: usize = 200;
 
@@ -51,8 +54,8 @@ fn custom_delimiters(driver: DriverKind) -> bool {
     matches!(driver, DriverKind::MySql | DriverKind::MariaDb)
 }
 
-fn flush(buffer: &mut String, out: &mut Vec<String>) {
-    for statement in split_statements(buffer) {
+fn flush(driver: DriverKind, buffer: &mut String, out: &mut Vec<String>) {
+    for statement in split_statements_for(driver, buffer) {
         let text = statement.executable().trim();
         if !text.is_empty() {
             out.push(text.to_string());
@@ -83,7 +86,7 @@ impl Scanner {
     fn new(driver: DriverKind) -> Self {
         let mysql = custom_delimiters(driver);
         Self {
-            backslashes: mysql,
+            backslashes: backslash_escapes(driver),
             hashes: mysql,
             dollars: copies_from_stdin(driver),
             ..Self::default()
@@ -288,7 +291,7 @@ pub fn dump_statements(driver: DriverKind, text: &str) -> DumpScript {
                 .filter(|head| head.eq_ignore_ascii_case("delimiter "))
                 .map(|_| trimmed[10..].trim())
         {
-            flush(&mut buffer, &mut script.statements);
+            flush(driver, &mut buffer, &mut script.statements);
             scanner.reset();
             delimiter = (!rest.is_empty() && rest != ";").then(|| rest.to_string());
             continue;
@@ -312,7 +315,7 @@ pub fn dump_statements(driver: DriverKind, text: &str) -> DumpScript {
         }
         if copies_from_stdin(driver) && scanner.at_boundary() {
             if let Some((table, columns)) = copy_header(line) {
-                flush(&mut buffer, &mut script.statements);
+                flush(driver, &mut buffer, &mut script.statements);
                 scanner.reset();
                 let mut rows = Vec::new();
                 for data in lines.by_ref() {
@@ -342,7 +345,7 @@ pub fn dump_statements(driver: DriverKind, text: &str) -> DumpScript {
         buffer.push_str(line);
         buffer.push('\n');
     }
-    flush(&mut buffer, &mut script.statements);
+    flush(driver, &mut buffer, &mut script.statements);
     script
 }
 

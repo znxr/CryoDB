@@ -806,7 +806,7 @@ impl Driver {
     }
 
     pub(crate) async fn explain(&self, script: &str) -> Result<Plan, DbError> {
-        let statement = sql::split_statements(script)
+        let statement = sql::split_statements_for(KIND, script)
             .into_iter()
             .next()
             .ok_or(DbError::EmptyQuery)?;
@@ -843,7 +843,7 @@ impl Driver {
         cancel: &CancelToken,
     ) -> Result<ScriptRun, DbError> {
         self.check()?;
-        let statements = sql::split_statements(script);
+        let statements = sql::split_statements_for(KIND, script);
         let sql_check = sql_read_only_check(READ_ONLY_ROW_WORDS, &[]);
         let check = move |statement: &str| match parse_rest(statement) {
             Some(Ok(call)) => (!rest_is_read(&call)).then_some(DbError::ReadOnlyStatement),

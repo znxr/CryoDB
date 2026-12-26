@@ -493,7 +493,7 @@ impl Client {
             Engine::Sql(pool) => pool,
             Engine::Native(driver) => return driver.explain(sql).await,
         };
-        let statement = sql::split_statements(sql)
+        let statement = sql::split_statements_for(self.0.driver, sql)
             .into_iter()
             .next()
             .ok_or(DbError::EmptyQuery)?;

@@ -889,7 +889,7 @@ impl Driver {
         cancel: &CancelToken,
     ) -> Result<ScriptRun, DbError> {
         self.check()?;
-        let statements = sql::split_statements(script);
+        let statements = sql::split_statements_for(KIND, script);
         let mut current = options
             .database
             .clone()

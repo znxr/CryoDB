@@ -131,7 +131,7 @@ pub(crate) async fn run_script(
             }]
         }
     } else {
-        sql::split_statements(script)
+        sql::split_statements_for(context.driver, script)
     };
     if statements.is_empty() {
         return Err(DbError::EmptyQuery);

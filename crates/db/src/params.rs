@@ -148,7 +148,7 @@ impl ConnectParams {
         self.startup_sql
             .as_deref()
             .map(|sql| {
-                crate::sql::split_statements(sql)
+                crate::sql::split_statements_for(self.driver, sql)
                     .iter()
                     .map(|statement| statement.executable().trim().to_string())
                     .filter(|statement| !statement.is_empty())

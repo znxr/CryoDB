@@ -111,6 +111,55 @@ fn duckdb_files_run_queries_catalog_and_structure() {
         assert_eq!(joined.value(2, 3), Value::Null);
         assert_eq!(rows(&outcomes[7]).value(0, 0), Value::Int(2));
 
+        let stolen = dir.join("stolen.csv");
+        for sql in [
+            String::from("SELECT 1 /* /* */ ' */; COMMIT; DROP TABLE orders; --'"),
+            String::from(r"SELECT '\'; COMMIT; DROP TABLE orders; --'"),
+            String::from("SELECT 1 AS a$$; COMMIT; DROP TABLE orders; --$$"),
+            format!("EXPLAIN ANALYZE COPY(SELECT 1) TO '{}'", stolen.display()),
+            format!(
+                "EXPLAIN (ANALYZE) COPY\n(SELECT 1) TO '{}'",
+                stolen.display()
+            ),
+            format!(
+                "EXPLAIN /* /* */ SELECT */ COPY(SELECT 1) TO '{}'",
+                stolen.display()
+            ),
+        ] {
+            let result = client
+                .execute(&sql, ExecuteOptions::read_only(), CancelToken::new())
+                .await;
+            assert!(
+                result.is_err()
+                    || result
+                        .unwrap()
+                        .iter()
+                        .any(|outcome| outcome.error().is_some()),
+                "{sql}"
+            );
+            let _ = client.explain(&sql).await;
+            assert!(!stolen.exists(), "{sql}");
+        }
+        assert_eq!(
+            rows(&run_ok(&client, "SELECT count(*) FROM orders").await[0]).value(0, 0),
+            Value::Int(2)
+        );
+        for sql in [
+            "SELECT 'a;b' AS t",
+            "EXPLAIN ANALYZE SELECT count(*) FROM users",
+            "EXPLAIN (FORMAT json) SELECT 1",
+            "PIVOT users ON id USING count(*)",
+            "FROM users",
+            "DESCRIBE users",
+            "SUMMARIZE users",
+        ] {
+            let result = client
+                .execute(sql, ExecuteOptions::read_only(), CancelToken::new())
+                .await
+                .expect(sql);
+            assert!(result[0].error().is_none(), "{sql}: {result:?}");
+        }
+
         let limited = client
             .execute(
                 "SELECT * FROM range(100000)",

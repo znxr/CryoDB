@@ -2,9 +2,10 @@ mod decode;
 
 use std::{
     collections::HashMap,
+    ffi::CString,
     path::PathBuf,
     sync::{
-        Arc, Mutex, PoisonError,
+        Arc, Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, Ordering},
     },
     time::Duration,
@@ -14,7 +15,7 @@ use domain::{
     ColumnDefinition, ConnectionId, ConstraintDefinition, ConstraintKind, DriverKind,
     ForeignKeyDefinition, IndexDefinition, ReferentialAction, TableKind, TableStructure,
 };
-use duckdb::{AccessMode, Config, Connection, InterruptHandle, arrow::array::Array};
+use duckdb::{AccessMode, Config, Connection, InterruptHandle, arrow::array::Array, ffi};
 
 use self::decode::{Collected, column_info};
 use crate::{
@@ -75,6 +76,75 @@ const READ_ONLY_BLOCKED: &[&str] = &[
 ];
 
 type Shared = Arc<Mutex<Connection>>;
+
+struct Parser(ffi::duckdb_connection);
+
+unsafe impl Send for Parser {}
+
+fn parsed_statements(text: &str) -> Option<u64> {
+    static PARSER: OnceLock<Option<Mutex<Parser>>> = OnceLock::new();
+    let text = CString::new(text).ok()?;
+    let parser = PARSER
+        .get_or_init(|| unsafe {
+            let mut database = std::ptr::null_mut();
+            let mut connection = std::ptr::null_mut();
+            (ffi::duckdb_open(std::ptr::null(), &mut database) == ffi::DuckDBSuccess
+                && ffi::duckdb_connect(database, &mut connection) == ffi::DuckDBSuccess)
+                .then(|| Mutex::new(Parser(connection)))
+        })
+        .as_ref()?;
+    let parser = parser.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut extracted = std::ptr::null_mut();
+    unsafe {
+        let count = ffi::duckdb_extract_statements(parser.0, text.as_ptr(), &mut extracted);
+        ffi::duckdb_destroy_extracted(&mut extracted);
+        Some(count)
+    }
+}
+
+fn read_only_check(text: &str) -> Option<DbError> {
+    if let Some(error) = sql_read_only_check(READ_ONLY_ROW_WORDS, READ_ONLY_BLOCKED)(text) {
+        return Some(error);
+    }
+    let explained = explained(text);
+    let reads = returns_rows(explained)
+        && READ_ONLY_ROW_WORDS
+            .iter()
+            .chain(&["select", "with"])
+            .any(|word| first_word(explained) == *word);
+    if !reads
+        || sql::has_nested_comment(text)
+        || (text.contains(';') && parsed_statements(text).is_none_or(|count| count > 1))
+    {
+        return Some(DbError::ReadOnlyStatement);
+    }
+    None
+}
+
+fn explained(text: &str) -> &str {
+    let mut rest = sql::strip_leading_comments(text);
+    let mut explain = false;
+    loop {
+        let word = rest
+            .find(|c: char| !c.is_ascii_alphanumeric() && c != '_')
+            .map_or(rest, |end| &rest[..end]);
+        if word.eq_ignore_ascii_case("explain") || explain && word.eq_ignore_ascii_case("analyze") {
+            explain = true;
+            rest = sql::strip_leading_comments(&rest[word.len()..]);
+        } else if explain
+            && let Some(options) = rest.strip_prefix('(')
+            && !matches!(
+                first_word(options).as_str(),
+                "select" | "with" | "from" | "values"
+            )
+            && let Some(end) = options.find(')')
+        {
+            rest = sql::strip_leading_comments(&options[end + 1..]);
+        } else {
+            return rest;
+        }
+    }
+}
 
 pub(crate) struct Driver {
     primary: Shared,
@@ -614,13 +684,12 @@ impl Driver {
     }
 
     pub(crate) async fn explain(&self, script: &str) -> Result<Plan, DbError> {
-        let statement = sql::split_statements(script)
+        let statement = sql::split_statements_for(KIND, script)
             .into_iter()
             .next()
             .ok_or(DbError::EmptyQuery)?;
         let body = statement.executable().to_owned();
-        let check = sql_read_only_check(READ_ONLY_ROW_WORDS, READ_ONLY_BLOCKED);
-        if let Some(error) = check(&body) {
+        if let Some(error) = read_only_check(&body) {
             return Err(error);
         }
         let rows = self.rows(format!("EXPLAIN {body}")).await?;
@@ -662,15 +731,14 @@ impl Driver {
             })
             .await?;
         }
-        let statements = sql::split_statements(script);
+        let statements = sql::split_statements_for(KIND, script);
         let read_only = options.read_only;
         let limit = options.row_limit;
-        let check = sql_read_only_check(READ_ONLY_ROW_WORDS, READ_ONLY_BLOCKED);
         let mut runner = Runner::new(
             &statements,
             options,
             cancel,
-            Some(&check as &crate::native::common::ReadOnlyCheck),
+            Some(&read_only_check as &crate::native::common::ReadOnlyCheck),
         )?;
         while let Some(statement) = runner.next() {
             let started = std::time::Instant::now();

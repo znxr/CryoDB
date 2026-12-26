@@ -736,7 +736,7 @@ impl Driver {
     }
 
     pub(crate) async fn explain(&self, script: &str) -> Result<Plan, DbError> {
-        let statement = sql::split_statements(script)
+        let statement = sql::split_statements_for(KIND, script)
             .into_iter()
             .next()
             .ok_or(DbError::EmptyQuery)?;
@@ -777,7 +777,7 @@ impl Driver {
         cancel: &CancelToken,
     ) -> Result<ScriptRun, DbError> {
         self.check()?;
-        let statements = sql::split_statements(script);
+        let statements = sql::split_statements_for(KIND, script);
         let session_id = session.map(|conn| conn.session_id.clone());
         let mut current = options
             .database

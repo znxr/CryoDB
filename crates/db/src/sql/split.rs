@@ -1,5 +1,7 @@
 use std::ops::Range;
 
+use domain::DriverKind;
+
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Statement<'a> {
     pub text: &'a str,
@@ -79,6 +81,7 @@ struct Scanner<'a> {
     input: &'a str,
     bytes: &'a [u8],
     index: usize,
+    backslash: bool,
 }
 
 impl Scanner<'_> {
@@ -99,11 +102,18 @@ impl Scanner<'_> {
         self.index = (self.index + 2).min(self.bytes.len());
     }
 
+    fn escape_prefix(&self) -> bool {
+        self.input[..self.index]
+            .strip_suffix(['e', 'E'])
+            .is_some_and(|before| !before.ends_with(is_identifier_char))
+    }
+
     fn skip_string(&mut self) {
+        let backslash = self.backslash || self.escape_prefix();
         self.index += 1;
         while self.index < self.bytes.len() {
             match self.bytes[self.index] {
-                b'\\' => self.index = (self.index + 2).min(self.bytes.len()),
+                b'\\' if backslash => self.index = (self.index + 2).min(self.bytes.len()),
                 b'\'' => {
                     self.index += 1;
                     return;
@@ -181,11 +191,32 @@ fn delimiter_directive(input: &str, index: usize) -> Option<(usize, &str)> {
     Some((line_end, token))
 }
 
+pub fn has_nested_comment(input: &str) -> bool {
+    input.match_indices("/*").any(|(index, _)| {
+        let inside = &input[index + 2..];
+        inside
+            .find("/*")
+            .is_some_and(|open| inside.find("*/").is_none_or(|close| open < close))
+    })
+}
+
+pub const fn backslash_escapes(driver: DriverKind) -> bool {
+    matches!(
+        driver,
+        DriverKind::MySql | DriverKind::MariaDb | DriverKind::ClickHouse
+    )
+}
+
 pub fn statement_ranges(input: &str) -> Vec<Range<usize>> {
+    ranges(input, true)
+}
+
+fn ranges(input: &str, backslash: bool) -> Vec<Range<usize>> {
     let mut scanner = Scanner {
         input,
         bytes: input.as_bytes(),
         index: 0,
+        backslash,
     };
     let mut ranges = Vec::new();
     let mut start = 0;
@@ -249,7 +280,15 @@ pub fn statement_ranges(input: &str) -> Vec<Range<usize>> {
 }
 
 pub fn split_statements(input: &str) -> Vec<Statement<'_>> {
-    statement_ranges(input)
+    statements(input, statement_ranges(input))
+}
+
+pub fn split_statements_for(driver: DriverKind, input: &str) -> Vec<Statement<'_>> {
+    statements(input, ranges(input, backslash_escapes(driver)))
+}
+
+fn statements(input: &str, spans: Vec<Range<usize>>) -> Vec<Statement<'_>> {
+    spans
         .into_iter()
         .map(|span| Statement {
             text: &input[span.clone()],
@@ -338,6 +377,36 @@ mod tests {
             assert_eq!(&sql[statement.span.clone()], statement.text);
         }
         assert_eq!(split_statements(sql)[1].span, 15..23);
+    }
+
+    #[test]
+    fn a_backslash_only_escapes_where_the_engine_says_so() {
+        let sql = r"INSERT INTO t VALUES ('evil\', '; DROP TABLE p; --'); SELECT 1";
+        let count = |driver, sql: &str| split_statements_for(driver, sql).len();
+        for driver in [
+            DriverKind::Postgres,
+            DriverKind::Sqlite,
+            DriverKind::DuckDb,
+            DriverKind::SqlServer,
+        ] {
+            assert_eq!(count(driver, sql), 2, "{driver:?}");
+        }
+        assert_eq!(count(DriverKind::MySql, r"SELECT 'it\'s; x'; SELECT 2"), 2);
+        assert_eq!(
+            count(DriverKind::Postgres, r"SELECT E'it\'s; x'; SELECT 2"),
+            2
+        );
+        assert_eq!(count(DriverKind::Postgres, r"SELECT name'a\'; SELECT 2"), 2);
+    }
+
+    #[test]
+    fn nested_comments_are_noticed() {
+        assert!(has_nested_comment(
+            "SELECT 1 /* /* */ ' */; DROP TABLE t; --'"
+        ));
+        assert!(has_nested_comment("SELECT 2*/* x /* */ 1"));
+        assert!(has_nested_comment("/*/ /* */"));
+        assert!(!has_nested_comment("/* a */ SELECT 1 /* b */"));
     }
 
     #[test]
