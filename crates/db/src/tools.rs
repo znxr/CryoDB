@@ -217,6 +217,9 @@ fn postgres_env(target: &ToolTarget) -> Result<Vec<(String, String)>, DbError> {
             env.push((String::from(name), path.to_string_lossy().into_owned()));
         }
     }
+    if target.ssl_mode == SslMode::VerifyFull && target.ssl_ca.is_none() {
+        env.push((String::from("PGSSLROOTCERT"), String::from("system")));
+    }
     Ok(env)
 }
 

@@ -44,9 +44,9 @@ pub(crate) async fn files(params: &ConnectParams) -> Result<TlsFiles, DbError> {
         &format!("{driver} CA certificate"),
     )
     .await?;
-    if params.ssl_mode.verifies_certificate() && ca.is_none() {
-        return Err(DbError::InvalidConfig(format!(
-            "{driver} CA certificate path is required for the selected TLS mode."
+    if params.ssl_mode == SslMode::VerifyCa && ca.is_none() {
+        return Err(DbError::InvalidConfig(String::from(
+            "verify-ca needs a CA certificate file. Use verify-full to trust the public certificate authorities instead.",
         )));
     }
     let cert = checked(
@@ -100,14 +100,14 @@ mod tests {
     }
 
     #[test]
-    fn verify_modes_need_a_ca_file() {
+    fn only_verify_ca_needs_a_ca_file() {
         runtime::block_on(async {
             let mut params = ConnectParams::new(DriverKind::Postgres);
             params.ssl_mode = SslMode::VerifyFull;
+            assert!(files(&params).await.is_ok_and(|files| files.ca.is_none()));
+            params.ssl_mode = SslMode::VerifyCa;
             let error = files(&params).await.err().map(|error| error.to_string());
-            assert!(
-                error.is_some_and(|message| message.contains("CA certificate path is required"))
-            );
+            assert!(error.is_some_and(|message| message.contains("needs a CA certificate file")));
             params.ssl_ca = Some(PathBuf::from("/nonexistent/cryo-ca.pem"));
             let error = files(&params).await.err().map(|error| error.to_string());
             assert!(error.is_some_and(|message| message.contains("could not be found")));
