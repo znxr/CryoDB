@@ -69,7 +69,7 @@ fn outside_parentheses(code: &str) -> String {
 fn batch_destructive(batch: &str) -> Option<&'static str> {
     const STARTS: &[&str] = &[
         "select", "insert", "update", "delete", "merge", "drop", "truncate", "alter", "create",
-        "exec", "execute", "declare", "begin", "end", "if", "while", "print",
+        "exec", "execute", "declare", "begin", "if", "while", "print",
     ];
     let words = words(&outside_parentheses(batch));
     if words.first().is_some_and(|word| word == "create")
@@ -322,17 +322,21 @@ pub(crate) fn risks(
                 if statement.is_empty() {
                     return None;
                 }
-                let read = match driver {
-                    _ if !sql_like => statement.to_string(),
-                    DriverKind::MySql | DriverKind::MariaDb => {
-                        db::sql::keywords_only(driver, &open_version_comments(statement))
-                    }
-                    _ => db::sql::keywords_only(driver, statement),
-                };
-                let kind = destructive
-                    .then(|| check_destructive(&read))
-                    .flatten()
-                    .or_else(|| writes.then(|| check_write(&read)).flatten())?;
+                let mut readings = vec![if sql_like {
+                    db::sql::keywords_only(driver, statement)
+                } else {
+                    statement.to_string()
+                }];
+                if matches!(driver, DriverKind::MySql | DriverKind::MariaDb) {
+                    let opened = open_version_comments(statement);
+                    readings.push(db::sql::keywords_only(driver, &opened));
+                }
+                let kind = readings.iter().find_map(|read| {
+                    destructive
+                        .then(|| check_destructive(read))
+                        .flatten()
+                        .or_else(|| writes.then(|| check_write(read)).flatten())
+                })?;
                 Some(Risk {
                     kind,
                     statement: statement.split_whitespace().collect::<Vec<_>>().join(" "),
@@ -618,6 +622,7 @@ mod tests {
             "DELETE FROM t # where id = 1",
             r#"UPDATE t SET a = "\" where ""#,
             "/*!50000 DROP */ TABLE t",
+            "UPDATE t SET a = 1 /*!99999 where id = 1 */",
         ] {
             assert_eq!(shown(DriverKind::MySql, sql).len(), 1, "{sql}");
         }
@@ -648,6 +653,7 @@ mod tests {
             "UPDATE t SET a = (SELECT 1 FROM u) WHERE id = 1",
             "ALTER TABLE t ADD CONSTRAINT f FOREIGN KEY (a) REFERENCES u (b) ON DELETE CASCADE",
             "CREATE PROCEDURE p AS BEGIN DELETE FROM t END",
+            "UPDATE t SET s = CASE WHEN a = 1 THEN 2 ELSE 3 END WHERE id = 1",
             "SELECT [drop], 'drop' FROM t",
         ] {
             assert_eq!(found(sql, true), 0, "{sql}");

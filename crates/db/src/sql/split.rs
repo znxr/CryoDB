@@ -85,7 +85,7 @@ struct Scanner<'a> {
     brackets: bool,
     nested: bool,
     quoted_backslash: bool,
-    hash_comments: bool,
+    hash_comments: &'static [&'static str],
 }
 
 impl<'a> Scanner<'a> {
@@ -97,7 +97,11 @@ impl<'a> Scanner<'a> {
             backslash: driver.is_none_or(backslash_escapes),
             brackets: matches!(driver, Some(DriverKind::SqlServer | DriverKind::Sqlite)),
             quoted_backslash: driver.is_some_and(backslash_escapes),
-            hash_comments: matches!(driver, Some(DriverKind::MySql | DriverKind::MariaDb)),
+            hash_comments: match driver {
+                Some(DriverKind::MySql | DriverKind::MariaDb) => &["#"],
+                Some(DriverKind::ClickHouse) => &["# ", "#!"],
+                _ => &[],
+            },
             nested: matches!(
                 driver,
                 Some(
@@ -116,7 +120,12 @@ impl<'a> Scanner<'a> {
 
     fn skip_comment(&mut self) -> bool {
         let rest = &self.bytes[self.index..];
-        if rest.starts_with(b"--") || self.hash_comments && rest.starts_with(b"#") {
+        if rest.starts_with(b"--")
+            || self
+                .hash_comments
+                .iter()
+                .any(|mark| rest.starts_with(mark.as_bytes()))
+        {
             self.skip_line_comment();
         } else if self.at_block_comment() {
             self.skip_block_comment();
@@ -127,9 +136,9 @@ impl<'a> Scanner<'a> {
     }
 
     fn only_comments(mut self) -> bool {
-        while self.index < self.bytes.len() {
-            if self.bytes[self.index].is_ascii_whitespace() {
-                self.index += 1;
+        while let Some(next) = self.input[self.index..].chars().next() {
+            if next.is_whitespace() {
+                self.index += next.len_utf8();
             } else if !self.skip_comment() {
                 return false;
             }
@@ -369,7 +378,7 @@ fn ranges(input: &str, driver: Option<DriverKind>) -> Vec<Range<usize>> {
             continue;
         }
         if matches!(scanner.bytes[index], b'd' | b'D')
-            && strip_leading_comments(&input[start..index]).is_empty()
+            && Scanner::new(&input[start..index], driver).only_comments()
             && let Some((line_end, token)) = delimiter_directive(input, index)
         {
             delimiter = (token != ";").then_some(token);
@@ -561,8 +570,94 @@ mod tests {
         }
         assert_eq!(count(DriverKind::MySql, "SELECT 1 /* /* */; SELECT 2"), 2);
         assert_eq!(count(DriverKind::MySql, "# don't\nSELECT 1; SELECT 2"), 2);
+        assert_eq!(
+            count(DriverKind::ClickHouse, "# don't\nSELECT 1; SELECT 2"),
+            2
+        );
+        let routine = "# note\nDELIMITER //\nSELECT 1; SELECT 2 //";
+        assert_eq!(count(DriverKind::MySql, routine), 1);
         assert_eq!(count(DriverKind::SqlServer, "/* /* */ -- */ SELECT 1"), 1);
         assert_eq!(count(DriverKind::Postgres, "SELECT 1; /* /* */ */"), 1);
+    }
+
+    #[test]
+    fn unusual_spaces_after_the_last_statement_are_ignored() {
+        for space in ["\u{a0}", "\u{3000}", "\u{b}", "\u{feff}"] {
+            for tail in ["", "-- note", "\n"] {
+                let sql = format!("SELECT 1;{space}{tail}");
+                let _ = split_statements_for(DriverKind::MySql, &sql);
+                if space != "\u{feff}" {
+                    assert_eq!(texts(&sql), ["SELECT 1;"], "{sql:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn any_mix_of_tokens_gives_ordered_ranges() {
+        const PIECES: &[&str] = &[
+            "'",
+            "\"",
+            "`",
+            "[",
+            "]",
+            "$",
+            "$$",
+            "$a$",
+            "\\",
+            "/*",
+            "*/",
+            "--",
+            "#",
+            "# ",
+            "\n",
+            "\r",
+            " ",
+            ";",
+            "\u{a0}",
+            "\u{3000}",
+            "\u{b}",
+            "é",
+            "漢",
+            "E'",
+            "begin",
+            " begin ",
+            " end ",
+            "create trigger ",
+            "select ",
+            "delimiter ",
+            "DELIMITER $$\n",
+            "/*!50000 ",
+            "a",
+            "1",
+        ];
+        let mut seed = 7u64;
+        for _ in 0..20_000 {
+            let mut sql = String::new();
+            for _ in 0..12 {
+                seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+                sql.push_str(PIECES[(seed >> 33) as usize % PIECES.len()]);
+            }
+            for driver in [
+                None,
+                Some(DriverKind::MySql),
+                Some(DriverKind::Postgres),
+                Some(DriverKind::Sqlite),
+                Some(DriverKind::SqlServer),
+                Some(DriverKind::ClickHouse),
+            ] {
+                let mut last = 0;
+                for range in ranges(&sql, driver) {
+                    assert!(last <= range.start && range.start < range.end, "{sql:?}");
+                    assert!(sql.get(range.clone()).is_some(), "{sql:?}");
+                    last = range.end;
+                }
+                if let Some(driver) = driver {
+                    keywords_only(driver, &sql);
+                    has_nested_comment(driver, &sql);
+                }
+            }
+        }
     }
 
     #[test]
